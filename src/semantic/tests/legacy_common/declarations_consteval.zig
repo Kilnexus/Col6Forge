@@ -78,6 +78,46 @@ test "semantic reports CF3116 for conflicting DIMENSION redeclaration" {
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "INTEGER A(10)"));
 }
 
+test "semantic accepts initialized parameter implied-shape array" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "subroutine s()\n" ++
+        "  integer, parameter :: data(*) = (/ 1, 2, 3 /)\n" ++
+        "  integer :: x(3)\n" ++
+        "  x = data\n" ++
+        "end subroutine\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const program = try parser.parseProgram(arena.allocator(), lines);
+
+    try analyzeProgram(arena.allocator(), program);
+}
+
+test "semantic accepts intrinsic inquiry calls in dimension specs" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "subroutine s(x)\n" ++
+        "  integer :: x(:)\n" ++
+        "  integer :: y(size(x))\n" ++
+        "  integer :: z(rank(x) + 1)\n" ++
+        "end subroutine\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const program = try parser.parseProgram(arena.allocator(), lines);
+
+    try analyzeProgram(arena.allocator(), program);
+}
+
 test "semantic reuses implicit symbol across repeated references" {
     const testing = std.testing;
     const allocator = testing.allocator;

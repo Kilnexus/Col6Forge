@@ -5,12 +5,14 @@ const constants = @import("../resolve_const.zig");
 const resolve_expr = @import("../resolve_expr.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
 const expr_diagnostics = @import("../expr_diagnostics.zig");
+const actual_keywords = @import("actual_keywords.zig");
 
 pub const CheckError = anyerror;
 
 pub fn checkMaxMinDimArgs(self: *context.Context, name: []const u8, args: []*ast.Expr) CheckError!void {
     if (!isMaxMinDimIntrinsic(name) or args.len < 2) return;
     const dim_arg = args[1];
+    if (isNonDimKeywordActual(self, dim_arg)) return;
     if (exprIsOptionalDummy(self, dim_arg)) {
         return expr_diagnostics.emitExprAssignmentMismatch(self, dim_arg, "must not be OPTIONAL");
     }
@@ -37,6 +39,17 @@ fn isMaxMinDimIntrinsic(name: []const u8) bool {
         std.ascii.eqlIgnoreCase(name, "minloc") or
         std.ascii.eqlIgnoreCase(name, "maxval") or
         std.ascii.eqlIgnoreCase(name, "minval");
+}
+
+fn isNonDimKeywordActual(self: *context.Context, arg: *ast.Expr) bool {
+    if (actual_keywords.exprHasOwnKeyword(self, arg, "mask")) return true;
+    if (actual_keywords.exprHasOwnKeyword(self, arg, "kind")) return true;
+    if (actual_keywords.exprHasOwnKeyword(self, arg, "back")) return true;
+    const source = self.sourceForExpr(arg) orelse ast.SourceRef{};
+    if (!actual_keywords.sourceHasKeywordAssignment(source.text, "mask")) return false;
+    const spec = resolve_expr.exprTypeSpec(self, arg) catch return false;
+    if (spec.lowered_kind == .logical) return true;
+    return false;
 }
 
 fn exprIsOptionalDummy(self: *context.Context, expr: *ast.Expr) bool {

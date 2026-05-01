@@ -717,6 +717,26 @@ test "semantic allows implicit external array and array element sequence actuals
     try analyzeProgram(arena.allocator(), program);
 }
 
+test "semantic accepts maxloc mask keyword on array intrinsic call" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "subroutine s()\n" ++
+        "  integer :: a(3, 4), r(4)\n" ++
+        "  logical :: m(3, 4)\n" ++
+        "  r = maxloc(a, dim = 1, mask = m)\n" ++
+        "end subroutine\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const program = try parser.parseProgram(arena.allocator(), lines);
+
+    try analyzeProgram(arena.allocator(), program);
+}
+
 test "semantic reports implicit external argument-count mismatch with related previous call" {
     const testing = std.testing;
     const allocator = testing.allocator;

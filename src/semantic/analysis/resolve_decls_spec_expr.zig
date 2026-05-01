@@ -6,6 +6,7 @@ const constants = @import("resolve_const.zig");
 const decl_diag = @import("resolve_decls_diag_helpers.zig");
 const decl_scan = @import("decl_scan.zig");
 const resolve_expr = @import("resolve_expr.zig");
+const symbols = @import("../symbol/mod.zig");
 const symbols_mod = @import("resolve_symbols.zig");
 pub fn validateDeclaratorDimensionExprs(self: *context.Context, dims: []*ast.Expr) !void {
     for (dims) |dim_expr| {
@@ -96,18 +97,23 @@ fn validateDimensionExprType(self: *context.Context, expr: *ast.Expr) !void {
         },
         .literal => |lit| {
             if (lit.kind == .assumed_size) return;
-            const spec = try resolve_expr.exprTypeSpec(self, expr);
+            const spec = try resolvedDimensionExprTypeSpec(self, expr);
             if (spec.lowered_kind == .integer) return;
             emitDimensionIntegerTypeDiagnostic(self, expr);
             return error.InvalidArgumentCount;
         },
         else => {
-            const spec = try resolve_expr.exprTypeSpec(self, expr);
+            const spec = try resolvedDimensionExprTypeSpec(self, expr);
             if (spec.lowered_kind == .integer) return;
             emitDimensionIntegerTypeDiagnostic(self, expr);
             return error.InvalidArgumentCount;
         },
     }
+}
+
+fn resolvedDimensionExprTypeSpec(self: *context.Context, expr: *ast.Expr) !symbols.TypeSpec {
+    try resolve_expr.resolveExpr(self, expr);
+    return resolve_expr.exprTypeSpec(self, expr);
 }
 
 fn emitDimensionIntegerTypeDiagnostic(self: *context.Context, expr: *ast.Expr) void {

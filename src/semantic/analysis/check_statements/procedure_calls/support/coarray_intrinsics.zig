@@ -5,6 +5,7 @@ const constants = @import("../../../resolve_const.zig");
 const resolve_expr = @import("../../../resolve_expr.zig");
 const expr_diagnostics = @import("../../../expr_diagnostics.zig");
 const static_shapes = @import("../../static_shapes.zig");
+const actual_keywords = @import("../../actual_keywords.zig");
 
 pub const CheckError = anyerror;
 
@@ -36,13 +37,22 @@ fn checkFindlocMaskArg(self: *context.Context, array_arg: *ast.Expr, mask_arg: *
 }
 
 fn checkLocMaskArgs(self: *context.Context, name: []const u8, args: []*ast.Expr) CheckError!void {
+    const mask_arg = try locMaskArg(self, args) orelse return;
+    const spec = try resolve_expr.exprTypeSpec(self, mask_arg);
+    if (spec.lowered_kind == .logical) return;
+    const message = try std.fmt.allocPrint(self.arena, "'mask' argument of '{s}' intrinsic at (1) must be LOGICAL", .{name});
+    return expr_diagnostics.emitExprInvalidArgument(self, mask_arg, message);
+}
+
+fn locMaskArg(self: *context.Context, args: []*ast.Expr) CheckError!?*ast.Expr {
     for (args) |arg| {
-        if (!exprLineHasKeyword(self, arg, "mask")) continue;
-        const spec = try resolve_expr.exprTypeSpec(self, arg);
-        if (spec.lowered_kind == .logical) return;
-        const message = try std.fmt.allocPrint(self.arena, "'mask' argument of '{s}' intrinsic at (1) must be LOGICAL", .{name});
-        return expr_diagnostics.emitExprInvalidArgument(self, arg, message);
+        if (actual_keywords.exprHasOwnKeyword(self, arg, "mask")) return arg;
     }
+    if (args.len >= 3) return args[2];
+    if (args.len < 2) return null;
+    const spec = try resolve_expr.exprTypeSpec(self, args[1]);
+    if (spec.lowered_kind == .logical) return args[1];
+    return null;
 }
 
 fn checkFindlocDimArg(self: *context.Context, array_arg: *ast.Expr, dim_arg: *ast.Expr) CheckError!void {
@@ -133,17 +143,10 @@ fn constInteger(self: *context.Context, arg: *ast.Expr) ?i64 {
 }
 
 fn exprLineHasKeyword(self: *context.Context, arg: *ast.Expr, keyword: []const u8) bool {
-    if (sourceTextHasKeyword((self.sourceForExpr(arg) orelse ast.SourceRef{}).text, keyword)) return true;
-    return sourceTextHasKeyword((self.current_source orelse ast.SourceRef{}).text, keyword);
+    if (exprSourceHasKeyword(self, arg, keyword)) return true;
+    return actual_keywords.sourceHasKeywordAssignment((self.current_source orelse ast.SourceRef{}).text, keyword);
 }
 
-fn sourceTextHasKeyword(text: []const u8, keyword: []const u8) bool {
-    var start: usize = 0;
-    while (std.ascii.indexOfIgnoreCase(text[start..], keyword)) |rel| {
-        var pos = start + rel + keyword.len;
-        while (pos < text.len and (text[pos] == ' ' or text[pos] == '\t')) : (pos += 1) {}
-        if (pos < text.len and text[pos] == '=') return true;
-        start += rel + keyword.len;
-    }
-    return false;
+fn exprSourceHasKeyword(self: *context.Context, arg: *ast.Expr, keyword: []const u8) bool {
+    return actual_keywords.sourceHasKeywordAssignment((self.sourceForExpr(arg) orelse ast.SourceRef{}).text, keyword);
 }

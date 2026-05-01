@@ -33,8 +33,11 @@ pub fn normalizeFixedFormWithMapMode(
         if (line.len > 0 and line[line.len - 1] == '\r') {
             line = line[0 .. line.len - 1];
         }
+        if (line_no == 1 and std.mem.startsWith(u8, line, "\xEF\xBB\xBF")) {
+            line = line[3..];
+        }
 
-        if (isCommentLine(line)) {
+        if (isCommentLine(line) or isPreprocessorLine(line)) {
             continue;
         }
 
@@ -268,6 +271,11 @@ fn makeTextOwned(allocator: std.mem.Allocator, buffer: *std.array_list.Managed(u
     @memcpy(out, buffer.items);
     buffer.clearRetainingCapacity();
     return out;
+}
+
+fn isPreprocessorLine(line: []const u8) bool {
+    const trimmed = std.mem.trimStart(u8, line, " \t");
+    return trimmed.len != 0 and trimmed[0] == '#';
 }
 
 fn makeSegmentsOwned(
@@ -572,6 +580,22 @@ test "normalizeFixedForm splits semicolon-separated statements" {
     try testing.expectEqualStrings("N = 9", lines[1].text);
     try testing.expectEqual(@as(usize, 7), lines[0].segments[0].column);
     try testing.expectEqual(@as(usize, 15), lines[1].segments[0].column);
+}
+
+test "normalizeFixedForm skips BOM and preprocessor line markers" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const src_text =
+        "\xEF\xBB\xBF      PRINT *, 'A'\n" ++
+        "# 1 \"generated.f\" 1\n" ++
+        "      PRINT *, 'B'\n";
+    const lines = try normalizeFixedForm(allocator, src_text);
+    defer freeLogicalLines(allocator, lines);
+
+    try testing.expectEqual(@as(usize, 2), lines.len);
+    try testing.expectEqualStrings("PRINT *, 'A'", lines[0].text);
+    try testing.expectEqualStrings("PRINT *, 'B'", lines[1].text);
 }
 
 test "normalizeFixedForm joins continuation after label-only initial line" {

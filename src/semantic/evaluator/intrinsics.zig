@@ -4,6 +4,7 @@ const symbols = @import("../symbol/mod.zig");
 const literals = @import("literals.zig");
 const evaluator = @import("../evaluator.zig");
 const eval_mod = @import("mod.zig");
+const array_reductions = @import("intrinsics/array_reductions.zig");
 
 const ConstValue = symbols.ConstValue;
 const ExprMeasureKind = evaluator.ExprMeasureKind;
@@ -24,6 +25,8 @@ const ConstCallKind = enum {
     dpmpar,
     min,
     max,
+    minval,
+    maxval,
     selected_real_kind,
     selected_int_kind,
     selected_char_kind,
@@ -65,6 +68,8 @@ const ConstCallMap = std.StaticStringMap(ConstCallKind).initComptime(.{
     .{ "DPMPAR", .dpmpar },
     .{ "MIN", .min },
     .{ "MAX", .max },
+    .{ "MINVAL", .minval },
+    .{ "MAXVAL", .maxval },
     .{ "SELECTED_REAL_KIND", .selected_real_kind },
     .{ "SELECTED_INT_KIND", .selected_int_kind },
     .{ "SELECTED_CHAR_KIND", .selected_char_kind },
@@ -205,6 +210,8 @@ pub fn evalConstCall(
         },
         .min => return evalConstMinMax(call.args, resolver, eval_const_fn, true),
         .max => return evalConstMinMax(call.args, resolver, eval_const_fn, false),
+        .minval => return array_reductions.evalConstMinMaxVal(call.args, resolver, eval_const_fn, true),
+        .maxval => return array_reductions.evalConstMinMaxVal(call.args, resolver, eval_const_fn, false),
         .selected_real_kind => {
             if (call.args.len == 0 or call.args.len > 2) return null;
             const precision = (try eval_const_fn(call.args[0], resolver)) orelse return null;

@@ -126,12 +126,14 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "MVBITS", Arity{ .min = 5, .max = 5 } },
     .{ "MAX", Arity{ .min = 2, .max = null } },
     .{ "MAXLOC", Arity{ .min = 1, .max = 5 } },
+    .{ "MAXVAL", Arity{ .min = 1, .max = 3 } },
     .{ "MAX0", Arity{ .min = 2, .max = null } },
     .{ "MAX1", Arity{ .min = 2, .max = null } },
     .{ "MERGE", Arity{ .min = 3, .max = 3 } },
     .{ "MERGE_BITS", Arity{ .min = 3, .max = 3 } },
     .{ "MIN", Arity{ .min = 2, .max = null } },
     .{ "MINLOC", Arity{ .min = 1, .max = 5 } },
+    .{ "MINVAL", Arity{ .min = 1, .max = 3 } },
     .{ "MIN0", Arity{ .min = 2, .max = null } },
     .{ "MIN1", Arity{ .min = 2, .max = null } },
     .{ "MOD", Arity{ .min = 2, .max = 2 } },
@@ -227,5 +229,6 @@ test "intrinsic lookup is case-insensitive" {
     try testing.expectEqual(@as(?Arity, .{ .min = 2, .max = 4 }), arity("eoshift"));
     try testing.expectEqual(@as(?Arity, .{ .min = 1, .max = 5 }), arity("execute_command_line"));
     try testing.expectEqual(@as(?Arity, .{ .min = 1, .max = 5 }), arity("maxloc"));
+    try testing.expectEqual(@as(?Arity, .{ .min = 1, .max = 3 }), arity("minval"));
     try testing.expectEqual(@as(?Arity, null), arity("not_an_intrinsic"));
 }

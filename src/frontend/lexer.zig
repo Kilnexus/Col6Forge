@@ -162,6 +162,10 @@ fn lexLogicalLineImpl(
     const text = line.text;
     var i: usize = 0;
     while (i < text.len) {
+        if (i == 0 and std.mem.startsWith(u8, text, "\xEF\xBB\xBF")) {
+            i += 3;
+            continue;
+        }
         const ch = text[i];
         if (ch == ' ' or ch == '\t') {
             i += 1;

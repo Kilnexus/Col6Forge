@@ -33,6 +33,22 @@ test "normalizeFreeForm strips ! comments outside strings" {
     try testing.expectEqualStrings("b = '!'", lines[1].text);
 }
 
+test "normalizeFreeForm skips BOM and preprocessor line markers" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const src_text =
+        "\xEF\xBB\xBFprint *, 'A'\n" ++
+        "# 123 \"generated.f90\"\n" ++
+        "print *, 'B'\n";
+    const lines = try free_form.normalizeFreeForm(allocator, src_text);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    try testing.expectEqual(@as(usize, 2), lines.len);
+    try testing.expectEqualStrings("print *, 'A'", lines[0].text);
+    try testing.expectEqualStrings("print *, 'B'", lines[1].text);
+}
+
 test "normalizeFreeForm preserves GCC NO_ARG_CHECK directive lines" {
     const testing = std.testing;
     const allocator = testing.allocator;

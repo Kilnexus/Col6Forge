@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../../../../ast/nodes.zig");
 const logical_line = @import("../../../logical_line.zig");
 const context = @import("../../token_stream.zig");
+const decl_declarators = @import("../../decl/declarators.zig");
 const decl_parser = @import("../../decl/mod.zig");
 const expr = @import("../../expr.zig");
 const control_flow = @import("../control_flow.zig");
@@ -220,6 +221,9 @@ pub fn parseActionStmtNode(
                     _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
                     result_name = lp.readName(arena) orelse return error.MissingName;
                     _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+                }
+                if (lp.consumeKeyword("BIND")) {
+                    _ = try decl_declarators.parseBindSpec(lp, arena);
                 }
                 return .{
                     .entry = .{

@@ -30,11 +30,14 @@ pub fn normalizeFreeFormWithMapMode(
     var it = std.mem.splitScalar(u8, contents, '\n');
     var line_no: usize = 1;
     while (it.next()) |raw_line| : (line_no += 1) {
-        const line = predicates.trimCr(raw_line);
+        var line = predicates.trimCr(raw_line);
+        if (line_no == 1 and std.mem.startsWith(u8, line, "\xEF\xBB\xBF")) {
+            line = line[3..];
+        }
         const code_no_comment = predicates.stripInlineComment(line);
         const trimmed = std.mem.trim(u8, code_no_comment, " \t");
 
-        if (trimmed.len == 0) {
+        if (trimmed.len == 0 or trimmed[0] == '#') {
             if (in_stmt and !continued) {
                 try flushLogicalLine(allocator, &list, &buffer, &segments, stmt_start, stmt_end, coarse_source_map, &kind_state);
                 in_stmt = false;

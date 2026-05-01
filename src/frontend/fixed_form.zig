@@ -56,7 +56,7 @@ pub fn normalizeFixedFormWithMapMode(
                         current_start,
                         text_owned.len,
                     );
-                    try list.append(.{
+                    try appendLogicalLineSplitOnSemicolons(allocator, &list, .{
                         .label = current_label,
                         .text = text_owned,
                         .span = .{ .start_line = current_start, .end_line = current_end },
@@ -81,7 +81,7 @@ pub fn normalizeFixedFormWithMapMode(
                     current_start,
                     text_owned.len,
                 );
-                try list.append(.{
+                try appendLogicalLineSplitOnSemicolons(allocator, &list, .{
                     .label = current_label,
                     .text = text_owned,
                     .span = .{ .start_line = current_start, .end_line = current_end },
@@ -104,7 +104,7 @@ pub fn normalizeFixedFormWithMapMode(
                     current_start,
                     text_owned.len,
                 );
-                try list.append(.{
+                try appendLogicalLineSplitOnSemicolons(allocator, &list, .{
                     .label = current_label,
                     .text = text_owned,
                     .span = .{ .start_line = current_start, .end_line = current_end },
@@ -143,7 +143,7 @@ pub fn normalizeFixedFormWithMapMode(
             current_start,
             text_owned.len,
         );
-        try list.append(.{
+        try appendLogicalLineSplitOnSemicolons(allocator, &list, .{
             .label = current_label,
             .text = text_owned,
             .span = .{ .start_line = current_start, .end_line = current_end },
@@ -152,6 +152,115 @@ pub fn normalizeFixedFormWithMapMode(
     }
 
     return list.toOwnedSlice();
+}
+
+fn appendLogicalLineSplitOnSemicolons(
+    allocator: std.mem.Allocator,
+    list: *std.array_list.Managed(LogicalLine),
+    line: LogicalLine,
+) !void {
+    if (semicolonOutsideStrings(line.text) == null) {
+        try list.append(line);
+        return;
+    }
+
+    var pending_label = line.label;
+    var part_start: usize = 0;
+    var i: usize = 0;
+    while (i <= line.text.len) {
+        const at_end = i == line.text.len;
+        if (!at_end and line.text[i] != ';') {
+            i += 1;
+            continue;
+        }
+        if (!at_end and !semicolonAtIndexOutsideStrings(line.text, i)) {
+            i += 1;
+            continue;
+        }
+
+        const trimmed = trimRange(line.text, part_start, i);
+        if (trimmed.end > trimmed.start) {
+            const text = try allocator.dupe(u8, line.text[trimmed.start..trimmed.end]);
+            const split_segments = try sliceSegmentsForRange(allocator, line.segments, trimmed.start, trimmed.end);
+            try list.append(.{
+                .label = pending_label,
+                .text = text,
+                .span = line.span,
+                .segments = split_segments,
+            });
+            pending_label = null;
+        }
+        part_start = i + 1;
+        i += 1;
+    }
+
+    if (pending_label) |label| allocator.free(label);
+    allocator.free(line.text);
+    allocator.free(line.segments);
+}
+
+fn trimRange(text: []const u8, start: usize, end: usize) struct { start: usize, end: usize } {
+    var trimmed_start = start;
+    var trimmed_end = end;
+    while (trimmed_start < trimmed_end and (text[trimmed_start] == ' ' or text[trimmed_start] == '\t')) {
+        trimmed_start += 1;
+    }
+    while (trimmed_end > trimmed_start and (text[trimmed_end - 1] == ' ' or text[trimmed_end - 1] == '\t')) {
+        trimmed_end -= 1;
+    }
+    return .{ .start = trimmed_start, .end = trimmed_end };
+}
+
+fn sliceSegmentsForRange(
+    allocator: std.mem.Allocator,
+    segments: []const Segment,
+    start: usize,
+    end: usize,
+) ![]Segment {
+    var out = std.array_list.Managed(Segment).init(allocator);
+    var offset: usize = 0;
+    for (segments) |segment| {
+        const segment_start = offset;
+        const segment_end = offset + segment.length;
+        offset = segment_end;
+        if (segment_end <= start or segment_start >= end) continue;
+
+        const overlap_start = @max(start, segment_start);
+        const overlap_end = @min(end, segment_end);
+        try out.append(.{
+            .line = segment.line,
+            .column = segment.column + (overlap_start - segment_start),
+            .length = overlap_end - overlap_start,
+        });
+    }
+    return out.toOwnedSlice();
+}
+
+fn semicolonOutsideStrings(text: []const u8) ?usize {
+    var i: usize = 0;
+    while (i < text.len) : (i += 1) {
+        if (text[i] == ';' and semicolonAtIndexOutsideStrings(text, i)) return i;
+    }
+    return null;
+}
+
+fn semicolonAtIndexOutsideStrings(text: []const u8, index: usize) bool {
+    var quote: ?u8 = null;
+    var i: usize = 0;
+    while (i < index) : (i += 1) {
+        const current_quote = quote orelse {
+            if (text[i] == '\'' or text[i] == '"') quote = text[i];
+            continue;
+        };
+        if (text[i] == current_quote) {
+            if (i + 1 < text.len and text[i + 1] == current_quote) {
+                i += 1;
+                continue;
+            }
+            quote = null;
+        }
+    }
+    return quote == null;
 }
 
 fn makeTextOwned(allocator: std.mem.Allocator, buffer: *std.array_list.Managed(u8)) ![]u8 {
@@ -448,6 +557,21 @@ test "normalizeFixedForm joins continuations and preserves labels" {
     try testing.expectEqualStrings("CONTINUE", lines[1].text);
     try testing.expectEqual(@as(usize, 5), lines[1].span.start_line);
     try testing.expectEqual(@as(usize, 5), lines[1].span.end_line);
+}
+
+test "normalizeFixedForm splits semicolon-separated statements" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const src_text = "      I = 0 ; N = 9\n";
+    const lines = try normalizeFixedForm(allocator, src_text);
+    defer freeLogicalLines(allocator, lines);
+
+    try testing.expectEqual(@as(usize, 2), lines.len);
+    try testing.expectEqualStrings("I = 0", lines[0].text);
+    try testing.expectEqualStrings("N = 9", lines[1].text);
+    try testing.expectEqual(@as(usize, 7), lines[0].segments[0].column);
+    try testing.expectEqual(@as(usize, 15), lines[1].segments[0].column);
 }
 
 test "normalizeFixedForm joins continuation after label-only initial line" {

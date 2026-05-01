@@ -22,6 +22,7 @@ pub const TokenKind = enum {
     colon,
     percent,
     equals,
+    less,
     greater,
     plus,
     minus,
@@ -128,6 +129,7 @@ pub fn tokenKindName(kind: TokenKind) []const u8 {
         .colon => "colon",
         .percent => "percent",
         .equals => "equals",
+        .less => "less",
         .greater => "greater",
         .plus => "plus",
         .minus => "minus",
@@ -307,6 +309,10 @@ fn lexLogicalLineImpl(
             },
             '=' => {
                 try tokens.append(makeToken(line, .equals, i, i + 1));
+                i += 1;
+            },
+            '<' => {
+                try tokens.append(makeToken(line, .less, i, i + 1));
                 i += 1;
             },
             '>' => {

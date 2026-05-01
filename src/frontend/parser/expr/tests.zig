@@ -115,6 +115,27 @@ test "parseExpr handles slash-equals relational operator" {
     }
 }
 
+test "parseExpr handles angle relational operators" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source = "      A < B\n";
+    const lines = try fixed_form.normalizeFixedForm(allocator, source);
+    defer fixed_form.freeLogicalLines(allocator, lines);
+    const tokens = try lexer.lexLogicalLine(allocator, lines[0]);
+    defer allocator.free(tokens);
+    var lp = LineParser.init(lines[0], tokens);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const node = try parseExpr(&lp, arena.allocator(), 0);
+
+    switch (node.*) {
+        .binary => |bin| try testing.expectEqual(BinaryOp.lt, bin.op),
+        else => return error.UnexpectedToken,
+    }
+}
+
 test "parseExpr handles dim-range arguments in subscripts" {
     const testing = std.testing;
     const allocator = testing.allocator;

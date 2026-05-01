@@ -215,6 +215,18 @@ pub fn peekBinaryOp(lp: LineParser) ?BinOpInfo {
             }
             return null;
         },
+        .less => {
+            if (lp.index + 1 < lp.tokens.len and lp.tokens[lp.index + 1].kind == .equals) {
+                return .{ .op = .le, .prec = prec_rel, .right_assoc = false, .token_count = 2 };
+            }
+            return .{ .op = .lt, .prec = prec_rel, .right_assoc = false, .token_count = 1 };
+        },
+        .greater => {
+            if (lp.index + 1 < lp.tokens.len and lp.tokens[lp.index + 1].kind == .equals) {
+                return .{ .op = .ge, .prec = prec_rel, .right_assoc = false, .token_count = 2 };
+            }
+            return .{ .op = .gt, .prec = prec_rel, .right_assoc = false, .token_count = 1 };
+        },
         .plus => return .{ .op = .add, .prec = prec_add, .right_assoc = false, .token_count = 1 },
         .minus => return .{ .op = .sub, .prec = prec_add, .right_assoc = false, .token_count = 1 },
         .star => return .{ .op = .mul, .prec = prec_mul, .right_assoc = false, .token_count = 1 },

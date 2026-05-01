@@ -64,10 +64,23 @@ pub fn formalRequiredElementCount(formal: context.Context.ProcedureSig.ArgSig) ?
     for (formal.shape_signature) |extent_text| {
         const trimmed = std.mem.trim(u8, extent_text, " \t");
         if (trimmed.len == 0 or std.mem.eql(u8, trimmed, ":")) return null;
-        const extent = std.fmt.parseInt(usize, trimmed, 10) catch return null;
+        const extent = parseExplicitShapeExtent(trimmed) orelse return null;
         total = std.math.mul(usize, total, extent) catch return null;
     }
     return total;
+}
+
+fn parseExplicitShapeExtent(text: []const u8) ?usize {
+    if (std.mem.indexOfScalar(u8, text, ':')) |colon| {
+        const lower_text = std.mem.trim(u8, text[0..colon], " \t");
+        const upper_text = std.mem.trim(u8, text[colon + 1 ..], " \t");
+        if (lower_text.len == 0 or upper_text.len == 0) return null;
+        const lower = std.fmt.parseInt(i64, lower_text, 10) catch return null;
+        const upper = std.fmt.parseInt(i64, upper_text, 10) catch return null;
+        if (upper < lower) return 0;
+        return std.math.cast(usize, upper - lower + 1) orelse null;
+    }
+    return std.fmt.parseInt(usize, text, 10) catch null;
 }
 
 fn actualWholeArrayElementCount(self: *context.Context, expr: *ast.Expr) ?usize {

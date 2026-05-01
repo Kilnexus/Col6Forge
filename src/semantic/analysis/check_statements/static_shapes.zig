@@ -190,15 +190,22 @@ fn staticShapeForSubscript(
 
     var rank: usize = 0;
     for (call.args) |arg| {
-        if (arg.* == .dim_range) rank += 1;
+        if (arg.* == .dim_range or resolve_expr.exprRank(self, arg) > 0) rank += 1;
     }
     if (rank == 0) return null;
 
     const out = self.arena.alloc(i64, rank) catch return null;
     var out_idx: usize = 0;
     for (call.args) |arg| {
-        if (arg.* != .dim_range) continue;
-        out[out_idx] = staticDimExtent(self, arg) orelse return null;
+        if (arg.* == .dim_range) {
+            out[out_idx] = staticDimExtent(self, arg) orelse return null;
+        } else if (resolve_expr.exprRank(self, arg) > 0) {
+            const subscript_shape = staticShapeForExpr(self, arg) orelse return null;
+            if (subscript_shape.len != 1) return null;
+            out[out_idx] = subscript_shape[0];
+        } else {
+            continue;
+        }
         out_idx += 1;
     }
     return out;

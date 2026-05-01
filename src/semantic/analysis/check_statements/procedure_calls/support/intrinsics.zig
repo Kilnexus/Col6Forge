@@ -23,6 +23,7 @@ const procedure_size = @import("procedure_size.zig");
 const present_intrinsic = @import("present_intrinsic.zig");
 const shift_intrinsics = @import("shift_intrinsics.zig");
 const coarray_intrinsics = @import("coarray_intrinsics.zig");
+const mvbits_constraints = @import("mvbits_constraints.zig");
 pub const CheckError = anyerror;
 const exprIsVariableDefinitionActual = procedure_call_diagnostics.exprIsVariableDefinitionActual;
 pub fn checkIntrinsicCallConstraintsForCallArgs(
@@ -656,6 +657,8 @@ fn checkMoveAllocCallConstraints(self: *context.Context, args: []const ast.CallA
 }
 
 fn checkMvbitsCallConstraints(self: *context.Context, args: []const ast.CallArg) CheckError!void {
+    try mvbits_constraints.checkShapeConformance(self, args);
+
     const from = nthOrKeywordActual(args, 0, "from") orelse return;
     const frompos = nthOrKeywordActual(args, 1, "frompos") orelse return;
     const len = nthOrKeywordActual(args, 2, "len") orelse return;

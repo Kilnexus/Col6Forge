@@ -143,12 +143,14 @@ fn exprRootDims(self: *context.Context, expr: *ast.Expr) ?[]const *ast.Expr {
     return switch (expr.*) {
         .identifier => |name| blk: {
             const idx = resolve_symbols.findSymbolIndex(self, name) orelse break :blk null;
+            if (self.symbols.items[idx].kind == .parameter) break :blk null;
             const dims = self.symbols.items[idx].dims;
             if (!hasAssumedSizeDims(dims)) break :blk null;
             break :blk dims;
         },
         .call_or_subscript => |call| blk: {
             const idx = resolve_symbols.findSymbolIndex(self, call.name) orelse break :blk null;
+            if (self.symbols.items[idx].kind == .parameter) break :blk null;
             const kind = self.ref_kind_index.get(@intFromPtr(expr)) orelse
                 (if (self.symbols.items[idx].dims.len > 0) symbols.ResolvedRefKind.subscript else .call);
             if (kind != .subscript) break :blk null;

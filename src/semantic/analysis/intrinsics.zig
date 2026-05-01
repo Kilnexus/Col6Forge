@@ -10,7 +10,7 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "ACOS", Arity{ .min = 1, .max = 1 } },
     .{ "ACHAR", Arity{ .min = 1, .max = 2 } },
     .{ "AIMAG", Arity{ .min = 1, .max = 1 } },
-    .{ "AINT", Arity{ .min = 1, .max = 1 } },
+    .{ "AINT", Arity{ .min = 1, .max = 2 } },
     .{ "ALL", Arity{ .min = 1, .max = 2 } },
     .{ "ALLOCATED", Arity{ .min = 1, .max = 1 } },
     .{ "ALOG", Arity{ .min = 1, .max = 1 } },
@@ -20,8 +20,8 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "AMIN0", Arity{ .min = 2, .max = null } },
     .{ "AMIN1", Arity{ .min = 2, .max = null } },
     .{ "AMOD", Arity{ .min = 2, .max = 2 } },
-    .{ "ANINT", Arity{ .min = 1, .max = 1 } },
-    .{ "ANY", Arity{ .min = 1, .max = 1 } },
+    .{ "ANINT", Arity{ .min = 1, .max = 2 } },
+    .{ "ANY", Arity{ .min = 1, .max = 2 } },
     .{ "AND", Arity{ .min = 2, .max = 2 } },
     .{ "ASSOCIATED", Arity{ .min = 1, .max = 2 } },
     .{ "PRESENT", Arity{ .min = 1, .max = 1 } },
@@ -84,7 +84,8 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "DTAN", Arity{ .min = 1, .max = 1 } },
     .{ "DTANH", Arity{ .min = 1, .max = 1 } },
     .{ "EPSILON", Arity{ .min = 1, .max = 1 } },
-    .{ "EOSHIFT", Arity{ .min = 2, .max = 3 } },
+    .{ "EOSHIFT", Arity{ .min = 2, .max = 4 } },
+    .{ "EXECUTE_COMMAND_LINE", Arity{ .min = 1, .max = 5 } },
     .{ "EXP", Arity{ .min = 1, .max = 1 } },
     .{ "EXTENDS_TYPE_OF", Arity{ .min = 2, .max = 2 } },
     .{ "ETIME", Arity{ .min = 1, .max = 2 } },
@@ -124,17 +125,17 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "MOVE_ALLOC", Arity{ .min = 2, .max = 4 } },
     .{ "MVBITS", Arity{ .min = 5, .max = 5 } },
     .{ "MAX", Arity{ .min = 2, .max = null } },
-    .{ "MAXLOC", Arity{ .min = 1, .max = 4 } },
+    .{ "MAXLOC", Arity{ .min = 1, .max = 5 } },
     .{ "MAX0", Arity{ .min = 2, .max = null } },
     .{ "MAX1", Arity{ .min = 2, .max = null } },
     .{ "MERGE", Arity{ .min = 3, .max = 3 } },
     .{ "MERGE_BITS", Arity{ .min = 3, .max = 3 } },
     .{ "MIN", Arity{ .min = 2, .max = null } },
-    .{ "MINLOC", Arity{ .min = 1, .max = 4 } },
+    .{ "MINLOC", Arity{ .min = 1, .max = 5 } },
     .{ "MIN0", Arity{ .min = 2, .max = null } },
     .{ "MIN1", Arity{ .min = 2, .max = null } },
     .{ "MOD", Arity{ .min = 2, .max = 2 } },
-    .{ "NINT", Arity{ .min = 1, .max = 1 } },
+    .{ "NINT", Arity{ .min = 1, .max = 2 } },
     .{ "OR", Arity{ .min = 2, .max = 2 } },
     .{ "PACK", Arity{ .min = 2, .max = 3 } },
     .{ "RAND", Arity{ .min = 0, .max = 1 } },
@@ -145,7 +146,7 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "SELECTED_CHAR_KIND", Arity{ .min = 1, .max = 1 } },
     .{ "SELECTED_INT_KIND", Arity{ .min = 1, .max = 1 } },
     .{ "SELECTED_REAL_KIND", Arity{ .min = 1, .max = 2 } },
-    .{ "SHAPE", Arity{ .min = 1, .max = 1 } },
+    .{ "SHAPE", Arity{ .min = 1, .max = 2 } },
     .{ "SIZE", Arity{ .min = 1, .max = 3 } },
     .{ "SIZEOF", Arity{ .min = 1, .max = 1 } },
     .{ "C_SIZEOF", Arity{ .min = 1, .max = 1 } },
@@ -222,5 +223,9 @@ test "intrinsic lookup is case-insensitive" {
     try testing.expectEqual(@as(?Arity, .{ .min = 2, .max = 2 }), arity("same_type_as"));
     try testing.expectEqual(@as(?Arity, .{ .min = 2, .max = 2 }), arity("extends_type_of"));
     try testing.expectEqual(@as(?Arity, .{ .min = 0, .max = 1 }), arity("rand"));
+    try testing.expectEqual(@as(?Arity, .{ .min = 1, .max = 2 }), arity("nint"));
+    try testing.expectEqual(@as(?Arity, .{ .min = 2, .max = 4 }), arity("eoshift"));
+    try testing.expectEqual(@as(?Arity, .{ .min = 1, .max = 5 }), arity("execute_command_line"));
+    try testing.expectEqual(@as(?Arity, .{ .min = 1, .max = 5 }), arity("maxloc"));
     try testing.expectEqual(@as(?Arity, null), arity("not_an_intrinsic"));
 }

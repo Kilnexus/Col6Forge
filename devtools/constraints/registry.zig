@@ -7,7 +7,9 @@ pub const file_rules =
     rules.legacy_calls.file_rules ++
     rules.usage.file_rules ++
     rules.imports.file_rules ++
-    rules.ownership.file_rules;
+    rules.ownership.file_rules ++
+    rules.gcc_hacks.file_rules ++
+    rules.semantic_entries.file_rules;
 
 pub const project_rules = rules.project.project_rules;
 
@@ -92,7 +94,7 @@ pub fn isAllowedCompatFile(rel_path: []const u8) bool {
 }
 
 pub fn ruleAppliesToFile(rule: model.AuditRule, rel_path: []const u8, domain: model.SourceDomain) bool {
-    if (rule.exclude_tests and std.mem.indexOf(u8, rel_path, "/tests/") != null) return false;
+    if (rule.exclude_tests and isTestPath(rel_path)) return false;
     for (rule.excluded_exact_paths) |excluded| {
         if (std.mem.eql(u8, rel_path, excluded)) return false;
     }
@@ -104,6 +106,12 @@ pub fn ruleAppliesToFile(rule: model.AuditRule, rel_path: []const u8, domain: mo
         .prefix => |prefix| std.mem.startsWith(u8, rel_path, prefix),
         .domain => |expected| expected == domain,
     };
+}
+
+fn isTestPath(rel_path: []const u8) bool {
+    return std.mem.indexOf(u8, rel_path, "/tests/") != null or
+        std.mem.endsWith(u8, rel_path, "/tests.zig") or
+        std.mem.endsWith(u8, rel_path, "_tests.zig");
 }
 
 test "allowed compat file is exempt" {
@@ -141,4 +149,11 @@ test "prefix exclusions suppress otherwise matching rules" {
 
 test "registry validates" {
     try validateRules();
+}
+
+test "test path detection covers file and folder styles" {
+    try std.testing.expect(isTestPath("src/frontend/parser/root/tests.zig"));
+    try std.testing.expect(isTestPath("src/semantic/tests/calls.zig"));
+    try std.testing.expect(isTestPath("src/semantic/analysis/mod_regression_tests.zig"));
+    try std.testing.expect(!isTestPath("src/semantic/analysis/resolve_expr.zig"));
 }

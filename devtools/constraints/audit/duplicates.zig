@@ -550,26 +550,24 @@ test "finds duplicate clusters across files" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.makePath("src/a");
-    try tmp.dir.makePath("src/b");
-    try tmp.dir.writeFile(.{
+    try tmp.dir.createDirPath(fs_compat.defaultIo(), "src/a");
+    try tmp.dir.createDirPath(fs_compat.defaultIo(), "src/b");
+    try tmp.dir.writeFile(fs_compat.defaultIo(), .{
         .sub_path = "src/a/one.zig",
-        .data =
-            "fn alpha(x: i32) i32 {\n" ++
+        .data = "fn alpha(x: i32) i32 {\n" ++
             "    const value = x + 1;\n" ++
             "    return value;\n" ++
             "}\n",
     });
-    try tmp.dir.writeFile(.{
+    try tmp.dir.writeFile(fs_compat.defaultIo(), .{
         .sub_path = "src/b/two.zig",
-        .data =
-            "fn beta(y: i32) i32 {\n" ++
+        .data = "fn beta(y: i32) i32 {\n" ++
             "    const other = y + 2;\n" ++
             "    return other;\n" ++
             "}\n",
     });
 
-    const real_src = try tmp.dir.realpathAlloc(std.testing.allocator, "src");
+    const real_src = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/src", .{&tmp.sub_path});
     defer std.testing.allocator.free(real_src);
 
     const clusters = try findDuplicateClusters(std.testing.allocator, real_src, 1);
@@ -586,26 +584,24 @@ test "AST mode finds duplicate clusters across files" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.makePath("src/a");
-    try tmp.dir.makePath("src/b");
-    try tmp.dir.writeFile(.{
+    try tmp.dir.createDirPath(fs_compat.defaultIo(), "src/a");
+    try tmp.dir.createDirPath(fs_compat.defaultIo(), "src/b");
+    try tmp.dir.writeFile(fs_compat.defaultIo(), .{
         .sub_path = "src/a/one.zig",
-        .data =
-            "fn alpha(x: i32) i32 {\n" ++
+        .data = "fn alpha(x: i32) i32 {\n" ++
             "    const value = x + 1;\n" ++
             "    return value;\n" ++
             "}\n",
     });
-    try tmp.dir.writeFile(.{
+    try tmp.dir.writeFile(fs_compat.defaultIo(), .{
         .sub_path = "src/b/two.zig",
-        .data =
-            "fn beta(y: i32) i32 {\n" ++
+        .data = "fn beta(y: i32) i32 {\n" ++
             "    const other = y + 7;\n" ++
             "    return other;\n" ++
             "}\n",
     });
 
-    const real_src = try tmp.dir.realpathAlloc(std.testing.allocator, "src");
+    const real_src = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/src", .{&tmp.sub_path});
     defer std.testing.allocator.free(real_src);
 
     const clusters = try findDuplicateClustersWithMode(std.testing.allocator, real_src, 1, .ast);

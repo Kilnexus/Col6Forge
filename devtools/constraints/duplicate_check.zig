@@ -63,15 +63,19 @@ fn runAdvisorySnapshot(allocator: std.mem.Allocator) !void {
     }
 
     std.log.info(
-        "duplicate advisory snapshot: {d} current clusters, root={s}, min_normalized_len={d}, fingerprint={s}",
-        .{ clusters.len, baseline.root, baseline.min_normalized_len, @tagName(advisory_mode) },
+        "duplicate advisory snapshot: {d} current clusters, baseline={d}, root={s}, min_normalized_len={d}, fingerprint={s}",
+        .{ clusters.len, baseline.advisory_baseline_cluster_count, baseline.root, baseline.min_normalized_len, @tagName(advisory_mode) },
     );
 
     const top = @min(baseline.advisory_top_clusters, clusters.len);
     for (clusters[0..top], 0..) |cluster, idx| {
+        const status = if (idx < baseline.advisory_top_baseline.len) blk: {
+            const entry = baseline.advisory_top_baseline[idx];
+            break :blk if (entry.body_hash == cluster.body_hash and entry.max_members >= cluster.members.len) "stable" else "changed";
+        } else "new";
         std.log.info(
-            "  advisory cluster {d}: body_hash=0x{x}, members={d}, normalized_len={d}",
-            .{ idx + 1, cluster.body_hash, cluster.members.len, cluster.normalized_len },
+            "  advisory cluster {d}: body_hash=0x{x}, members={d}, normalized_len={d}, status={s}",
+            .{ idx + 1, cluster.body_hash, cluster.members.len, cluster.normalized_len, status },
         );
     }
 }

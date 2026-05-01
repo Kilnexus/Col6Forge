@@ -81,9 +81,19 @@ pub fn main(init: std.process.Init) !void {
         allocator.free(clusters);
     }
 
+    const advisory_clusters: []duplicates.Cluster = if (advisory_fingerprint_mode) |mode|
+        try duplicates.findDuplicateClustersWithMode(allocator, root, min_normalized_len, mode)
+    else
+        try allocator.alloc(duplicates.Cluster, 0);
+    defer {
+        for (advisory_clusters) |*cluster| cluster.deinit(allocator);
+        allocator.free(advisory_clusters);
+    }
+
     const rendered = try renderBaseline(
         allocator,
         clusters,
+        advisory_clusters,
         root,
         min_normalized_len,
         fingerprint_mode,
@@ -115,6 +125,7 @@ pub fn main(init: std.process.Init) !void {
 fn renderBaseline(
     allocator: std.mem.Allocator,
     clusters: []const duplicates.Cluster,
+    advisory_clusters: []const duplicates.Cluster,
     root: []const u8,
     min_normalized_len: usize,
     fingerprint_mode: duplicates.FingerprintMode,
@@ -138,6 +149,24 @@ fn renderBaseline(
         try writer.writeAll("pub const advisory_fingerprint_mode: ?duplicates.FingerprintMode = null;\n");
     }
     try writer.print("pub const advisory_top_clusters: usize = {d};\n\n", .{advisory_top_clusters});
+    try writer.print("pub const advisory_baseline_cluster_count: usize = {d};\n\n", .{advisory_clusters.len});
+    try writer.writeAll(
+        \\pub const AdvisoryCluster = struct {
+        \\    body_hash: u64,
+        \\    max_members: usize,
+        \\    normalized_len: usize,
+        \\};
+        \\
+        \\pub const advisory_top_baseline = [_]AdvisoryCluster{
+        \\
+    );
+    for (advisory_clusters[0..@min(advisory_top_clusters, advisory_clusters.len)]) |cluster| {
+        try writer.print(
+            "    .{{ .body_hash = 0x{x}, .max_members = {d}, .normalized_len = {d} }},\n",
+            .{ cluster.body_hash, cluster.members.len, cluster.normalized_len },
+        );
+    }
+    try writer.writeAll("};\n\n");
     try writer.writeAll(
         \\pub const AllowedCluster = struct {
         \\    body_hash: u64,

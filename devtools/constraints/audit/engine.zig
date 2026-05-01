@@ -87,6 +87,11 @@ const CombinedSymbolIndex = struct {
         };
     }
 
+    fn containsTestBlockIndex(self: CombinedSymbolIndex, idx: usize) bool {
+        const index = self.ast_source orelse return false;
+        return index.containsTestBlockIndex(idx);
+    }
+
     fn findAstFunctionCall(self: CombinedSymbolIndex, symbol_name: []const u8) ?usize {
         const index = self.ast_source orelse return null;
         return index.symbols.findFunctionCall(symbol_name);
@@ -205,7 +210,7 @@ fn applyFileRule(
     switch (rule.kind) {
         .forbidden_text => {
             const needle = rule.needle orelse return error.AuditRuleMissingNeedle;
-            if (std.mem.indexOf(u8, text, needle)) |idx| {
+            if (findForbiddenText(rule, text, needle, symbol_index)) |idx| {
                 reportViolation(rel_path, idx, text, rule.id, rule.title, needle);
                 failures.* += 1;
             }
@@ -245,6 +250,21 @@ fn applyFileRule(
         .bare_error_code_literal => scanBareErrorCodeLiterals(rule, rel_path, text, failures),
         .error_catalog_consistency => return error.InvalidFileRuleKind,
     }
+}
+
+fn findForbiddenText(
+    rule: model.AuditRule,
+    text: []const u8,
+    needle: []const u8,
+    symbol_index: CombinedSymbolIndex,
+) ?usize {
+    var cursor: usize = 0;
+    while (std.mem.indexOf(u8, text[cursor..], needle)) |relative_idx| {
+        const idx = cursor + relative_idx;
+        if (!rule.exclude_tests or !symbol_index.containsTestBlockIndex(idx)) return idx;
+        cursor = idx + needle.len;
+    }
+    return null;
 }
 
 fn applyOwnedSymbolUsage(

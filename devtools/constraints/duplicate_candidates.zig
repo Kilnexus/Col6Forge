@@ -95,10 +95,12 @@ pub fn main(init: std.process.Init) !void {
         if (!clusterMatchesFilters(cluster, selected_domain, selected_path_prefix)) continue;
         const label_buf = try clusterDomainLabel(allocator, cluster);
         defer allocator.free(label_buf);
+        const owner_candidate = try renderOwnerCandidate(allocator, cluster);
+        defer allocator.free(owner_candidate);
         printed += 1;
         std.log.info(
-            "cluster {d}: members={d}, normalized_len={d}, domains={s}",
-            .{ printed, cluster.members.len, cluster.normalized_len, label_buf },
+            "cluster {d}: members={d}, normalized_len={d}, domains={s}, owner_candidate={s}",
+            .{ printed, cluster.members.len, cluster.normalized_len, label_buf, owner_candidate },
         );
         for (cluster.members) |member| {
             std.log.info("  - {s}:{d} fn {s}", .{ member.path, member.line, member.name });
@@ -168,6 +170,78 @@ fn clusterDomainLabel(allocator: std.mem.Allocator, cluster: duplicates.Cluster)
     return std.mem.join(allocator, ",", parts.items);
 }
 
+fn renderOwnerCandidate(allocator: std.mem.Allocator, cluster: duplicates.Cluster) ![]u8 {
+    if (clusterDomainCount(cluster) > 1) {
+        return std.fmt.allocPrint(allocator, "src/common/{s}", .{crossDomainOwnerName(cluster)});
+    }
+
+    const local_prefix = commonDirectoryPrefix(cluster);
+    if (local_prefix.len != 0) {
+        return std.fmt.allocPrint(allocator, "{s}shared.zig", .{local_prefix});
+    }
+    return std.fmt.allocPrint(allocator, "src/common/{s}", .{crossDomainOwnerName(cluster)});
+}
+
+fn clusterDomainCount(cluster: duplicates.Cluster) usize {
+    var seen: [@typeInfo(model.SourceDomain).@"enum".fields.len]bool = [_]bool{false} ** @typeInfo(model.SourceDomain).@"enum".fields.len;
+    var count: usize = 0;
+
+    for (cluster.members) |member| {
+        const domain = domains.classify(member.path) orelse continue;
+        const idx: usize = @intFromEnum(domain);
+        if (seen[idx]) continue;
+        seen[idx] = true;
+        count += 1;
+    }
+
+    return count;
+}
+
+fn commonDirectoryPrefix(cluster: duplicates.Cluster) []const u8 {
+    if (cluster.members.len == 0) return "";
+    var prefix = directoryOf(cluster.members[0].path);
+    for (cluster.members[1..]) |member| {
+        prefix = commonPrefix(prefix, directoryOf(member.path));
+        if (prefix.len == 0) return "";
+    }
+    if (std.mem.lastIndexOfScalar(u8, prefix, '/')) |idx| {
+        return prefix[0 .. idx + 1];
+    }
+    return "";
+}
+
+fn directoryOf(path: []const u8) []const u8 {
+    const idx = std.mem.lastIndexOfScalar(u8, path, '/') orelse return "";
+    return path[0 .. idx + 1];
+}
+
+fn commonPrefix(a: []const u8, b: []const u8) []const u8 {
+    const len = @min(a.len, b.len);
+    var idx: usize = 0;
+    while (idx < len and a[idx] == b[idx]) : (idx += 1) {}
+    return a[0..idx];
+}
+
+fn crossDomainOwnerName(cluster: duplicates.Cluster) []const u8 {
+    var has_codegen = false;
+    var has_semantic = false;
+    var has_runtime = false;
+    var has_tools = false;
+    for (cluster.members) |member| {
+        switch (domains.classify(member.path) orelse continue) {
+            .codegen => has_codegen = true,
+            .semantic => has_semantic = true,
+            .runtime => has_runtime = true,
+            .tools => has_tools = true,
+            else => {},
+        }
+    }
+    if (has_runtime and (has_codegen or has_semantic)) return "runtime_compiler_shared.zig";
+    if (has_codegen and has_semantic) return "compiler_semantics_shared.zig";
+    if (has_tools) return "tooling_shared.zig";
+    return "shared.zig";
+}
+
 fn renderFilterLabel(
     allocator: std.mem.Allocator,
     selected_domain: ?model.SourceDomain,
@@ -225,4 +299,19 @@ test "clusterMatchesFilters honors path prefix" {
     try std.testing.expect(clusterMatchesFilters(cluster, null, "src/runtime/"));
     try std.testing.expect(!clusterMatchesFilters(cluster, .semantic, null));
     try std.testing.expect(!clusterMatchesFilters(cluster, null, "src/frontend/"));
+}
+
+test "renderOwnerCandidate suggests local shared module for one directory" {
+    const members = [_]duplicates.FunctionFingerprint{
+        .{ .path = @constCast("src/codegen/a/one.zig"), .name = @constCast("alpha"), .normalized_body = @constCast("X"), .line = 1 },
+        .{ .path = @constCast("src/codegen/a/two.zig"), .name = @constCast("beta"), .normalized_body = @constCast("X"), .line = 2 },
+    };
+    const cluster = duplicates.Cluster{
+        .body_hash = 1,
+        .normalized_len = 1,
+        .members = @constCast(members[0..]),
+    };
+    const candidate = try renderOwnerCandidate(std.testing.allocator, cluster);
+    defer std.testing.allocator.free(candidate);
+    try std.testing.expectEqualStrings("src/codegen/a/shared.zig", candidate);
 }

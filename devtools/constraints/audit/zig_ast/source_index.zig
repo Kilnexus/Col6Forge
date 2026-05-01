@@ -8,11 +8,13 @@ pub const Index = struct {
     symbols: symbol_index_mod.Index = .{},
     definitions: definitions_mod.Index = .{},
     imports: imports_mod.Index = .{},
+    test_blocks: std.ArrayListUnmanaged(SourceRange) = .empty,
 
     pub fn deinit(self: *Index, allocator: std.mem.Allocator) void {
         self.symbols.deinit(allocator);
         self.definitions.deinit(allocator);
         self.imports.deinit(allocator);
+        self.test_blocks.deinit(allocator);
         self.* = .{};
     }
 
@@ -20,6 +22,7 @@ pub const Index = struct {
         const out = mut.symbols;
         mut.definitions.deinit(allocator);
         mut.imports.deinit(allocator);
+        mut.test_blocks.deinit(allocator);
         mut.* = .{};
         return out;
     }
@@ -28,6 +31,7 @@ pub const Index = struct {
         const out = mut.definitions;
         mut.symbols.deinit(allocator);
         mut.imports.deinit(allocator);
+        mut.test_blocks.deinit(allocator);
         mut.* = .{};
         return out;
     }
@@ -36,9 +40,22 @@ pub const Index = struct {
         const out = mut.imports;
         mut.symbols.deinit(allocator);
         mut.definitions.deinit(allocator);
+        mut.test_blocks.deinit(allocator);
         mut.* = .{};
         return out;
     }
+
+    pub fn containsTestBlockIndex(self: Index, idx: usize) bool {
+        for (self.test_blocks.items) |range| {
+            if (idx >= range.start and idx < range.end) return true;
+        }
+        return false;
+    }
+};
+
+pub const SourceRange = struct {
+    start: usize,
+    end: usize,
 };
 
 pub fn buildIndex(allocator: std.mem.Allocator, text: []const u8) !?Index {
@@ -59,6 +76,7 @@ pub fn buildIndex(allocator: std.mem.Allocator, text: []const u8) !?Index {
     for (node_tags, 0..) |tag, idx| {
         const node: std.zig.Ast.Node.Index = @enumFromInt(idx);
         switch (tag) {
+            .test_decl => try appendTestBlockRange(allocator, &out, tree, node),
             .fn_decl => try appendFunctionDefinition(allocator, &out, tree, &fn_proto_buffer, node),
             .global_var_decl, .local_var_decl, .simple_var_decl, .aligned_var_decl => {
                 try appendAlias(allocator, &out, tree, node);
@@ -72,6 +90,20 @@ pub fn buildIndex(allocator: std.mem.Allocator, text: []const u8) !?Index {
     }
 
     return out;
+}
+
+fn appendTestBlockRange(
+    allocator: std.mem.Allocator,
+    out: *Index,
+    tree: std.zig.Ast,
+    node: std.zig.Ast.Node.Index,
+) !void {
+    const first_token = tree.firstToken(node);
+    const last_token = tree.lastToken(node);
+    try out.test_blocks.append(allocator, .{
+        .start = tree.tokenStart(first_token),
+        .end = tree.tokenStart(last_token) + tree.tokenSlice(last_token).len,
+    });
 }
 
 fn appendFunctionDefinition(
@@ -294,4 +326,21 @@ test "builds unified AST source index" {
     try std.testing.expect(index.definitions.findOwnedSymbolDefinition("foo", .function) != null);
     try std.testing.expect(index.definitions.findOwnedSymbolDefinition("Bar", .type_struct) != null);
     try std.testing.expect(index.imports.findLiteralContaining("foo/") != null);
+}
+
+test "records source ranges for Zig test declarations" {
+    const text =
+        "const std = @import(\"std\");\n" ++
+        "test \"gcc fixture path is not production logic\" {\n" ++
+        "    _ = \"tests/gcc-tests/gfortran.dg/c_ptr_tests_16.f90\";\n" ++
+        "}\n" ++
+        "const production = \"c_ptr_tests_16\";\n";
+
+    var index = (try buildIndex(std.testing.allocator, text)).?;
+    defer index.deinit(std.testing.allocator);
+
+    const fixture_idx = std.mem.indexOf(u8, text, "tests/gcc-tests").?;
+    const production_idx = std.mem.lastIndexOf(u8, text, "c_ptr_tests_16").?;
+    try std.testing.expect(index.containsTestBlockIndex(fixture_idx));
+    try std.testing.expect(!index.containsTestBlockIndex(production_idx));
 }

@@ -10,6 +10,9 @@ const decl_diag = @import("../resolve_decls_diag_helpers.zig");
 
 pub fn validateTypeDeclBinding(self: *context.Context, decl: ast.TypeDecl) !void {
     if (!decl.bind_c) return;
+    if (self.current_decl_index) |decl_idx| {
+        if (decl_idx < self.unit.prelude_decl_count) return;
+    }
     try validateBindingSpec(self, decl.items.len, decl.bind_name_expr);
     try validateTypeDeclBindCContext(self, decl);
 }

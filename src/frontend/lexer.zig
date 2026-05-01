@@ -222,6 +222,11 @@ fn lexLogicalLineImpl(
                 i = end;
                 continue;
             }
+            if (scanUnsignedSuffix(text, i)) |suffix_end| {
+                try tokens.append(makeToken(line, .integer, start, digit_end));
+                i = suffix_end;
+                continue;
+            }
             var is_real = false;
             if (i < text.len and text[i] == '.') {
                 // Do not consume '.' as part of a real literal when it starts
@@ -407,6 +412,20 @@ fn scanKindSuffix(text: []const u8, index: usize) usize {
     return i;
 }
 
+fn scanUnsignedSuffix(text: []const u8, index: usize) ?usize {
+    var i = index;
+    while (i < text.len and (text[i] == ' ' or text[i] == '\t')) : (i += 1) {}
+    if (i >= text.len or (text[i] != 'u' and text[i] != 'U')) return null;
+    i += 1;
+    while (i < text.len and (text[i] == ' ' or text[i] == '\t')) : (i += 1) {}
+    if (i >= text.len or text[i] != '_') return null;
+    i += 1;
+    while (i < text.len and (text[i] == ' ' or text[i] == '\t')) : (i += 1) {}
+    if (i >= text.len or !std.ascii.isAlphanumeric(text[i])) return null;
+    while (i < text.len and (std.ascii.isAlphanumeric(text[i]) or text[i] == '_')) : (i += 1) {}
+    return i;
+}
+
 fn parseDecimal(text: []const u8) ?usize {
     var value: usize = 0;
     const max = std.math.maxInt(usize);
@@ -585,6 +604,24 @@ test "lexLogicalLine keeps kind suffix as part of numeric literal" {
     }
     try testing.expectEqualStrings("1.0E-1_wp", lines[0].text[tokens[2].start..tokens[2].end]);
     try testing.expectEqualStrings("2_wp", lines[0].text[tokens[4].start..tokens[4].end]);
+}
+
+test "lexLogicalLine consumes unsigned integer suffix" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source = "      U = 12u _8\n";
+    const lines = try fixed_form.normalizeFixedForm(allocator, source);
+    defer fixed_form.freeLogicalLines(allocator, lines);
+    const tokens = try lexLogicalLine(allocator, lines[0]);
+    defer allocator.free(tokens);
+
+    const expected = [_]TokenKind{ .identifier, .equals, .integer };
+    try testing.expectEqual(expected.len, tokens.len);
+    for (tokens, 0..) |tok, idx| {
+        try testing.expectEqual(expected[idx], tok.kind);
+    }
+    try testing.expectEqualStrings("12", lines[0].text[tokens[2].start..tokens[2].end]);
 }
 
 test "lexLogicalLine keeps kind suffix as part of logical literal dot-op" {

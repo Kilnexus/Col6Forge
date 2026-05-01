@@ -3,6 +3,7 @@ const ast = @import("../../../ast/nodes.zig");
 const decl_queries = @import("../../../ast/decl_queries.zig");
 const catalog = @import("../../../common/error_catalog.zig");
 const case_insensitive = @import("../../../common/case_insensitive.zig");
+const iso_c_binding = @import("../../../common/iso_c_binding.zig");
 const context = @import("../token_stream.zig");
 const parse_diag = @import("../diagnostic.zig");
 const stmt = @import("../stmt/mod.zig");
@@ -110,27 +111,10 @@ fn isoCBindingPrelude(arena: std.mem.Allocator) !ModulePrelude {
 
     try appendBuiltinDerivedType(&decls, &decl_sources, "iso_c_binding", "c_ptr");
     try appendBuiltinDerivedType(&decls, &decl_sources, "iso_c_binding", "c_funptr");
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_int", 4);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_short", 2);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_long", 8);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_long_long", 8);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_int8_t", 1);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_int16_t", 2);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_int32_t", 4);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_int64_t", 8);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_intmax_t", 8);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_intptr_t", 8);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_size_t", 8);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_ptrdiff_t", 8);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_signed_char", 1);
+    for (iso_c_binding.integer_kind_values) |entry| {
+        try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", entry.name, entry.value);
+    }
     try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_char", 1);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_bool", 1);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_float", 4);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_double", 8);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_long_double", 16);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_float_complex", 4);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_double_complex", 8);
-    try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_long_double_complex", 16);
     try appendBuiltinCharacterConstant(&decls, &decl_sources, "iso_c_binding", "c_null_char", "\x00");
     try appendBuiltinDerivedObject(&decls, &decl_sources, "iso_c_binding", "c_ptr", "c_null_ptr");
     try appendBuiltinDerivedObject(&decls, &decl_sources, "iso_c_binding", "c_funptr", "c_null_funptr");

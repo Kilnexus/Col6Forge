@@ -9,6 +9,7 @@ const constants = @import("resolve_const.zig");
 const decl_scan = @import("decl_scan.zig");
 const decls = @import("resolve_decls.zig");
 const common_entity_queries = @import("common_entity_queries.zig");
+const iso_c_binding_constants = @import("iso_c_binding_constants.zig");
 const select_type_char_clause = @import("select_type_char_clause.zig");
 const expressions = @import("resolve_expr.zig");
 const symbols_mod = @import("resolve_symbols.zig");
@@ -533,7 +534,7 @@ fn bindIsoCBindingBuiltin(
         try bindIsoCBindingNamedConstant(self, local_name, symbols.TypeSpec.fromDerived(c_funptr_local), try zeroHandleConstValue(self));
         return true;
     }
-    if (isoCBindingBuiltinConstant(remote_name, c_ptr_local, c_funptr_local)) |builtin| {
+    if (iso_c_binding_constants.builtinConstant(remote_name)) |builtin| {
         try bindBuiltinUseImport(self, local_name, builtin);
         return true;
     }
@@ -570,84 +571,6 @@ fn zeroHandleConstValue(self: *context.Context) !symbols.ConstValue {
     return .{ .string = bytes };
 }
 
-fn isoCBindingBuiltinConstant(
-    remote_name: []const u8,
-    _: []const u8,
-    _: []const u8,
-) ?context.Context.BuiltinConstant {
-    const integer_spec = symbols.TypeSpec.fromResolvedKind(.integer, .integer, null);
-    const c_char_spec = symbols.TypeSpec.fromResolvedKind(.integer, .integer, null);
-    const c_null_char_spec = symbols.TypeSpec.fromResolvedKind(.character, .character, 1).withCharacterLength(.constant, 1);
-
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_int")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 4 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_short")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 2 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_long")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 8 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_long_long")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 8 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_int8_t")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 1 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_int16_t")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 2 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_int32_t")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 4 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_int64_t")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 8 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_intmax_t")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 8 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_intptr_t")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 8 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_size_t")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 8 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_ptrdiff_t")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 8 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_signed_char")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 1 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_char")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = c_char_spec, .value = .{ .integer = 1 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_bool")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 1 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_float")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 4 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_double")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 8 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_long_double")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 16 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_float_complex")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 4 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_double_complex")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 8 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_long_double_complex")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = integer_spec, .value = .{ .integer = 16 } };
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_null_char")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = c_null_char_spec, .value = .{ .string = "\x00" } };
-    }
-    return null;
-}
-
 fn localIsoCBindingName(use_stmt: ast.UseStmt, remote_name: []const u8) []const u8 {
     for (use_stmt.only_items) |item| {
         if (item.generic_spec) continue;
@@ -670,32 +593,7 @@ fn isoCBindingDerivedTypeNames() []const []const u8 {
 }
 
 fn isoCBindingConstantNames() []const []const u8 {
-    return &.{
-        "c_int",
-        "c_short",
-        "c_long",
-        "c_long_long",
-        "c_int8_t",
-        "c_int16_t",
-        "c_int32_t",
-        "c_int64_t",
-        "c_intmax_t",
-        "c_intptr_t",
-        "c_size_t",
-        "c_ptrdiff_t",
-        "c_signed_char",
-        "c_char",
-        "c_bool",
-        "c_float",
-        "c_double",
-        "c_long_double",
-        "c_float_complex",
-        "c_double_complex",
-        "c_long_double_complex",
-        "c_null_char",
-        "c_null_ptr",
-        "c_null_funptr",
-    };
+    return iso_c_binding_constants.constant_names[0..];
 }
 
 fn shouldMarkCallTargetAsExternal(sym: symbols.Symbol) bool {

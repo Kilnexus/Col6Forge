@@ -35,6 +35,10 @@ pub fn installBuiltinConstants(self: *context.Context) !void {
     try putBuiltinConstant(self, "iso_fortran_env", "int16", integer_spec, .{ .integer = 2 });
     try putBuiltinConstant(self, "iso_fortran_env", "int32", integer_spec, .{ .integer = 4 });
     try putBuiltinConstant(self, "iso_fortran_env", "int64", integer_spec, .{ .integer = 8 });
+    try putBuiltinConstant(self, "iso_fortran_env", "uint8", integer_spec, .{ .integer = 1 });
+    try putBuiltinConstant(self, "iso_fortran_env", "uint16", integer_spec, .{ .integer = 2 });
+    try putBuiltinConstant(self, "iso_fortran_env", "uint32", integer_spec, .{ .integer = 4 });
+    try putBuiltinConstant(self, "iso_fortran_env", "uint64", integer_spec, .{ .integer = 8 });
     try putBuiltinConstant(self, "iso_fortran_env", "real32", integer_spec, .{ .integer = 4 });
     try putBuiltinConstant(self, "iso_fortran_env", "real64", integer_spec, .{ .integer = 8 });
 }

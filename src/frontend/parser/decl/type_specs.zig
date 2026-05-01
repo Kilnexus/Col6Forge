@@ -103,6 +103,10 @@ pub fn parseTypeKind(lp: *LineParser, arena: std.mem.Allocator) !ParsedTypeSpec 
         _ = lp.consumeKeyword("INTEGER");
         return .{ .type_kind = .integer, .kind_selector = try declarators.parseOptionalKindSelector(lp, arena) };
     }
+    if (lp.isKeywordSplit("UNSIGNED")) {
+        _ = lp.consumeKeyword("UNSIGNED");
+        return .{ .type_kind = .integer, .kind_selector = try declarators.parseOptionalKindSelector(lp, arena) };
+    }
     if (lp.isKeywordSplit("REAL")) {
         _ = lp.consumeKeyword("REAL");
         return try parseRealKindSuffix(lp, arena);

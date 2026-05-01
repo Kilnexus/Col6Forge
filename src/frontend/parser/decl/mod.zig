@@ -26,7 +26,7 @@ pub fn isDeclarationStart(lp: LineParser) bool {
         if (scan.isKeywordSplit("IS") or scan.isKeywordSplit("DEFAULT")) return false;
         return true;
     }
-    if (lp.isKeywordSplit("INTEGER") or lp.isKeywordSplit("REAL") or lp.isKeywordSplit("COMPLEX") or lp.isKeywordSplit("LOGICAL") or lp.isKeywordSplit("CHARACTER") or lp.isKeywordSplit("BYTE")) return true;
+    if (lp.isKeywordSplit("INTEGER") or lp.isKeywordSplit("REAL") or lp.isKeywordSplit("COMPLEX") or lp.isKeywordSplit("LOGICAL") or lp.isKeywordSplit("CHARACTER") or lp.isKeywordSplit("BYTE") or lp.isKeywordSplit("UNSIGNED")) return true;
     if (type_specs.isDoubleComplexTypeStart(lp)) return true;
     if (type_specs.isDoublePrecisionTypeStart(lp)) return true;
     if (type_specs.isDerivedTypeDeclStart(lp)) return true;

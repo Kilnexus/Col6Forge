@@ -437,6 +437,53 @@ pub fn emitIntrinsicIdint(ctx: *Context, builder: anytype, args: []*Expr) EmitEr
     return casting.coerce(ctx, builder, value, ctx.defaultIntegerIRType());
 }
 
+pub fn emitIntrinsicBitBinary(ctx: *Context, builder: anytype, args: []*Expr, op_text: []const u8) EmitError!ValueRef {
+    if (args.len != 2) return error.InvalidIntrinsicCall;
+    var left = try dispatch.emitExpr(ctx, builder, args[0]);
+    var right = try dispatch.emitExpr(ctx, builder, args[1]);
+    const common_ty = ir.commonType(left.ty, right.ty);
+    if (!isIntegerType(common_ty)) return error.UnsupportedIntrinsicType;
+    left = try casting.coerce(ctx, builder, left, common_ty);
+    right = try casting.coerce(ctx, builder, right, common_ty);
+    const tmp = try ctx.nextTemp();
+    try builder.binary(tmp, op_text, common_ty, left, right);
+    return .{ .name = tmp, .ty = common_ty, .is_ptr = false };
+}
+
+pub fn emitIntrinsicIshft(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 2) return error.InvalidIntrinsicCall;
+    const value = try dispatch.emitExpr(ctx, builder, args[0]);
+    if (!isIntegerType(value.ty)) return error.UnsupportedIntrinsicType;
+    var shift = try dispatch.emitExpr(ctx, builder, args[1]);
+    if (!isIntegerType(shift.ty)) return error.UnsupportedIntrinsicType;
+    shift = try casting.coerce(ctx, builder, shift, value.ty);
+
+    const zero = utils.zeroValue(value.ty);
+    const is_right_name = try ctx.nextTemp();
+    try builder.compare(is_right_name, "icmp", "slt", value.ty, shift, zero);
+    const is_right = ValueRef{ .name = is_right_name, .ty = .i1, .is_ptr = false };
+
+    const neg_shift_name = try ctx.nextTemp();
+    try builder.binary(neg_shift_name, "sub", value.ty, zero, shift);
+    const neg_shift = ValueRef{ .name = neg_shift_name, .ty = value.ty, .is_ptr = false };
+
+    const amount_name = try ctx.nextTemp();
+    try builder.select(amount_name, value.ty, is_right, neg_shift, shift);
+    const amount = ValueRef{ .name = amount_name, .ty = value.ty, .is_ptr = false };
+
+    const left_name = try ctx.nextTemp();
+    try builder.binary(left_name, "shl", value.ty, value, amount);
+    const left = ValueRef{ .name = left_name, .ty = value.ty, .is_ptr = false };
+
+    const right_name = try ctx.nextTemp();
+    try builder.binary(right_name, "lshr", value.ty, value, amount);
+    const right = ValueRef{ .name = right_name, .ty = value.ty, .is_ptr = false };
+
+    const tmp = try ctx.nextTemp();
+    try builder.select(tmp, value.ty, is_right, right, left);
+    return .{ .name = tmp, .ty = value.ty, .is_ptr = false };
+}
+
 fn emitIntegerAbsValue(ctx: *Context, builder: anytype, value_in: ValueRef) EmitError!ValueRef {
     if (!isIntegerType(value_in.ty)) return error.UnsupportedIntrinsicType;
     const intrinsic_name = switch (value_in.ty) {

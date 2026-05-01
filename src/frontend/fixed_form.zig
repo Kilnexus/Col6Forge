@@ -308,6 +308,10 @@ pub fn freeLogicalLines(allocator: std.mem.Allocator, lines: []LogicalLine) void
 
 fn isCommentLine(line: []const u8) bool {
     if (line.len == 0) return false;
+    if (line[0] == 'd' or line[0] == 'D') {
+        const rest = std.mem.trim(u8, line[1..], " \t");
+        return rest.len == 0 or rest[0] == '!';
+    }
     return line[0] == 'c' or line[0] == 'C' or line[0] == '*' or line[0] == '!';
 }
 

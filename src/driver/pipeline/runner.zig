@@ -201,14 +201,32 @@ fn readIncludeFile(
 
 fn parseIncludeFilename(line: []const u8) ?[]const u8 {
     const trimmed = std.mem.trim(u8, line, " \t");
-    if (!startsWithWordIgnoreCase(trimmed, "include")) return null;
-    var rest = std.mem.trimStart(u8, trimmed["include".len..], " \t");
+    var rest = if (startsWithWordIgnoreCase(trimmed, "include"))
+        std.mem.trimStart(u8, trimmed["include".len..], " \t")
+    else
+        splitKeywordIncludeRest(trimmed) orelse return null;
     if (rest.len < 2) return null;
     const quote = rest[0];
     if (quote != '"' and quote != '\'') return null;
     rest = rest[1..];
     const end = std.mem.indexOfScalar(u8, rest, quote) orelse return null;
     return rest[0..end];
+}
+
+fn splitKeywordIncludeRest(trimmed: []const u8) ?[]const u8 {
+    var compact: [7]u8 = undefined;
+    var compact_len: usize = 0;
+    var idx: usize = 0;
+    while (idx < trimmed.len) : (idx += 1) {
+        const ch = trimmed[idx];
+        if (ch == ' ' or ch == '\t') continue;
+        if (ch == '"' or ch == '\'') break;
+        if (!std.ascii.isAlphabetic(ch) or compact_len == compact.len) return null;
+        compact[compact_len] = std.ascii.toLower(ch);
+        compact_len += 1;
+    }
+    if (compact_len != "include".len or !std.mem.eql(u8, compact[0..compact_len], "include")) return null;
+    return std.mem.trimStart(u8, trimmed[idx..], " \t");
 }
 
 fn startsWithWordIgnoreCase(text: []const u8, word: []const u8) bool {

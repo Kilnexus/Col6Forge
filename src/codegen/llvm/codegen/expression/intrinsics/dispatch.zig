@@ -79,6 +79,8 @@ const emitIntrinsicHuge = numeric.emitIntrinsicHuge;
 const emitIntrinsicAnint = numeric.emitIntrinsicAnint;
 const emitIntrinsicNint = numeric.emitIntrinsicNint;
 const emitIntrinsicRemainder = numeric.emitIntrinsicRemainder;
+const emitIntrinsicBitBinary = numeric.emitIntrinsicBitBinary;
+const emitIntrinsicIshft = numeric.emitIntrinsicIshft;
 const emitIntrinsicConjg = numeric.emitIntrinsicConjg;
 const emitIntrinsicAny = arrays.emitIntrinsicAny;
 const emitIntrinsicAll = arrays.emitIntrinsicAll;
@@ -143,6 +145,10 @@ const IntrinsicTag = enum {
     nint,
     ichar,
     achar,
+    iand,
+    ieor,
+    ior,
+    ishft,
     rand_,
     dpmpar,
     epsilon,
@@ -274,6 +280,10 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "iachar", .ichar },
     .{ "achar", .achar },
     .{ "char", .achar },
+    .{ "iand", .iand },
+    .{ "ieor", .ieor },
+    .{ "ior", .ior },
+    .{ "ishft", .ishft },
     .{ "rand", .rand_ },
     .{ "dpmpar", .dpmpar },
     .{ "epsilon", .epsilon },
@@ -436,6 +446,10 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .nint => return emitIntrinsicNint(ctx, builder, args),
         .ichar => return emitIntrinsicIchar(ctx, builder, args),
         .achar => return emitIntrinsicAchar(ctx, builder, args),
+        .iand => return emitIntrinsicBitBinary(ctx, builder, args, "and"),
+        .ieor => return emitIntrinsicBitBinary(ctx, builder, args, "xor"),
+        .ior => return emitIntrinsicBitBinary(ctx, builder, args, "or"),
+        .ishft => return emitIntrinsicIshft(ctx, builder, args),
         .rand_ => return emitIntrinsicRand(ctx, builder, args),
         .dpmpar => return emitIntrinsicDpmpar(ctx, args),
         .epsilon => return emitIntrinsicEpsilon(ctx, args),

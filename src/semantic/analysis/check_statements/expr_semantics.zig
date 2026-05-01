@@ -23,6 +23,7 @@ const max_min_conformance = @import("max_min_conformance.zig");
 const boz_intrinsic_constraints = @import("boz_intrinsic_constraints.zig");
 const constant_expr = @import("constant_expr.zig");
 const dim_intrinsics = @import("dim_intrinsics.zig");
+const actual_keywords = @import("actual_keywords.zig");
 const source_shape = @import("source_shape.zig");
 const ResolvedRefKind = symbols.ResolvedRefKind;
 pub const CheckError = anyerror;
@@ -164,11 +165,8 @@ fn checkInquiryDimArg(
     name: []const u8,
     args: []*ast.Expr,
 ) CheckError!void {
-    const needs_dim_check =
-        std.ascii.eqlIgnoreCase(name, "size") or
-        std.ascii.eqlIgnoreCase(name, "lbound") or
-        std.ascii.eqlIgnoreCase(name, "ubound");
-    if (!needs_dim_check or args.len < 2) return;
+    if (!(std.ascii.eqlIgnoreCase(name, "size") or std.ascii.eqlIgnoreCase(name, "lbound") or std.ascii.eqlIgnoreCase(name, "ubound")) or args.len < 2) return;
+    if (actual_keywords.exprHasOwnKeyword(self, args[1], "kind")) return;
     if (resolve_expr.exprRank(self, args[1]) != 0) {
         return emitExprConstraintDiagnostic(self, args[1], "must be a scalar");
     }

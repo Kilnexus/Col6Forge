@@ -180,6 +180,7 @@ pub fn resultDependsOnArgs(name: []const u8) bool {
     if (std.mem.eql(u8, upper, "MERGE")) return true;
     if (std.mem.eql(u8, upper, "REPEAT")) return true;
     if (std.mem.eql(u8, upper, "TRANSFER")) return true;
+    if (std.mem.eql(u8, upper, "HUGE")) return true;
     if (IntrinsicSameArgMap.has(upper)) return true;
     if (IntrinsicHomogeneousArgsMap.has(upper)) return true;
     return false;
@@ -220,6 +221,11 @@ pub fn inferResultType(
     if (std.mem.eql(u8, upper, "MERGE")) {
         if (args.len == 0) return current;
         return args[0];
+    }
+
+    if (std.mem.eql(u8, upper, "HUGE")) {
+        if (args.len == 0) return current;
+        return hugeReturnType(args[0], current);
     }
 
     if (IntrinsicReturnTypeMap.get(upper)) |kind| {
@@ -279,6 +285,14 @@ fn sameArgReturnType(arg: symbols.TypeSpec, current: symbols.TypeSpec) symbols.T
         .double_precision => arg,
         .complex => arg,
         .complex_double => arg,
+        else => current,
+    };
+}
+
+fn hugeReturnType(arg: symbols.TypeSpec, current: symbols.TypeSpec) symbols.TypeSpec {
+    return switch (arg.lowered_kind) {
+        .integer => symbols.TypeSpec.fromResolvedKind(.integer, .integer, arg.kind_value),
+        .real, .double_precision => arg,
         else => current,
     };
 }

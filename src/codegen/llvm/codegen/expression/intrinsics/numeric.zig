@@ -484,6 +484,81 @@ pub fn emitIntrinsicIshft(ctx: *Context, builder: anytype, args: []*Expr) EmitEr
     return .{ .name = tmp, .ty = value.ty, .is_ptr = false };
 }
 
+pub fn emitIntrinsicMask(ctx: *Context, builder: anytype, args: []*Expr, left_aligned: bool) EmitError!ValueRef {
+    if (args.len == 0 or args.len > 2) return error.InvalidIntrinsicCall;
+    const result_ty = if (args.len == 2)
+        (integerKindToIRType(evalConstIntArg(ctx, args[1]) orelse return error.UnsupportedIntrinsicType) orelse return error.UnsupportedIntrinsicType)
+    else
+        ctx.defaultIntegerIRType();
+    if (!isIntegerType(result_ty)) return error.UnsupportedIntrinsicType;
+
+    var bit_count = try dispatch.emitExpr(ctx, builder, args[0]);
+    if (!isIntegerType(bit_count.ty)) return error.UnsupportedIntrinsicType;
+    bit_count = try casting.coerce(ctx, builder, bit_count, result_ty);
+
+    const bits = switch (result_ty) {
+        .i32 => try ctx.constI32(32),
+        .i64 => try ctx.constI64(64),
+        else => return error.UnsupportedIntrinsicType,
+    };
+    const one = switch (result_ty) {
+        .i32 => try ctx.constI32(1),
+        .i64 => try ctx.constI64(1),
+        else => return error.UnsupportedIntrinsicType,
+    };
+    const all_ones = switch (result_ty) {
+        .i32 => try ctx.constI32(-1),
+        .i64 => try ctx.constI64(-1),
+        else => return error.UnsupportedIntrinsicType,
+    };
+    const zero = utils.zeroValue(result_ty);
+
+    const nonpositive_name = try ctx.nextTemp();
+    try builder.compare(nonpositive_name, "icmp", "sle", result_ty, bit_count, zero);
+    const nonpositive = ValueRef{ .name = nonpositive_name, .ty = .i1, .is_ptr = false };
+
+    const reaches_width_name = try ctx.nextTemp();
+    try builder.compare(reaches_width_name, "icmp", "sge", result_ty, bit_count, bits);
+    const reaches_width = ValueRef{ .name = reaches_width_name, .ty = .i1, .is_ptr = false };
+
+    const at_least_one_name = try ctx.nextTemp();
+    try builder.select(at_least_one_name, result_ty, nonpositive, one, bit_count);
+    const at_least_one = ValueRef{ .name = at_least_one_name, .ty = result_ty, .is_ptr = false };
+
+    const max_shiftable = switch (result_ty) {
+        .i32 => try ctx.constI32(31),
+        .i64 => try ctx.constI64(63),
+        else => return error.UnsupportedIntrinsicType,
+    };
+    const bounded_count_name = try ctx.nextTemp();
+    try builder.select(bounded_count_name, result_ty, reaches_width, max_shiftable, at_least_one);
+    const bounded_count = ValueRef{ .name = bounded_count_name, .ty = result_ty, .is_ptr = false };
+
+    const shifted_mask = if (left_aligned) blk: {
+        const amount_name = try ctx.nextTemp();
+        try builder.binary(amount_name, "sub", result_ty, bits, bounded_count);
+        const amount = ValueRef{ .name = amount_name, .ty = result_ty, .is_ptr = false };
+        const shifted_name = try ctx.nextTemp();
+        try builder.binary(shifted_name, "shl", result_ty, all_ones, amount);
+        break :blk ValueRef{ .name = shifted_name, .ty = result_ty, .is_ptr = false };
+    } else blk: {
+        const shifted_name = try ctx.nextTemp();
+        try builder.binary(shifted_name, "shl", result_ty, one, bounded_count);
+        const shifted = ValueRef{ .name = shifted_name, .ty = result_ty, .is_ptr = false };
+        const mask_name = try ctx.nextTemp();
+        try builder.binary(mask_name, "sub", result_ty, shifted, one);
+        break :blk ValueRef{ .name = mask_name, .ty = result_ty, .is_ptr = false };
+    };
+
+    const full_or_partial_name = try ctx.nextTemp();
+    try builder.select(full_or_partial_name, result_ty, reaches_width, all_ones, shifted_mask);
+    const full_or_partial = ValueRef{ .name = full_or_partial_name, .ty = result_ty, .is_ptr = false };
+
+    const out_name = try ctx.nextTemp();
+    try builder.select(out_name, result_ty, nonpositive, zero, full_or_partial);
+    return .{ .name = out_name, .ty = result_ty, .is_ptr = false };
+}
+
 fn emitIntegerAbsValue(ctx: *Context, builder: anytype, value_in: ValueRef) EmitError!ValueRef {
     if (!isIntegerType(value_in.ty)) return error.UnsupportedIntrinsicType;
     const intrinsic_name = switch (value_in.ty) {
@@ -588,5 +663,3 @@ pub fn emitIntrinsicRemainder(ctx: *Context, builder: anytype, args: []*Expr, al
     }
     return error.UnsupportedIntrinsicType;
 }
-
-

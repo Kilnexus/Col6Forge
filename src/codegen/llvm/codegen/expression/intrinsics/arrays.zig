@@ -60,6 +60,7 @@ pub fn emitIntrinsicSum(ctx: *Context, builder: anytype, args: []*Expr) EmitErro
 }
 
 pub const emitIntrinsicMinMaxVal = minmax_reductions.emitIntrinsicMinMaxVal;
+pub const emitIntrinsicMinMaxLoc = minmax_reductions.emitIntrinsicMinMaxLoc;
 
 pub fn emitIntrinsicCount(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     if (args.len == 0 or args.len > 3) return error.InvalidIntrinsicCall;

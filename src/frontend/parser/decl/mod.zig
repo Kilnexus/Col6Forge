@@ -30,7 +30,7 @@ pub fn isDeclarationStart(lp: LineParser) bool {
     if (type_specs.isDoubleComplexTypeStart(lp)) return true;
     if (type_specs.isDoublePrecisionTypeStart(lp)) return true;
     if (type_specs.isDerivedTypeDeclStart(lp)) return true;
-    return lp.isKeywordSplit("DIMENSION") or lp.isKeywordSplit("ALLOCATABLE") or lp.isKeywordSplit("POINTER") or lp.isKeywordSplit("PARAMETER") or lp.isKeywordSplit("COMMON") or lp.isKeywordSplit("EQUIVALENCE") or lp.isKeywordSplit("IMPLICIT") or lp.isKeywordSplit("EXTERNAL") or lp.isKeywordSplit("INTRINSIC") or lp.isKeywordSplit("SAVE") or lp.isKeywordSplit("PROCEDURE") or lp.isKeywordSplit("IMPORT") or lp.isKeywordSplit("INTENT") or lp.isKeywordSplit("OPTIONAL") or lp.isKeywordSplit("VALUE") or lp.isKeywordSplit("BIND");
+    return lp.isKeywordSplit("DIMENSION") or lp.isKeywordSplit("ALLOCATABLE") or lp.isKeywordSplit("POINTER") or lp.isKeywordSplit("PARAMETER") or lp.isKeywordSplit("COMMON") or lp.isKeywordSplit("EQUIVALENCE") or lp.isKeywordSplit("IMPLICIT") or lp.isKeywordSplit("EXTERNAL") or lp.isKeywordSplit("INTRINSIC") or lp.isKeywordSplit("SAVE") or lp.isKeywordSplit("PROCEDURE") or lp.isKeywordSplit("IMPORT") or lp.isKeywordSplit("INTENT") or lp.isKeywordSplit("OPTIONAL") or lp.isKeywordSplit("VALUE") or lp.isKeywordSplit("BIND") or lp.isKeywordSplit("NAMELIST");
 }
 
 pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
@@ -63,6 +63,11 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
         _ = lp.consumeKeyword("VALUE");
         _ = declarators.consumeDoubleColon(lp);
         return .{ .value = .{ .names = try declarators.parseNameList(lp, arena) } };
+    }
+    if (lp.isKeywordSplit("NAMELIST")) {
+        _ = lp.consumeKeyword("NAMELIST");
+        try consumeNamelistDecl(lp, arena);
+        return .{ .import = .{ .names = &.{} } };
     }
     if (lp.isKeywordSplit("IMPLICIT")) {
         _ = lp.consumeKeyword("IMPLICIT");
@@ -261,6 +266,31 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
         .bind_c = attrs.bind_c,
         .bind_name_expr = attrs.bind_name_expr,
     } };
+}
+
+fn consumeNamelistDecl(lp: *LineParser, arena: std.mem.Allocator) !void {
+    while (lp.peek()) |_| {
+        _ = lp.expect(.slash) orelse return error.UnexpectedToken;
+        _ = lp.readName(arena) orelse return error.MissingName;
+        _ = lp.expect(.slash) orelse return error.UnexpectedToken;
+        try consumeNamelistNames(lp, arena);
+        if (!lp.consume(.comma)) break;
+    }
+}
+
+fn consumeNamelistNames(lp: *LineParser, arena: std.mem.Allocator) !void {
+    var parsed_any = false;
+    while (lp.peek()) |_| {
+        if (lp.peekIs(.slash)) break;
+        if (lp.consume(.comma)) {
+            if (lp.peekIs(.slash)) break;
+            continue;
+        }
+        _ = lp.readName(arena) orelse return error.MissingName;
+        parsed_any = true;
+        _ = lp.consume(.comma);
+    }
+    if (!parsed_any) return error.MissingName;
 }
 
 fn parseCrayPointerDeclarators(lp: *LineParser, arena: std.mem.Allocator) ![]ast.Declarator {

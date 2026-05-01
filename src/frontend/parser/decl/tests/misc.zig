@@ -88,6 +88,26 @@ test "parseDecl handles blank COMMON then named block" {
     }
 }
 
+test "parseDecl consumes NAMELIST groups" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source = "      NAMELIST /OPS/ A, B, /MORE/ C\n";
+    const lines = try fixed_form.normalizeFixedForm(allocator, source);
+    defer fixed_form.freeLogicalLines(allocator, lines);
+    const tokens = try lexer.lexLogicalLine(allocator, lines[0]);
+    defer allocator.free(tokens);
+    var lp = LineParser.init(lines[0], tokens);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const decl_node = try parseDecl(&lp, arena.allocator());
+
+    try testing.expect(decl_node == .import);
+    try testing.expectEqual(@as(usize, 0), decl_node.import.names.len);
+    try testing.expect(lp.peek() == null);
+}
+
 test "parseDecl rejects EQUIVALENCE group with single designator" {
     const testing = std.testing;
     const allocator = testing.allocator;

@@ -105,12 +105,22 @@ pub fn parseWriteStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtE
     _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
     const unit_final = unit_expr orelse return error.UnexpectedToken;
 
+    _ = lp.consume(.comma);
     const args = try parseIoList(arena, lp);
     return .{ .write = .{ .unit = unit_final, .format = format_spec, .rec = rec_expr, .args = args, .err_label = err_label, .iostat = iostat_expr, .controls = try controls.toOwnedSlice() } };
 }
 
 pub fn parseReadStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!StmtNode {
     _ = lp.consumeKeyword("READ");
+    if (!lp.peekIs(.l_paren)) {
+        const format_spec = try parseFormatValue(arena, lp);
+        var args: []*Expr = &.{};
+        if (lp.consume(.comma)) {
+            args = try parseIoList(arena, lp);
+        }
+        const unit_expr = try makeIntegerLiteral(arena, 5);
+        return .{ .read = .{ .unit = unit_expr, .format = format_spec, .rec = null, .args = args, .err_label = null, .end_label = null, .iostat = null } };
+    }
     _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
     var unit_expr: ?*Expr = null;
     var format_spec: ast.FormatSpec = .{ .none = {} };
@@ -195,6 +205,7 @@ pub fn parseReadStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtEr
     _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
     const unit_final = unit_expr orelse return error.UnexpectedToken;
 
+    _ = lp.consume(.comma);
     const args = try parseIoList(arena, lp);
     return .{ .read = .{ .unit = unit_final, .format = format_spec, .rec = rec_expr, .args = args, .err_label = err_label, .end_label = end_label, .iostat = iostat_expr, .controls = try controls.toOwnedSlice() } };
 }
@@ -309,8 +320,21 @@ pub fn parseOpenStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtEr
 
 pub fn parseInquireStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!StmtNode {
     _ = lp.consumeKeyword("INQUIRE");
-    const controls = try parseControlList(arena, lp);
-    return .{ .inquire = .{ .controls = controls } };
+    const parsed_controls = try parseControlList(arena, lp);
+    var controls = std.array_list.Managed(ast.ControlItem).init(arena);
+    try controls.appendSlice(parsed_controls);
+    if (lp.peek() != null) {
+        _ = lp.consume(.comma);
+        while (lp.peek() != null) {
+            const value_source = currentSource(lp.*);
+            const items = try parseIoItem(arena, lp);
+            for (items) |item| {
+                try appendControlItem(&controls, null, item, value_source);
+            }
+            if (!lp.consume(.comma)) break;
+        }
+    }
+    return .{ .inquire = .{ .controls = try controls.toOwnedSlice() } };
 }
 
 pub fn parseCloseStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!StmtNode {
@@ -589,7 +613,7 @@ fn parseControlList(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError![]
 
 fn appendControlItem(
     controls: *std.array_list.Managed(ast.ControlItem),
-    name: []const u8,
+    name: ?[]const u8,
     value: *Expr,
     source: ast.SourceRef,
 ) ParseStmtError!void {

@@ -275,6 +275,11 @@ pub const DoContext = struct {
 };
 
 pub fn parseDoStatement(arena: std.mem.Allocator, lp: *LineParser, do_ctx: *DoContext) ParseStmtError!StmtNode {
+    _ = lp.consume(.comma);
+    if (lp.isKeywordSplit("CONCURRENT")) {
+        return parseDoConcurrentStatement(arena, lp, do_ctx);
+    }
+
     if (lp.isKeywordSplit("WHILE")) {
         _ = lp.consumeKeyword("WHILE");
         _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
@@ -339,4 +344,62 @@ pub fn parseDoStatement(arena: std.mem.Allocator, lp: *LineParser, do_ctx: *DoCo
         .end = end_expr,
         .step = step_expr,
     } };
+}
+
+fn parseDoConcurrentStatement(arena: std.mem.Allocator, lp: *LineParser, do_ctx: *DoContext) ParseStmtError!StmtNode {
+    _ = lp.consumeKeyword("CONCURRENT");
+    _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
+    skipConcurrentTypeSpec(lp);
+    const var_name = lp.readName(arena) orelse return error.MissingName;
+    _ = lp.expect(.equals) orelse return error.UnexpectedToken;
+    const start_expr = try expr.parseExpr(lp, arena, 0);
+    _ = lp.expect(.colon) orelse return error.UnexpectedToken;
+    const end_expr = try expr.parseExpr(lp, arena, 0);
+    var step_expr: ?*Expr = null;
+    if (lp.consume(.colon)) {
+        step_expr = try expr.parseExpr(lp, arena, 0);
+    }
+    skipConcurrentControlTail(lp);
+    _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+    while (lp.peek() != null) _ = lp.next();
+
+    const end_label = try do_ctx.nextLabel(arena);
+    try do_ctx.push(end_label);
+    return .{ .do_loop = .{
+        .end_label = end_label,
+        .var_name = var_name,
+        .start = start_expr,
+        .end = end_expr,
+        .step = step_expr,
+    } };
+}
+
+fn skipConcurrentTypeSpec(lp: *LineParser) void {
+    var lookahead = lp.*;
+    while (lookahead.peek()) |tok| {
+        if (tok.kind == .equals or tok.kind == .r_paren) return;
+        if (tok.kind == .colon and lookahead.index + 1 < lookahead.tokens.len and lookahead.tokens[lookahead.index + 1].kind == .colon) {
+            lp.index = lookahead.index + 2;
+            return;
+        }
+        _ = lookahead.next();
+    }
+}
+
+fn skipConcurrentControlTail(lp: *LineParser) void {
+    var depth: usize = 0;
+    while (lp.peek()) |tok| {
+        switch (tok.kind) {
+            .l_paren => {
+                depth += 1;
+                _ = lp.next();
+            },
+            .r_paren => {
+                if (depth == 0) return;
+                depth -= 1;
+                _ = lp.next();
+            },
+            else => _ = lp.next(),
+        }
+    }
 }

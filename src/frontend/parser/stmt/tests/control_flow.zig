@@ -20,6 +20,72 @@ const parseStatement = common.parseStatement;
 const parseIfBlock = common.parseIfBlock;
 const parseStatementWithDiagnostics = common.parseStatementWithDiagnostics;
 const parseIfBlockWithDiagnostics = common.parseIfBlockWithDiagnostics;
+
+test "parseStatement lowers simple DO CONCURRENT as counted loop" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source = "  do concurrent (i = 1:10) local(tmp)\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var idx: usize = 0;
+    var do_ctx = DoContext.init(arena.allocator());
+    var param_ints = std.StringHashMap(i64).init(arena.allocator());
+    var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
+    var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
+
+    const stmt = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
+    try testing.expect(stmt.node == .do_loop);
+    try testing.expectEqualStrings("i", stmt.node.do_loop.var_name);
+    try testing.expect(stmt.node.do_loop.start.* == .literal);
+    try testing.expect(stmt.node.do_loop.end.* == .literal);
+}
+
+test "parseStatement accepts DO CONCURRENT type-spec control" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source = "  do concurrent (integer :: j = 1:5)\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var idx: usize = 0;
+    var do_ctx = DoContext.init(arena.allocator());
+    var param_ints = std.StringHashMap(i64).init(arena.allocator());
+    var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
+    var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
+
+    const stmt = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
+    try testing.expect(stmt.node == .do_loop);
+    try testing.expectEqualStrings("j", stmt.node.do_loop.var_name);
+}
+
+test "parseStatement accepts comma before CONCURRENT keyword" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source = "  do, concurrent (i=1:10)\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var idx: usize = 0;
+    var do_ctx = DoContext.init(arena.allocator());
+    var param_ints = std.StringHashMap(i64).init(arena.allocator());
+    var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
+    var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
+
+    const stmt = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
+    try testing.expect(stmt.node == .do_loop);
+    try testing.expectEqualStrings("i", stmt.node.do_loop.var_name);
+}
+
 test "parseStatement preserves labeled ELSE as in-branch continue target" {
     const testing = std.testing;
     const allocator = testing.allocator;

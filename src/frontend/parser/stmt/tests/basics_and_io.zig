@@ -226,6 +226,31 @@ test "parseStatement handles READ with UNIT equals star" {
     try testing.expectEqualStrings("1", read_stmt.format.label);
 }
 
+test "parseStatement handles READ with format shortcut" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source = "      READ *, A\n";
+    const lines = try fixed_form.normalizeFixedForm(allocator, source);
+    defer fixed_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var idx: usize = 0;
+    var do_ctx = DoContext.init(arena.allocator());
+    var param_ints = std.StringHashMap(i64).init(arena.allocator());
+    var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
+    var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
+    const stmt_node = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
+
+    try testing.expect(stmt_node.node == .read);
+    const read_stmt = stmt_node.node.read;
+    try testing.expect(read_stmt.unit.* == .literal);
+    try testing.expectEqualStrings("5", read_stmt.unit.literal.text);
+    try testing.expect(read_stmt.format == .list_directed);
+    try testing.expectEqual(@as(usize, 1), read_stmt.args.len);
+}
+
 test "parseStatement handles WRITE with UNIT equals star" {
     const testing = std.testing;
     const allocator = testing.allocator;
@@ -249,6 +274,54 @@ test "parseStatement handles WRITE with UNIT equals star" {
     try testing.expectEqual(ast.LiteralKind.integer, write_stmt.unit.literal.kind);
     try testing.expectEqualStrings("6", write_stmt.unit.literal.text);
     try testing.expect(write_stmt.format == .list_directed);
+}
+
+test "parseStatement handles legacy comma before WRITE item list" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source = "      WRITE (*,*), 1, 2\n";
+    const lines = try fixed_form.normalizeFixedForm(allocator, source);
+    defer fixed_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var idx: usize = 0;
+    var do_ctx = DoContext.init(arena.allocator());
+    var param_ints = std.StringHashMap(i64).init(arena.allocator());
+    var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
+    var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
+    const stmt_node = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
+
+    try testing.expect(stmt_node.node == .write);
+    const write_stmt = stmt_node.node.write;
+    try testing.expect(write_stmt.format == .list_directed);
+    try testing.expectEqual(@as(usize, 2), write_stmt.args.len);
+}
+
+test "parseStatement handles INQUIRE IOLENGTH item list" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source = "      INQUIRE(IOLENGTH=N) A, 'BC'\n";
+    const lines = try fixed_form.normalizeFixedForm(allocator, source);
+    defer fixed_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var idx: usize = 0;
+    var do_ctx = DoContext.init(arena.allocator());
+    var param_ints = std.StringHashMap(i64).init(arena.allocator());
+    var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
+    var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
+    const stmt_node = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
+
+    try testing.expect(stmt_node.node == .inquire);
+    const inquire_stmt = stmt_node.node.inquire;
+    try testing.expectEqual(@as(usize, 3), inquire_stmt.controls.len);
+    try testing.expectEqualStrings("IOLENGTH", inquire_stmt.controls[0].name.?);
+    try testing.expect(inquire_stmt.controls[1].name == null);
+    try testing.expect(inquire_stmt.controls[2].name == null);
 }
 
 test "parseStatement handles PRINT statement" {

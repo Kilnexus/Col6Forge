@@ -104,7 +104,7 @@ fn parseFormatSequence(
                 index.* += 1;
                 while (index.* < text.len and (text[index.*] == ' ' or text[index.*] == '\t')) : (index.* += 1) {}
                 if (index.* >= text.len) break;
-            } else if (!((stop_on_paren and text[index.*] == ')') or allow_omitted_separator or text[index.*] == '/' or text[index.*] == ':')) {
+            } else if (!((stop_on_paren and text[index.*] == ')') or allow_omitted_separator or text[index.*] == '/' or text[index.*] == ':' or isMissingCommaExtensionStart(text[index.*]))) {
                 return error.UnexpectedToken;
             }
         }
@@ -590,7 +590,10 @@ fn parseRealFormat(text: []const u8, index: *usize, kind: ast.RealFormatKind) !R
     const width = parseUnsigned(text, index) orelse return error.UnexpectedToken;
     var precision: usize = 0;
     var exp_width: usize = 0;
-    if (index.* >= text.len or text[index.*] != '.') return error.PeriodRequired;
+    if (index.* >= text.len or text[index.*] != '.') {
+        if (kind == .g) return .{ .width = width, .precision = 0, .exp_width = 0, .kind = kind };
+        return error.PeriodRequired;
+    }
     index.* += 1;
     precision = parseUnsigned(text, index) orelse return error.UnexpectedToken;
     if (index.* < text.len and (text[index.*] == 'E' or text[index.*] == 'e')) {
@@ -598,6 +601,10 @@ fn parseRealFormat(text: []const u8, index: *usize, kind: ast.RealFormatKind) !R
         exp_width = parseUnsigned(text, index) orelse return error.UnexpectedToken;
     }
     return .{ .width = width, .precision = precision, .exp_width = exp_width, .kind = kind };
+}
+
+fn isMissingCommaExtensionStart(ch: u8) bool {
+    return ch == '\'' or ch == '"';
 }
 
 fn parseCharFormat(text: []const u8, index: *usize) CharFormat {
@@ -655,7 +662,6 @@ test "parseFormatItems accepts unlimited repeat group after slash" {
     try testing.expect(has_repeat_group);
 }
 
-
 test "parseFormatItems accepts unlimited repeat group without comma" {
     const testing = std.testing;
     const allocator = testing.allocator;
@@ -712,6 +718,29 @@ test "parseFormatItems rejects missing comma between descriptors" {
     const testing = std.testing;
     const allocator = testing.allocator;
     try testing.expectError(error.UnexpectedToken, parseFormatItems(allocator, "(I5 F10.2)"));
+}
+
+test "parseFormatItems accepts GCC missing comma before literal" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const items = try parseFormatItems(allocator, "(/5x,' ',i4' '/ )");
+    try testing.expect(items.len > 0);
+}
+
+test "parseFormatItems accepts G0 descriptor" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const items = try parseFormatItems(allocator, "(\"The count is \", g0)");
+    var found_g0 = false;
+    for (items) |item| {
+        if (item == .real and item.real.kind == .g and item.real.width == 0) {
+            found_g0 = true;
+            break;
+        }
+    }
+    try testing.expect(found_g0);
 }
 
 test "parseFormatItems rejects excessive repeat expansion" {

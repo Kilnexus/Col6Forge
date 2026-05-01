@@ -38,7 +38,10 @@ const ConstCallKind = enum {
     c_sizeof,
     cmplx,
     real,
+    exp,
     log,
+    anint,
+    nint,
     ceiling,
     int,
     size,
@@ -82,8 +85,14 @@ const ConstCallMap = std.StaticStringMap(ConstCallKind).initComptime(.{
     .{ "CMPLX", .cmplx },
     .{ "DCMPLX", .cmplx },
     .{ "REAL", .real },
+    .{ "EXP", .exp },
+    .{ "DEXP", .exp },
     .{ "LOG", .log },
     .{ "DLOG", .log },
+    .{ "ANINT", .anint },
+    .{ "DNINT", .anint },
+    .{ "NINT", .nint },
+    .{ "IDNINT", .nint },
     .{ "CEILING", .ceiling },
     .{ "INT", .int },
     .{ "SIZE", .size },
@@ -291,10 +300,37 @@ pub fn evalConstCall(
                 else => null,
             };
         },
+        .exp => {
+            if (call.args.len != 1) return null;
+            const arg = (try eval_const_fn(call.args[0], resolver)) orelse return null;
+            const is_double = std.ascii.eqlIgnoreCase(call.name, "dexp") or constValuePrefersDouble(arg);
+            return .{ .real = .{ .value = @exp(to_real_fn(arg)), .is_double = is_double } };
+        },
         .log => {
             if (call.args.len != 1) return null;
             const arg = (try eval_const_fn(call.args[0], resolver)) orelse return null;
             return .{ .real = .{ .value = @log(to_real_fn(arg)), .is_double = true } };
+        },
+        .anint => {
+            if (call.args.len == 0 or call.args.len > 2) return null;
+            const arg = (try eval_const_fn(call.args[0], resolver)) orelse return null;
+            if (call.args.len == 2) {
+                const kind_arg = (try eval_const_fn(call.args[1], resolver)) orelse return null;
+                if (kind_arg != .integer) return null;
+            }
+            const value = roundedNearestAwayFromZero(to_real_fn(arg)) orelse return null;
+            return .{ .real = .{ .value = value, .is_double = std.ascii.eqlIgnoreCase(call.name, "dnint") or constValuePrefersDouble(arg) } };
+        },
+        .nint => {
+            if (call.args.len == 0 or call.args.len > 2) return null;
+            const arg = (try eval_const_fn(call.args[0], resolver)) orelse return null;
+            if (call.args.len == 2) {
+                const kind_arg = (try eval_const_fn(call.args[1], resolver)) orelse return null;
+                if (kind_arg != .integer) return null;
+            }
+            const value = roundedNearestAwayFromZero(to_real_fn(arg)) orelse return null;
+            if (value < @as(f64, @floatFromInt(std.math.minInt(i64))) or value > @as(f64, @floatFromInt(std.math.maxInt(i64)))) return null;
+            return .{ .integer = @intFromFloat(value) };
         },
         .ceiling => {
             if (call.args.len == 0 or call.args.len > 2) return null;
@@ -687,6 +723,11 @@ fn constCallKind(name: []const u8) ?ConstCallKind {
     if (name.len > upper_buf.len) return null;
     for (name, 0..) |ch, i| upper_buf[i] = std.ascii.toUpper(ch);
     return ConstCallMap.get(upper_buf[0..name.len]);
+}
+
+fn roundedNearestAwayFromZero(value: f64) ?f64 {
+    if (!std.math.isFinite(value)) return null;
+    return if (value >= 0.0) @floor(value + 0.5) else @ceil(value - 0.5);
 }
 
 fn evalConstMinMax(args: []const *ast.Expr, resolver: anytype, eval_const_fn: anytype, is_min: bool) !?ConstValue {

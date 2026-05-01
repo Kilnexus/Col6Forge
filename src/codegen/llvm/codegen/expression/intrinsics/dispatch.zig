@@ -85,6 +85,7 @@ const emitIntrinsicConjg = numeric.emitIntrinsicConjg;
 const emitIntrinsicAny = arrays.emitIntrinsicAny;
 const emitIntrinsicAll = arrays.emitIntrinsicAll;
 const emitIntrinsicSum = arrays.emitIntrinsicSum;
+const emitIntrinsicMinMaxVal = arrays.emitIntrinsicMinMaxVal;
 const emitIntrinsicCount = arrays.emitIntrinsicCount;
 const emitIntrinsicLbound = arrays.emitIntrinsicLbound;
 const emitIntrinsicRank = arrays.emitIntrinsicRank;
@@ -203,6 +204,8 @@ const IntrinsicTag = enum {
     any,
     all,
     sum_,
+    minval,
+    maxval,
     internal_literal_substring,
     allocated,
     associated,
@@ -338,6 +341,8 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "any", .any },
     .{ "all", .all },
     .{ "sum", .sum_ },
+    .{ "minval", .minval },
+    .{ "maxval", .maxval },
     .{ "__col6forge_substring", .internal_literal_substring },
     .{ "allocated", .allocated },
     .{ "associated", .associated },
@@ -501,6 +506,8 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .any => return emitIntrinsicAny(ctx, builder, args),
         .all => return emitIntrinsicAll(ctx, builder, args),
         .sum_ => return emitIntrinsicSum(ctx, builder, args),
+        .minval => return emitIntrinsicMinMaxVal(ctx, builder, args, false),
+        .maxval => return emitIntrinsicMinMaxVal(ctx, builder, args, true),
         .internal_literal_substring => return emitIntrinsicInternalLiteralSubstring(ctx, builder, args),
         .allocated => return emitIntrinsicAllocated(args),
         .associated => return emitIntrinsicAllocated(args),
@@ -919,4 +926,3 @@ fn containsIgnoreCase(haystack: []const u8, needle: []const u8) bool {
     }
     return false;
 }
-

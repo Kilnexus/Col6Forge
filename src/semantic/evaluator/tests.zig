@@ -152,6 +152,56 @@ test "const call dispatch handles MIN/MAX" {
     }
 }
 
+test "const call dispatch folds MINVAL and MAXVAL array reductions" {
+    const testing = std.testing;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const expr_25 = try a.create(ast.Expr);
+    expr_25.* = .{ .literal = .{ .kind = .integer, .text = "25" } };
+    const expr_3 = try a.create(ast.Expr);
+    expr_3.* = .{ .literal = .{ .kind = .real, .text = "3.0" } };
+    const expr_15 = try a.create(ast.Expr);
+    expr_15.* = .{ .literal = .{ .kind = .integer, .text = "15" } };
+
+    const exp_args = try a.alloc(*ast.Expr, 1);
+    exp_args[0] = expr_3;
+    const exp_call = try a.create(ast.Expr);
+    exp_call.* = .{ .call_or_subscript = .{ .name = "exp", .args = exp_args } };
+
+    const nint_args = try a.alloc(*ast.Expr, 1);
+    nint_args[0] = exp_call;
+    const nint_call = try a.create(ast.Expr);
+    nint_call.* = .{ .call_or_subscript = .{ .name = "nint", .args = nint_args } };
+
+    const items = try a.alloc(*ast.Expr, 3);
+    items[0] = expr_25;
+    items[1] = nint_call;
+    items[2] = expr_15;
+    const ctor = try a.create(ast.Expr);
+    ctor.* = .{ .array_constructor = .{ .type_spec = null, .items = items } };
+
+    const reduction_args = try a.alloc(*ast.Expr, 1);
+    reduction_args[0] = ctor;
+
+    const min_call = try a.create(ast.Expr);
+    min_call.* = .{ .call_or_subscript = .{ .name = "minval", .args = reduction_args } };
+    const max_call = try a.create(ast.Expr);
+    max_call.* = .{ .call_or_subscript = .{ .name = "MAXVAL", .args = reduction_args } };
+
+    const min_val = (try evalConst(min_call, null)) orelse return error.TestExpectedEqual;
+    const max_val = (try evalConst(max_call, null)) orelse return error.TestExpectedEqual;
+    switch (min_val) {
+        .integer => |v| try testing.expectEqual(@as(i64, 15), v),
+        else => return error.TestExpectedEqual,
+    }
+    switch (max_val) {
+        .integer => |v| try testing.expectEqual(@as(i64, 25), v),
+        else => return error.TestExpectedEqual,
+    }
+}
+
 test "const call dispatch handles SELECTED_REAL_KIND" {
     const testing = std.testing;
     var arena = std.heap.ArenaAllocator.init(testing.allocator);

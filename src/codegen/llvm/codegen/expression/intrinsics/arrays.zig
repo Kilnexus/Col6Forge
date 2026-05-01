@@ -12,6 +12,7 @@ const memory = @import("../memory.zig");
 const shared = @import("shared.zig");
 const bounds_support = @import("../array_bounds_support.zig");
 const reductions = @import("arrays/reductions.zig");
+const minmax_reductions = @import("arrays/minmax.zig");
 const Expr = shared.Expr;
 const IRType = shared.IRType;
 const Context = shared.Context;
@@ -57,6 +58,8 @@ pub fn emitIntrinsicSum(ctx: *Context, builder: anytype, args: []*Expr) EmitErro
     try builder.load(acc_name, acc_ty, acc_ptr);
     return .{ .name = acc_name, .ty = acc_ty, .is_ptr = false };
 }
+
+pub const emitIntrinsicMinMaxVal = minmax_reductions.emitIntrinsicMinMaxVal;
 
 pub fn emitIntrinsicCount(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     if (args.len == 0 or args.len > 3) return error.InvalidIntrinsicCall;

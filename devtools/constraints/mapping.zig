@@ -1,5 +1,7 @@
 const std = @import("std");
 
+// mapping.zig is the public constraint documentation source. Mechanical checks
+// live in registry.zig and may combine several audit rules per public entry.
 pub const ConstraintClass = enum {
     a_static_forbidden,
     b_unified_model,
@@ -64,7 +66,7 @@ pub const entries = [_]Entry{
         .rationale = "These checks may all look like compatibility decisions, but they protect different invariants. Reusing a neighboring rule across layers silently weakens the compiler model and creates broad regressions.",
         .class = .b_unified_model,
         .primary = &.{.semantic_tests},
-        .secondary = &.{.architecture_audit, .review_checklist},
+        .secondary = &.{ .architecture_audit, .review_checklist },
         .blocking = .blocking,
     },
     .{
@@ -82,7 +84,7 @@ pub const entries = [_]Entry{
         .rationale = "BLAS, LAPACK, mixed-language projects, and similar baselines must expose missing invariants in the main compiler model. They must not stay as runner folklore or case-local exceptions.",
         .class = .e_process,
         .primary = &.{.path_based_ci},
-        .secondary = &.{.pr_checklist, .verify},
+        .secondary = &.{ .pr_checklist, .verify },
         .blocking = .blocking,
     },
     .{
@@ -91,7 +93,7 @@ pub const entries = [_]Entry{
         .rationale = "Pipeline-wide behavior belongs in the shared pipeline contract. Hidden local toggles create undocumented forks between parser, semantic, codegen, and driver entry points.",
         .class = .b_unified_model,
         .primary = &.{.integration_tests},
-        .secondary = &.{.architecture_audit, .review_checklist},
+        .secondary = &.{ .architecture_audit, .review_checklist },
         .blocking = .blocking,
     },
     .{

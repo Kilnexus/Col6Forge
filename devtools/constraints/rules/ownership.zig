@@ -1,28 +1,8 @@
 const model = @import("../model.zig");
+const helpers = @import("helpers.zig");
 
-const OwnerSpec = struct {
-    id: []const u8,
-    title: []const u8,
-    symbol_name: []const u8,
-    definition_kind: model.DefinitionKind,
-    owner_exact_path: []const u8,
-};
-
-fn buildOwnerRules(comptime scope: model.Scope, comptime specs: []const OwnerSpec) [specs.len]model.AuditRule {
-    var rules: [specs.len]model.AuditRule = undefined;
-    inline for (specs, 0..) |spec, idx| {
-        rules[idx] = .{
-            .id = spec.id,
-            .title = spec.title,
-            .kind = .owned_symbol_definition,
-            .scope = scope,
-            .symbol_name = spec.symbol_name,
-            .definition_kind = spec.definition_kind,
-            .owner_exact_path = spec.owner_exact_path,
-        };
-    }
-    return rules;
-}
+const OwnerSpec = helpers.OwnerSpec;
+const buildOwnerRules = helpers.buildOwnerRules;
 
 const common_specs = [_]OwnerSpec{
     .{

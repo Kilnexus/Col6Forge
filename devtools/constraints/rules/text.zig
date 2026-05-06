@@ -1,6 +1,16 @@
 const model = @import("../model.zig");
+const helpers = @import("helpers.zig");
 
-pub const file_rules = [_]model.AuditRule{
+const compiler_case_needles = [_][]const u8{
+    "tests/gcc-tests",
+    "gfortran.dg/",
+    "c_ptr_tests_",
+    "c_loc_tests_",
+    "assumed_type_",
+    "inline_sum_",
+};
+
+const core_text_rules = [_]model.AuditRule{
     .{
         .id = "AR-TXT-001",
         .title = "source doc dependency",
@@ -113,3 +123,42 @@ pub const file_rules = [_]model.AuditRule{
         .needle = "resolveMirroredPreludeParameterConstValue",
     },
 };
+
+const frontend_gcc_case_rules = helpers.buildForbiddenTextNeedleRules(
+    "AR-GCC-FE-",
+    "frontend production code must not key behavior on GCC case paths",
+    .{ .prefix = "src/frontend/" },
+    compiler_case_needles[0..],
+    true,
+);
+
+const semantic_gcc_case_rules = helpers.buildForbiddenTextNeedleRules(
+    "AR-GCC-SE-",
+    "semantic production code must not key behavior on GCC case paths",
+    .{ .prefix = "src/semantic/" },
+    compiler_case_needles[0..],
+    true,
+);
+
+const codegen_gcc_case_rules = helpers.buildForbiddenTextNeedleRules(
+    "AR-GCC-CG-",
+    "codegen production code must not key behavior on GCC case paths",
+    .{ .prefix = "src/codegen/" },
+    compiler_case_needles[0..],
+    true,
+);
+
+const tool_gcc_case_rules = helpers.buildForbiddenTextNeedleRules(
+    "AR-GCC-TL-",
+    "tool production code must not key behavior on individual GCC case names",
+    .{ .prefix = "src/tools/" },
+    compiler_case_needles[2..],
+    true,
+);
+
+pub const file_rules =
+    core_text_rules ++
+    frontend_gcc_case_rules ++
+    semantic_gcc_case_rules ++
+    codegen_gcc_case_rules ++
+    tool_gcc_case_rules;

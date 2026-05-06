@@ -2,13 +2,13 @@ const std = @import("std");
 const model = @import("model.zig");
 const rules = @import("rules/mod.zig");
 
+// registry.zig is the mechanical audit source; mapping.zig is the public
+// documentation source. Keep enforcement rules grouped by constraint intent.
 pub const file_rules =
     rules.text.file_rules ++
-    rules.legacy_calls.file_rules ++
     rules.usage.file_rules ++
     rules.imports.file_rules ++
     rules.ownership.file_rules ++
-    rules.gcc_hacks.file_rules ++
     rules.semantic_entries.file_rules;
 
 pub const project_rules = rules.project.project_rules;
@@ -73,24 +73,31 @@ fn validateRule(rule: model.AuditRule) !void {
     }
 }
 
+const allowed_compat_files = [_][]const u8{
+    "src/semantic/symbol/entity.zig",
+    "src/tools/error_catalog_docgen.zig",
+    "devtools/constraints/architecture_audit.zig",
+    "devtools/constraints/model.zig",
+    "devtools/constraints/registry.zig",
+    "devtools/constraints/rules/helpers.zig",
+    "devtools/constraints/rules/text.zig",
+    "devtools/constraints/rules/usage.zig",
+    "devtools/constraints/rules/imports.zig",
+    "devtools/constraints/rules/ownership.zig",
+    "devtools/constraints/rules/project.zig",
+    "devtools/constraints/rules/mod.zig",
+    "devtools/constraints/audit/declarations.zig",
+    "devtools/constraints/audit/symbols.zig",
+    "devtools/constraints/audit/engine.zig",
+    "devtools/constraints/audit/imports.zig",
+    "devtools/constraints/audit/domains.zig",
+};
+
 pub fn isAllowedCompatFile(rel_path: []const u8) bool {
-    return std.mem.eql(u8, rel_path, "src/semantic/symbol/entity.zig") or
-        std.mem.eql(u8, rel_path, "src/tools/error_catalog_docgen.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/architecture_audit.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/model.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/registry.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/rules/text.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/rules/legacy_calls.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/rules/usage.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/rules/imports.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/rules/ownership.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/rules/project.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/rules/mod.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/audit/declarations.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/audit/symbols.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/audit/engine.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/audit/imports.zig") or
-        std.mem.eql(u8, rel_path, "devtools/constraints/audit/domains.zig");
+    for (allowed_compat_files) |allowed| {
+        if (std.mem.eql(u8, rel_path, allowed)) return true;
+    }
+    return false;
 }
 
 pub fn ruleAppliesToFile(rule: model.AuditRule, rel_path: []const u8, domain: model.SourceDomain) bool {
@@ -118,6 +125,7 @@ test "allowed compat file is exempt" {
     try std.testing.expect(isAllowedCompatFile("src/semantic/symbol/entity.zig"));
     try std.testing.expect(isAllowedCompatFile("src/tools/error_catalog_docgen.zig"));
     try std.testing.expect(isAllowedCompatFile("devtools/constraints/architecture_audit.zig"));
+    try std.testing.expect(isAllowedCompatFile("devtools/constraints/rules/helpers.zig"));
     try std.testing.expect(!isAllowedCompatFile("src/semantic/analysis/resolve_symbols.zig"));
 }
 

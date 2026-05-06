@@ -1,37 +1,8 @@
 const model = @import("../model.zig");
+const helpers = @import("helpers.zig");
 
-const UsageSpec = struct {
-    id: []const u8,
-    symbol_name: []const u8,
-    import_fragment: ?[]const u8 = null,
-    call_path: ?[]const u8 = null,
-    alias_path: ?[]const u8 = null,
-};
-
-fn buildUsageRules(
-    comptime title: []const u8,
-    comptime scope: model.Scope,
-    comptime specs: []const UsageSpec,
-    comptime excluded_exact_paths: []const []const u8,
-    comptime excluded_path_prefixes: []const []const u8,
-) [specs.len]model.AuditRule {
-    var rules: [specs.len]model.AuditRule = undefined;
-    inline for (specs, 0..) |spec, idx| {
-        rules[idx] = .{
-            .id = spec.id,
-            .title = title,
-            .kind = .owned_symbol_usage,
-            .scope = scope,
-            .needle = spec.import_fragment,
-            .symbol_name = spec.symbol_name,
-            .call_path = spec.call_path,
-            .alias_path = spec.alias_path,
-            .excluded_exact_paths = excluded_exact_paths,
-            .excluded_path_prefixes = excluded_path_prefixes,
-        };
-    }
-    return rules;
-}
+const UsageSpec = helpers.UsageSpec;
+const buildUsageRules = helpers.buildUsageRules;
 
 const io_binary_v_prefix = "src/runtime/col6forge_rt/io_binary_v/";
 const io_binary_v_shared = "src/runtime/col6forge_rt/io_binary_v/shared.zig";
@@ -215,7 +186,84 @@ const streaming_stride_rules = buildUsageRules("streaming implied stride alias m
 const special_write_stride_rules = buildUsageRules("special write implied stride alias must bind to implied_helpers", .{ .prefix = "src/codegen/llvm/stmts/io/formatted/special_write.zig" }, special_write_stride_specs[0..], &.{}, &.{});
 const unformatted_stride_rules = buildUsageRules("unformatted implied stride alias must bind to implied_helpers", .{ .prefix = "src/codegen/llvm/stmts/io/unformatted.zig" }, unformatted_stride_specs[0..], &.{}, &.{});
 
+const legacy_formatted_call_rules = [_]model.AuditRule{
+    .{
+        .id = "AR-TXT-002",
+        .title = "legacy formatted entry call",
+        .kind = .forbidden_function_call,
+        .symbol_name = "emitWriteFormatted",
+    },
+    .{
+        .id = "AR-TXT-003",
+        .title = "legacy formatted entry call",
+        .kind = .forbidden_function_call,
+        .symbol_name = "emitReadFormatted",
+    },
+    .{
+        .id = "AR-TXT-004",
+        .title = "legacy formatted entry call",
+        .kind = .forbidden_function_call,
+        .symbol_name = "emitSpecialFormattedWrite",
+    },
+    .{
+        .id = "AR-TXT-005",
+        .title = "legacy formatted entry call",
+        .kind = .forbidden_function_call,
+        .symbol_name = "emitWriteDynamicFormat",
+    },
+    .{
+        .id = "AR-TXT-006",
+        .title = "legacy formatted entry call",
+        .kind = .forbidden_function_call,
+        .symbol_name = "emitReadDynamicFormat",
+    },
+    .{
+        .id = "AR-TXT-007",
+        .title = "legacy formatted entry call",
+        .kind = .forbidden_function_call,
+        .symbol_name = "streamFormatSource",
+    },
+    .{
+        .id = "AR-TXT-008",
+        .title = "legacy formatted entry call",
+        .kind = .forbidden_function_call,
+        .symbol_name = "emitWriteFormattedStreamPrepared",
+    },
+    .{
+        .id = "AR-TXT-009",
+        .title = "legacy formatted entry call",
+        .kind = .forbidden_function_call,
+        .symbol_name = "emitReadFormattedStreamPrepared",
+    },
+};
+
+const compat_publish_call_rules = [_]model.AuditRule{
+    .{
+        .id = "AR-TXT-023",
+        .title = "driver must not publish compat diagnostics",
+        .kind = .forbidden_function_call,
+        .scope = .{ .domain = .driver },
+        .symbol_name = "publishCompatFromBag",
+    },
+    .{
+        .id = "AR-TXT-024",
+        .title = "tools must not publish compat diagnostics",
+        .kind = .forbidden_function_call,
+        .scope = .{ .domain = .tools },
+        .symbol_name = "publishCompatFromBag",
+    },
+    .{
+        .id = "AR-TXT-025",
+        .title = "frontend parser must not publish compat diagnostics",
+        .kind = .forbidden_function_call,
+        .scope = .{ .prefix = "src/frontend/parser/" },
+        .symbol_name = "publishCompatFromBag",
+    },
+};
+
 pub const file_rules =
+    legacy_formatted_call_rules ++
+    compat_publish_call_rules ++
     io_binary_v_rules ++
     implied_helper_rules ++
     implied_helper_import_rules ++

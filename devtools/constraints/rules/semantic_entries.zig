@@ -1,12 +1,7 @@
 const model = @import("../model.zig");
+const helpers = @import("helpers.zig");
 
-const UsageSpec = struct {
-    id: []const u8,
-    symbol_name: []const u8,
-    import_fragment: ?[]const u8 = null,
-    call_path: ?[]const u8 = null,
-    alias_path: ?[]const u8 = null,
-};
+const UsageSpec = helpers.UsageSpec;
 
 fn buildUsageRules(
     comptime title: []const u8,
@@ -14,21 +9,7 @@ fn buildUsageRules(
     comptime specs: []const UsageSpec,
     comptime excluded_exact_paths: []const []const u8,
 ) [specs.len]model.AuditRule {
-    var rules: [specs.len]model.AuditRule = undefined;
-    inline for (specs, 0..) |spec, idx| {
-        rules[idx] = .{
-            .id = spec.id,
-            .title = title,
-            .kind = .owned_symbol_usage,
-            .scope = scope,
-            .needle = spec.import_fragment,
-            .symbol_name = spec.symbol_name,
-            .call_path = spec.call_path,
-            .alias_path = spec.alias_path,
-            .excluded_exact_paths = excluded_exact_paths,
-        };
-    }
-    return rules;
+    return helpers.buildUsageRules(title, scope, specs, excluded_exact_paths, &.{});
 }
 
 const procedure_calls_facade = "src/semantic/analysis/check_statements/procedure_calls/support.zig";

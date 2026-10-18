@@ -374,3 +374,26 @@ test "runPipeline emits the specific binding IR name for a type-bound generic op
     try testing.expect(std.mem.indexOf(u8, result.output, "@operator(") == null);
     try testing.expect(std.mem.indexOf(u8, result.output, "@mod_m__op_(") != null);
 }
+
+test "runPipeline keeps the primary function result visible in ENTRY bodies" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "      FUNCTION X()\n" ++
+        "      ENTRY X1\n" ++
+        "      IF (X .GT. 0) CONTINUE\n" ++
+        "      END\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "entry_primary_result.f", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+    try testing.expect(diag_bag.take() == null);
+}

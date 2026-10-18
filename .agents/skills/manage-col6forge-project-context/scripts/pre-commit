@@ -1,0 +1,30 @@
+#!/bin/sh
+# col6forge-selfwiki-guard
+set -eu
+
+failed=0
+root=selfwiki
+tracked="$(git ls-files -- "$root")"
+staged="$(git diff --cached --name-only --diff-filter=ACMR -- "$root")"
+ignored="$(git ls-files --others --ignored --exclude-standard -- "$root")"
+
+if [ -n "$tracked" ]; then
+    echo "Col6Forge SelfWiki guard: $root/ must not be tracked:" >&2
+    echo "$tracked" >&2
+    failed=1
+fi
+if [ -n "$staged" ]; then
+    echo "Col6Forge SelfWiki guard: $root/ must not be staged:" >&2
+    echo "$staged" >&2
+    failed=1
+fi
+if [ -n "$ignored" ] || git check-ignore -q --no-index -- "$root"; then
+    echo "Col6Forge SelfWiki guard: $root/ must not be ignored." >&2
+    [ -z "$ignored" ] || echo "$ignored" >&2
+    failed=1
+fi
+
+if [ "$failed" -ne 0 ]; then
+    echo "Keep selfwiki/ visible, untracked, unstaged, unignored, and uncommitted." >&2
+    exit 1
+fi

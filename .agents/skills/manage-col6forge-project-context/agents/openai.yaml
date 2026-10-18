@@ -1,0 +1,4 @@
+interface:
+  display_name: "Col6Forge SelfWiki"
+  short_description: "Govern local SelfWiki and project skills safely"
+  default_prompt: "Use $manage-col6forge-project-context to update the local SelfWiki without tracking, staging, ignoring, or committing it."

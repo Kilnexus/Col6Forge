@@ -43,14 +43,18 @@ The repository also includes multiple built-in development toolsets for golden t
 - **F90 Arrays**: `ALLOCATABLE`, array constructors `[...]`, basic array operations
 - **F2003 OOP Basics**: Derived types, `EXTENDS` (type inheritance), member access
 
-**Experimental (Parsed but Incomplete Codegen)**
-- **F90 Modules**: `MODULE` syntax parsed, but procedures inside modules may fail to link
+**Implemented with explicit limitations**
+- **F90 Modules**: separate compilation through `.c6mod` module interfaces and dependency-ordered multi-input `cc` builds; not every module feature is covered yet
+- **ASSOCIATE**: lowered by substituting the selector into the block body; selectors are re-evaluated per use, so single-evaluation semantics are only guaranteed for variable/section selectors
 - **F2003 C Interop**: `BIND(C)` and `iso_c_binding` parsed, but symbol generation incomplete
 - **SUBMODULE**: Syntax recognized, but codegen not fully implemented
 - **Advanced Features**: `INTERFACE`, generic interfaces, type-bound procedures, `ABSTRACT`, deferred bindings
 
+**Rejected at compile time (instead of being silently miscompiled)**
+- **SELECT TYPE** (`CF4138`) and **SELECT RANK** (`CF4139`) are parsed and type-checked, but their lowering needs run-time type/rank dispatch, which is not implemented. Such programs fail with an explicit diagnostic rather than losing the construct body.
+
 **Not Supported**
-- **F2008+ Concurrency**: `DO CONCURRENT`, Coarrays, `SYNC` statements
+- **F2008+ Concurrency**: Coarrays, `SYNC` statements
 - **F2008+ Parallel**: No parallel runtime features
 - **Advanced F2003**: Procedure pointers, abstract interfaces with complex signatures
 
@@ -259,8 +263,7 @@ Notes:
 | `zig build diagnostic-golden` | Runs diagnostic golden tests |
 | `zig build cc-diagnostic-golden` | Runs `cc` translation diagnostic golden tests |
 | `zig build verify` | Runs NIST F78 validation |
-| `zig build verify-strict` | Strict fallback gating for NIST F78 |
-| `zig build gcc-dg-verify` | Runs GCC `gfortran.dg` compilation validation |
+| `zig build gcc-dg-verify` | Runs GCC `gfortran.dg` compilation validation (add `-Dgcc_dg_strict=true` to enforce `dg-warning`/aux checks) |
 | `zig build blas-verify` | Runs BLAS 3.12.0 validation |
 | `zig build lapack-verify` | Runs LAPACK-lite 3.1.1 validation |
 | `zig build lapack-verify-strict` | Strict fallback gating for LAPACK |
@@ -335,7 +338,7 @@ zig build test-all -- --list-suites
 
 ### Fallback Gating
 
-Validation tools support fallback statistics and gating strategies:
+Only `lapack-verify` has a real fallback path: when a source unit cannot be translated it is recompiled with the reference compiler, and that event is recorded. Fallback statistics and gating apply to LAPACK only:
 
 - `disabled`
 - `report`
@@ -345,11 +348,11 @@ Validation tools support fallback statistics and gating strategies:
 Common usage:
 
 ```bash
-zig build verify-strict
-zig build verify -Dverify_max_fallbacks=3
 zig build lapack-verify-strict
 zig build lapack-verify -Dlapack_max_fallbacks=5
 ```
+
+`verify` (NIST) and `blas-verify` have no fallback path: a translation failure fails the case, so they expose no fallback flags. There is no `verify-strict` step.
 
 ## Diagnostics and Documentation Synchronization
 

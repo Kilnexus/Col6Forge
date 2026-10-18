@@ -1,0 +1,4 @@
+interface:
+  display_name: "Col6Forge Code Health"
+  short_description: "Prevent Col6Forge code-rot regressions"
+  default_prompt: "Use $guard-col6forge-code-health to audit this change for code-rot regressions and run the required Col6Forge gates."

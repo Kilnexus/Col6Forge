@@ -318,6 +318,16 @@ zig build blas-verify -- --filter xblat3d
 zig build lapack-verify -- --filter xlintstds
 ```
 
+### GNU failure ledger
+
+`gcc-dg-verify` can emit a per-case failure ledger; it is opt-in and does not change pass/fail semantics:
+
+```bash
+zig build gcc-dg-verify -- --report artifacts/gcc-dg-report.json --report-summary artifacts/gcc-dg-report.md
+```
+
+Every runnable case is classified as `ok`, `wrong_reject` (gfortran accepts, Col6Forge rejects), `missed_reject` (gfortran rejects, Col6Forge accepts), `diag_mismatch` (both reject, but the diagnostic differs) or `backend_failure`, together with its feature family, first `CFxxxx` diagnostic and expected patterns. Use the category counts as a convergence budget: fix general root causes and never let a category grow. Do not recover cases by reading `dg-error` comments, widening skips, or relaxing matchers.
+
 ### Default Suites for `test-all`
 
 The unified test harness currently has these suites built-in:

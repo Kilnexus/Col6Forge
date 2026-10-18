@@ -252,10 +252,12 @@ pub fn inferInterfaceProcedureArgSigs(
             decl_info.procedure_interface,
             proc_header.name,
         );
-        const inferred_proc_kind = if (dummyArgCanInferProcedureFromUsage(decl_info))
-            inferDummyArgProcedureKindInStmts(unit.stmts, arg_name)
-        else
-            null;
+        // An interface body has declarations but no executable statements, so
+        // a dummy's procedure nature cannot be inferred from usage there. The
+        // enclosing unit's statements belong to another scope and must not be
+        // consulted (a same-named local array would otherwise turn the dummy
+        // into a procedure).
+        const inferred_proc_kind: ?ast.ProgramUnitKind = null;
         const declarator = decl_info.declarator;
         const type_spec = inferDummyArgTypeSpec(active_decls, unit, arg_name, declarator);
         const dims = if (declarator) |item| item.dims else &.{};

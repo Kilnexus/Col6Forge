@@ -14,6 +14,7 @@ pub const Options = struct {
     strict_level: StrictLevel,
     report_path: ?[]const u8 = null,
     report_summary_path: ?[]const u8 = null,
+    report_budget_path: ?[]const u8 = null,
 };
 
 pub const StrictLevel = enum {
@@ -45,6 +46,7 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
     var strict_level: StrictLevel = .off;
     var report_path: ?[]const u8 = null;
     var report_summary_path: ?[]const u8 = null;
+    var report_budget_path: ?[]const u8 = null;
 
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
@@ -122,6 +124,12 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
             report_summary_path = args[i];
             continue;
         }
+        if (std.mem.eql(u8, arg, "--report-budget")) {
+            if (i + 1 >= args.len) return .{ .failure = .{ .missing_value = arg } };
+            i += 1;
+            report_budget_path = args[i];
+            continue;
+        }
         return .{ .failure = .{ .unknown_flag = arg } };
     }
 
@@ -136,6 +144,7 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
         .strict_level = strict_level,
         .report_path = report_path,
         .report_summary_path = report_summary_path,
+        .report_budget_path = report_budget_path,
     } };
 }
 
@@ -143,7 +152,7 @@ pub const printParseArgError = tool_args.printMinimalParseArgError;
 
 pub fn printUsage(file: zig_api.File) !void {
     try file.writeAll(
-        \\Usage: gcc_dg_runner [--tests-dir <dir>] [--filter <text>] [--timeout <ms>] [--keep-work] [--strict-diagnostics] [--strict-level <off|error|warning|full>] [--report <path>] [--report-summary <path>] [-emit-llvm]
+        \\Usage: gcc_dg_runner [--tests-dir <dir>] [--filter <text>] [--timeout <ms>] [--keep-work] [--strict-diagnostics] [--strict-level <off|error|warning|full>] [--report <path>] [--report-summary <path>] [--report-budget <path>] [-emit-llvm]
         \\Options:
         \\  --tests-dir <dir>  Root directory to scan for GCC gfortran.dg tests (default: tests/gcc-tests/gfortran.dg)
         \\  --filter <text>    Only run tests whose relative path contains this text
@@ -154,6 +163,7 @@ pub fn printUsage(file: zig_api.File) !void {
         \\  --strict-level <off|error|warning|full> Strictness level (default: off)
         \\  --report <path>    Write a per-case JSON failure ledger (categories, clusters)
         \\  --report-summary <path> Write a Markdown summary of the JSON ledger
+        \\  --report-budget <path> Fail when a failure category grows beyond its budget
         \\  --verbose          Print additional skip/selection context
         \\  -emit-llvm         Emit LLVM IR (default)
         \\  -h, --help         Show this help
@@ -221,6 +231,24 @@ test "gcc-dg runner parses report artifact flags" {
         .success => return error.UnexpectedParseSuccess,
         .failure => |parse_err| switch (parse_err) {
             .missing_value => |flag| try std.testing.expectEqualStrings("--report", flag),
+            else => return error.UnexpectedParseFailure,
+        },
+    }
+}
+
+test "gcc-dg runner parses the report budget flag" {
+    const args = [_][]const u8{ "gcc_dg_runner", "--report-budget", "devtools/gcc-dg-budget.json" };
+    const options = switch (parseArgs(&args)) {
+        .success => |value| value,
+        .failure => return error.UnexpectedParseFailure,
+    };
+    try std.testing.expectEqualStrings("devtools/gcc-dg-budget.json", options.report_budget_path.?);
+
+    const missing = [_][]const u8{ "gcc_dg_runner", "--report-budget" };
+    switch (parseArgs(&missing)) {
+        .success => return error.UnexpectedParseSuccess,
+        .failure => |parse_err| switch (parse_err) {
+            .missing_value => |flag| try std.testing.expectEqualStrings("--report-budget", flag),
             else => return error.UnexpectedParseFailure,
         },
     }

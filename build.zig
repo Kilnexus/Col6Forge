@@ -577,11 +577,16 @@ pub fn build(b: *std.Build) void {
 
     const gcc_dg_verify_step = b.step("gcc-dg-verify", "Run GCC gfortran.dg compile verification tests");
     const gcc_dg_strict = b.option(bool, "gcc_dg_strict", "Fail gcc-dg verification on dg-warning mismatches (same as passing --strict-diagnostics)") orelse false;
+    const gcc_dg_budget = b.option([]const u8, "gcc_dg_budget", "Fail gcc-dg verification when a failure category grows beyond this budget JSON");
     const run_gcc_dg_verify = b.addRunArtifact(gcc_dg_runner);
     propagateZigExe(run_gcc_dg_verify);
     gcc_dg_verify_step.dependOn(&run_gcc_dg_verify.step);
     if (gcc_dg_strict) {
         run_gcc_dg_verify.addArg("--strict-diagnostics");
+    }
+    if (gcc_dg_budget) |path| {
+        run_gcc_dg_verify.addArg("--report-budget");
+        run_gcc_dg_verify.addArg(path);
     }
     if (b.args) |args| {
         run_gcc_dg_verify.addArgs(args);

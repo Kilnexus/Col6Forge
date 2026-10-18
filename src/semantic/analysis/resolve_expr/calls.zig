@@ -110,7 +110,13 @@ pub fn resolveCallOrSubscriptExpr(
         if (sym.dims.len > 0) {
             kind = .subscript;
         } else {
-            if (sym.kind == .variable and sym.type_spec.lowered_kind == .derived) {
+            // A scalar derived-type DUMMY is normally a data object, but an
+            // EXTERNAL / procedure dummy may return a derived type and is then
+            // callable. Only the plain data object is "not subscriptable".
+            if (sym.kind == .variable and
+                sym.type_spec.lowered_kind == .derived and
+                !sym.is_external)
+            {
                 return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_target.code, "object is not subscriptable in this context");
             }
             if (knownProcedureConflictsWithDummy(self, call.name)) {

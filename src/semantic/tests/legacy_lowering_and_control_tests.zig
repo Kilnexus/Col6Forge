@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("../../ast/nodes.zig");
 const fixed_form = @import("../../frontend/fixed_form.zig");
+const free_form = @import("../../frontend/free_form.zig");
 const parser = @import("../../frontend/parser/mod.zig");
 
 const api = @import("../split/api/mod.zig");
@@ -285,4 +286,233 @@ test "semantic lowers ASSOCIATE blocks into their bodies" {
     try testing.expectEqual(@as(usize, 1), stmts.len);
     try testing.expect(stmts[0].node == .assignment);
     try testing.expect(stmts[0].node.assignment.target.* == .call_or_subscript);
+}
+
+test "semantic lowers nested ASSOCIATE selector that uses an enclosing alias" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+
+    const source =
+        "program p\n" ++
+        "  type :: t\n" ++
+        "    integer :: i\n" ++
+        "  end type\n" ++
+        "  type(t) :: x\n" ++
+        "  associate (a => x)\n" ++
+        "    associate (b => a%i)\n" ++
+        "      b = 1\n" ++
+        "    end associate\n" ++
+        "  end associate\n" ++
+        "end program\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    _ = try analyzeProgram(arena.allocator(), program);
+
+    const stmts = program.units[0].stmts;
+    try testing.expectEqual(@as(usize, 1), stmts.len);
+    try testing.expect(stmts[0].node == .assignment);
+    const target = stmts[0].node.assignment.target;
+    try testing.expect(target.* == .component);
+    try testing.expectEqualStrings("i", target.component.name);
+    try testing.expect(target.component.base.* == .identifier);
+    try testing.expectEqualStrings("x", target.component.base.identifier);
+}
+
+test "semantic lowers ASSOCIATE alias array section onto the selector" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+
+    const source =
+        "program p\n" ++
+        "  type :: t\n" ++
+        "    integer, allocatable :: z(:)\n" ++
+        "  end type\n" ++
+        "  type(t) :: y\n" ++
+        "  integer :: x(3)\n" ++
+        "  associate (z => y%z)\n" ++
+        "    x(:) = z(:)\n" ++
+        "  end associate\n" ++
+        "end program\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    _ = try analyzeProgram(arena.allocator(), program);
+
+    const stmts = program.units[0].stmts;
+    try testing.expectEqual(@as(usize, 1), stmts.len);
+    try testing.expect(stmts[0].node == .assignment);
+    const value = stmts[0].node.assignment.value;
+    try testing.expect(value.* == .component);
+    try testing.expectEqualStrings("z", value.component.name);
+    try testing.expectEqual(@as(usize, 1), value.component.args.len);
+    try testing.expect(value.component.args[0].* == .dim_range);
+    try testing.expect(value.component.base.* == .identifier);
+    try testing.expectEqualStrings("y", value.component.base.identifier);
+}
+
+test "semantic keeps CHARACTER substring semantics when lowering an alias" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+
+    const source =
+        "program p\n" ++
+        "  character(8) :: s\n" ++
+        "  associate (c => s)\n" ++
+        "    print *, c(2:4)\n" ++
+        "  end associate\n" ++
+        "end program\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    _ = try analyzeProgram(arena.allocator(), program);
+
+    const stmts = program.units[0].stmts;
+    try testing.expectEqual(@as(usize, 1), stmts.len);
+    try testing.expect(stmts[0].node == .write);
+    const arg = stmts[0].node.write.args[0];
+    try testing.expect(arg.* == .substring);
+    try testing.expectEqualStrings("s", arg.substring.name);
+    try testing.expect(arg.substring.start != null);
+    try testing.expect(arg.substring.end != null);
+}
+
+test "semantic resolves host function result designator inside a contained procedure" {
+    const testing = std.testing;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+
+    const allocator = testing.allocator;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+
+    const lines = try free_form.normalizeFreeForm(
+        allocator,
+        "module grid_m\n" ++
+            "  type :: grid\n" ++
+            "    integer :: n\n" ++
+            "  contains\n" ++
+            "    procedure :: doit\n" ++
+            "  end type\n" ++
+            "contains\n" ++
+            "  subroutine doit(self)\n" ++
+            "    class(grid) :: self\n" ++
+            "  end subroutine\n" ++
+            "end module\n" ++
+            "module field_m\n" ++
+            "  use grid_m\n" ++
+            "  type :: field\n" ++
+            "    type(grid) :: mesh\n" ++
+            "  end type\n" ++
+            "contains\n" ++
+            "  type(field) function make()\n" ++
+            "    call k()\n" ++
+            "  contains\n" ++
+            "    subroutine k()\n" ++
+            "      call make%mesh%doit()\n" ++
+            "    end subroutine\n" ++
+            "  end function\n" ++
+            "end module\n",
+    );
+    defer free_form.freeLogicalLines(allocator, lines);
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    const sem = try helpers.analyzeProgramWithKnownAndDiagnostics(arena.allocator(), program, &.{}, &.{}, &diag_capture.bag);
+    try diag_capture.expectNone();
+
+    var found_inner = false;
+    for (sem.units) |unit| {
+        if (!std.ascii.eqlIgnoreCase(unit.name, "k")) continue;
+        found_inner = true;
+        var found_result = false;
+        for (unit.symbols) |sym| {
+            if (!std.ascii.eqlIgnoreCase(sym.name, "make")) continue;
+            found_result = true;
+            try testing.expect(sym.is_host_associated);
+            try testing.expectEqual(ast.TypeKind.derived, sym.loweredKind());
+            try testing.expectEqualStrings("field", sym.type_spec.derived_type_name.?);
+            break;
+        }
+        try testing.expect(found_result);
+        break;
+    }
+    try testing.expect(found_inner);
+}
+
+test "semantic leaves plain external function references as procedures" {
+    const testing = std.testing;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+
+    const allocator = testing.allocator;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+
+    const lines = try free_form.normalizeFreeForm(
+        allocator,
+        "module m\n" ++
+            "contains\n" ++
+            "  subroutine outer()\n" ++
+            "    call inner()\n" ++
+            "  contains\n" ++
+            "    subroutine inner()\n" ++
+            "      real :: r\n" ++
+            "      r = ext_fn()\n" ++
+            "    end subroutine\n" ++
+            "  end subroutine\n" ++
+            "end module\n",
+    );
+    defer free_form.freeLogicalLines(allocator, lines);
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    const sem = try helpers.analyzeProgramWithKnownAndDiagnostics(arena.allocator(), program, &.{}, &.{}, &diag_capture.bag);
+    try diag_capture.expectNone();
+
+    var found_inner = false;
+    for (sem.units) |unit| {
+        if (!std.ascii.eqlIgnoreCase(unit.name, "inner")) continue;
+        found_inner = true;
+        var found_ext = false;
+        for (unit.symbols) |sym| {
+            if (!std.ascii.eqlIgnoreCase(sym.name, "ext_fn")) continue;
+            found_ext = true;
+            try testing.expect(!sym.is_host_associated);
+            break;
+        }
+        try testing.expect(found_ext);
+        break;
+    }
+    try testing.expect(found_inner);
+}
+
+test "semantic still rejects subscripting a derived-type scalar dummy" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+
+    const source =
+        "subroutine s(x)\n" ++
+        "  type :: t\n" ++
+        "    integer :: i\n" ++
+        "  end type\n" ++
+        "  type(t) :: x\n" ++
+        "  integer :: n\n" ++
+        "  n = x(1)\n" ++
+        "end subroutine\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+    const program = try parser.parseProgram(arena.allocator(), lines);
+
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(error.InvalidSubscript, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
+    const diag_info = try diag_capture.take();
+    defer diag_capture.release(diag_info);
+    try testing.expectEqualStrings("CF3150", diag_info.code);
+    try testing.expectEqualStrings("object is not subscriptable in this context", diag_info.message);
 }

@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("../../../ast/nodes.zig");
 const context = @import("../context.zig");
+const resolve_expr = @import("../resolve_expr/mod.zig");
 const AssociateAlias = struct {
     name: []const u8,
     selector: *ast.Expr,
@@ -42,9 +43,15 @@ fn lowerAssociateStmtList(
                 defer nested_aliases.deinit();
                 try nested_aliases.appendSlice(aliases);
                 for (assoc.bindings) |binding| {
+                    // A nested ASSOCIATE may use an alias from an enclosing
+                    // ASSOCIATE in its selector. Resolve those aliases while
+                    // their mapping is still in scope; otherwise the expanded
+                    // body would keep a reference to a name that no longer
+                    // exists and would be re-resolved as an implicit entity.
+                    const resolved_selector = try substituteExprAliases(ctx, binding.selector, aliases);
                     try nested_aliases.append(.{
                         .name = binding.name,
-                        .selector = binding.selector,
+                        .selector = resolved_selector.expr,
                     });
                 }
                 const lowered_body = try lowerAssociateStmtList(ctx, assoc.stmts, nested_aliases.items);
@@ -491,6 +498,18 @@ fn substituteExprAliases(
             };
         },
         .substring => |sub| {
+            // `name(:)` / `name(l:u)` is parsed as a substring expression even
+            // when it denotes an array section. When `name` is an ASSOCIATE
+            // alias, the whole node must be re-rooted on the selector
+            // expression; otherwise the expanded body keeps an out-of-scope
+            // alias name and re-resolution treats it as an implicit scalar.
+            if (sub.args.len == 0) {
+                if (findAssociateAliasByName(aliases, sub.name)) |matched| {
+                    if (try lowerAssociateSection(ctx, matched.selector, sub.start, sub.end, aliases)) |lowered| {
+                        return .{ .expr = lowered, .changed = true };
+                    }
+                }
+            }
             var changed = false;
             const args = try ctx.arena.alloc(*ast.Expr, sub.args.len);
             for (sub.args, 0..) |arg, idx| {
@@ -680,6 +699,95 @@ fn lowerAssociateSubscript(
         .call_or_subscript => cloneAssociateExpr(ctx, selector),
         else => cloneAssociateExpr(ctx, selector),
     };
+}
+
+/// Re-root `alias(start:end)` on the ASSOCIATE selector expression. `start`/`end`
+/// describe the trailing range of a substring node with no leading subscripts:
+/// for an array alias it is an array section, for a scalar CHARACTER alias it is
+/// a substring. Returns `null` when the selector cannot carry the suffix.
+fn lowerAssociateSection(
+    ctx: *context.Context,
+    selector: *ast.Expr,
+    start: ?*ast.Expr,
+    end: ?*ast.Expr,
+    aliases: []const AssociateAlias,
+) anyerror!?*ast.Expr {
+    const spec = resolve_expr.exprTypeSpec(ctx, selector) catch return null;
+    if (spec.lowered_kind != .character and resolve_expr.exprRank(ctx, selector) == 0) {
+        // `alias(:)` on a scalar non-character alias is not a section; leave the
+        // construct for the checker to reject with its own diagnostic.
+        return null;
+    }
+
+    var lowered_start: ?*ast.Expr = null;
+    if (start) |start_expr| {
+        lowered_start = (try substituteExprAliases(ctx, start_expr, aliases)).expr;
+    }
+    var lowered_end: ?*ast.Expr = null;
+    if (end) |end_expr| {
+        lowered_end = (try substituteExprAliases(ctx, end_expr, aliases)).expr;
+    }
+
+    if (spec.lowered_kind == .character and resolve_expr.exprRank(ctx, selector) == 0) {
+        return switch (selector.*) {
+            .identifier => |name| try newExpr(ctx, .{ .substring = .{
+                .name = name,
+                .args = &.{},
+                .start = lowered_start,
+                .end = lowered_end,
+            } }),
+            .component => |comp| blk: {
+                if (comp.args.len != 0) break :blk null;
+                const args = try ctx.arena.alloc(*ast.Expr, 1);
+                args[0] = try newExpr(ctx, .{ .dim_range = .{
+                    .lower = lowered_start,
+                    .upper = lowered_end orelse try assumedSizeLiteral(ctx),
+                    .stride = null,
+                    .assumed_shape = false,
+                } });
+                break :blk try newExpr(ctx, .{ .component = .{
+                    .base = try cloneAssociateExpr(ctx, comp.base),
+                    .name = comp.name,
+                    .args = args,
+                    .has_parens = true,
+                } });
+            },
+            else => null,
+        };
+    }
+
+    const section = try newExpr(ctx, .{ .dim_range = .{
+        .lower = lowered_start,
+        .upper = lowered_end orelse try assumedSizeLiteral(ctx),
+        .stride = null,
+        .assumed_shape = false,
+    } });
+    return switch (selector.*) {
+        .identifier => |name| blk: {
+            const args = try ctx.arena.alloc(*ast.Expr, 1);
+            args[0] = section;
+            break :blk try newExpr(ctx, .{ .call_or_subscript = .{
+                .name = name,
+                .args = args,
+            } });
+        },
+        .component => |comp| blk: {
+            if (comp.args.len != 0) break :blk null;
+            const args = try ctx.arena.alloc(*ast.Expr, 1);
+            args[0] = section;
+            break :blk try newExpr(ctx, .{ .component = .{
+                .base = try cloneAssociateExpr(ctx, comp.base),
+                .name = comp.name,
+                .args = args,
+                .has_parens = true,
+            } });
+        },
+        else => null,
+    };
+}
+
+fn assumedSizeLiteral(ctx: *context.Context) anyerror!*ast.Expr {
+    return newExpr(ctx, .{ .literal = .{ .kind = .assumed_size, .text = "*" } });
 }
 
 fn cloneAssociateExpr(ctx: *context.Context, expr_node: *ast.Expr) anyerror!*ast.Expr {

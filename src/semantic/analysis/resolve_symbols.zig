@@ -496,6 +496,18 @@ pub fn ensureSymbol(self: *context.Context, name: []const u8) !usize {
             .function => .function,
             else => .subroutine,
         };
+        // Inside a contained procedure, the name of the host function denotes
+        // the function result designator and therefore has the declared result
+        // type instead of the implicit type derived from the first letter.
+        if (proc_kind == .function and hostFunctionResultName(self, name)) {
+            if (sig.result_type_spec) |result_spec| {
+                var result_symbol = Symbol.init(name, result_spec, &.{}, .variable, .local);
+                result_symbol.type_explicit = true;
+                result_symbol.is_host_associated = true;
+                result_symbol.host_owner_name = self.known_host_owner;
+                return internSymbol(self, result_symbol);
+            }
+        }
         const proc_spec = if (proc_kind == .function)
             implicitInfo(self, name).type_spec
         else
@@ -516,6 +528,15 @@ pub fn ensureSymbol(self: *context.Context, name: []const u8) !usize {
     // Known function type is a hint from another unit, not a local explicit declaration.
     symbol.type_explicit = false;
     return internSymbol(self, symbol);
+}
+
+/// True when `name` is the name of the function that lexically contains the
+/// current procedure. Referencing it inside the contained procedure denotes the
+/// host function result designator, which carries the declared result type.
+fn hostFunctionResultName(self: *context.Context, name: []const u8) bool {
+    const owner = self.unit.owner_name orelse return false;
+    if (self.unit.owner_kind != .procedure) return false;
+    return std.ascii.eqlIgnoreCase(owner, name);
 }
 
 // ensureDeclaredSymbol is for declaration targets (type/dimension/parameter/external/intrinsic/save names).

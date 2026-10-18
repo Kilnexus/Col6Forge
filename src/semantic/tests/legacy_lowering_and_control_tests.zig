@@ -516,3 +516,29 @@ test "semantic still rejects subscripting a derived-type scalar dummy" {
     try testing.expectEqualStrings("CF3150", diag_info.code);
     try testing.expectEqualStrings("object is not subscriptable in this context", diag_info.message);
 }
+
+test "semantic accepts a shared assumed-size dummy declared before an ENTRY" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+
+    const source =
+        "subroutine sub(a, b)\n" ++
+        "  use iso_c_binding\n" ++
+        "  implicit none\n" ++
+        "  character(len=1, kind=c_char) :: a(*), b\n" ++
+        "  character(len=1, kind=c_char) :: x, y\n" ++
+        "  value :: b\n" ++
+        "  entry sub_entry(x, y)\n" ++
+        "  x = 'd'\n" ++
+        "end subroutine\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+    const program = try parser.parseProgram(arena.allocator(), lines);
+
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
+}

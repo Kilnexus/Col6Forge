@@ -434,6 +434,19 @@ pub fn applyProcedureDecl(self: *context.Context, decl: ast.ProcedureDecl) !void
     if (first_err) |err| return err;
 }
 
+// Declarations in a procedure with ENTRY are shared. A name can therefore be
+// declared with dummy-only attributes (for example `a(*)`) even when the
+// current ENTRY does not list it as a dummy argument.
+fn isProcedureDummyName(self: *context.Context, name: []const u8) bool {
+    for (self.unit.args) |arg| {
+        if (std.ascii.eqlIgnoreCase(arg, name)) return true;
+    }
+    for (self.unit.procedure_dummy_names) |arg| {
+        if (std.ascii.eqlIgnoreCase(arg, name)) return true;
+    }
+    return false;
+}
+
 // applyDeclarator mutates the symbol table entry for `item.name` in-place.
 // It may set type, dimensions, storage class, and CHARACTER length depending
 // on declaration context.
@@ -468,7 +481,7 @@ pub fn applyDeclarator(
             declaration_history.emitDuplicateDeclaratorDiagnostic(self, item.name, .dimensions);
             return error.DuplicateDeclaration;
         }
-        try assumed_size.validateDeclaratorDims(self, item, if (sym.storage == .dummy) .dummy else storage, allow_parameter_implied_shape);
+        try assumed_size.validateDeclaratorDims(self, item, if (sym.storage == .dummy or isProcedureDummyName(self, item.name)) .dummy else storage, allow_parameter_implied_shape);
         sym.dims = item.dims;
         try spec_expr.validateDeclaratorDimensionExprs(self, item.dims);
     }

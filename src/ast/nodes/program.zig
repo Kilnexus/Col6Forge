@@ -54,6 +54,10 @@ pub const ProgramUnit = struct {
     bind_name: ?[]const u8 = null,
     result_name: ?[]const u8 = null,
     args: []const []const u8,
+    /// Names that are dummy arguments of any ENTRY of the same procedure.
+    /// Declarations are shared across entries, so a name may be declared with
+    /// dummy-only attributes even when the current entry does not take it.
+    procedure_dummy_names: []const []const u8 = &.{},
     alt_return_dummy_count: usize = 0,
     decls: []decl_nodes.Decl,
     decl_sources: []DeclSource = &.{},

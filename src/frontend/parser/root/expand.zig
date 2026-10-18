@@ -58,6 +58,7 @@ pub fn expandEntries(arena: std.mem.Allocator, program: Program, diag_bag: *pars
                 .bind_name = unit.bind_name,
                 .result_name = unit.result_name,
                 .args = unit.args,
+                .procedure_dummy_names = try collectProcedureDummyNames(arena, unit),
                 .alt_return_dummy_count = unit.alt_return_dummy_count,
                 .decls = primary_decls,
                 .decl_sources = primary_decl_sources,
@@ -102,6 +103,7 @@ pub fn expandEntries(arena: std.mem.Allocator, program: Program, diag_bag: *pars
                 .bind_name = unit.bind_name,
                 .result_name = entry.result_name,
                 .args = entry.args,
+                .procedure_dummy_names = try collectProcedureDummyNames(arena, unit),
                 .alt_return_dummy_count = entry.alt_return_dummy_count,
                 .decls = entry_decls,
                 .decl_sources = entry_decl_sources,
@@ -113,6 +115,16 @@ pub fn expandEntries(arena: std.mem.Allocator, program: Program, diag_bag: *pars
         }
     }
     return .{ .units = try units.toOwnedSlice() };
+}
+
+fn collectProcedureDummyNames(arena: std.mem.Allocator, unit: ProgramUnit) ![]const []const u8 {
+    var out = std.array_list.Managed([]const u8).init(arena);
+    for (unit.args) |arg| try appendUniqueName(&out, arg);
+    for (unit.stmts) |stmt_item| {
+        if (stmt_item.node != .entry) continue;
+        for (stmt_item.node.entry.args) |arg| try appendUniqueName(&out, arg);
+    }
+    return out.toOwnedSlice();
 }
 
 fn validateElementalEntries(program: Program, diag_bag: *parse_diag.Bag) void {

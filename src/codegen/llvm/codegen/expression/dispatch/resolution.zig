@@ -129,6 +129,52 @@ pub fn resolveSingleTargetGenericProcedure(ctx: *Context, generic_name: []const 
     return null;
 }
 
+/// Resolve a call to a generic name, including type-bound generic bindings such
+/// as `generic :: operator(.op.) => op`. Only defined-operator forms are looked
+/// up as type-bound here: named generics keep using the regular call path. A
+/// type-bound generic is identified by the declared type of the first actual
+/// argument; the returned IR name must be the one of the specific binding,
+/// never the generic interface name (the generic name is not a valid LLVM
+/// identifier and has no definition).
+pub fn resolveGenericCallTarget(
+    ctx: *Context,
+    generic_name: []const u8,
+    args: []*Expr,
+) ?ResolvedGenericProcedure {
+    if (resolveSingleTargetGenericProcedure(ctx, generic_name)) |resolved| return resolved;
+    if (!isDefinedOperatorGenericName(generic_name)) return null;
+    if (args.len == 0) return null;
+    return resolveTypeBoundGenericProcedure(ctx, generic_name, args[0]);
+}
+
+/// Resolve a type-bound generic binding on the declared type of `object` to its
+/// specific binding and IR name.
+pub fn resolveTypeBoundGenericProcedure(
+    ctx: *Context,
+    generic_name: []const u8,
+    object: *Expr,
+) ?ResolvedGenericProcedure {
+    const type_name = ctx.derivedTypeNameForExpr(object) orelse return null;
+    const generic_binding = ctx.lookupDerivedBinding(type_name, generic_name) orelse return null;
+    const specific_name = generic_binding.implementation_name orelse return null;
+    const specific_binding = ctx.lookupDerivedBinding(type_name, specific_name) orelse return null;
+    const proc_name = specific_binding.implementation_name orelse specific_binding.interface_name orelse specific_binding.name;
+    const lookup_name = boundProcedureLookupName(ctx, specific_binding, proc_name) catch return null;
+    const sig = ctx.lookupKnownProcedureSig(lookup_name) orelse ctx.lookupKnownProcedureSig(proc_name) orelse return null;
+    const ir_name = boundProcedureIRName(ctx, specific_binding, proc_name) catch return null;
+    return .{
+        .procedure_name = proc_name,
+        .lookup_name = lookup_name,
+        .ir_name = ir_name,
+        .sig = sig,
+    };
+}
+
+fn isDefinedOperatorGenericName(name: []const u8) bool {
+    return std.ascii.startsWithIgnoreCase(name, "operator(") or
+        std.ascii.startsWithIgnoreCase(name, "assignment(");
+}
+
 pub fn definedUnaryOperatorResultType(ctx: *Context, expr: *Expr, proc_name: []const u8) ir.IRType {
     _ = expr;
     if (ctx.findSymbol(proc_name)) |sym| {

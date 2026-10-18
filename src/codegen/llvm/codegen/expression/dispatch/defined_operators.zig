@@ -137,20 +137,7 @@ fn resolveTypeBoundBinaryProcedure(
     generic_name: []const u8,
     left: *Expr,
 ) ?resolution.ResolvedGenericProcedure {
-    const type_name = ctx.derivedTypeNameForExpr(left) orelse return null;
-    const generic_binding = ctx.lookupDerivedBinding(type_name, generic_name) orelse return null;
-    const specific_name = generic_binding.implementation_name orelse return null;
-    const specific_binding = ctx.lookupDerivedBinding(type_name, specific_name) orelse return null;
-    const proc_name = specific_binding.implementation_name orelse specific_binding.interface_name orelse specific_binding.name;
-    const lookup_name = resolution.boundProcedureLookupName(ctx, specific_binding, proc_name) catch return null;
-    const sig = ctx.lookupKnownProcedureSig(lookup_name) orelse ctx.lookupKnownProcedureSig(proc_name) orelse return null;
-    const ir_name = resolution.boundProcedureIRName(ctx, specific_binding, proc_name) catch return null;
-    return .{
-        .procedure_name = proc_name,
-        .lookup_name = lookup_name,
-        .ir_name = ir_name,
-        .sig = sig,
-    };
+    return resolution.resolveTypeBoundGenericProcedure(ctx, generic_name, left);
 }
 
 fn definedBinaryOperatorReturnType(

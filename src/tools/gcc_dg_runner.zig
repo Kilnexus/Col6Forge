@@ -32,8 +32,7 @@ const Progress = progress_mod.Progress;
 const logProgress = progress_mod.logProgress;
 const printSummary = progress_mod.printSummary;
 const report_mod = @import("gcc_dg_runner/report.zig");
-const report_json = @import("gcc_dg_runner/report_json.zig");
-const report_markdown = @import("gcc_dg_runner/report_markdown.zig");
+const report_emit = @import("gcc_dg_runner/report_emit.zig");
 pub fn main(init: std.process.Init) !void {
     const allocator = init.gpa;
 
@@ -89,7 +88,9 @@ pub fn main(init: std.process.Init) !void {
 
     // The failure ledger is strictly opt-in: without --report/--report-summary
     // no records are collected and the pass/fail path is untouched.
-    const wants_report = options.report_path != null or options.report_summary_path != null;
+    const wants_report = options.report_path != null or
+        options.report_summary_path != null or
+        options.report_budget_path != null;
     var recorder_storage = report_mod.Recorder.init(allocator);
     defer if (wants_report) recorder_storage.deinit();
     const recorder: ?*report_mod.Recorder = if (wants_report) &recorder_storage else null;
@@ -115,6 +116,7 @@ pub fn main(init: std.process.Init) !void {
     }
     const passed = cases.len - failures;
     printSummary(&log_state, cases.len, passed, failures, expected_error_cases, expected_should_fail_cases, expected_warning_cases, expected_aux_cases, expected_output_cases, options, skips);
+    var budget_satisfied = false;
     if (wants_report) {
         var report_arena = std.heap.ArenaAllocator.init(allocator);
         defer report_arena.deinit();
@@ -133,14 +135,9 @@ pub fn main(init: std.process.Init) !void {
             .expected_aux_cases = expected_aux_cases,
             .expected_output_cases = expected_output_cases,
         });
-        if (options.report_path) |path| {
-            try report_json.writeJsonFile(path, report);
-            log_state.stdout("report json written: {s}\n", .{path});
-        }
-        if (options.report_summary_path) |path| {
-            try report_markdown.writeMarkdownFile(path, report);
-            log_state.stdout("report summary written: {s}\n", .{path});
-        }
+        budget_satisfied = try report_emit.emitArtifacts(allocator, report, options, &log_state);
     }
-    if (failures > 0) return error.GccDgVerificationFailed;
+    // A budget explicitly accepts the recorded failure counts; only growth is
+    // an error. Without a budget, any failure keeps the historical behavior.
+    if (failures > 0 and !budget_satisfied) return error.GccDgVerificationFailed;
 }

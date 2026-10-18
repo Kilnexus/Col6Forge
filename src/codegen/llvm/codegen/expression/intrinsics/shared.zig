@@ -31,96 +31,21 @@ pub fn constI32(ctx: *Context, value: i64) EmitError!ValueRef {
     return try ctx.constI32(value);
 }
 
-fn lookupCharArgLen(ctx: *Context, name: []const u8) ?ValueRef {
-    return ctx.char_arg_lens.get(name);
-}
-
-fn charSymbolLengthValue(ctx: *Context, name: []const u8, sym: ast.sema.Symbol) EmitError!?ValueRef {
-    if (!sym.isCharacter()) return null;
-    if (sym.kind == .parameter) {
-        if (sym.const_value) |cv| switch (cv) {
-            .string => |bytes| {
-                const len = bytes.len;
-                return try constI32(ctx, @intCast(len));
-            },
-            else => {},
-        };
-    }
-    if (sym.effectiveCharLen()) |char_len| {
-        return try constI32(ctx, @intCast(char_len));
-    }
-    return lookupCharArgLen(ctx, name);
-}
-
 fn coerceToI32(ctx: *Context, builder: anytype, value: ValueRef) EmitError!ValueRef {
     return casting.coerceCheckedI32(ctx, builder, value);
 }
 
-fn emitLenValue(ctx: *Context, builder: anytype, expr: *Expr) EmitError!?ValueRef {
-    switch (expr.*) {
-        .identifier => |name| {
-            const sym = ctx.findSymbol(name) orelse return null;
-            return try charSymbolLengthValue(ctx, name, sym);
-        },
-        .literal => |lit| switch (lit.kind) {
-            .string => {
-                const len = utils.decodedStringLen(lit.text);
-                if (len > std.math.maxInt(i32)) return error.UnsupportedIntrinsicType;
-                return try constI32(ctx, @intCast(len));
-            },
-            .hollerith => {
-                const bytes = utils.hollerithBytes(lit.text) orelse return null;
-                if (bytes.len > std.math.maxInt(i32)) return error.UnsupportedIntrinsicType;
-                return try constI32(ctx, @intCast(bytes.len));
-            },
-            else => return null,
-        },
-        .call_or_subscript => |call| {
-            const sym = ctx.findSymbol(call.name) orelse return null;
-            return try charSymbolLengthValue(ctx, call.name, sym);
-        },
-        .substring => |sub| {
-            const sym = ctx.findSymbol(sub.name) orelse return null;
-            var end_val = (try charSymbolLengthValue(ctx, sub.name, sym)) orelse return null;
-            if (sub.end) |end_expr| {
-                end_val = try coerceToI32(ctx, builder, try dispatch.emitExpr(ctx, builder, end_expr));
-            }
-
-            var start_val = try constI32(ctx, 1);
-            if (sub.start) |start_expr| {
-                start_val = try coerceToI32(ctx, builder, try dispatch.emitExpr(ctx, builder, start_expr));
-            }
-
-            const diff_tmp = try ctx.nextTemp();
-            try builder.binary(diff_tmp, "sub", .i32, end_val, start_val);
-            const len_tmp = try ctx.nextTemp();
-            try builder.binary(len_tmp, "add", .i32, .{ .name = diff_tmp, .ty = .i32, .is_ptr = false }, try constI32(ctx, 1));
-            const len_val = ValueRef{ .name = len_tmp, .ty = .i32, .is_ptr = false };
-
-            const zero = utils.zeroValue(.i32);
-            const neg_tmp = try ctx.nextTemp();
-            try builder.compare(neg_tmp, "icmp", "slt", .i32, len_val, zero);
-            const neg = ValueRef{ .name = neg_tmp, .ty = .i1, .is_ptr = false };
-            const clamped_tmp = try ctx.nextTemp();
-            try builder.select(clamped_tmp, .i32, neg, zero, len_val);
-            return .{ .name = clamped_tmp, .ty = .i32, .is_ptr = false };
-        },
-        .binary => |bin| {
-            if (bin.op != .concat) return null;
-            const left = try emitLenValue(ctx, builder, bin.left) orelse return null;
-            const right = try emitLenValue(ctx, builder, bin.right) orelse return null;
-            const sum_tmp = try ctx.nextTemp();
-            try builder.binary(sum_tmp, "add", .i32, left, right);
-            return .{ .name = sum_tmp, .ty = .i32, .is_ptr = false };
-        },
-        .implied_do => return null,
-        else => return null,
-    }
-}
-
 pub fn emitIntrinsicLen(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     if (args.len == 0 or args.len > 2) return error.InvalidIntrinsicCall;
-    const value = try emitLenValue(ctx, builder, args[0]) orelse return error.UnsupportedIntrinsicType;
+    var value = try dispatch.emitCharacterLenValue(ctx, builder, args[0]) orelse return error.UnsupportedIntrinsicType;
+    if (args[0].* == .substring) {
+        const zero = utils.zeroValue(value.ty);
+        const neg_tmp = try ctx.nextTemp();
+        try builder.compare(neg_tmp, "icmp", "slt", value.ty, value, zero);
+        const clamped_tmp = try ctx.nextTemp();
+        try builder.select(clamped_tmp, value.ty, .{ .name = neg_tmp, .ty = .i1, .is_ptr = false }, zero, value);
+        value = .{ .name = clamped_tmp, .ty = value.ty, .is_ptr = false };
+    }
     const result_ty = if (args.len == 2)
         (integerKindToIRType(evalConstIntArg(ctx, args[1]) orelse return error.UnsupportedIntrinsicType) orelse return error.UnsupportedIntrinsicType)
     else

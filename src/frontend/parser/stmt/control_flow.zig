@@ -8,6 +8,9 @@ const LineParser = context.LineParser;
 const Stmt = ast.Stmt;
 const StmtNode = ast.StmtNode;
 const Expr = ast.Expr;
+const ConcurrentControl = ast.DoLoopStmt.ConcurrentControl;
+const LocalityKind = ast.DoLoopStmt.LocalityKind;
+const LocalitySpec = ast.DoLoopStmt.LocalitySpec;
 
 const ParseStmtError = anyerror;
 
@@ -350,56 +353,144 @@ fn parseDoConcurrentStatement(arena: std.mem.Allocator, lp: *LineParser, do_ctx:
     _ = lp.consumeKeyword("CONCURRENT");
     _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
     skipConcurrentTypeSpec(lp);
-    const var_name = lp.readName(arena) orelse return error.MissingName;
-    _ = lp.expect(.equals) orelse return error.UnexpectedToken;
-    const start_expr = try expr.parseExpr(lp, arena, 0);
-    _ = lp.expect(.colon) orelse return error.UnexpectedToken;
-    const end_expr = try expr.parseExpr(lp, arena, 0);
-    var step_expr: ?*Expr = null;
-    if (lp.consume(.colon)) {
-        step_expr = try expr.parseExpr(lp, arena, 0);
+
+    var controls = std.array_list.Managed(ConcurrentControl).init(arena);
+    try controls.append(try parseConcurrentControl(arena, lp));
+    var mask: ?*Expr = null;
+    while (lp.consume(.comma)) {
+        if (looksLikeConcurrentControl(arena, lp.*)) {
+            try controls.append(try parseConcurrentControl(arena, lp));
+            continue;
+        }
+        mask = try expr.parseExpr(lp, arena, 0);
+        break;
     }
-    skipConcurrentControlTail(lp);
     _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
-    while (lp.peek() != null) _ = lp.next();
+    const locality_specs = try parseConcurrentLocalitySpecs(arena, lp);
+
+    const stored_controls = try controls.toOwnedSlice();
+    const primary = stored_controls[0];
 
     const end_label = try do_ctx.nextLabel(arena);
     try do_ctx.push(end_label);
     return .{ .do_loop = .{
         .end_label = end_label,
-        .var_name = var_name,
-        .start = start_expr,
-        .end = end_expr,
-        .step = step_expr,
+        .var_name = primary.var_name,
+        .start = primary.start,
+        .end = primary.end,
+        .step = primary.step,
+        .concurrent = true,
+        .concurrent_controls = stored_controls,
+        .concurrent_mask = mask,
+        .locality_specs = locality_specs,
     } };
 }
 
 fn skipConcurrentTypeSpec(lp: *LineParser) void {
     var lookahead = lp.*;
+    var depth: usize = 0;
     while (lookahead.peek()) |tok| {
-        if (tok.kind == .equals or tok.kind == .r_paren) return;
-        if (tok.kind == .colon and lookahead.index + 1 < lookahead.tokens.len and lookahead.tokens[lookahead.index + 1].kind == .colon) {
+        if (depth == 0 and (tok.kind == .equals or tok.kind == .r_paren)) return;
+        if (depth == 0 and tok.kind == .colon and lookahead.index + 1 < lookahead.tokens.len and lookahead.tokens[lookahead.index + 1].kind == .colon) {
             lp.index = lookahead.index + 2;
             return;
         }
+        if (tok.kind == .l_paren) depth += 1;
+        if (tok.kind == .r_paren and depth > 0) depth -= 1;
         _ = lookahead.next();
     }
 }
 
-fn skipConcurrentControlTail(lp: *LineParser) void {
-    var depth: usize = 0;
-    while (lp.peek()) |tok| {
-        switch (tok.kind) {
-            .l_paren => {
-                depth += 1;
-                _ = lp.next();
-            },
-            .r_paren => {
-                if (depth == 0) return;
-                depth -= 1;
-                _ = lp.next();
-            },
-            else => _ = lp.next(),
+fn parseConcurrentControl(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!ConcurrentControl {
+    const var_name = lp.readName(arena) orelse return error.MissingName;
+    _ = lp.expect(.equals) orelse return error.UnexpectedToken;
+    const start = try expr.parseExpr(lp, arena, 0);
+    _ = lp.expect(.colon) orelse return error.UnexpectedToken;
+    const end = try expr.parseExpr(lp, arena, 0);
+    const step = if (lp.consume(.colon)) try expr.parseExpr(lp, arena, 0) else null;
+    return .{ .var_name = var_name, .start = start, .end = end, .step = step };
+}
+
+fn looksLikeConcurrentControl(arena: std.mem.Allocator, lp: LineParser) bool {
+    var lookahead = lp;
+    _ = lookahead.readName(arena) orelse return false;
+    return lookahead.peekIs(.equals);
+}
+
+fn parseConcurrentLocalitySpecs(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError![]LocalitySpec {
+    var specs = std.array_list.Managed(LocalitySpec).init(arena);
+    var saw_default_none = false;
+    while (lp.peek()) |keyword_tok| {
+        const source = ast.SourceRef{
+            .line = keyword_tok.line,
+            .column = keyword_tok.column,
+            .text = lp.line.text,
+            .text_offset = keyword_tok.start,
+        };
+        if (lp.consumeKeyword("DEFAULT")) {
+            if (saw_default_none) return error.DuplicateDoConcurrentDefault;
+            saw_default_none = true;
+            _ = lp.expect(.l_paren) orelse return error.InvalidDoConcurrentClause;
+            if (!lp.consumeKeyword("NONE")) return error.InvalidDoConcurrentClause;
+            _ = lp.expect(.r_paren) orelse return error.InvalidDoConcurrentClause;
+            try specs.append(.{ .kind = .default_none, .source = source });
+            continue;
         }
+
+        const kind: LocalityKind = if (lp.consumeKeyword("LOCAL_INIT"))
+            .local_init
+        else if (lp.consumeKeyword("LOCAL"))
+            .local
+        else if (lp.consumeKeyword("SHARED"))
+            .shared
+        else if (lp.consumeKeyword("REDUCE"))
+            .reduce
+        else
+            return error.InvalidDoConcurrentClause;
+
+        _ = lp.expect(.l_paren) orelse return error.InvalidDoConcurrentClause;
+        var reduction_operator: ?[]const u8 = null;
+        if (kind == .reduce) {
+            reduction_operator = try parseReductionOperator(lp);
+            _ = lp.expect(.colon) orelse return error.MissingDoConcurrentReductionColon;
+        }
+        const names = try parseLocalityNameList(arena, lp);
+        _ = lp.expect(.r_paren) orelse return error.InvalidDoConcurrentClause;
+        try specs.append(.{
+            .kind = kind,
+            .names = names,
+            .reduction_operator = reduction_operator,
+            .source = source,
+        });
     }
+    return specs.toOwnedSlice();
+}
+
+fn parseReductionOperator(lp: *LineParser) ParseStmtError![]const u8 {
+    const tok = lp.peek() orelse return error.InvalidDoConcurrentReductionOperator;
+    if (tok.kind != .plus and tok.kind != .star and tok.kind != .identifier and tok.kind != .dot_op) {
+        return error.InvalidDoConcurrentReductionOperator;
+    }
+    _ = lp.next();
+    return lp.tokenText(tok);
+}
+
+fn parseLocalityNameList(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError![]const []const u8 {
+    var names = std.array_list.Managed([]const u8).init(arena);
+    while (!lp.peekIs(.r_paren)) {
+        try names.append(lp.readName(arena) orelse return error.InvalidDoConcurrentClause);
+        if (!lp.consume(.comma)) break;
+    }
+    if (names.items.len == 0) return error.InvalidDoConcurrentClause;
+    return names.toOwnedSlice();
+}
+
+pub fn doConcurrentParseErrorMessage(err: anyerror) ?[]const u8 {
+    return switch (err) {
+        error.DuplicateDoConcurrentDefault => "DEFAULT (NONE) specified more than once in DO CONCURRENT",
+        error.InvalidDoConcurrentReductionOperator => "Expected reduction operator or function name",
+        error.MissingDoConcurrentReductionColon => "Expected ':'",
+        error.InvalidDoConcurrentClause => "Syntax error in DO statement",
+        else => null,
+    };
 }

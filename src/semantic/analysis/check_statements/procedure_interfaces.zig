@@ -4,6 +4,7 @@ const symbols = @import("../../symbol/mod.zig");
 const context = @import("../context.zig");
 const resolve_expr = @import("../resolve_expr.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
+const generic_interface_ambiguity = @import("../generic_interface_ambiguity.zig");
 const procedure_inference = @import("../../split/api/procedure_inference.zig");
 
 pub fn callHasDerivedActuals(self: *context.Context, args: []const ast.CallArg) bool {
@@ -17,33 +18,6 @@ pub fn callHasDerivedActuals(self: *context.Context, args: []const ast.CallArg) 
         }
     }
     return false;
-}
-
-pub fn appendGenericInterfaceSigs(
-    self: *context.Context,
-    out: *std.array_list.Managed(context.Context.ProcedureSig),
-    interface_block: ast.InterfaceBlock,
-) !void {
-    for (interface_block.procedure_headers) |proc_header| {
-        const sig = lookupGenericSpecificSig(self, proc_header.name, proc_header.source) orelse continue;
-        try out.append(sig);
-    }
-    for (interface_block.specific_procedures, 0..) |proc_name, idx| {
-        if (idx >= interface_block.specific_procedure_sources.len) continue;
-        const sig = lookupGenericSpecificSig(self, proc_name, interface_block.specific_procedure_sources[idx]) orelse continue;
-        try out.append(sig);
-    }
-    for (interface_block.module_procedures, 0..) |proc_name, idx| {
-        if (idx >= interface_block.module_procedure_sources.len) continue;
-        const sig = lookupGenericSpecificSig(self, proc_name, interface_block.module_procedure_sources[idx]) orelse continue;
-        try out.append(sig);
-    }
-    for (interface_block.procedures, 0..) |proc_name, idx| {
-        if (interfaceBlockHasProcedureHeader(interface_block, proc_name)) continue;
-        if (idx >= interface_block.procedure_sources.len) continue;
-        const sig = lookupGenericSpecificSig(self, proc_name, interface_block.procedure_sources[idx]) orelse continue;
-        try out.append(sig);
-    }
 }
 
 const VisibleGenericSpecific = struct {
@@ -88,16 +62,20 @@ pub fn visibleSingleTargetGenericSig(self: *context.Context, name: []const u8) ?
     return null;
 }
 
-pub fn hasVisibleProcedureReference(self: *context.Context, name: []const u8) bool {
-    if (resolve_symbols.lookupKnownProcedureSig(self, name) != null) return true;
-    if (visibleSingleTargetGenericSig(self, name) != null) return true;
-    if (findVisibleProcedureSource(self, name) != null) return true;
+pub fn hasVisibleGenericInterface(self: *context.Context, name: []const u8) bool {
     for (self.unit.decls) |decl| {
         if (decl != .interface_block) continue;
         const interface_name = decl.interface_block.name orelse continue;
         if (std.ascii.eqlIgnoreCase(interface_name, name)) return true;
     }
     return false;
+}
+
+pub fn hasVisibleProcedureReference(self: *context.Context, name: []const u8) bool {
+    if (resolve_symbols.lookupKnownProcedureSig(self, name) != null) return true;
+    if (visibleSingleTargetGenericSig(self, name) != null) return true;
+    if (findVisibleProcedureSource(self, name) != null) return true;
+    return hasVisibleGenericInterface(self, name);
 }
 
 pub fn visibleSpecificInterfaceSig(self: *context.Context, name: []const u8) ?context.Context.ProcedureSig {
@@ -245,12 +223,6 @@ fn preludeInterfaceDeclFromDirectUse(self: *context.Context, decl_idx: usize) bo
     return false;
 }
 
-pub fn findAmbiguousVisibleGenericSpecificSource(self: *context.Context, name: []const u8) ?ast.DeclSource {
-    var sources = std.array_list.Managed(ast.DeclSource).init(self.arena);
-    appendAmbiguousVisibleGenericSpecificSources(self, &sources, name) catch return null;
-    return if (sources.items.len != 0) sources.items[0] else null;
-}
-
 pub fn appendAmbiguousVisibleGenericSpecificSources(
     self: *context.Context,
     out: *std.array_list.Managed(ast.DeclSource),
@@ -267,7 +239,7 @@ pub fn appendAmbiguousVisibleGenericSpecificSources(
     while (i < specifics.items.len) : (i += 1) {
         var j: usize = i + 1;
         while (j < specifics.items.len) : (j += 1) {
-            if (genericProcedureSigAmbiguous(specifics.items[i].sig, specifics.items[j].sig)) {
+            if (generic_interface_ambiguity.genericSpecificAmbiguousInInterface(name, specifics.items[i].sig, specifics.items[j].sig)) {
                 try appendUniqueSource(out, specifics.items[i].source);
                 try appendUniqueSource(out, specifics.items[j].source);
             }
@@ -276,20 +248,7 @@ pub fn appendAmbiguousVisibleGenericSpecificSources(
 }
 
 pub fn genericProcedureSigAmbiguous(a: context.Context.ProcedureSig, b: context.Context.ProcedureSig) bool {
-    if (a.kind != b.kind) return false;
-    if (genericRequiredArgCount(a) != genericRequiredArgCount(b)) return false;
-    if (genericSigHasDerivedOrProcedureRequiredArg(a) or genericSigHasDerivedOrProcedureRequiredArg(b)) return false;
-
-    var a_idx: usize = 0;
-    var b_idx: usize = 0;
-    while (true) {
-        while (a_idx < a.args.len and a.args[a_idx].optional) : (a_idx += 1) {}
-        while (b_idx < b.args.len and b.args[b_idx].optional) : (b_idx += 1) {}
-        if (a_idx >= a.args.len or b_idx >= b.args.len) return a_idx >= a.args.len and b_idx >= b.args.len;
-        if (!genericArgEquivalent(a.args[a_idx], b.args[b_idx])) return false;
-        a_idx += 1;
-        b_idx += 1;
-    }
+    return generic_interface_ambiguity.genericSpecificAmbiguous(a, b);
 }
 
 pub fn calleeHasVisibleExplicitInterface(self: *context.Context, name: []const u8) bool {
@@ -504,11 +463,11 @@ fn lookupGenericSpecificSig(
     proc_name: []const u8,
     source: ast.DeclSource,
 ) ?context.Context.ProcedureSig {
-    if (resolve_symbols.lookupKnownProcedureSig(self, proc_name)) |sig| return sig;
     if (source.owner_name) |owner_name| {
         const qualified = std.fmt.allocPrint(self.arena, "{s}::{s}", .{ owner_name, proc_name }) catch return null;
         if (resolve_symbols.lookupKnownProcedureSig(self, qualified)) |sig| return sig;
     }
+    if (resolve_symbols.lookupKnownProcedureSig(self, proc_name)) |sig| return sig;
     return lookupQualifiedProcedureSigBySuffix(self, proc_name);
 }
 
@@ -721,28 +680,4 @@ fn procedureSigRequiresExplicitInterface(sig: context.Context.ProcedureSig) bool
         if (arg.type_spec.polymorphic) return true;
     }
     return false;
-}
-
-fn genericSigHasDerivedOrProcedureRequiredArg(sig: context.Context.ProcedureSig) bool {
-    for (sig.args) |arg| {
-        if (arg.optional) continue;
-        if (arg.is_procedure) return true;
-        if (arg.type_spec.assumed_type) return true;
-        if (arg.type_spec.lowered_kind == .derived) return true;
-    }
-    return false;
-}
-
-fn genericArgEquivalent(a: context.Context.ProcedureSig.ArgSig, b: context.Context.ProcedureSig.ArgSig) bool {
-    if (a.is_procedure or b.is_procedure) return a.is_procedure and b.is_procedure;
-    if (a.type_spec.assumed_type or b.type_spec.assumed_type) return a.type_spec.assumed_type and b.type_spec.assumed_type;
-    if (a.rank != b.rank) return false;
-    if (a.pointer != b.pointer) return false;
-    if (a.allocatable != b.allocatable) return false;
-    if (a.type_spec.lowered_kind != b.type_spec.lowered_kind) return false;
-    if (a.type_spec.lowered_kind == .derived) {
-        if (a.type_spec.derived_type_name == null or b.type_spec.derived_type_name == null) return false;
-        return std.ascii.eqlIgnoreCase(a.type_spec.derived_type_name.?, b.type_spec.derived_type_name.?);
-    }
-    return true;
 }

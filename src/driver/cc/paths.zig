@@ -15,6 +15,10 @@ pub fn defaultExeOutputPath(allocator: std.mem.Allocator, input_path: []const u8
     return allocator.dupe(u8, stem);
 }
 
+pub fn defaultObjectOutputPath(allocator: std.mem.Allocator, input_path: []const u8) ![]const u8 {
+    return std.fmt.allocPrint(allocator, "{s}{s}", .{ fileStem(input_path), objectExt() });
+}
+
 pub fn fileStem(path: []const u8) []const u8 {
     const base = std.fs.path.basename(path);
     const dot = std.mem.lastIndexOfScalar(u8, base, '.') orelse base.len;
@@ -70,4 +74,8 @@ pub fn makeWorkDir(allocator: std.mem.Allocator) ![]const u8 {
     );
     try zig_api.cwd().makePath(work_rel);
     return work_rel;
+}
+
+pub fn removeWorkDir(path: []const u8) void {
+    zig_api.cwd().deleteTree(path) catch {};
 }

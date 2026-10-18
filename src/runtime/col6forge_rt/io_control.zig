@@ -7,6 +7,7 @@ const COL6FORGE_FILENAME_MAX = 4096;
 extern fn remove(pathname: [*:0]const u8) c_int;
 extern fn fseek(stream: *FILE, offset: c_long, origin: c_int) c_int;
 extern fn fread(ptr: ?*anyopaque, size: usize, nitems: usize, stream: *FILE) usize;
+extern fn fwrite(ptr: ?*const anyopaque, size: usize, nitems: usize, stream: *FILE) usize;
 extern fn snprintf(str: [*c]u8, n: usize, format: [*:0]const u8, ...) c_int;
 
 const FILE = opaque {};
@@ -169,15 +170,25 @@ fn decodeCloseStatus(text: ?[*]const u8, len: c_int, default: c_int) c_int {
     return default;
 }
 
-pub export fn col6forge_open(unit: c_int, file: ?[*]const u8, file_len: c_int, access: c_int, form: c_int, blank: c_int, status: c_int) callconv(.c) void {
-    _ = status;
+fn openImpl(unit: c_int, file: ?[*]const u8, file_len: c_int, access: c_int, form: c_int, blank: c_int, status: c_int) c_int {
+    if (io_unit_manager.openReserve(unit) == 0) return 1;
+
+    var resolved_name: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+    if (io_unit_manager.prepareOpenFilename(unit, file, file_len, status, &resolved_name) == 0) return 1;
+
     // Reopening a unit must drop any cached read/write stream handles.
     col6forge_line_output_release_cached(unit);
     col6forge_unit_stream_invalidate(unit);
     _ = col6forge_unit_stream_set_pos(unit, 0);
     col6forge_record_store_reset(unit);
 
-    io_unit_manager.openSet(unit, file, file_len, access, form, blank);
+    const resolved_len: c_int = @intCast(cstrSlice(asConstCStr(&resolved_name)).len);
+    io_unit_manager.openSet(unit, &resolved_name, resolved_len, access, form, blank, status);
+    return 0;
+}
+
+pub export fn col6forge_open(unit: c_int, file: ?[*]const u8, file_len: c_int, access: c_int, form: c_int, blank: c_int, status: c_int) callconv(.c) void {
+    _ = openImpl(unit, file, file_len, access, form, blank, status);
 }
 
 pub export fn col6forge_open_ex(
@@ -201,20 +212,7 @@ pub export fn col6forge_open_ex(
     const blank_code = decodeBlank(blank, blank_len, 0);
     const status_code = decodeOpenStatus(status, status_len, 0);
 
-    // STATUS='OLD' requires the target file to already exist.
-    if (status_code == 1) {
-        var file_name: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
-        if (file != null and file_len > 0) {
-            col6forge_trim_filename(file, file_len, &file_name, file_name.len);
-        } else {
-            unit_filename(unit, &file_name, file_name.len);
-        }
-        if (!col6forgeFileExists(asConstCStr(&file_name))) {
-            return 1;
-        }
-    }
-
-    col6forge_open(unit, file, file_len, access_code, form_code, blank_code, status_code);
+    if (openImpl(unit, file, file_len, access_code, form_code, blank_code, status_code) != 0) return 1;
     if (access_code == 1 and has_recl != 0 and recl > 0) {
         col6forge_open_direct(unit, recl);
     }
@@ -224,6 +222,7 @@ pub export fn col6forge_open_ex(
 pub export fn col6forge_close(unit: c_int, status: c_int) callconv(.c) void {
     var delete_name: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
     var delete_ready = false;
+    const delete_requested = status == 2 or io_unit_manager.openIsScratch(unit) != 0;
 
     // Closing a unit must invalidate shared stream handles first.
     col6forge_line_output_release_cached(unit);
@@ -231,7 +230,7 @@ pub export fn col6forge_close(unit: c_int, status: c_int) callconv(.c) void {
     _ = col6forge_unit_stream_set_pos(unit, 0);
     col6forge_record_store_close(unit, status);
 
-    if (status == 2) {
+    if (delete_requested) {
         delete_ready = io_unit_manager.openCopyFilename(unit, &delete_name, delete_name.len) != 0;
         if (!delete_ready) {
             _ = snprintf(&delete_name, delete_name.len, "fort.%d", unit);
@@ -241,13 +240,13 @@ pub export fn col6forge_close(unit: c_int, status: c_int) callconv(.c) void {
     }
 
     io_unit_manager.openClear(unit);
-    if (status == 2 and !delete_ready) {
+    if (delete_requested and !delete_ready) {
         _ = snprintf(&delete_name, delete_name.len, "fort.%d", unit);
         delete_name[delete_name.len - 1] = 0;
         delete_ready = true;
     }
 
-    if (status == 2 and delete_ready and delete_name[0] != 0) {
+    if (delete_requested and delete_ready and delete_name[0] != 0) {
         _ = remove(asConstCStr(&delete_name));
     }
 }
@@ -437,6 +436,8 @@ test "open state supports negative and large unit numbers" {
     const big_unit: c_int = 1000;
     const neg_name = "neg_unit_runtime.tmp";
     const big_name = "big_unit_runtime.tmp";
+    defer std.Io.Dir.cwd().deleteFile(std.testing.io, neg_name) catch {};
+    defer std.Io.Dir.cwd().deleteFile(std.testing.io, big_name) catch {};
 
     col6forge_open(neg_unit, neg_name.ptr, @intCast(neg_name.len), 0, 0, 0, 0);
     col6forge_open(big_unit, big_name.ptr, @intCast(big_name.len), 0, 0, 2, 0);
@@ -463,6 +464,66 @@ test "open state supports negative and large unit numbers" {
     col6forge_close(big_unit, 0);
     try std.testing.expectEqual(@as(c_int, 0), col6forge_open_unit_is_open(neg_unit));
     try std.testing.expectEqual(@as(c_int, 0), col6forge_open_unit_is_open(big_unit));
+}
+
+test "open status enforces creation preservation replacement and scratch cleanup" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const dir_path = try tmp.dir.realPathFileAlloc(io, ".", allocator);
+    defer allocator.free(dir_path);
+    const path = try std.fs.path.join(allocator, &.{ dir_path, "status.dat" });
+    defer allocator.free(path);
+    const old = "OLD";
+    const new = "NEW";
+    const replace = "REPLACE";
+    const scratch = "SCRATCH";
+
+    try testing.expectEqual(@as(c_int, 1), col6forge_open_ex(210, path.ptr, @intCast(path.len), null, 0, null, 0, null, 0, old.ptr, @intCast(old.len), 0, 0));
+    try testing.expectError(error.FileNotFound, std.Io.Dir.cwd().access(io, path, .{}));
+
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = "abcdef" });
+    try testing.expectEqual(@as(c_int, 1), col6forge_open_ex(210, path.ptr, @intCast(path.len), null, 0, null, 0, null, 0, new.ptr, @intCast(new.len), 0, 0));
+    const preserved = try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(32));
+    defer allocator.free(preserved);
+    try testing.expectEqualStrings("abcdef", preserved);
+
+    try testing.expectEqual(@as(c_int, 0), col6forge_open_ex(210, path.ptr, @intCast(path.len), null, 0, null, 0, null, 0, old.ptr, @intCast(old.len), 0, 0));
+    var raw: ?*anyopaque = null;
+    var start_pos: c_long = 0;
+    try testing.expectEqual(@as(c_int, 1), io_unit_manager.acquire(210, &raw, &start_pos, true));
+    const replacement = "Z";
+    const stream: *FILE = @ptrCast(@alignCast(raw.?));
+    try testing.expectEqual(@as(usize, 1), fwrite(replacement.ptr, 1, replacement.len, stream));
+    io_unit_manager.release(210, raw, start_pos, 1);
+    col6forge_close(210, 0);
+    const overwritten = try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(32));
+    defer allocator.free(overwritten);
+    try testing.expectEqualStrings("Zbcdef", overwritten);
+
+    try testing.expectEqual(@as(c_int, 0), col6forge_open_ex(211, path.ptr, @intCast(path.len), null, 0, null, 0, null, 0, replace.ptr, @intCast(replace.len), 0, 0));
+    col6forge_close(211, 0);
+    const replaced = try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(32));
+    defer allocator.free(replaced);
+    try testing.expectEqual(@as(usize, 0), replaced.len);
+
+    try std.Io.Dir.cwd().deleteFile(io, path);
+    try testing.expectEqual(@as(c_int, 0), col6forge_open_ex(212, path.ptr, @intCast(path.len), null, 0, null, 0, null, 0, new.ptr, @intCast(new.len), 0, 0));
+    col6forge_close(212, 0);
+    try std.Io.Dir.cwd().access(io, path, .{});
+
+    try testing.expectEqual(@as(c_int, 1), col6forge_open_ex(213, path.ptr, @intCast(path.len), null, 0, null, 0, null, 0, scratch.ptr, @intCast(scratch.len), 0, 0));
+    try testing.expectEqual(@as(c_int, 0), col6forge_open_ex(214, null, 0, null, 0, null, 0, null, 0, scratch.ptr, @intCast(scratch.len), 0, 0));
+    var scratch_name: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+    try testing.expectEqual(@as(c_int, 1), col6forge_open_unit_copy_filename(214, &scratch_name, scratch_name.len));
+    const scratch_path = scratch_name[0..zLen(&scratch_name)];
+    defer std.Io.Dir.cwd().deleteFile(io, scratch_path) catch {};
+    try std.Io.Dir.cwd().access(io, scratch_path, .{});
+    col6forge_close(214, 0);
+    try testing.expectError(error.FileNotFound, std.Io.Dir.cwd().access(io, scratch_path, .{}));
 }
 
 test "unit position supports negative and large unit numbers" {

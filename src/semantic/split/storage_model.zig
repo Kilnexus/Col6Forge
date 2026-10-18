@@ -127,6 +127,39 @@ pub fn buildUnitEquivalenceGroups(
     return buildEquivalenceGroups(allocator, unit, sem_unit, &symbol_index);
 }
 
+pub fn firstCommonEquivalenceOrderingMismatch(
+    common_blocks: []const CommonBlock,
+    equivalence_groups: []const EquivalenceGroup,
+) ?[]const u8 {
+    for (common_blocks) |block| {
+        for (equivalence_groups) |group| {
+            var anchor_common_offset: ?i64 = null;
+            var anchor_equivalence_offset: i64 = 0;
+
+            for (group.members) |member| {
+                const item = findCommonItem(block.items, member.symbol_name) orelse continue;
+                const common_offset = std.math.cast(i64, item.byte_offset) orelse return block.key;
+                if (anchor_common_offset) |anchor| {
+                    const common_delta = subNoOverflow(common_offset, anchor) orelse return block.key;
+                    const equivalence_delta = subNoOverflow(member.symbol_base_byte_offset, anchor_equivalence_offset) orelse return block.key;
+                    if (common_delta != equivalence_delta) return block.key;
+                } else {
+                    anchor_common_offset = common_offset;
+                    anchor_equivalence_offset = member.symbol_base_byte_offset;
+                }
+            }
+        }
+    }
+    return null;
+}
+
+fn findCommonItem(items: []const CommonItem, name: []const u8) ?CommonItem {
+    for (items) |item| {
+        if (std.ascii.eqlIgnoreCase(item.name, name)) return item;
+    }
+    return null;
+}
+
 fn buildCommonBlocks(
     allocator: std.mem.Allocator,
     unit: ast.ProgramUnit,

@@ -23,6 +23,26 @@ Each diagnostic is identified by a stable `CFxxxx` code:
 - Stage: pipeline
 - Default message: failed to normalize source form
 
+## CF0003
+
+- Stage: pipeline
+- Default message: cyclic INCLUDE dependency
+
+## CF0004
+
+- Stage: pipeline
+- Default message: INCLUDE nesting exceeds pipeline limit
+
+## CF0005
+
+- Stage: pipeline
+- Default message: expanded INCLUDE content exceeds pipeline limit
+
+## CF0006
+
+- Stage: pipeline
+- Default message: INCLUDE file not found
+
 ## CF1001
 
 - Stage: lexer
@@ -1012,6 +1032,21 @@ Each diagnostic is identified by a stable `CFxxxx` code:
 
 - Stage: codegen
 - Default message: substring bound exceeds the string length
+
+## CF4138
+
+- Stage: codegen
+- Default message: SELECT TYPE requires run-time type dispatch, which is not implemented
+
+## CF4139
+
+- Stage: codegen
+- Default message: SELECT RANK requires run-time rank dispatch, which is not implemented
+
+## CF4140
+
+- Stage: codegen
+- Default message: ASSOCIATE block reached code generation without being lowered
 
 ## CF4199
 

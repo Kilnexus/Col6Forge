@@ -7,6 +7,9 @@ const iso_c_binding = @import("../../../common/iso_c_binding.zig");
 const context = @import("../token_stream.zig");
 const parse_diag = @import("../diagnostic.zig");
 const stmt = @import("../stmt/mod.zig");
+const prelude_rename = @import("prelude_rename.zig");
+const accessibility = @import("accessibility.zig");
+const use_nature = @import("use_nature.zig");
 
 const Decl = ast.Decl;
 const DeclSource = ast.DeclSource;
@@ -16,9 +19,20 @@ const LineParser = context.LineParser;
 pub const ModulePrelude = struct {
     decls: []const Decl,
     decl_sources: []const DeclSource,
+    access: ast.ModuleAccess = .{},
+    ancestor_module_names: []const []const u8 = &.{},
+    unmaterialized_public_names: []const []const u8 = &.{},
+    reject_unknown_exports: bool = false,
+};
+
+pub const KnownModulePrelude = struct {
+    name: []const u8,
+    prelude: ModulePrelude,
 };
 
 const CaseInsensitiveStringContext = case_insensitive.StringContext;
+const renamePreludeDecl = prelude_rename.renamePreludeDecl;
+const renamePreludeTypeName = prelude_rename.renamePreludeTypeName;
 
 fn CaseInsensitiveStringHashMap(comptime V: type) type {
     return case_insensitive.HashMap(V);
@@ -31,13 +45,25 @@ pub const ImportedPreludeDecls = struct {
     decl_sources: []const DeclSource,
 };
 
+pub fn collectUseImports(allocator: std.mem.Allocator, stmts: []const ast.Stmt) ![]ast.UseStmt {
+    var imports = std.array_list.Managed(ast.UseStmt).init(allocator);
+    for (stmts) |stmt_node| {
+        if (stmt_node.node == .use_stmt) try imports.append(stmt_node.node.use_stmt);
+    }
+    return imports.toOwnedSlice();
+}
+
 pub fn lookupPreludeOrBuiltin(
     arena: std.mem.Allocator,
     module_name: []const u8,
+    module_nature: ast.UseStmt.ModuleNature,
     preludes: *const ModulePreludeMap,
 ) !?ModulePrelude {
-    if (preludes.get(module_name)) |prelude| return prelude;
-    return try builtinModulePrelude(arena, module_name);
+    return switch (module_nature) {
+        .intrinsic => try builtinModulePrelude(arena, module_name),
+        .non_intrinsic => preludes.get(module_name),
+        .unspecified => preludes.get(module_name) orelse try builtinModulePrelude(arena, module_name),
+    };
 }
 
 pub fn importPreludeDecls(
@@ -48,28 +74,43 @@ pub fn importPreludeDecls(
     preludes: *const ModulePreludeMap,
     diag_bag: *parse_diag.Bag,
 ) !ImportedPreludeDecls {
+    use_nature.noteConflicts(module_uses, diag_bag);
     var imported_decls = decls;
     var imported_sources = decl_sources;
     var seen_full_imports = CaseInsensitiveStringHashMap(void).initContext(arena, .{});
+    var first_error: ?anyerror = null;
     for (module_uses) |module_use| {
-        const prelude = try lookupPreludeOrBuiltin(arena, module_use.module_name, preludes) orelse continue;
+        const prelude = try lookupPreludeOrBuiltin(arena, module_use.module_name, module_use.module_nature, preludes) orelse continue;
         if (!module_use.has_only and module_use.only_items.len == 0) {
             if (seen_full_imports.contains(module_use.module_name)) continue;
         }
-        const selected = if (!module_use.has_only and module_use.only_items.len == 0)
+        const effective_use = if (!module_use.has_only and module_use.only_items.len == 0)
+            try fullUseWithSiblingRenames(arena, module_use, module_uses)
+        else
+            module_use;
+        const selected_result: anyerror!ImportedPreludeDecls = if (!effective_use.has_only and effective_use.only_items.len == 0 and
+            !accessibility.requiresFiltering(prelude.access, prelude.decls))
             ImportedPreludeDecls{
                 .decls = prelude.decls,
                 .decl_sources = prelude.decl_sources,
             }
-        else if (!module_use.has_only)
-            try renameFullPreludeDecls(arena, prelude, module_use, diag_bag)
+        else if (!effective_use.has_only)
+            renameFullPreludeDecls(arena, prelude, effective_use, diag_bag)
         else
-            try selectPreludeDecls(arena, prelude, module_use, diag_bag);
+            selectPreludeDecls(arena, prelude, effective_use, diag_bag);
+        const selected = selected_result catch |err| switch (err) {
+            error.UnexpectedToken => {
+                if (first_error == null) first_error = err;
+                continue;
+            },
+            else => return err,
+        };
         var filtered_selected = std.array_list.Managed(Decl).init(arena);
         defer filtered_selected.deinit();
         var filtered_sources = std.array_list.Managed(DeclSource).init(arena);
         defer filtered_sources.deinit();
         for (selected.decls, 0..) |selected_decl, idx| {
+            if (selected_decl == .implicit) continue;
             const selected_source = if (idx < selected.decl_sources.len) selected.decl_sources[idx] else DeclSource{};
             if (declSliceHasEquivalentImportedDecl(imported_decls, imported_sources, selected_decl, selected_source)) continue;
             try filtered_selected.append(selected_decl);
@@ -81,12 +122,10 @@ pub fn importPreludeDecls(
             }
             continue;
         }
-
         const combined_decls = try arena.alloc(Decl, filtered_selected.items.len + imported_decls.len);
         @memcpy(combined_decls[0..filtered_selected.items.len], filtered_selected.items);
         @memcpy(combined_decls[filtered_selected.items.len..], imported_decls);
         imported_decls = combined_decls;
-
         const combined_sources = try arena.alloc(DeclSource, filtered_sources.items.len + imported_sources.len);
         @memcpy(combined_sources[0..filtered_sources.items.len], filtered_sources.items);
         @memcpy(combined_sources[filtered_sources.items.len..], imported_sources);
@@ -95,7 +134,24 @@ pub fn importPreludeDecls(
             try seen_full_imports.put(module_use.module_name, {});
         }
     }
+    if (first_error) |err| return err;
     return .{ .decls = imported_decls, .decl_sources = imported_sources };
+}
+
+fn fullUseWithSiblingRenames(
+    arena: std.mem.Allocator,
+    full_use: ast.UseStmt,
+    module_uses: []const ast.UseStmt,
+) !ast.UseStmt {
+    var items = std.array_list.Managed(ast.UseOnlyItem).init(arena);
+    for (module_uses) |module_use| {
+        if (!std.ascii.eqlIgnoreCase(module_use.module_name, full_use.module_name)) continue;
+        try items.appendSlice(module_use.only_items);
+    }
+    if (items.items.len == 0) return full_use;
+    var merged = full_use;
+    merged.only_items = try items.toOwnedSlice();
+    return merged;
 }
 
 fn builtinModulePrelude(arena: std.mem.Allocator, module_name: []const u8) !?ModulePrelude {
@@ -108,7 +164,6 @@ fn builtinModulePrelude(arena: std.mem.Allocator, module_name: []const u8) !?Mod
 fn isoCBindingPrelude(arena: std.mem.Allocator) !ModulePrelude {
     var decls = std.array_list.Managed(Decl).init(arena);
     var decl_sources = std.array_list.Managed(DeclSource).init(arena);
-
     try appendBuiltinDerivedType(&decls, &decl_sources, "iso_c_binding", "c_ptr");
     try appendBuiltinDerivedType(&decls, &decl_sources, "iso_c_binding", "c_funptr");
     for (iso_c_binding.integer_kind_values) |entry| {
@@ -118,10 +173,11 @@ fn isoCBindingPrelude(arena: std.mem.Allocator) !ModulePrelude {
     try appendBuiltinCharacterConstant(&decls, &decl_sources, "iso_c_binding", "c_null_char", "\x00");
     try appendBuiltinDerivedObject(&decls, &decl_sources, "iso_c_binding", "c_ptr", "c_null_ptr");
     try appendBuiltinDerivedObject(&decls, &decl_sources, "iso_c_binding", "c_funptr", "c_null_funptr");
-
     return .{
         .decls = try decls.toOwnedSlice(),
         .decl_sources = try decl_sources.toOwnedSlice(),
+        .unmaterialized_public_names = &iso_c_binding.procedure_names,
+        .reject_unknown_exports = true,
     };
 }
 
@@ -210,6 +266,7 @@ fn appendBuiltinDerivedObject(
             .type_kind = .derived,
             .derived_type_name = derived_type_name,
             .items = items,
+            .intrinsic_named_constant = true,
         },
     });
     try decl_sources.append(builtinDeclSource(module_name));
@@ -253,24 +310,46 @@ fn renameFullPreludeDecls(
 ) !ImportedPreludeDecls {
     var renamed_decls = std.array_list.Managed(Decl).init(arena);
     var renamed_sources = std.array_list.Managed(DeclSource).init(arena);
-
+    var seen = CaseInsensitiveStringHashMap(void).initContext(arena, .{});
     for (use_stmt.only_items) |item| {
-        if (item.generic_spec) continue;
         if (std.ascii.eqlIgnoreCase(item.local_name, item.remote_name)) continue;
         if (prelude.decls.len == 0) continue;
-        if (preludeHasDeclExport(prelude, item.remote_name)) continue;
+        if (preludeHasAccessibleExport(prelude, item.remote_name)) continue;
         noteMissingUseImport(diag_bag, use_stmt, item);
         return error.UnexpectedToken;
     }
 
-    for (prelude.decls, 0..) |decl_node, idx| {
-        const local_name = if (decl_queries.exportedName(decl_node)) |exported_name|
-            renamePreludeTypeName(exported_name, use_stmt.only_items)
-        else
-            null;
-        try renamed_decls.append(try renamePreludeDecl(arena, decl_node, local_name, use_stmt.only_items));
-        if (idx < prelude.decl_sources.len) {
-            try renamed_sources.append(prelude.decl_sources[idx]);
+    for (prelude.decls) |decl_node| {
+        var exported_names = decl_queries.exportedNames(decl_node);
+        while (exported_names.next()) |remote_name| {
+            if (!accessibility.nameIsPublic(prelude.access, prelude.decls, remote_name)) continue;
+            var renamed = false;
+            for (use_stmt.only_items) |item| {
+                if (!std.ascii.eqlIgnoreCase(item.remote_name, remote_name)) continue;
+                renamed = true;
+                try appendPreludeDeclByName(
+                    arena,
+                    prelude,
+                    remote_name,
+                    item.local_name,
+                    use_stmt.only_items,
+                    &renamed_decls,
+                    &renamed_sources,
+                    &seen,
+                );
+            }
+            if (!renamed) {
+                try appendPreludeDeclByName(
+                    arena,
+                    prelude,
+                    remote_name,
+                    remote_name,
+                    use_stmt.only_items,
+                    &renamed_decls,
+                    &renamed_sources,
+                    &seen,
+                );
+            }
         }
     }
 
@@ -295,13 +374,28 @@ pub fn selectPreludeDecls(
     var selected_decls = std.array_list.Managed(Decl).init(arena);
     var selected_sources = std.array_list.Managed(DeclSource).init(arena);
     var seen = CaseInsensitiveStringHashMap(void).initContext(arena, .{});
-    var missing_generic = false;
+    var missing = false;
 
     for (use_stmt.only_items) |item| {
-        if (item.generic_spec and !preludeHasDeclExport(prelude, item.remote_name)) {
-            noteMissingGenericUseImport(diag_bag, use_stmt, item);
-            missing_generic = true;
+        if (!accessibility.nameIsPublic(prelude.access, prelude.decls, item.remote_name)) {
+            if (item.generic_spec)
+                noteMissingGenericUseImport(diag_bag, use_stmt, item)
+            else
+                noteMissingUseImport(diag_bag, use_stmt, item);
+            missing = true;
             continue;
+        }
+        if (!preludeHasAccessibleExport(prelude, item.remote_name)) {
+            if (item.generic_spec) {
+                noteMissingGenericUseImport(diag_bag, use_stmt, item);
+                missing = true;
+                continue;
+            }
+            if (prelude.reject_unknown_exports) {
+                noteMissingUseImport(diag_bag, use_stmt, item);
+                missing = true;
+                continue;
+            }
         }
         try appendPreludeDeclByName(
             arena,
@@ -315,7 +409,7 @@ pub fn selectPreludeDecls(
         );
     }
 
-    if (missing_generic) return error.UnexpectedToken;
+    if (missing) return error.UnexpectedToken;
 
     return .{
         .decls = try selected_decls.toOwnedSlice(),
@@ -323,19 +417,10 @@ pub fn selectPreludeDecls(
     };
 }
 
-fn preludeHasDeclExport(prelude: ModulePrelude, remote_name: []const u8) bool {
-    for (prelude.decls) |decl_node| {
-        if (typeDeclExportsName(decl_node, remote_name)) return true;
-        const exported_name = decl_queries.exportedName(decl_node) orelse continue;
-        if (std.ascii.eqlIgnoreCase(exported_name, remote_name)) return true;
-    }
-    return false;
-}
-
-fn typeDeclExportsName(decl_node: Decl, name: []const u8) bool {
-    if (decl_node != .type_decl) return false;
-    for (decl_node.type_decl.items) |item| {
-        if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+fn preludeHasAccessibleExport(prelude: ModulePrelude, name: []const u8) bool {
+    if (accessibility.hasPublicDeclExport(prelude.access, prelude.decls, name)) return true;
+    for (prelude.unmaterialized_public_names) |public_name| {
+        if (std.ascii.eqlIgnoreCase(public_name, name)) return true;
     }
     return false;
 }
@@ -379,17 +464,128 @@ fn appendPreludeDeclByName(
 ) anyerror!void {
     const seen_key = try preludeImportSeenKey(arena, remote_name, local_name);
     if (seen.contains(seen_key)) return;
+    var found = false;
     for (prelude.decls, 0..) |decl_node, decl_idx| {
-        const exported_name = decl_queries.exportedName(decl_node) orelse continue;
-        if (!std.ascii.eqlIgnoreCase(exported_name, remote_name)) continue;
-        try seen.put(seen_key, {});
-        try appendPreludeDeclDependencies(arena, prelude, decl_node, only_items, out_decls, out_sources, seen);
-        try out_decls.append(try renamePreludeDecl(arena, decl_node, local_name, only_items));
+        const selected = try selectPreludeDeclByName(arena, decl_node, remote_name) orelse continue;
+        const selected_decl = accessibility.importedDecl(prelude.access, prelude.decls, selected, remote_name);
+        if (!found) {
+            try seen.put(seen_key, {});
+            found = true;
+        }
+        try appendPreludeDeclDependencies(arena, prelude, selected_decl, only_items, out_decls, out_sources, seen);
+        try out_decls.append(try renamePreludeDecl(arena, selected_decl, local_name, only_items));
         if (decl_idx < prelude.decl_sources.len) {
             try out_sources.append(prelude.decl_sources[decl_idx]);
         }
-        return;
     }
+}
+
+fn selectPreludeDeclByName(
+    arena: std.mem.Allocator,
+    decl_node: Decl,
+    remote_name: []const u8,
+) !?Decl {
+    return switch (decl_node) {
+        .interface_block => |interface_block| selectInterfaceBlockByName(arena, interface_block, remote_name),
+        .type_decl => |type_decl| blk: {
+            const items = try selectDeclaratorsByName(arena, type_decl.items, remote_name);
+            if (items.len == 0) break :blk null;
+            var selected = type_decl;
+            selected.items = items;
+            break :blk .{ .type_decl = selected };
+        },
+        .procedure => |procedure_decl| blk: {
+            const items = try selectDeclaratorsByName(arena, procedure_decl.items, remote_name);
+            if (items.len == 0) break :blk null;
+            var selected = procedure_decl;
+            selected.items = items;
+            break :blk .{ .procedure = selected };
+        },
+        .parameter => |parameter_decl| blk: {
+            const assigns = try selectParameterAssignsByName(arena, parameter_decl.assigns, remote_name);
+            if (assigns.len == 0) break :blk null;
+            break :blk .{ .parameter = .{ .assigns = assigns } };
+        },
+        else => if (decl_queries.exportsName(decl_node, remote_name)) decl_node else null,
+    };
+}
+
+fn selectInterfaceBlockByName(
+    arena: std.mem.Allocator,
+    interface_block: ast.InterfaceBlock,
+    remote_name: []const u8,
+) !?Decl {
+    if (interface_block.name) |name| {
+        if (decl_queries.exportsName(.{ .interface_block = interface_block }, remote_name) and
+            std.ascii.eqlIgnoreCase(name, remote_name)) return .{ .interface_block = interface_block };
+    }
+
+    var selected = interface_block;
+    selected.name = null;
+
+    var headers = std.array_list.Managed(ast.InterfaceProcedure).init(arena);
+    for (interface_block.procedure_headers) |header| {
+        if (std.ascii.eqlIgnoreCase(header.name, remote_name)) try headers.append(header);
+    }
+    selected.procedure_headers = try headers.toOwnedSlice();
+
+    var module_procedures = std.array_list.Managed([]const u8).init(arena);
+    var module_sources = std.array_list.Managed(DeclSource).init(arena);
+    for (interface_block.module_procedures, 0..) |name, idx| {
+        if (!std.ascii.eqlIgnoreCase(name, remote_name)) continue;
+        try module_procedures.append(name);
+        if (idx < interface_block.module_procedure_sources.len) try module_sources.append(interface_block.module_procedure_sources[idx]);
+    }
+    selected.module_procedures = try module_procedures.toOwnedSlice();
+    selected.module_procedure_sources = try module_sources.toOwnedSlice();
+
+    var specifics = std.array_list.Managed([]const u8).init(arena);
+    var specific_sources = std.array_list.Managed(DeclSource).init(arena);
+    for (interface_block.specific_procedures, 0..) |name, idx| {
+        if (!std.ascii.eqlIgnoreCase(name, remote_name)) continue;
+        try specifics.append(name);
+        if (idx < interface_block.specific_procedure_sources.len) try specific_sources.append(interface_block.specific_procedure_sources[idx]);
+    }
+    selected.specific_procedures = try specifics.toOwnedSlice();
+    selected.specific_procedure_sources = try specific_sources.toOwnedSlice();
+
+    var procedures = std.array_list.Managed([]const u8).init(arena);
+    var procedure_sources = std.array_list.Managed(DeclSource).init(arena);
+    for (interface_block.procedures, 0..) |name, idx| {
+        if (!std.ascii.eqlIgnoreCase(name, remote_name)) continue;
+        try procedures.append(name);
+        if (idx < interface_block.procedure_sources.len) try procedure_sources.append(interface_block.procedure_sources[idx]);
+    }
+    selected.procedures = try procedures.toOwnedSlice();
+    selected.procedure_sources = try procedure_sources.toOwnedSlice();
+
+    if (selected.procedure_headers.len == 0 and selected.module_procedures.len == 0 and
+        selected.specific_procedures.len == 0 and selected.procedures.len == 0) return null;
+    return .{ .interface_block = selected };
+}
+
+fn selectDeclaratorsByName(
+    arena: std.mem.Allocator,
+    items: []const ast.Declarator,
+    remote_name: []const u8,
+) ![]ast.Declarator {
+    var selected = std.array_list.Managed(ast.Declarator).init(arena);
+    for (items) |item| {
+        if (std.ascii.eqlIgnoreCase(item.name, remote_name)) try selected.append(item);
+    }
+    return selected.toOwnedSlice();
+}
+
+fn selectParameterAssignsByName(
+    arena: std.mem.Allocator,
+    assigns: []const ast.ParamAssign,
+    remote_name: []const u8,
+) ![]ast.ParamAssign {
+    var selected = std.array_list.Managed(ast.ParamAssign).init(arena);
+    for (assigns) |assign| {
+        if (std.ascii.eqlIgnoreCase(assign.name, remote_name)) try selected.append(assign);
+    }
+    return selected.toOwnedSlice();
 }
 
 fn appendPreludeDeclDependencies(
@@ -447,6 +643,18 @@ fn appendPreludeProcedureDeclDependencies(
     seen: *CaseInsensitiveStringHashMap(void),
 ) anyerror!void {
     switch (procedure_decl.interface) {
+        .name => |interface_name| {
+            try appendPreludeDeclByName(
+                arena,
+                prelude,
+                interface_name,
+                interface_name,
+                only_items,
+                out_decls,
+                out_sources,
+                seen,
+            );
+        },
         .type_spec => |type_spec| {
             try appendPreludeProcedureTypeSpecDependencies(arena, prelude, type_spec, only_items, out_decls, out_sources, seen);
         },
@@ -489,160 +697,6 @@ fn preludeImportSeenKey(
     return std.fmt.allocPrint(arena, "{s}\x1f{s}", .{ remote_name, local_name });
 }
 
-fn renamePreludeDecl(
-    arena: std.mem.Allocator,
-    decl_node: Decl,
-    local_name: ?[]const u8,
-    only_items: []const ast.UseOnlyItem,
-) !Decl {
-    return switch (decl_node) {
-        .derived_type_def => |derived| .{ .derived_type_def = try renameDerivedTypeDef(arena, derived, local_name, only_items) },
-        .interface_block => |interface_block| .{ .interface_block = try renameInterfaceBlock(arena, interface_block, local_name, only_items) },
-        .type_decl => |type_decl| .{ .type_decl = try renameTypeDecl(arena, type_decl, local_name, only_items) },
-        .procedure => |procedure_decl| .{ .procedure = try renameProcedureDecl(arena, procedure_decl, local_name, only_items) },
-        else => decl_node,
-    };
-}
-
-fn renameDerivedTypeDef(
-    arena: std.mem.Allocator,
-    derived: ast.DerivedTypeDef,
-    local_name: ?[]const u8,
-    only_items: []const ast.UseOnlyItem,
-) !ast.DerivedTypeDef {
-    const components = try arena.alloc(ast.TypeDecl, derived.components.len);
-    for (derived.components, 0..) |component, idx| {
-        components[idx] = try renameTypeDecl(arena, component, null, only_items);
-    }
-    const procedure_components = try arena.alloc(ast.ProcedureDecl, derived.procedure_components.len);
-    for (derived.procedure_components, 0..) |procedure_component, idx| {
-        procedure_components[idx] = try renameProcedureDecl(arena, procedure_component, null, only_items);
-    }
-    const bindings = try arena.dupe(ast.TypeBoundProcedureBinding, derived.bindings);
-    return .{
-        .name = local_name orelse derived.name,
-        .parent_name = if (derived.parent_name) |parent| renamePreludeTypeName(parent, only_items) else null,
-        .abstract = derived.abstract,
-        .sequence = derived.sequence,
-        .bind_c = derived.bind_c,
-        .components = components,
-        .component_sources = derived.component_sources,
-        .procedure_components = procedure_components,
-        .procedure_component_sources = derived.procedure_component_sources,
-        .bindings = bindings,
-        .final_subroutines = derived.final_subroutines,
-    };
-}
-
-fn renameInterfaceBlock(
-    arena: std.mem.Allocator,
-    interface_block: ast.InterfaceBlock,
-    local_name: ?[]const u8,
-    only_items: []const ast.UseOnlyItem,
-) !ast.InterfaceBlock {
-    const module_procedures = try renameNameList(arena, interface_block.module_procedures, only_items);
-    const specific_procedures = try renameNameList(arena, interface_block.specific_procedures, only_items);
-    const procedures = try renameNameList(arena, interface_block.procedures, only_items);
-    const procedure_headers = try arena.alloc(ast.InterfaceProcedure, interface_block.procedure_headers.len);
-    for (interface_block.procedure_headers, 0..) |proc_header, idx| {
-        procedure_headers[idx] = renameInterfaceProcedure(proc_header, only_items);
-    }
-    var renamed = interface_block;
-    renamed.name = local_name orelse interface_block.name;
-    renamed.module_procedures = module_procedures;
-    renamed.specific_procedures = specific_procedures;
-    renamed.procedures = procedures;
-    renamed.procedure_headers = procedure_headers;
-    return renamed;
-}
-
-fn renameInterfaceProcedure(
-    proc_header: ast.InterfaceProcedure,
-    only_items: []const ast.UseOnlyItem,
-) ast.InterfaceProcedure {
-    var renamed = proc_header;
-    renamed.name = renamePreludeTypeName(proc_header.name, only_items);
-    if (proc_header.type_spec) |type_spec| {
-        renamed.type_spec = renameProcedureTypeSpec(type_spec, only_items);
-    }
-    if (proc_header.decls.len == 0) return renamed;
-    return renamed;
-}
-
-fn renameNameList(
-    arena: std.mem.Allocator,
-    names: []const []const u8,
-    only_items: []const ast.UseOnlyItem,
-) ![]const []const u8 {
-    const renamed = try arena.alloc([]const u8, names.len);
-    for (names, 0..) |name, idx| {
-        renamed[idx] = renamePreludeTypeName(name, only_items);
-    }
-    return renamed;
-}
-
-fn renameTypeDecl(
-    arena: std.mem.Allocator,
-    type_decl: ast.TypeDecl,
-    local_name: ?[]const u8,
-    only_items: []const ast.UseOnlyItem,
-) !ast.TypeDecl {
-    var renamed = type_decl;
-    if (type_decl.derived_type_name) |type_name| {
-        renamed.derived_type_name = renamePreludeTypeName(type_name, only_items);
-    }
-    if (type_decl.items.len == 0) return renamed;
-    const items = try arena.alloc(ast.Declarator, type_decl.items.len);
-    for (type_decl.items, 0..) |item, idx| {
-        items[idx] = item;
-        items[idx].name = if (idx == 0 and local_name != null and type_decl.items.len == 1)
-            local_name.?
-        else
-            renamePreludeTypeName(item.name, only_items);
-    }
-    renamed.items = items;
-    return renamed;
-}
-
-fn renameProcedureDecl(
-    arena: std.mem.Allocator,
-    procedure_decl: ast.ProcedureDecl,
-    local_name: ?[]const u8,
-    only_items: []const ast.UseOnlyItem,
-) !ast.ProcedureDecl {
-    var renamed = procedure_decl;
-    renamed.interface = switch (procedure_decl.interface) {
-        .type_spec => |type_spec| .{ .type_spec = renameProcedureTypeSpec(type_spec, only_items) },
-        else => procedure_decl.interface,
-    };
-    if (procedure_decl.items.len == 0) return renamed;
-    const items = try arena.alloc(ast.Declarator, procedure_decl.items.len);
-    for (procedure_decl.items, 0..) |item, idx| {
-        items[idx] = item;
-        items[idx].name = if (idx == 0 and local_name != null and procedure_decl.items.len == 1)
-            local_name.?
-        else
-            renamePreludeTypeName(item.name, only_items);
-    }
-    renamed.items = items;
-    return renamed;
-}
-
-fn renameProcedureTypeSpec(type_spec: ast.ProcedureTypeSpec, only_items: []const ast.UseOnlyItem) ast.ProcedureTypeSpec {
-    var renamed = type_spec;
-    if (type_spec.derived_type_name) |type_name| {
-        renamed.derived_type_name = renamePreludeTypeName(type_name, only_items);
-    }
-    return renamed;
-}
-
-fn renamePreludeTypeName(name: []const u8, only_items: []const ast.UseOnlyItem) []const u8 {
-    for (only_items) |item| {
-        if (std.ascii.eqlIgnoreCase(item.remote_name, name)) return item.local_name;
-    }
-    return name;
-}
-
 pub fn prependDecls(
     allocator: std.mem.Allocator,
     unit: ProgramUnit,
@@ -677,6 +731,7 @@ pub fn prependDecls(
     return .{
         .kind = unit.kind,
         .name = unit.name,
+        .source = unit.source,
         .is_module_procedure = unit.is_module_procedure,
         .pure = unit.pure,
         .elemental = unit.elemental,
@@ -691,6 +746,9 @@ pub fn prependDecls(
         .args = unit.args,
         .decls = decls,
         .decl_sources = decl_sources,
+        .module_access = unit.module_access,
+        .ancestor_module_names = unit.ancestor_module_names,
+        .use_imports = unit.use_imports,
         .stmts = unit.stmts,
         .expr_sources = unit.expr_sources,
     };
@@ -711,9 +769,19 @@ fn declSliceHasEquivalentImportedDecl(
         const existing_source = if (idx < decl_sources.len) decl_sources[idx] else DeclSource{};
         const existing_owner = existing_source.owner_name orelse continue;
         if (!std.ascii.eqlIgnoreCase(owner_name, existing_owner)) continue;
-        if (declsEquivalentForImport(candidate, existing_decl)) return true;
+        if (declsEquivalentForImport(candidate, existing_decl) and
+            !isMoreAccessibleImport(candidate, existing_decl)) return true;
     }
     return false;
+}
+
+fn isMoreAccessibleImport(candidate: Decl, existing: Decl) bool {
+    return switch (candidate) {
+        .type_decl => |decl| !decl.private and existing.type_decl.private,
+        .procedure => |decl| !decl.private and existing.procedure.private,
+        .derived_type_def => |decl| !decl.private and existing.derived_type_def.private,
+        else => false,
+    };
 }
 
 fn declsEquivalentForImport(a: Decl, b: Decl) bool {
@@ -811,4 +879,55 @@ pub fn annotateDeclSourcesOwner(
         if (annotated[idx].owner_name == null) annotated[idx].owner_name = owner_name;
     }
     return annotated;
+}
+
+test "USE ONLY narrows multi-entity declaration fragments" {
+    const testing = std.testing;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const n_value = try integerLiteralExpr(allocator, 3);
+    const m_value = try integerLiteralExpr(allocator, 4);
+    var type_items = [_]ast.Declarator{
+        .{ .name = "n", .dims = &.{}, .char_len = null },
+        .{ .name = "m", .dims = &.{}, .char_len = null },
+    };
+    var parameter_assigns = [_]ast.ParamAssign{
+        .{ .name = "n", .value = n_value },
+        .{ .name = "m", .value = m_value },
+    };
+    const decls = [_]Decl{
+        .{ .type_decl = .{ .type_kind = .integer, .items = &type_items } },
+        .{ .parameter = .{ .assigns = &parameter_assigns } },
+    };
+    const decl_sources = [_]DeclSource{
+        .{ .owner_name = "defs" },
+        .{ .owner_name = "defs" },
+    };
+    const only_items = [_]ast.UseOnlyItem{
+        .{ .local_name = "local_n", .remote_name = "n" },
+    };
+    const use_stmt = ast.UseStmt{
+        .module_name = "defs",
+        .has_only = true,
+        .only_items = &only_items,
+    };
+    var diag_bag = parse_diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+
+    const selected = try selectPreludeDecls(
+        allocator,
+        .{ .decls = &decls, .decl_sources = &decl_sources },
+        use_stmt,
+        &diag_bag,
+    );
+
+    try testing.expectEqual(@as(usize, 2), selected.decls.len);
+    try testing.expect(selected.decls[0] == .type_decl);
+    try testing.expectEqual(@as(usize, 1), selected.decls[0].type_decl.items.len);
+    try testing.expectEqualStrings("local_n", selected.decls[0].type_decl.items[0].name);
+    try testing.expect(selected.decls[1] == .parameter);
+    try testing.expectEqual(@as(usize, 1), selected.decls[1].parameter.assigns.len);
+    try testing.expectEqualStrings("local_n", selected.decls[1].parameter.assigns[0].name);
 }

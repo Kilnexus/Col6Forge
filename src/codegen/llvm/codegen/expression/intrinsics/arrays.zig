@@ -13,6 +13,7 @@ const shared = @import("shared.zig");
 const bounds_support = @import("../array_bounds_support.zig");
 const reductions = @import("arrays/reductions.zig");
 const minmax_reductions = @import("arrays/minmax.zig");
+const association = @import("arrays/association.zig");
 const Expr = shared.Expr;
 const IRType = shared.IRType;
 const Context = shared.Context;
@@ -24,8 +25,10 @@ const isRealType = shared.isRealType;
 const shapeSubjectExtents = array_actuals.shapeSubjectExtents;
 pub fn emitIntrinsicSum(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     if (args.len == 1) {
-        if (try array_actuals.resolveArrayActual(ctx, builder, args[0])) |actual| {
-            return emitScalarArraySumReduction(ctx, builder, actual, null);
+        if (args[0].* != .array_constructor and args[0].* != .implied_do) {
+            if (try array_actuals.resolveArrayActual(ctx, builder, args[0])) |actual| {
+                return emitScalarArraySumReduction(ctx, builder, actual, null);
+            }
         }
     } else if (args.len == 2) {
         const actual = (try array_actuals.resolveArrayActual(ctx, builder, args[0])) orelse return error.InvalidIntrinsicCall;
@@ -387,6 +390,11 @@ pub fn emitIntrinsicAll(ctx: *Context, builder: anytype, args: []*Expr) EmitErro
 }
 
 fn emitIntrinsicLogicalReduction(ctx: *Context, builder: anytype, args: []*Expr, require_all: bool) EmitError!ValueRef {
+    if (args.len == 2) {
+        const actual = (try array_actuals.resolveArrayActual(ctx, builder, args[0])) orelse return error.InvalidIntrinsicCall;
+        if (actual.extents.len != 1) return error.InvalidIntrinsicCall;
+        return emitScalarArrayLogicalReduction(ctx, builder, actual, require_all);
+    }
     if (args.len != 1) return error.InvalidIntrinsicCall;
     const shape_reduced = if (require_all)
         try reductions.emitShapeCompareAllReduction(ctx, builder, args[0])
@@ -395,15 +403,15 @@ fn emitIntrinsicLogicalReduction(ctx: *Context, builder: anytype, args: []*Expr,
     if (shape_reduced) |reduced| {
         return reduced;
     }
+    if (try array_actuals.resolveArrayActual(ctx, builder, args[0])) |actual| {
+        return emitScalarArrayLogicalReduction(ctx, builder, actual, require_all);
+    }
     const array_reduced = if (require_all)
         try reductions.emitWholeArrayAllReduction(ctx, builder, args[0])
     else
         try reductions.emitWholeArrayAnyReduction(ctx, builder, args[0]);
     if (array_reduced) |reduced| {
         return reduced;
-    }
-    if (try array_actuals.resolveArrayActual(ctx, builder, args[0])) |actual| {
-        return emitScalarArrayLogicalReduction(ctx, builder, actual, require_all);
     }
     const value = try dispatch.emitExpr(ctx, builder, args[0]);
     return emitLogicalCast(ctx, builder, value);
@@ -951,6 +959,8 @@ pub fn emitIntrinsicAllocated(args: []*Expr) EmitError!ValueRef {
     if (args.len != 1) return error.InvalidIntrinsicCall;
     return .{ .name = "1", .ty = .i1, .is_ptr = false };
 }
+
+pub const emitIntrinsicAssociated = association.emitIntrinsicAssociated;
 
 fn isGuaranteedContiguousInquiryArg(ctx: *Context, expr_node: *Expr) bool {
     return switch (expr_node.*) {

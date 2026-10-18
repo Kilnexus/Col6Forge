@@ -8,10 +8,12 @@ const symbols_mod = @import("resolve_symbols.zig");
 const constants = @import("resolve_const.zig");
 const resolve_expr = @import("resolve_expr.zig");
 const type_kind_selector = @import("../type_kind_selector.zig");
+const kind_selector_validation = @import("kind_selector_validation.zig");
 const procedure_interfaces = @import("check_statements/procedure_interfaces.zig");
 const common_entity_queries = @import("common_entity_queries.zig");
 const decl_diag = @import("resolve_decls_diag_helpers.zig");
 const decl_initializers = @import("resolve_decls_initializers.zig");
+const procedure_decl_interfaces = @import("resolve_decls_procedure_interfaces.zig");
 const spec_expr = @import("resolve_decls_spec_expr.zig");
 const polymorphic_decls = @import("resolve_decls_polymorphic.zig");
 const character_result = @import("resolve_decls_character_result.zig");
@@ -20,15 +22,28 @@ const assumed_size = @import("assumed_size.zig");
 const deferred_shape = @import("deferred_shape.zig");
 const decl_scan = @import("decl_scan.zig");
 const init_state = @import("declaration_initialization_state.zig");
+const derived_type_parameters = @import("derived_type_parameters.zig");
+const attribute_constraints = @import("resolve_decls_attribute_constraints.zig");
+const declaration_history = @import("resolve_decls_declaration_history.zig");
 
 const StorageClass = symbols.StorageClass;
 const CharacterLengthKind = symbols.CharacterLengthKind;
-pub const DeclarationAspect = enum {
-    explicit_type,
-    dimensions,
-};
+pub const DeclarationAspect = declaration_history.DeclarationAspect;
+pub const findPriorDeclaratorSource = declaration_history.findPriorDeclaratorSource;
 pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
+    try attribute_constraints.validateTypeDecl(self, decl);
+    if (decl.parameter and decl.save) {
+        emitCurrentDeclDiagnostic(self, "PARAMETER attribute conflicts with SAVE");
+        return error.DuplicateDeclaration;
+    }
     var resolved_type = try resolvedDeclTypeSpec(self, decl.type_kind, decl.derived_type_name, decl.kind_selector, decl.polymorphic, decl.assumed_type);
+    resolved_type = try derived_type_parameters.resolveInstanceForSpec(
+        self,
+        resolved_type,
+        decl.derived_type_name,
+        decl.derived_type_actuals,
+        decl.derived_type_actuals_present,
+    );
     resolved_type = resolved_type.withPolymorphic(decl.polymorphic).withAssumedType(decl.assumed_type);
     var first_err: ?anyerror = null;
     for (decl.items) |item| {
@@ -56,6 +71,21 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
         try validateDeclaratorDoesNotRedeclareLocalDerivedType(self, item.name);
         try applyDeclarator(self, effective_type, effective_item, .local, true, decl.allocatable, decl.pointer, decl.target, decl.contiguous, decl.parameter);
         const idx = symbols_mod.findSymbolIndex(self, item.name) orelse return error.UnknownSymbol;
+        if (self.current_decl_source) |source| self.symbols.items[idx].declaration_owner_name = source.owner_name;
+        if (decl.parameter) self.symbols.items[idx].kind = .parameter;
+        if (decl.protected) self.symbols.items[idx].is_protected = true;
+        if (decl.parameter and
+            self.symbols.items[idx].isCharacter() and
+            self.symbols.items[idx].effectiveCharLenKind() == .assumed)
+        {
+            if (item.init) |initializer| {
+                if (decl_initializers.characterExprLogicalLen(self, initializer)) |len| {
+                    self.symbols.items[idx].applyTypeSpec(
+                        self.symbols.items[idx].type_spec.withCharacterLength(.constant, len),
+                    );
+                }
+            }
+        }
         validateElementalDummyDeclaration(self, decl, effective_item, self.symbols.items[idx]) catch |err| {
             if (!self.usesExplicitDiagnosticBag()) return err;
             if (first_err == null) first_err = err;
@@ -118,16 +148,29 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
             if (first_err == null) first_err = err;
             continue;
         };
-        decl_initializers.validateDataPointerInitializer(self, decl, effective_type, effective_item) catch |err| {
+        decl_initializers.validateArrayInitializerShape(self, self.symbols.items[idx], item.init) catch |err| {
             if (!self.usesExplicitDiagnosticBag()) return err;
             if (first_err == null) first_err = err;
             continue;
         };
-        decl_initializers.validateDeclaratorInitializer(self, item.init) catch |err| {
+        decl_initializers.validateDataPointerInitializer(
+            self,
+            decl,
+            effective_type,
+            effective_item,
+            self.symbols.items[idx].storage,
+        ) catch |err| {
             if (!self.usesExplicitDiagnosticBag()) return err;
             if (first_err == null) first_err = err;
             continue;
         };
+        if (!decl.pointer) {
+            decl_initializers.validateDeclaratorInitializer(self, item.name, item.init) catch |err| {
+                if (!self.usesExplicitDiagnosticBag()) return err;
+                if (first_err == null) first_err = err;
+                continue;
+            };
+        }
         if (!decl.parameter and item.init != null) try init_state.markInitialized(self, item.name);
     }
     if (first_err) |err| return err;
@@ -291,14 +334,15 @@ fn emitSourceDiagnostic(self: *context.Context, source: ast.DeclSource, message:
     );
 }
 
-pub fn validateDeclaratorInitializer(self: *context.Context, init_expr: ?*ast.Expr) !void {
-    return decl_initializers.validateDeclaratorInitializer(self, init_expr);
+pub fn validateDeclaratorInitializer(self: *context.Context, target_name: []const u8, init_expr: ?*ast.Expr) !void {
+    return decl_initializers.validateDeclaratorInitializer(self, target_name, init_expr);
 }
 fn characterExprLogicalLen(self: *context.Context, expr: *ast.Expr) ?usize {
     return decl_initializers.characterExprLogicalLen(self, expr);
 }
 
 pub fn applyProcedureDecl(self: *context.Context, decl: ast.ProcedureDecl) !void {
+    try procedure_decl_interfaces.validateProcedureDecl(self, decl);
     if (decl.save and !decl.pointer) {
         const source = self.current_decl_source orelse ast.DeclSource{};
         self.setDiagnosticStructured(
@@ -358,6 +402,7 @@ pub fn applyProcedureDecl(self: *context.Context, decl: ast.ProcedureDecl) !void
 
         const idx = symbols_mod.findSymbolIndex(self, item.name) orelse return error.UnknownSymbol;
         var sym = &self.symbols.items[idx];
+        if (decl.interface != .none) sym.type_explicit = true;
         if (sym.storage == .common) {
             const source = self.current_decl_source orelse ast.DeclSource{};
             self.setDiagnosticStructured(
@@ -408,7 +453,7 @@ pub fn applyDeclarator(
     const idx = try symbols_mod.ensureDeclaredSymbol(self, item.name);
     var sym = &self.symbols.items[idx];
     if (explicit_type and sym.type_explicit) {
-        emitDuplicateDeclaratorDiagnostic(self, item.name, .explicit_type);
+        declaration_history.emitDuplicateDeclaratorDiagnostic(self, item.name, .explicit_type);
         return error.DuplicateDeclaration;
     }
     if (explicit_type) {
@@ -420,7 +465,7 @@ pub fn applyDeclarator(
     if (item.dims.len > 0) {
         if (sym.dims.len > 0) {
             // Do not silently overwrite previously declared shape.
-            emitDuplicateDeclaratorDiagnostic(self, item.name, .dimensions);
+            declaration_history.emitDuplicateDeclaratorDiagnostic(self, item.name, .dimensions);
             return error.DuplicateDeclaration;
         }
         try assumed_size.validateDeclaratorDims(self, item, if (sym.storage == .dummy) .dummy else storage, allow_parameter_implied_shape);
@@ -458,33 +503,6 @@ pub fn applyDeclarator(
     }
     if (item.no_arg_check) {
         sym.no_arg_check = true;
-    }
-    if (sym.loweredKind() == .derived and sym.type_spec.polymorphic and sym.type_spec.derived_type_name == null and sym.storage != .dummy and !sym.is_allocatable and !sym.is_pointer) {
-        const decl_source = self.current_decl_source orelse ast.DeclSource{};
-        if (polymorphic_decls.hasSeparateParameterSpec(self, item.name)) {
-            self.setDiagnosticDetailed(
-                if (decl_source.line == 0) 1 else decl_source.line,
-                if (decl_source.column == 0) 1 else decl_source.column,
-                catalog.semantic.invalid_unlimited_polymorphic_entity.code,
-                "cannot have the PARAMETER attribute",
-                decl_source.text,
-                &.{.{ .text = "A polymorphic entity may not be declared with the PARAMETER attribute." }},
-                &.{.{ .text = "Remove PARAMETER or make the entity nonpolymorphic." }},
-            );
-            if (!self.usesExplicitDiagnosticBag()) return error.InvalidUnlimitedPolymorphicEntity;
-            return;
-        }
-        self.setDiagnosticDetailed(
-            if (decl_source.line == 0) 1 else decl_source.line,
-            if (decl_source.column == 0) 1 else decl_source.column,
-            catalog.semantic.invalid_unlimited_polymorphic_entity.code,
-            catalog.semantic.invalid_unlimited_polymorphic_entity.message,
-            decl_source.text,
-            &.{.{ .text = "Unlimited polymorphic entities must be dummy arguments, POINTERs, or ALLOCATABLE objects." }},
-            &.{.{ .text = "Make this CLASS(*) entity a dummy, POINTER, or ALLOCATABLE object." }},
-        );
-        if (!self.usesExplicitDiagnosticBag()) return error.InvalidUnlimitedPolymorphicEntity;
-        return;
     }
     if (sym.type_spec.assumed_type and sym.storage != .dummy) {
         const decl_source = self.current_decl_source orelse ast.DeclSource{};
@@ -530,16 +548,19 @@ pub fn applyDeclarator(
             return;
         }
         const runtime_char_len_ok = allowsNonConstantCharacterLengthExpr(self, sym.*);
-        if (!runtime_char_len_ok) {
+        if (runtime_char_len_ok)
+            try spec_expr.validateRuntimeCharacterLengthExpr(self, len_expr)
+        else
             try spec_expr.validateRestrictedSpecExpr(self, len_expr);
-        }
         if (try constants.evalConst(self, len_expr)) |value| {
             switch (value) {
                 .integer => |int_val| {
                     length = if (int_val < 0) 0 else @as(usize, @intCast(int_val));
                 },
                 .real, .complex, .logical, .string => {
-                    if (decl_diag.emitCharacterLenTypingDiagnostic(self, len_expr)) return error.InvalidCharLen;
+                    if (!decl_diag.emitCharacterLenTypingDiagnostic(self, len_expr)) {
+                        decl_diag.emitCharacterLenScalarIntegerDiagnostic(self);
+                    }
                     return error.InvalidCharLen;
                 },
             }
@@ -555,7 +576,9 @@ pub fn applyDeclarator(
                 sym.applyTypeSpec(sym.type_spec.withCharacterLength(.deferred, null));
                 return;
             }
-            if (decl_diag.emitCharacterLenTypingDiagnostic(self, len_expr)) return error.InvalidCharLen;
+            if (!decl_diag.emitCharacterLenTypingDiagnostic(self, len_expr)) {
+                decl_diag.emitCharacterLenScalarIntegerDiagnostic(self);
+            }
             return error.InvalidCharLen;
         }
     } else if (!explicit_type and sym.effectiveCharLenKind() != .constant) {
@@ -589,57 +612,6 @@ fn emitDescriptorArrayShapeDiagnostic(self: *context.Context, attr_name: []const
     );
 }
 
-pub fn findPriorDeclaratorSource(
-    self: *context.Context,
-    target_name: []const u8,
-    aspect: DeclarationAspect,
-) ?ast.DeclSource {
-    const current_decl_idx = self.current_decl_index orelse return null;
-    var decl_idx: usize = 0;
-    while (decl_idx < current_decl_idx and decl_idx < self.unit.decls.len) : (decl_idx += 1) {
-        if (!declarationMatchesAspect(self.unit.decls[decl_idx], target_name, aspect)) continue;
-        if (decl_idx < self.unit.decl_sources.len) return self.unit.decl_sources[decl_idx];
-        return null;
-    }
-    return null;
-}
-
-fn emitDuplicateDeclaratorDiagnostic(
-    self: *context.Context,
-    target_name: []const u8,
-    aspect: DeclarationAspect,
-) void {
-    const current_decl = self.current_decl_source orelse return;
-    const prior_decl = findPriorDeclaratorSource(self, target_name, aspect) orelse return;
-    const secondary_spans = [_]common_diag.DiagnosticSpan{
-        declSourceToSecondarySpan(prior_decl, "first declaration here"),
-    };
-    self.setDiagnosticStructured(
-        if (current_decl.line == 0) 1 else current_decl.line,
-        if (current_decl.column == 0) 1 else current_decl.column,
-        catalog.semantic.duplicate_declaration.code,
-        catalog.semantic.duplicate_declaration.message,
-        current_decl.text,
-        "redeclared here",
-        &.{.{ .text = "A symbol's type and shape must not be declared twice in the same scoping unit." }},
-        &.{.{ .text = "Remove the duplicate declaration, or keep the type/shape information in a single declaration." }},
-        secondary_spans[0..],
-    );
-}
-
-fn declSourceToSecondarySpan(source: ast.DeclSource, label: []const u8) common_diag.DiagnosticSpan {
-    const line = if (source.line == 0) 1 else source.line;
-    const column = if (source.column == 0) 1 else source.column;
-    return .{
-        .file_path = "",
-        .line = line,
-        .column = column,
-        .end_column = @max(column + 1, source.text.len + 1),
-        .line_text = source.text,
-        .label = label,
-    };
-}
-
 fn emitContiguousArrayRequirementDiagnostic(
     self: *context.Context,
     target_name: []const u8,
@@ -659,38 +631,6 @@ fn emitContiguousArrayRequirementDiagnostic(
     );
 }
 
-fn declarationMatchesAspect(decl: ast.Decl, target_name: []const u8, aspect: DeclarationAspect) bool {
-    return switch (decl) {
-        .type_decl => |type_decl| declaratorsMatchAspect(type_decl.items, target_name, aspect),
-        .procedure => |procedure_decl| aspect == .dimensions and declaratorsMatchAspect(procedure_decl.items, target_name, aspect),
-        .dimension => |dim_decl| aspect == .dimensions and declaratorsMatchAspect(dim_decl.items, target_name, aspect),
-        .common => |common_decl| aspect == .dimensions and commonDeclMatchesAspect(common_decl, target_name),
-        else => false,
-    };
-}
-
-fn commonDeclMatchesAspect(common_decl: ast.CommonDecl, target_name: []const u8) bool {
-    for (common_decl.blocks) |block| {
-        if (declaratorsMatchAspect(block.items, target_name, .dimensions)) return true;
-    }
-    return false;
-}
-
-fn declaratorsMatchAspect(
-    items: []const ast.Declarator,
-    target_name: []const u8,
-    aspect: DeclarationAspect,
-) bool {
-    for (items) |item| {
-        if (!std.ascii.eqlIgnoreCase(item.name, target_name)) continue;
-        return switch (aspect) {
-            .explicit_type => true,
-            .dimensions => item.dims.len > 0,
-        };
-    }
-    return false;
-}
-
 fn validateConcreteAbstractTypeUse(self: *context.Context, type_spec: symbols.TypeSpec) !void {
     if (type_spec.lowered_kind != .derived or type_spec.polymorphic) return;
     const derived_name = type_spec.derived_type_name orelse return;
@@ -703,7 +643,7 @@ fn validateConcreteAbstractTypeUse(self: *context.Context, type_spec: symbols.Ty
     const message = std.fmt.allocPrint(self.arena, "is of the ABSTRACT type '{s}'", .{derived_name}) catch "is of the ABSTRACT type";
     if (derived_info.source.line != 0 or derived_info.source.column != 0) {
         const related = [_]common_diag.DiagnosticSpan{
-            declSourceToSecondarySpan(derived_info.source, "abstract type declared here"),
+            declaration_history.declSourceToSecondarySpan(derived_info.source, "abstract type declared here"),
         };
         self.setDiagnosticStructured(
             line,
@@ -771,7 +711,7 @@ fn validateKnownFunctionResultDeclaration(
     const column = if (decl_source.column == 0) 1 else decl_source.column;
     if (procedure_interfaces.findVisibleProcedureSource(self, sym.name)) |known_source| {
         const related = [_]common_diag.DiagnosticSpan{
-            declSourceToSecondarySpan(known_source, "visible known function here"),
+            declaration_history.declSourceToSecondarySpan(known_source, "visible known function here"),
         };
         self.setDiagnosticStructured(
             line,
@@ -861,9 +801,10 @@ fn resolveProcedureDeclarator(
         .none => .{
             .type_spec = symbols_mod.implicitTypeSpec(self, item_name),
             .explicit_type = false,
+            .kind = .subroutine,
         },
         .name => |name| blk: {
-            if (symbols_mod.lookupKnownProcedureSig(self, name)) |sig| {
+            if (symbols_mod.lookupKnownProcedureSig(self, name) orelse procedure_interfaces.visibleSpecificInterfaceSig(self, name)) |sig| {
                 const kind: symbols.SymbolKind = switch (sig.kind) {
                     .module => .variable,
                     .function => .function,
@@ -889,13 +830,19 @@ fn resolveProcedureDeclarator(
             };
         },
         .type_spec => |type_spec| .{
-            .type_spec = try resolvedDeclTypeSpec(
+            .type_spec = try derived_type_parameters.resolveInstanceForSpec(
                 self,
-                type_spec.type_kind,
+                try resolvedDeclTypeSpec(
+                    self,
+                    type_spec.type_kind,
+                    type_spec.derived_type_name,
+                    type_spec.kind_selector,
+                    type_spec.polymorphic,
+                    type_spec.assumed_type,
+                ),
                 type_spec.derived_type_name,
-                type_spec.kind_selector,
-                type_spec.polymorphic,
-                type_spec.assumed_type,
+                type_spec.derived_type_actuals,
+                type_spec.derived_type_actuals_present,
             ),
             .explicit_type = true,
             .kind = .function,
@@ -928,16 +875,31 @@ pub fn resolvedDeclTypeSpec(
             );
             return error.UnexpectedTypeDecl;
         }
+        if (!symbols_mod.derivedTypeAccessibleFromCurrentUnit(self, name)) {
+            const current_source = self.current_decl_source orelse ast.DeclSource{};
+            self.setDiagnostic(
+                if (current_source.line == 0) 1 else current_source.line,
+                if (current_source.column == 0) 1 else current_source.column,
+                catalog.semantic.unexpected_type_decl.code,
+                "is not accessible",
+                current_source.text,
+            );
+            return error.UnexpectedTypeDecl;
+        }
         return symbols.TypeSpec.fromDerived(name);
     }
     if (kind_selector == null) return symbols.TypeSpec.fromResolvedKind(base_type_kind, base_type_kind, null);
-    switch (kind_selector.?.*) {
+    try kind_selector_validation.requireNamedConstant(self, kind_selector.?);
+    try kind_selector_validation.requireIntegerIntrinsicResult(self, kind_selector.?);
+    const selector_value = try constants.evalConst(self, kind_selector.?);
+    try kind_selector_validation.requireIntegerValue(self, selector_value);
+    if (selector_value == null) switch (kind_selector.?.*) {
         .call_or_subscript => |call| {
             if (!symbols_mod.isIntrinsicName(call.name)) {
                 const current_source = self.current_decl_source orelse ast.DeclSource{};
                 if (procedure_interfaces.findVisibleProcedureSource(self, call.name)) |proc_source| {
                     const related = [_]common_diag.DiagnosticSpan{
-                        declSourceToSecondarySpan(proc_source, "visible procedure selected here"),
+                        declaration_history.declSourceToSecondarySpan(proc_source, "visible procedure selected here"),
                     };
                     self.setDiagnosticStructured(
                         if (current_source.line == 0) 1 else current_source.line,
@@ -965,8 +927,7 @@ pub fn resolvedDeclTypeSpec(
             }
         },
         else => {},
-    }
-    const selector_value = try constants.evalConst(self, kind_selector.?);
+    };
     const resolved_spec = type_kind_selector.resolveSpecWithConst(base_type_kind, kind_selector, selector_value);
     try validateResolvedTypeKindSelector(self, base_type_kind, resolved_spec);
     return resolved_spec;

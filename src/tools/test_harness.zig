@@ -57,13 +57,11 @@ pub fn main(init: std.process.Init) !void {
         return error.NoSuitesSelected;
     }
 
-    const runner_jobs = @max(1, options.jobs / selected_suites.items.len);
-
     var output: OutputMux = .{};
 
     var failures: usize = 0;
     for (selected_suites.items) |suite| {
-        const ok = try runSuite(allocator, suite, options, exe_dir, root_dir, runner_jobs, &output);
+        const ok = try runSuite(allocator, suite, options, exe_dir, root_dir, &output);
         if (!ok) {
             failures += 1;
             if (!options.keep_going) break;
@@ -104,13 +102,11 @@ const Options = struct {
     strict_diagnostics: bool,
     strict_level: ?[]const u8,
     timeout: TimeoutConfig,
-    jobs: usize,
 };
 
 const ParseArgError = union(enum) {
     missing_value: []const u8,
     unknown_flag: []const u8,
-    invalid_jobs: []const u8,
     invalid_timeout: []const u8,
     invalid_suite_timeout: []const u8,
 };
@@ -182,7 +178,6 @@ fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) !ParseArgsO
     var verbose = false;
     var strict_diagnostics = false;
     var strict_level: ?[]const u8 = null;
-    var jobs = defaultJobs();
     const default_timeout = TimeoutConfig{};
     var suite_timeout_ms: u64 = default_timeout.suite_timeout_ms;
     var test_timeout_ms: u64 = default_timeout.test_timeout_ms;
@@ -208,15 +203,6 @@ fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) !ParseArgsO
             if (i + 1 >= args.len) return .{ .failure = .{ .missing_value = arg } };
             i += 1;
             tests_dir = args[i];
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--jobs") or std.mem.eql(u8, arg, "-j")) {
-            if (i + 1 >= args.len) return .{ .failure = .{ .missing_value = arg } };
-            i += 1;
-            jobs = std.fmt.parseInt(usize, args[i], 10) catch {
-                return .{ .failure = .{ .invalid_jobs = args[i] } };
-            };
-            if (jobs == 0) return .{ .failure = .{ .invalid_jobs = args[i] } };
             continue;
         }
         if (std.mem.eql(u8, arg, "--filter")) {
@@ -299,7 +285,6 @@ fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) !ParseArgsO
             .suite_timeout_ms = suite_timeout_ms,
             .test_timeout_ms = test_timeout_ms,
         },
-        .jobs = jobs,
     } };
 }
 
@@ -325,7 +310,6 @@ fn runSuite(
     options: Options,
     _exe_dir: []const u8,
     root_dir: []const u8,
-    runner_jobs: usize,
     output: *OutputMux,
 ) !bool {
     _ = _exe_dir;
@@ -346,10 +330,6 @@ fn runSuite(
         try argv.append(allocator, "--filter");
         try argv.append(allocator, filter);
     }
-    try argv.append(allocator, "--jobs");
-    const jobs_arg = try std.fmt.allocPrint(allocator, "{d}", .{runner_jobs});
-    defer allocator.free(jobs_arg);
-    try argv.append(allocator, jobs_arg);
     if (options.gfortran_path) |gfortran| {
         if (suite.kind == .nist) {
             try argv.append(allocator, "--gfortran");
@@ -408,25 +388,6 @@ fn logSuiteTermFailure(suite_name: []const u8, term: std.process.Child.Term) !vo
     }
 }
 
-fn runSuiteParallel(
-    allocator: std.mem.Allocator,
-    suite: Suite,
-    options: Options,
-    exe_dir: []const u8,
-    root_dir: []const u8,
-    runner_jobs: usize,
-    output: *OutputMux,
-    failures: *std.atomic.Value(usize),
-) void {
-    const ok = runSuite(allocator, suite, options, exe_dir, root_dir, runner_jobs, output) catch {
-        _ = failures.fetchAdd(1, .seq_cst);
-        return;
-    };
-    if (!ok) {
-        _ = failures.fetchAdd(1, .seq_cst);
-    }
-}
-
 fn projectRootFromExeDir(allocator: std.mem.Allocator, exe_dir: []const u8) ![]const u8 {
     _ = exe_dir;
     return allocator.dupe(u8, ".");
@@ -450,7 +411,6 @@ fn printUsage(file: zig_api.File) !void {
         \\  --suite <list>      Comma-separated suite names (default: all)
         \\  --list-suites       List available suites
         \\  --tests-dir <dir>   Root directory to scan for tests
-        \\  --jobs <n>, -j <n>  Parallel job count for suite runners
         \\  --filter <text>     Only run tests whose relative path contains this text
         \\  --gfortran <path>   Path to gfortran executable (NIST suite only)
         \\  --update-golden     Overwrite golden files (golden suite only)
@@ -472,7 +432,6 @@ fn printParseArgError(file: zig_api.File, parse_err: ParseArgError) !void {
     switch (parse_err) {
         .missing_value => |flag| try writer.interface.print("error: missing value for flag {s}\n", .{flag}),
         .unknown_flag => |flag| try writer.interface.print("error: unknown flag: {s}\n", .{flag}),
-        .invalid_jobs => |value| try writer.interface.print("error: invalid jobs value: {s} (must be positive integer)\n", .{value}),
         .invalid_timeout => |value| try writer.interface.print("error: invalid timeout value: {s}\n", .{value}),
         .invalid_suite_timeout => |value| try writer.interface.print("error: invalid suite-timeout value: {s}\n", .{value}),
     }
@@ -594,10 +553,6 @@ fn streamPipeTo(pipe: std.Io.File, out: zig_api.File, output: *OutputMux) void {
         if (n == 0) break;
         output.write(out, buffer[0..n]);
     }
-}
-
-fn defaultJobs() usize {
-    return std.Thread.getCpuCount() catch 1;
 }
 
 fn pathExists(path: []const u8) bool {

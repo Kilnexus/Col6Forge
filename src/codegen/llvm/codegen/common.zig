@@ -45,11 +45,6 @@ pub const CommonLayoutOptions = struct {
     target_layout: input.sema.TargetLayout = .{},
 };
 
-pub fn deinitCommonLayouts(allocator: std.mem.Allocator, layouts: []CommonBlockLayout) void {
-    for (layouts) |*layout| layout.deinit(allocator);
-    allocator.free(layouts);
-}
-
 pub fn buildUnitCommonLayouts(allocator: std.mem.Allocator, unit: input.ProgramUnit, sem: *const input.sema.SemanticUnit) ![]CommonBlockLayout {
     return buildUnitCommonLayoutsWithOptions(allocator, unit, sem, .{});
 }
@@ -90,7 +85,10 @@ pub fn buildUnitCommonLayoutsWithOptions(
                 SizeAlign{ .size = try requireConstantCharacterLen(sym), .alignment = 1 }
             else
                 try sizeAlign(ty);
-            const item_size = storage_item.byte_size;
+            const elem_count = try arrayElementCountWithLookup(sem, sym.dims, &symbol_lookup);
+            const item_size_result = @mulWithOverflow(sa.size, elem_count);
+            if (item_size_result[1] != 0) return error.ArraySizeOverflow;
+            const item_size = item_size_result[0];
             if (options.align_items) {
                 offset = alignForward(offset, sa.alignment);
             }
@@ -146,8 +144,10 @@ pub fn symbolCharacterLenOrOne(sym: input.sema.Symbol) usize {
 }
 
 pub fn symbolElementIRType(sym: input.sema.Symbol, target_layout: input.sema.TargetLayout) ir.IRType {
-    if (sym.is_pointer and !sym.isCharacter()) {
-        return if (sym.loweredKind() == .logical)
+    if (sym.is_pointer) {
+        return if (sym.isCharacter())
+            .i8
+        else if (sym.loweredKind() == .logical)
             llvm_types.defaultIntegerType(target_layout)
         else
             llvm_types.typeFromKindWithLayout(sym.loweredKind(), target_layout);
@@ -205,15 +205,6 @@ fn alignForward(value: usize, alignment: usize) usize {
     return (value + alignment - 1) & ~(alignment - 1);
 }
 
-fn blockKey(allocator: std.mem.Allocator, name: ?[]const u8) ![]const u8 {
-    if (name == null) return allocator.alloc(u8, 0);
-    var buffer = std.array_list.Managed(u8).init(allocator);
-    for (name.?) |ch| {
-        try buffer.append(std.ascii.toLower(ch));
-    }
-    return buffer.toOwnedSlice();
-}
-
 const SymbolLookup = struct {
     map: CaseInsensitiveStringHashMap(usize),
 
@@ -236,10 +227,10 @@ const SymbolLookup = struct {
 fn findSymbol(sem: *const input.sema.SemanticUnit, name: []const u8, lookup: ?*const SymbolLookup) ?input.sema.Symbol {
     if (lookup) |idx_lookup| {
         const idx = idx_lookup.map.get(name) orelse return null;
-        return sem.symbols[idx].normalized();
+        return sem.symbols[idx];
     }
     for (sem.symbols) |sym| {
-        if (std.ascii.eqlIgnoreCase(sym.name, name)) return sym.normalized();
+        if (std.ascii.eqlIgnoreCase(sym.name, name)) return sym;
     }
     return null;
 }
@@ -260,8 +251,7 @@ fn arrayElementCountWithLookup(
             error.NumberTooLong => return error.ArraySizeOverflow,
             else => return err,
         }) orelse return error.ArrayDimNotConstant;
-        if (value < 0) return error.InvalidArrayDim;
-        const dim_u: usize = @intCast(value);
+        const dim_u: usize = @intCast(@max(value, 0));
         const mul = @mulWithOverflow(total, dim_u);
         if (mul[1] != 0) return error.ArraySizeOverflow;
         total = mul[0];
@@ -302,6 +292,7 @@ fn dimSizeValue(sem: *const input.sema.SemanticUnit, dim: *input.Expr, lookup: ?
                 }) orelse return null
             else
                 1;
+            if (upper < lower) return 0;
             const diff = @subWithOverflow(upper, lower);
             if (diff[1] != 0) return error.ArraySizeOverflow;
             const extent = @addWithOverflow(diff[0], @as(i64, 1));

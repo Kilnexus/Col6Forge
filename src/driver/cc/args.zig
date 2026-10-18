@@ -4,17 +4,20 @@ const types = @import("types.zig");
 const paths = @import("paths.zig");
 const pause_mode_shared = @import("../shared/pause_mode.zig");
 
-pub fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) types.ParseArgsOutcome {
+pub fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) !types.ParseArgsOutcome {
     var fortran_inputs: std.ArrayList([]const u8) = .empty;
     var other_inputs: std.ArrayList([]const u8) = .empty;
+    var module_search_dirs: std.ArrayList([]const u8) = .empty;
     var forward_args: std.ArrayList([]const u8) = .empty;
     defer {
         fortran_inputs.deinit(allocator);
         other_inputs.deinit(allocator);
+        module_search_dirs.deinit(allocator);
         forward_args.deinit(allocator);
     }
 
     var output_path: ?[]const u8 = null;
+    var module_output_dir: ?[]const u8 = null;
     var compile_only = false;
     var bounds_check = false;
     var dialect: Col6Forge.Dialect = .default;
@@ -28,7 +31,7 @@ pub fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) types.P
         const arg = args[i];
 
         if (passthrough) {
-            forward_args.append(allocator, arg) catch return .{ .failure = .missing_input_file };
+            try forward_args.append(allocator, arg);
             continue;
         }
         if (std.mem.eql(u8, arg, "--")) {
@@ -47,6 +50,32 @@ pub fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) types.P
             if (i + 1 >= args.len) return .{ .failure = .missing_output_path };
             i += 1;
             output_path = args[i];
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "-J")) {
+            if (i + 1 >= args.len) return .{ .failure = .missing_module_dir };
+            i += 1;
+            module_output_dir = args[i];
+            try module_search_dirs.append(allocator, args[i]);
+            continue;
+        }
+        if (std.mem.startsWith(u8, arg, "-J") and arg.len > 2) {
+            const dir = arg[2..];
+            module_output_dir = dir;
+            try module_search_dirs.append(allocator, dir);
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "-I")) {
+            if (i + 1 >= args.len) return .{ .failure = .missing_module_dir };
+            i += 1;
+            try forward_args.appendSlice(allocator, &.{ "-I", args[i] });
+            try module_search_dirs.append(allocator, args[i]);
+            continue;
+        }
+        if (std.mem.startsWith(u8, arg, "-I") and arg.len > 2) {
+            try forward_args.append(allocator, arg);
+            const dir = if (arg[2] == '=') arg[3..] else arg[2..];
+            try module_search_dirs.append(allocator, dir);
             continue;
         }
         if (std.mem.eql(u8, arg, "-fbounds-check")) {
@@ -89,18 +118,18 @@ pub fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) types.P
         }
 
         if (arg.len > 0 and arg[0] == '-') {
-            forward_args.append(allocator, arg) catch return .{ .failure = .missing_input_file };
+            try forward_args.append(allocator, arg);
             if (forwardFlagNeedsValue(arg) and !hasInlineFlagValue(arg) and i + 1 < args.len) {
                 i += 1;
-                forward_args.append(allocator, args[i]) catch return .{ .failure = .missing_input_file };
+                try forward_args.append(allocator, args[i]);
             }
             continue;
         }
 
         if (paths.isFortranSource(arg)) {
-            fortran_inputs.append(allocator, arg) catch return .{ .failure = .missing_input_file };
+            try fortran_inputs.append(allocator, arg);
         } else {
-            other_inputs.append(allocator, arg) catch return .{ .failure = .missing_input_file };
+            try other_inputs.append(allocator, arg);
         }
     }
 
@@ -108,9 +137,20 @@ pub fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) types.P
         return .{ .failure = .missing_input_file };
     }
 
+    const owned_fortran_inputs = try fortran_inputs.toOwnedSlice(allocator);
+    errdefer allocator.free(owned_fortran_inputs);
+    const owned_other_inputs = try other_inputs.toOwnedSlice(allocator);
+    errdefer allocator.free(owned_other_inputs);
+    const owned_module_search_dirs = try module_search_dirs.toOwnedSlice(allocator);
+    errdefer allocator.free(owned_module_search_dirs);
+    const owned_forward_args = try forward_args.toOwnedSlice(allocator);
+    errdefer allocator.free(owned_forward_args);
+
     return .{ .success = .{
-        .fortran_inputs = fortran_inputs.toOwnedSlice(allocator) catch return .{ .failure = .missing_input_file },
-        .other_inputs = other_inputs.toOwnedSlice(allocator) catch return .{ .failure = .missing_input_file },
+        .fortran_inputs = owned_fortran_inputs,
+        .other_inputs = owned_other_inputs,
+        .module_search_dirs = owned_module_search_dirs,
+        .module_output_dir = module_output_dir,
         .output_path = output_path,
         .compile_only = compile_only,
         .bounds_check = bounds_check,
@@ -118,7 +158,7 @@ pub fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) types.P
         .pause_mode = pause_mode,
         .time_report = time_report,
         .show_help = show_help,
-        .forward_args = forward_args.toOwnedSlice(allocator) catch return .{ .failure = .missing_input_file },
+        .forward_args = owned_forward_args,
     } };
 }
 
@@ -235,7 +275,7 @@ test "parse cc args supports multi fortran and passthrough" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const outcome = parseArgs(allocator, &[_][]const u8{
+    const outcome = try parseArgs(allocator, &[_][]const u8{
         "col6forge",
         "cc",
         "a.f",
@@ -266,7 +306,7 @@ test "parse cc args supports direct driver invocation" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const outcome = parseArgs(allocator, &[_][]const u8{
+    const outcome = try parseArgs(allocator, &[_][]const u8{
         "col6forge-cc",
         "a.f",
         "-c",
@@ -289,7 +329,7 @@ test "parse cc args accepts -fpause-mode" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const outcome = parseArgs(allocator, &[_][]const u8{
+    const outcome = try parseArgs(allocator, &[_][]const u8{
         "col6forge-cc",
         "a.f",
         "-fpause-mode=stop",
@@ -305,15 +345,55 @@ test "parse cc args consumes Fortran -std=f77" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const outcome = parseArgs(allocator, &[_][]const u8{
+    const outcome = try parseArgs(allocator, &[_][]const u8{
         "col6forge",
         "cc",
         "-std=f77",
         "a.f",
     });
-    const parsed = outcome.success;
+    var parsed = outcome.success;
     defer parsed.deinit(allocator);
 
     try testing.expectEqual(Col6Forge.Dialect.f77_legacy, parsed.dialect);
     try testing.expectEqual(@as(usize, 0), parsed.forward_args.len);
+}
+
+test "parse cc args consumes module output and search directories" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const outcome = try parseArgs(allocator, &[_][]const u8{
+        "col6forge-cc",
+        "provider.f90",
+        "-J",
+        "mods",
+        "-Iinclude",
+    });
+    try testing.expect(outcome == .success);
+
+    var parsed = outcome.success;
+    defer parsed.deinit(allocator);
+    try testing.expectEqualStrings("mods", parsed.module_output_dir.?);
+    try testing.expectEqual(@as(usize, 2), parsed.module_search_dirs.len);
+    try testing.expectEqualStrings("mods", parsed.module_search_dirs[0]);
+    try testing.expectEqualStrings("include", parsed.module_search_dirs[1]);
+    try testing.expectEqualSlices([]const u8, &.{"-Iinclude"}, parsed.forward_args);
+}
+
+fn parseArgsAllocationCheck(allocator: std.mem.Allocator) !void {
+    const outcome = try parseArgs(allocator, &.{
+        "col6forge-cc",
+        "provider.f90",
+        "support.o",
+        "-Jmods",
+        "-Iinclude",
+        "-O2",
+    });
+    if (outcome != .success) return error.TestUnexpectedResult;
+    var parsed = outcome.success;
+    defer parsed.deinit(allocator);
+}
+
+test "parse cc args propagates allocation failures" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, parseArgsAllocationCheck, .{});
 }

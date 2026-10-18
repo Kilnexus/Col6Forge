@@ -1,9 +1,19 @@
 const support = @import("support.zig");
 const std = support.std;
+const catalog = support.catalog;
 const diag = support.diag;
 const free_form = support.free_form;
 const parser = support.parser;
 const split_api = support.split_api;
+
+fn bagContainsDiagnostic(diag_bag: *const diag.Bag, line: usize, code: []const u8, needle: []const u8) bool {
+    for (diag_bag.items.items) |item| {
+        if (item.line != line) continue;
+        if (!std.mem.eql(u8, item.code, code)) continue;
+        if (std.mem.indexOf(u8, item.message, needle) != null) return true;
+    }
+    return false;
+}
 
 test "invalid polymorphic function result still reports intrinsic assignment diagnostic" {
     const testing = std.testing;
@@ -31,14 +41,21 @@ test "invalid polymorphic function result still reports intrinsic assignment dia
         &diag_bag,
     ) catch {};
 
-    try testing.expect(diag_bag.count() >= 2);
-    const first = diag_bag.take() orelse return error.TestExpectedEqual;
-    defer diag_bag.release(first);
-    const second = diag_bag.take() orelse return error.TestExpectedEqual;
-    defer diag_bag.release(second);
-
+    try testing.expect(diag_bag.count() >= 3);
+    const first = diag_bag.items.items[0];
     try testing.expectEqual(@as(usize, 1), first.line);
-    try testing.expect(std.mem.indexOf(u8, first.message, "is not accessible") != null);
-    try testing.expectEqual(@as(usize, 2), second.line);
-    try testing.expect(std.mem.indexOf(u8, second.message, "must not be polymorphic") != null);
+    try testing.expectEqualStrings(catalog.semantic.unexpected_type_decl.code, first.code);
+    try testing.expectEqualStrings("is being used before it is defined", first.message);
+    try testing.expect(bagContainsDiagnostic(
+        &diag_bag,
+        1,
+        catalog.semantic.unexpected_type_decl.code,
+        "is not accessible",
+    ));
+    try testing.expect(bagContainsDiagnostic(
+        &diag_bag,
+        1,
+        catalog.semantic.assignment_type_mismatch.code,
+        "must not be polymorphic",
+    ));
 }

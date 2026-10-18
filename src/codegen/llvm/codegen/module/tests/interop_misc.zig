@@ -19,6 +19,7 @@ const makeLocalScalarSymbol = common.makeLocalScalarSymbol;
 const makeLocalCharacterSymbol = common.makeLocalCharacterSymbol;
 const makeIntrinsicFunctionSymbol = common.makeIntrinsicFunctionSymbol;
 const makeSourceRef = common.makeSourceRef;
+const analyzeDeclarationsOnly = common.analyzeDeclarationsOnly;
 test "emitModuleToWriter lowers legacy typed external function references in expression context" {
     const testing = std.testing;
     const allocator = testing.allocator;
@@ -36,10 +37,10 @@ test "emitModuleToWriter lowers legacy typed external function references in exp
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "typed_external_call.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "typed_external_call.f", .{});
 }
 
 test "emitModuleToWriter lowers character component substring and repeat assignment" {
@@ -63,12 +64,12 @@ test "emitModuleToWriter lowers character component substring and repeat assignm
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
-    const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
+    const sem_prog = try analyzeDeclarationsOnly(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "char_component_repeat.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "char_component_repeat.f", .{});
 }
 
 test "emitModuleToWriter lowers C_LOC for c_ptr assignment and actual arguments" {
@@ -99,10 +100,10 @@ test "emitModuleToWriter lowers C_LOC for c_ptr assignment and actual arguments"
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "c_loc_intrinsic.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "c_loc_intrinsic.f90", .{});
 }
 
 test "emitModuleToWriter lowers GCC c_loc_tests_12 style iso_c_binding calls" {
@@ -146,10 +147,10 @@ test "emitModuleToWriter lowers GCC c_loc_tests_12 style iso_c_binding calls" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "c_loc_gcc_style.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "c_loc_gcc_style.f90", .{});
 }
 
 test "emitModuleToWriter lowers iso_c_binding null pointer named constants in initializers and actuals" {
@@ -179,10 +180,10 @@ test "emitModuleToWriter lowers iso_c_binding null pointer named constants in in
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "c_null_ptr_named_constants.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "c_null_ptr_named_constants.f90", .{});
 }
 
 test "emitModuleToWriter lowers GCC c_ptr_tests_16 style transfer intrinsics" {
@@ -215,13 +216,13 @@ test "emitModuleToWriter lowers GCC c_ptr_tests_16 style transfer intrinsics" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "c_ptr_transfer_gcc_style.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "c_ptr_transfer_gcc_style.f90", .{});
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "llvm.memcpy.p0.p0.i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "llvm.memset.p0.i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "llvm.memcpy.p0.p0.i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "llvm.memset.p0.i64") != null);
 }
 
 test "emitModuleToWriter lowers INT and REAL intrinsics with KIND actual" {
@@ -238,12 +239,16 @@ test "emitModuleToWriter lowers INT and REAL intrinsics with KIND actual" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
 
-    var buf = std.ArrayList(u8).init(std.testing.allocator);
+    var buf: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer buf.deinit();
 
-    try emitModuleToWriter(source, arena.allocator(), buf.writer());
-    try std.testing.expect(std.mem.indexOf(u8, buf.items, "fptosi") != null);
-    try std.testing.expect(std.mem.indexOf(u8, buf.items, "sitofp") != null);
+    const lines = try free_form.normalizeFreeForm(arena.allocator(), source);
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
+    const writer = &buf.writer;
+    try emitModuleToWriter(writer, arena.allocator(), program, sem_prog, "kind_actuals.f90", .{});
+    try std.testing.expect(std.mem.indexOf(u8, buf.written(), "fptosi") != null);
+    try std.testing.expect(std.mem.indexOf(u8, buf.written(), "sitofp") != null);
 }
 
 test "emitModuleToWriter lowers CMPLX intrinsic with KIND actual" {
@@ -257,11 +262,15 @@ test "emitModuleToWriter lowers CMPLX intrinsic with KIND actual" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
 
-    var buf = std.ArrayList(u8).init(std.testing.allocator);
+    var buf: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer buf.deinit();
 
-    try emitModuleToWriter(source, arena.allocator(), buf.writer());
-    try std.testing.expect(std.mem.indexOf(u8, buf.items, "{ double, double }") != null);
+    const lines = try free_form.normalizeFreeForm(arena.allocator(), source);
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
+    const writer = &buf.writer;
+    try emitModuleToWriter(writer, arena.allocator(), program, sem_prog, "cmplx_kind_actual.f90", .{});
+    try std.testing.expect(std.mem.indexOf(u8, buf.written(), "{double, double}") != null);
 }
 
 test "emitModuleToWriter lowers scalar assignment through real pointer target" {
@@ -285,10 +294,10 @@ test "emitModuleToWriter lowers scalar assignment through real pointer target" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "real_pointer_scalar_assign.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "real_pointer_scalar_assign.f90", .{});
 }
 
 test "emitModuleToWriter lowers pointer array element assignment after c_f_pointer" {
@@ -321,10 +330,10 @@ test "emitModuleToWriter lowers pointer array element assignment after c_f_point
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "pointer_array_assign_after_c_f_pointer.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "pointer_array_assign_after_c_f_pointer.f90", .{});
 }
 
 test "emitModuleToWriter lowers scalar assignment through pointer component target" {
@@ -355,10 +364,10 @@ test "emitModuleToWriter lowers scalar assignment through pointer component targ
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "pointer_component_scalar_assign.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "pointer_component_scalar_assign.f90", .{});
 }
 
 test "emitModuleToWriter lowers pointer array element arithmetic without prior association" {
@@ -385,9 +394,8 @@ test "emitModuleToWriter lowers pointer array element arithmetic without prior a
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "pointer_array_unassociated_assign.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "pointer_array_unassociated_assign.f90", .{});
 }
-

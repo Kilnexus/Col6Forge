@@ -346,7 +346,9 @@ pub fn parseWhereStatement(
                 else_mask = masked;
             } else {
                 saw_unmasked_elsewhere = true;
-                else_mask = null;
+                const negated = try arena.create(Expr);
+                negated.* = .{ .unary = .{ .op = .not, .expr = mask } };
+                else_mask = negated;
             }
             index.* += 1;
             continue;
@@ -355,10 +357,8 @@ pub fn parseWhereStatement(
         var parsed = try parse_statement_fn(arena, lines, index, do_ctx, param_ints, param_strings, array_names, diag_bag, lex_diag_bag);
         const active_mask = if (!in_elsewhere)
             mask
-        else blk: {
-            if (else_mask == null) else_mask = mask;
-            break :blk else_mask.?;
-        };
+        else
+            else_mask orelse mask;
         parsed = try rewriteWhereBodyStmt(parsed, active_mask);
         try block_stmts.append(parsed);
     }

@@ -212,7 +212,9 @@ pub fn callableProcedurePointer(
 
 fn emitArgPointerDetailed(ctx: *Context, builder: anytype, expr: *Expr) !ArgPointerResult {
     if (try resolveArrayActual(ctx, builder, expr)) |actual| {
-        return .{ .ptr = actual.base_ptr, .owned_heap_ptr = actual.owned_heap_ptr, .descriptor_actual = actual };
+        if (actual.base_ptr.name.len != 0) {
+            return .{ .ptr = actual.base_ptr, .owned_heap_ptr = actual.owned_heap_ptr, .descriptor_actual = actual };
+        }
     }
     switch (expr.*) {
         .identifier => |name| {
@@ -278,6 +280,9 @@ fn emitArgPointerDetailed(ctx: *Context, builder: anytype, expr: *Expr) !ArgPoin
             return .{ .ptr = try ctx.getPointer(name) };
         },
         .call_or_subscript => |call| {
+            if (std.ascii.eqlIgnoreCase(call.name, "null")) {
+                return .{ .ptr = .{ .name = "null", .ty = .ptr, .is_ptr = true } };
+            }
             var kind = ctx.ref_kinds.get(@as(usize, @intFromPtr(expr))) orelse .unknown;
             if (kind == .unknown) {
                 if (ctx.findSymbol(call.name)) |sym| {
@@ -306,11 +311,15 @@ fn emitArgPointerDetailed(ctx: *Context, builder: anytype, expr: *Expr) !ArgPoin
             }
             // Non-subscript call expressions are not addressable.
         },
-        .component => {
+        .component => |comp| {
             if (try analyzeAddressableArrayActual(ctx, builder, expr)) |actual| {
                 return .{ .ptr = actual.base_ptr, .owned_heap_ptr = actual.owned_heap_ptr, .descriptor_actual = actual };
             }
-            return .{ .ptr = try dispatch.emitLValue(ctx, builder, expr) };
+            if (ctx.derivedTypeNameForExpr(comp.base)) |base_type_name| {
+                if (ctx.lookupDerivedComponentLayout(base_type_name, comp.name)) |component| {
+                    if (!component.procedure) return .{ .ptr = try dispatch.emitLValue(ctx, builder, expr) };
+                }
+            }
         },
         .substring => {
             if (try analyzeAddressableArrayActual(ctx, builder, expr)) |actual| {

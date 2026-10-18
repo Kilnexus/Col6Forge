@@ -167,11 +167,36 @@ test "runPipelineWithOptionsAndDiagnostics rejects polymorphic print data transf
     defer diag_capture.deinit();
     const diag_info = try diag_capture.expectError(
         allocator,
-        "tests/gcc-tests/gfortran.dg/class_24.f03",
+        "tests/gcc-tests/gfortran.dg/class_31.f90",
         .llvm,
         .{},
         error.AssignmentTypeMismatch,
     );
     defer diag_capture.release(diag_info);
     try testing.expect(std.mem.indexOf(u8, diag_info.message, "cannot be polymorphic") != null);
+}
+
+test "runPipelineWithOptionsAndDiagnostics rejects SELECT TYPE instead of dropping its clauses" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "      SUBROUTINE S(A)\n" ++
+        "      CLASS(*) A\n" ++
+        "      SELECT TYPE (A)\n" ++
+        "      TYPE IS (REAL)\n" ++
+        "        CONTINUE\n" ++
+        "      END SELECT\n" ++
+        "      END\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "select_type_unsupported.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_capture = PipelineDiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    const diag_info = try diag_capture.expectError(allocator, file_path, .llvm, .{}, error.SelectTypeUnsupported);
+    defer diag_capture.release(diag_info);
+    try testing.expectEqualStrings("CF4138", diag_info.code);
 }

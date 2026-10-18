@@ -8,31 +8,23 @@ const symbols = @import("../../symbol/mod.zig");
 const symbols_mod = @import("../resolve_symbols.zig");
 const decls = @import("../resolve_decls.zig");
 const diagnostics = @import("interfaces/diagnostics.zig");
+const generic_validation = @import("interfaces/generic_validation.zig");
 const procedure_interfaces = @import("../check_statements/procedure_interfaces.zig");
 const split_api = @import("../../split/api/mod.zig");
 const helpers = @import("helpers.zig");
-const generic_interface_ambiguity = @import("../generic_interface_ambiguity.zig");
 
 const setAttributeConflictDiagnostic = helpers.setAttributeConflictDiagnostic;
-const setSourceDiagnostic = helpers.setSourceDiagnostic;
 const resolvedDeclTypeSpec = helpers.resolvedDeclTypeSpec;
 const typeKindName = helpers.typeKindName;
 const constValueKindName = helpers.constValueKindName;
-const GenericSpecificSource = diagnostics.GenericSpecificSource;
 const appendUniqueDeclSource = diagnostics.appendUniqueDeclSource;
-const appendUniqueGenericSpecificSource = diagnostics.appendUniqueGenericSpecificSource;
 const declSourceSame = diagnostics.declSourceSame;
 const genericSpecificDeclSource = diagnostics.genericSpecificDeclSource;
-const genericSpecificSourceSame = diagnostics.genericSpecificSourceSame;
 const setAbstractInterfaceNamedDiagnostic = diagnostics.setAbstractInterfaceNamedDiagnostic;
-const setAmbiguousGenericSpecificDiagnostic = diagnostics.setAmbiguousGenericSpecificDiagnostic;
 const setKindSelectorMustBeIntrinsicDiagnostic = diagnostics.setKindSelectorMustBeIntrinsicDiagnostic;
 const setKnownProcedureCompatibilityDiagnostic = diagnostics.setKnownProcedureCompatibilityDiagnostic;
-const setMixedGenericSpecificKindDiagnostic = diagnostics.setMixedGenericSpecificKindDiagnostic;
-const setNonProcedureSpecificDiagnostic = diagnostics.setNonProcedureSpecificDiagnostic;
 const setSingleNoteHelpSourceDiagnostic = diagnostics.setSingleNoteHelpSourceDiagnostic;
 const setStructuredSourceDiagnostic = diagnostics.setStructuredSourceDiagnostic;
-const setUnknownSpecificProcedureDiagnostic = diagnostics.setUnknownSpecificProcedureDiagnostic;
 
 pub fn validateExplicitInterfaceBlock(self: *context.Context, interface_block: ast.InterfaceBlock) !void {
     const imported_prelude_decl = if (self.current_decl_index) |decl_idx|
@@ -50,10 +42,17 @@ pub fn validateExplicitInterfaceBlock(self: *context.Context, interface_block: a
     }
     var first_error: ?anyerror = null;
     for (interface_block.procedure_headers) |proc_header| {
-        if (self.unit.elemental and interfaceProcedureDeclaresCurrentDummy(self, proc_header.name)) {
-            setElementalDummyProcedureDiagnostic(self, proc_header);
-            if (first_error == null) first_error = error.InvalidArgumentCount;
-            continue;
+        if (interfaceProcedureDeclaresCurrentDummy(self, proc_header.name)) {
+            if (self.unit.elemental) {
+                setDummyProcedureDiagnostic(self, proc_header, "Dummy procedure '{s}' not allowed in elemental procedure", "Dummy procedure not allowed in elemental procedure");
+                if (first_error == null) first_error = error.InvalidArgumentCount;
+                continue;
+            }
+            if (self.unit.pure and !proc_header.pure) {
+                setDummyProcedureDiagnostic(self, proc_header, "Dummy procedure '{s}' of PURE procedure must also be PURE", "Dummy procedure of PURE procedure must also be PURE");
+                if (first_error == null) first_error = error.InvalidArgumentCount;
+                continue;
+            }
         }
         if (!imported_prelude_decl and self.unit.owner_name == null and self.unit.kind != .module and std.ascii.eqlIgnoreCase(proc_header.name, self.unit.name)) {
             setEnclosingProcedureDiagnostic(self, proc_header.source);
@@ -139,12 +138,17 @@ fn interfaceProcedureDeclaresCurrentDummy(self: *context.Context, name: []const 
     return false;
 }
 
-fn setElementalDummyProcedureDiagnostic(self: *context.Context, proc_header: ast.InterfaceProcedure) void {
+fn setDummyProcedureDiagnostic(
+    self: *context.Context,
+    proc_header: ast.InterfaceProcedure,
+    comptime message_format: []const u8,
+    fallback: []const u8,
+) void {
     const message = std.fmt.allocPrint(
         self.arena,
-        "Dummy procedure '{s}' not allowed in elemental procedure",
+        message_format,
         .{proc_header.name},
-    ) catch "Dummy procedure not allowed in elemental procedure";
+    ) catch fallback;
     self.setCurrentDeclSource(proc_header.source);
     self.setDiagnostic(
         if (proc_header.source.line == 0) 1 else proc_header.source.line,
@@ -452,7 +456,13 @@ fn interfaceProcedureCanUseDerivedType(
 ) bool {
     if (interfaceProcedureDefinesDerivedType(proc_header, target_name)) return true;
     if (!interfaceProcedureImportsName(proc_header, target_name)) return false;
-    return symbols_mod.hasDerivedType(self, target_name);
+    const current_decl_index = self.current_decl_index orelse self.unit.decls.len;
+    for (self.unit.decls, 0..) |decl, decl_index| {
+        if (decl_index >= current_decl_index) break;
+        if (decl != .derived_type_def) continue;
+        if (std.ascii.eqlIgnoreCase(decl.derived_type_def.name, target_name)) return true;
+    }
+    return false;
 }
 
 fn interfaceProcedureDefinesDerivedType(proc_header: ast.InterfaceProcedure, target_name: []const u8) bool {
@@ -474,148 +484,8 @@ fn interfaceProcedureImportsName(proc_header: ast.InterfaceProcedure, target_nam
     return false;
 }
 
-const GenericInterfaceKind = enum { subroutine, function };
-const GenericSpecific = struct {
-    source: GenericSpecificSource,
-    sig: context.Context.ProcedureSig,
-};
-
 fn validateGenericInterfaceProcedures(self: *context.Context, interface_block: ast.InterfaceBlock) ?anyerror {
-    if (interface_block.name == null) return null;
-
-    var generic_kind: ?GenericInterfaceKind = null;
-    var generic_kind_source: ?GenericSpecificSource = null;
-    var specifics = std.array_list.Managed(GenericSpecific).init(self.arena);
-
-    for (interface_block.procedure_headers) |proc_header| {
-        const sig = symbols_mod.lookupKnownProcedureSig(self, proc_header.name) orelse continue;
-        const kind: GenericInterfaceKind = switch (proc_header.kind) {
-            .subroutine => .subroutine,
-            .function => .function,
-            else => continue,
-        };
-        const current_source: GenericSpecificSource = .{ .header = proc_header };
-        specifics.append(.{ .source = current_source, .sig = sig }) catch return error.OutOfMemory;
-        if (generic_kind == null) {
-            generic_kind = kind;
-            generic_kind_source = current_source;
-            continue;
-        }
-        if (generic_kind.? != kind) {
-            setMixedGenericSpecificKindDiagnostic(self, current_source, generic_kind_source.?);
-            return error.DuplicateDeclaration;
-        }
-    }
-
-    for (interface_block.specific_procedures, 0..) |procedure_name, idx| {
-        const sig = symbols_mod.lookupKnownProcedureSig(self, procedure_name) orelse {
-            if (!setNonProcedureSpecificDiagnostic(self, interface_block.specific_procedure_sources[idx], procedure_name)) {
-                setUnknownSpecificProcedureDiagnostic(self, interface_block.specific_procedure_sources[idx]);
-            }
-            return error.UnknownSymbol;
-        };
-        const kind: GenericInterfaceKind = switch (sig.kind) {
-            .subroutine => .subroutine,
-            .function => .function,
-            else => {
-                if (!setNonProcedureSpecificDiagnostic(self, interface_block.specific_procedure_sources[idx], procedure_name)) {
-                    setUnknownSpecificProcedureDiagnostic(self, interface_block.specific_procedure_sources[idx]);
-                }
-                return error.UnknownSymbol;
-            },
-        };
-        const current_source: GenericSpecificSource = .{ .source = interface_block.specific_procedure_sources[idx] };
-        specifics.append(.{ .source = current_source, .sig = sig }) catch return error.OutOfMemory;
-        if (generic_kind == null) {
-            generic_kind = kind;
-            generic_kind_source = current_source;
-            continue;
-        }
-        if (generic_kind.? != kind) {
-            setMixedGenericSpecificKindDiagnostic(self, current_source, generic_kind_source.?);
-            return error.DuplicateDeclaration;
-        }
-    }
-
-    for (interface_block.module_procedures, 0..) |procedure_name, idx| {
-        if (symbols_mod.isIntrinsicName(procedure_name)) {
-            setSourceDiagnostic(self, interface_block.module_procedure_sources[idx], "Intrinsic procedure cannot be a MODULE PROCEDURE");
-            return error.DuplicateDeclaration;
-        }
-        const sig = symbols_mod.lookupKnownProcedureSig(self, procedure_name) orelse continue;
-        const kind: GenericInterfaceKind = switch (sig.kind) {
-            .subroutine => .subroutine,
-            .function => .function,
-            else => continue,
-        };
-        const current_source: GenericSpecificSource = .{ .source = interface_block.module_procedure_sources[idx] };
-        specifics.append(.{ .source = current_source, .sig = sig }) catch return error.OutOfMemory;
-        if (generic_kind == null) {
-            generic_kind = kind;
-            generic_kind_source = current_source;
-            continue;
-        }
-        if (generic_kind.? != kind) {
-            setMixedGenericSpecificKindDiagnostic(self, current_source, generic_kind_source.?);
-            return error.DuplicateDeclaration;
-        }
-    }
-
-    for (interface_block.procedures, 0..) |procedure_name, idx| {
-        const sig = symbols_mod.lookupKnownProcedureSig(self, procedure_name) orelse {
-            if (!setNonProcedureSpecificDiagnostic(self, interface_block.procedure_sources[idx], procedure_name)) {
-                setUnknownSpecificProcedureDiagnostic(self, interface_block.procedure_sources[idx]);
-            }
-            return error.UnknownSymbol;
-        };
-        const kind: GenericInterfaceKind = switch (sig.kind) {
-            .subroutine => .subroutine,
-            .function => .function,
-            else => {
-                if (!setNonProcedureSpecificDiagnostic(self, interface_block.procedure_sources[idx], procedure_name)) {
-                    setUnknownSpecificProcedureDiagnostic(self, interface_block.procedure_sources[idx]);
-                }
-                return error.UnknownSymbol;
-            },
-        };
-        const current_source: GenericSpecificSource = .{ .source = interface_block.procedure_sources[idx] };
-        specifics.append(.{ .source = current_source, .sig = sig }) catch return error.OutOfMemory;
-        if (generic_kind == null) {
-            generic_kind = kind;
-            generic_kind_source = current_source;
-            continue;
-        }
-        if (generic_kind.? != kind) {
-            setMixedGenericSpecificKindDiagnostic(self, current_source, generic_kind_source.?);
-            return error.DuplicateDeclaration;
-        }
-    }
-
-    var best_current: ?GenericSpecificSource = null;
-    var best_conflicting: []const GenericSpecificSource = &.{};
-
-    var current_idx: usize = 0;
-    while (current_idx < specifics.items.len) : (current_idx += 1) {
-        var conflicting = std.array_list.Managed(GenericSpecificSource).init(self.arena);
-        var previous_idx: usize = 0;
-        while (previous_idx < current_idx) : (previous_idx += 1) {
-            if (genericSpecificSourceSame(specifics.items[previous_idx].source, specifics.items[current_idx].source)) continue;
-            if (!generic_interface_ambiguity.genericSpecificAmbiguous(specifics.items[previous_idx].sig, specifics.items[current_idx].sig)) continue;
-            appendUniqueGenericSpecificSource(&conflicting, specifics.items[previous_idx].source) catch return error.OutOfMemory;
-        }
-        if (conflicting.items.len == 0) continue;
-        if (best_current == null or conflicting.items.len >= best_conflicting.len) {
-            best_current = specifics.items[current_idx].source;
-            best_conflicting = self.arena.dupe(GenericSpecificSource, conflicting.items) catch return error.OutOfMemory;
-        }
-    }
-
-    if (best_current) |current| {
-        setAmbiguousGenericSpecificDiagnostic(self, current, best_conflicting);
-        return error.DuplicateDeclaration;
-    }
-
-    return null;
+    return generic_validation.validate(self, interface_block);
 }
 
 fn findUnitDerivedTypeDeclSource(self: *context.Context, target_name: []const u8) ?ast.DeclSource {
@@ -923,11 +793,12 @@ const InterfaceProcedureResultAttrs = struct {
 
 fn interfaceProcedureResultAttrs(proc_header: ast.InterfaceProcedure) InterfaceProcedureResultAttrs {
     var attrs: InterfaceProcedureResultAttrs = .{};
+    const result_name = proc_header.result_name orelse proc_header.name;
     for (proc_header.decls) |decl| {
         switch (decl) {
             .type_decl => |type_decl| {
                 for (type_decl.items) |item| {
-                    if (!std.ascii.eqlIgnoreCase(item.name, proc_header.name)) continue;
+                    if (!std.ascii.eqlIgnoreCase(item.name, result_name)) continue;
                     if (hasDeferredShape(item.dims)) attrs.has_deferred_shape = true;
                     if (type_decl.pointer) attrs.pointer = true;
                     if (type_decl.allocatable) attrs.allocatable = true;
@@ -935,14 +806,14 @@ fn interfaceProcedureResultAttrs(proc_header: ast.InterfaceProcedure) InterfaceP
             },
             .procedure => |procedure_decl| {
                 for (procedure_decl.items) |item| {
-                    if (!std.ascii.eqlIgnoreCase(item.name, proc_header.name)) continue;
+                    if (!std.ascii.eqlIgnoreCase(item.name, result_name)) continue;
                     if (hasDeferredShape(item.dims)) attrs.has_deferred_shape = true;
                     if (procedure_decl.pointer) attrs.pointer = true;
                 }
             },
             .dimension => |dimension_decl| {
                 for (dimension_decl.items) |item| {
-                    if (!std.ascii.eqlIgnoreCase(item.name, proc_header.name)) continue;
+                    if (!std.ascii.eqlIgnoreCase(item.name, result_name)) continue;
                     if (hasDeferredShape(item.dims)) attrs.has_deferred_shape = true;
                     if (dimension_decl.pointer) attrs.pointer = true;
                     if (dimension_decl.allocatable) attrs.allocatable = true;

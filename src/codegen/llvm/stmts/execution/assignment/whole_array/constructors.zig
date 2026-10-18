@@ -105,6 +105,7 @@ pub fn emitProjectedComponentConstructorAssignment(ctx: *Context, builder: anyty
     if (assign.target.* != .component) return false;
     const comp = assign.target.component;
     const view = try expr_memory.emitProjectedComponentArrayView(ctx, builder, comp) orelse return false;
+    if (view.elem_ty == .i8) return false;
     const flat_items = try flatten_mod.flattenArrayValuedExprItems(ctx, assign.value) orelse return false;
     if (view.count) |count| {
         if (flat_items.len != count) return false;

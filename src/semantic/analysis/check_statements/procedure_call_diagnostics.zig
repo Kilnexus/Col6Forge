@@ -36,6 +36,10 @@ pub fn emitProcedureActualDiagnostic(
 ) CheckError {
     const source = self.sourceForExpr(expr);
     const advice = invalidArgumentAdvice();
+    const code = if (err == error.AssignmentTypeMismatch)
+        catalog.semantic.assignment_type_mismatch.code
+    else
+        catalog.semantic.invalid_argument_count.code;
     if (source) |src| {
         const line = if (src.line == 0) 1 else src.line;
         const column = if (src.column == 0) 1 else src.column;
@@ -44,7 +48,7 @@ pub fn emitProcedureActualDiagnostic(
         self.setDiagnosticStructured(
             line,
             column,
-            catalog.semantic.invalid_argument_count.code,
+            code,
             message,
             src.text,
             "actual procedure argument conflicts here",
@@ -262,6 +266,7 @@ pub fn exprIsVariableDefinitionActual(self: *context.Context, expr: *ast.Expr) b
         .identifier => |name| blk: {
             const idx = resolve_symbols.findSymbolIndex(self, name) orelse break :blk false;
             const sym = self.symbols.items[idx];
+            if (sym.kind == .parameter) break :blk false;
             if (sym.is_alias and !sym.alias_definable) break :blk false;
             break :blk true;
         },
@@ -269,10 +274,13 @@ pub fn exprIsVariableDefinitionActual(self: *context.Context, expr: *ast.Expr) b
         .call_or_subscript => |call| blk: {
             const idx = resolve_symbols.findSymbolIndex(self, call.name) orelse break :blk false;
             const sym = self.symbols.items[idx];
+            if (sym.kind == .parameter) break :blk false;
             if (sym.dims.len == 0 or call.args.len != sym.dims.len) break :blk false;
             break :blk subscriptActualIsVariableDefinition(self, call.args);
         },
         .substring => |sub| blk: {
+            const idx = resolve_symbols.findSymbolIndex(self, sub.name) orelse break :blk false;
+            if (self.symbols.items[idx].kind == .parameter) break :blk false;
             if (sub.args.len != 0) {
                 for (sub.args) |arg| {
                     if (arg.* == .dim_range) break :blk false;
@@ -297,7 +305,17 @@ pub fn exprIsParenthesizedAtSource(self: *context.Context, expr: *ast.Expr) bool
     const expr_len = sourceExprLeadLen(expr);
     var right = start + expr_len;
     while (right < source.text.len and (source.text[right] == ' ' or source.text[right] == '\t')) : (right += 1) {}
-    return source.text[left] == '(' and right < source.text.len and source.text[right] == ')';
+    if (source.text[left] != '(' or right >= source.text.len or source.text[right] != ')') return false;
+
+    var before_left = left;
+    while (before_left > 0) {
+        before_left -= 1;
+        if (source.text[before_left] == ' ' or source.text[before_left] == '\t') continue;
+        const ch = source.text[before_left];
+        if (std.ascii.isAlphanumeric(ch) or ch == '_') return false;
+        break;
+    }
+    return true;
 }
 
 fn sourceExprLeadLen(expr: *ast.Expr) usize {

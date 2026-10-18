@@ -232,7 +232,7 @@ fn emitClassicPreparedRead(
             try emitImpliedDoFinalStores(ctx, builder, expanded.implied_finals);
         },
         .static_ops => |ops| {
-                if (needs_status) {
+            if (needs_status) {
                 const status = try emitReadFormattedLowered(
                     ctx,
                     builder,

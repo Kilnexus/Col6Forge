@@ -6,6 +6,7 @@ const context = @import("../context.zig");
 const constants = @import("../resolve_const.zig");
 const resolve_expr = @import("../resolve_expr.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
+const literal_utils = @import("../../evaluator/literals.zig");
 
 pub const CheckError = anyerror;
 
@@ -34,8 +35,36 @@ pub fn checkTypedItems(
             }
             continue;
         }
+        if (!itemTypeCompatible(target_spec, actual_spec, item)) {
+            const source = self.sourceForExpr(item) orelse self.sourceForExpr(expr_node) orelse ast.SourceRef{};
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.assignment_type_mismatch.code,
+                "Cannot convert array constructor item to declared type",
+                source.text,
+            );
+            return error.AssignmentTypeMismatch;
+        }
         try checkConstConversion(self, target_spec, item);
     }
+}
+
+fn itemTypeCompatible(target: symbols.TypeSpec, actual: symbols.TypeSpec, item: *const ast.Expr) bool {
+    if (item.* == .literal) {
+        const lit = item.literal;
+        if (lit.kind == .hollerith or
+            (lit.kind == .string and literal_utils.parseBozDigits(lit.text) != null)) return true;
+    }
+    if (target.lowered_kind == actual.lowered_kind) return true;
+    return isNumeric(target.lowered_kind) and isNumeric(actual.lowered_kind);
+}
+
+fn isNumeric(kind: ast.TypeKind) bool {
+    return switch (kind) {
+        .integer, .real, .double_precision, .complex, .complex_double => true,
+        else => false,
+    };
 }
 
 pub fn checkAbstractItems(

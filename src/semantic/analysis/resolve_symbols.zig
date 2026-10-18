@@ -1,6 +1,8 @@
 const std = @import("std");
 const ast = @import("../../ast/nodes.zig");
 const case_insensitive = @import("../../common/case_insensitive.zig");
+const iso_fortran_env = @import("../../common/iso_fortran_env.zig");
+const use_association = @import("../../common/use_association.zig");
 const catalog = @import("../../common/error_catalog.zig");
 const symbols = @import("../symbol/mod.zig");
 const context = @import("context.zig");
@@ -28,19 +30,9 @@ pub fn initImplicitDefaults(self: *context.Context) !void {
 pub fn installBuiltinConstants(self: *context.Context) !void {
     if (self.builtin_constants.count() != 0) return;
     const integer_spec = TypeSpec.fromResolvedKind(.integer, .integer, null);
-    try putBuiltinConstant(self, "iso_fortran_env", "output_unit", integer_spec, .{ .integer = 6 });
-    try putBuiltinConstant(self, "iso_fortran_env", "input_unit", integer_spec, .{ .integer = 5 });
-    try putBuiltinConstant(self, "iso_fortran_env", "error_unit", integer_spec, .{ .integer = 0 });
-    try putBuiltinConstant(self, "iso_fortran_env", "int8", integer_spec, .{ .integer = 1 });
-    try putBuiltinConstant(self, "iso_fortran_env", "int16", integer_spec, .{ .integer = 2 });
-    try putBuiltinConstant(self, "iso_fortran_env", "int32", integer_spec, .{ .integer = 4 });
-    try putBuiltinConstant(self, "iso_fortran_env", "int64", integer_spec, .{ .integer = 8 });
-    try putBuiltinConstant(self, "iso_fortran_env", "uint8", integer_spec, .{ .integer = 1 });
-    try putBuiltinConstant(self, "iso_fortran_env", "uint16", integer_spec, .{ .integer = 2 });
-    try putBuiltinConstant(self, "iso_fortran_env", "uint32", integer_spec, .{ .integer = 4 });
-    try putBuiltinConstant(self, "iso_fortran_env", "uint64", integer_spec, .{ .integer = 8 });
-    try putBuiltinConstant(self, "iso_fortran_env", "real32", integer_spec, .{ .integer = 4 });
-    try putBuiltinConstant(self, "iso_fortran_env", "real64", integer_spec, .{ .integer = 8 });
+    for (iso_fortran_env.integer_constants) |entry| {
+        try putBuiltinConstant(self, "iso_fortran_env", entry.name, integer_spec, .{ .integer = entry.value });
+    }
 }
 
 pub fn registerDerivedType(self: *context.Context, info: context.Context.DerivedTypeInfo) !void {
@@ -114,6 +106,10 @@ pub fn hasKnownHostDerivedType(self: *const context.Context, name: []const u8) b
     return getLowercaseMapValue(context.Context.DerivedTypeInfo, self.known_host_derived_types, name) != null;
 }
 
+pub fn lookupKnownHostDerivedType(self: *const context.Context, name: []const u8) ?context.Context.DerivedTypeInfo {
+    return getLowercaseMapValue(context.Context.DerivedTypeInfo, self.known_host_derived_types, name);
+}
+
 pub fn hasLocalDerivedType(self: *const context.Context, name: []const u8) bool {
     return getLowercaseMapValue(context.Context.DerivedTypeInfo, &self.derived_types, name) != null;
 }
@@ -134,13 +130,16 @@ pub fn lookupDerivedComponent(
             if (std.ascii.eqlIgnoreCase(component.name, component_name)) return component;
         }
         const parent = current.parent_name orelse return null;
+        const parent_info = lookupDerivedType(self, parent) orelse return null;
         if (std.ascii.eqlIgnoreCase(parent, component_name)) {
             return .{
                 .name = parent,
+                .source = parent_info.source,
                 .type_spec = TypeSpec.fromDerived(parent),
+                .private = parent_info.private,
             };
         }
-        current = lookupDerivedType(self, parent) orelse return null;
+        current = parent_info;
     }
 }
 
@@ -197,6 +196,49 @@ pub fn lookupQualifiedProcedureSig(
     const owner = owner_name orelse return null;
     const qualified = std.fmt.allocPrint(self.arena, "{s}::{s}", .{ owner, proc_name }) catch return null;
     return getLowercaseMapValue(context.Context.ProcedureSig, self.known_procedure_sigs, qualified);
+}
+
+pub fn bindingAccessibleFromCurrentUnit(
+    self: *const context.Context,
+    binding: context.Context.DerivedTypeInfo.BindingInfo,
+) bool {
+    if (!binding.private) return true;
+    const owner_name = binding.owner_name orelse return false;
+    if (std.ascii.eqlIgnoreCase(owner_name, self.unit.name)) return true;
+    if (self.unit.owner_name) |name| {
+        if (std.ascii.eqlIgnoreCase(owner_name, name)) return true;
+    }
+    if (self.known_host_owner) |name| {
+        if (std.ascii.eqlIgnoreCase(owner_name, name)) return true;
+    }
+    return false;
+}
+
+pub fn derivedTypeIsUseAssociated(self: *const context.Context, type_name: []const u8) bool {
+    const derived = lookupDerivedType(self, type_name) orelse return false;
+    return !ownerAccessibleFromCurrentUnit(self, derived.source.owner_name);
+}
+
+pub fn ownerAccessibleFromCurrentUnit(self: *const context.Context, owner_name: ?[]const u8) bool {
+    const owner = owner_name orelse return true;
+    if (std.ascii.eqlIgnoreCase(owner, self.unit.name)) return true;
+    for (self.unit.ancestor_module_names) |ancestor| {
+        if (std.ascii.eqlIgnoreCase(owner, ancestor)) return true;
+    }
+    return false;
+}
+
+pub fn derivedTypeAccessibleFromCurrentUnit(self: *const context.Context, type_name: []const u8) bool {
+    const derived = lookupDerivedType(self, type_name) orelse return false;
+    return !derived.private or !derivedTypeIsUseAssociated(self, type_name);
+}
+
+pub fn componentAccessibleFromCurrentUnit(
+    self: *const context.Context,
+    type_name: []const u8,
+    component: context.Context.DerivedTypeInfo.ComponentInfo,
+) bool {
+    return !component.private or !derivedTypeIsUseAssociated(self, type_name);
 }
 
 pub fn isSameOrExtension(self: *const context.Context, candidate: []const u8, base: []const u8) bool {
@@ -340,7 +382,20 @@ pub fn installUnitSymbol(self: *context.Context) !void {
 pub fn installDummyArgs(self: *context.Context) !void {
     if (self.current_scope == null) return error.MissingScope;
     const unit_sig = lookupKnownProcedureSig(self, self.unit.name);
+    const unit_source_text = std.mem.trimStart(u8, self.unit.source.text, " \t");
+    const is_entry_unit = std.ascii.startsWithIgnoreCase(unit_source_text, "entry");
     for (self.unit.args, 0..) |arg, arg_idx| {
+        if (is_entry_unit and findCurrentScopeSymbolIndex(self, arg) != null) {
+            const source = self.unit.source;
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.invalid_entry_statement.code,
+                "duplicate argument in ENTRY statement",
+                source.text,
+            );
+            return error.InvalidEntryStatement;
+        }
         const info = implicitInfo(self, arg);
         var symbol = Symbol.init(arg, info.type_spec, &.{}, .variable, .dummy);
         if (unit_sig) |sig| {
@@ -350,7 +405,7 @@ pub fn installDummyArgs(self: *context.Context) !void {
             }
             if (dummyArgSigForUnitArg(sig, arg, arg_idx)) |arg_sig| {
                 symbol.applyTypeSpec(arg_sig.type_spec);
-                symbol.type_explicit = true;
+                symbol.type_explicit = arg_sig.type_explicit;
                 symbol.dims = try syntheticRankDims(self, arg_sig.rank);
                 symbol.is_pointer = arg_sig.pointer;
                 symbol.is_allocatable = arg_sig.allocatable;
@@ -540,24 +595,23 @@ pub fn aliasAttrsForSelector(self: *context.Context, expr: *ast.Expr) AliasAttrs
 pub fn internSymbol(self: *context.Context, symbol: Symbol) !usize {
     if (self.current_scope == null) return error.MissingScope;
     const scope_id = self.current_scope.?;
-    const normalized = symbol.normalized();
     var key_owned: ?[]const u8 = null;
     var key_buf: [MAX_IDENT_LEN]u8 = undefined;
-    if (normalized.name.len <= key_buf.len) {
-        const key = toLowerInBuffer(normalized.name, &key_buf);
+    if (symbol.name.len <= key_buf.len) {
+        const key = toLowerInBuffer(symbol.name, &key_buf);
         if (self.scopes.items[scope_id.index].symbols.contains(key)) {
             return error.DuplicateDeclaration;
         }
     } else {
-        const lookup_key = try lowerDup(self.arena, normalized.name);
+        const lookup_key = try lowerDup(self.arena, symbol.name);
         key_owned = lookup_key;
         if (self.scopes.items[scope_id.index].symbols.contains(lookup_key)) {
             return error.DuplicateDeclaration;
         }
     }
-    const key = key_owned orelse try lowerDup(self.arena, normalized.name);
+    const key = key_owned orelse try lowerDup(self.arena, symbol.name);
     const idx = self.symbols.items.len;
-    try self.symbols.append(normalized);
+    try self.symbols.append(symbol);
     try self.scopes.items[scope_id.index].symbols.put(key, idx);
     self.invalidateSymbolLookupCache();
     return idx;
@@ -669,8 +723,8 @@ pub fn lookupKnownFunctionTypeSpec(self: *context.Context, name: []const u8) ?Ty
         return cached;
     }
     const resolved = lookupQualifiedKnownFunctionTypeSpec(self, name) orelse
-        getLowercaseMapValue(TypeSpec, self.known_function_type_specs, name) orelse
-        lookupVisibleQualifiedKnownFunctionTypeSpec(self, name);
+        lookupUseAssociatedKnownFunctionTypeSpec(self, name) orelse
+        getLowercaseMapValue(TypeSpec, self.known_function_type_specs, name);
     putKnownFunctionTypeSpecCache(self, name, resolved);
     return resolved;
 }
@@ -683,13 +737,18 @@ pub fn lookupKnownProcedureSig(self: *context.Context, name: []const u8) ?contex
     const resolved = if (prefer_unqualified)
         (getLowercaseMapValue(context.Context.ProcedureSig, self.known_procedure_sigs, name) orelse
             lookupQualifiedKnownProcedureSig(self, name) orelse
-            lookupVisibleQualifiedKnownProcedureSig(self, name))
+            lookupUseAssociatedKnownProcedureSig(self, name))
     else
         (lookupQualifiedKnownProcedureSig(self, name) orelse
-            getLowercaseMapValue(context.Context.ProcedureSig, self.known_procedure_sigs, name) orelse
-            lookupVisibleQualifiedKnownProcedureSig(self, name));
+            lookupUseAssociatedKnownProcedureSig(self, name) orelse
+            getLowercaseMapValue(context.Context.ProcedureSig, self.known_procedure_sigs, name));
     putKnownProcedureSigCache(self, name, resolved);
     return resolved;
+}
+
+pub fn knownProcedureIsLexicallyVisible(self: *context.Context, name: []const u8) bool {
+    return lookupQualifiedKnownProcedureSig(self, name) != null or
+        lookupUseAssociatedKnownProcedureSig(self, name) != null;
 }
 
 pub fn lookupKnownFunctionTypeSpecInOwner(
@@ -711,45 +770,71 @@ pub fn lookupKnownProcedureSigInOwner(
 }
 
 fn lookupQualifiedKnownFunctionTypeSpec(self: *context.Context, name: []const u8) ?TypeSpec {
-    const owner_name = lexicalProcedureLookupOwner(self) orelse return null;
-    const qualified = std.fmt.allocPrint(self.arena, "{s}::{s}", .{ owner_name, name }) catch return null;
-    return getLowercaseMapValue(TypeSpec, self.known_function_type_specs, qualified);
+    var owner_name = lexicalProcedureLookupOwner(self) orelse return null;
+    var depth: usize = 0;
+    while (depth < 16) : (depth += 1) {
+        const qualified = std.fmt.allocPrint(self.arena, "{s}::{s}", .{ owner_name, name }) catch return null;
+        if (getLowercaseMapValue(TypeSpec, self.known_function_type_specs, qualified)) |spec| return spec;
+        owner_name = parentProcedureOwner(self, owner_name) orelse return null;
+    }
+    return null;
 }
 
 fn lookupQualifiedKnownProcedureSig(self: *context.Context, name: []const u8) ?context.Context.ProcedureSig {
-    const owner_name = lexicalProcedureLookupOwner(self) orelse return null;
-    const qualified = std.fmt.allocPrint(self.arena, "{s}::{s}", .{ owner_name, name }) catch return null;
-    return getLowercaseMapValue(context.Context.ProcedureSig, self.known_procedure_sigs, qualified);
+    var owner_name = lexicalProcedureLookupOwner(self) orelse return null;
+    var depth: usize = 0;
+    while (depth < 16) : (depth += 1) {
+        const qualified = std.fmt.allocPrint(self.arena, "{s}::{s}", .{ owner_name, name }) catch return null;
+        if (getLowercaseMapValue(context.Context.ProcedureSig, self.known_procedure_sigs, qualified)) |sig| return sig;
+        owner_name = parentProcedureOwner(self, owner_name) orelse return null;
+    }
+    return null;
 }
 
-fn lookupVisibleQualifiedKnownFunctionTypeSpec(self: *context.Context, name: []const u8) ?TypeSpec {
-    var match: ?TypeSpec = null;
-    var it = self.known_function_type_specs.iterator();
+fn parentProcedureOwner(self: *context.Context, procedure_name: []const u8) ?[]const u8 {
+    if (std.ascii.eqlIgnoreCase(procedure_name, self.unit.name)) return self.unit.owner_name;
+    var definition_key: ?[]const u8 = null;
+    var it = self.known_procedure_sigs.iterator();
     while (it.next()) |entry| {
-        const key = entry.key_ptr.*;
-        const sep = std.mem.lastIndexOf(u8, key, "::") orelse continue;
-        if (!std.ascii.eqlIgnoreCase(key[sep + 2 ..], name)) continue;
+        const candidate = entry.value_ptr.definition_key orelse continue;
+        const sep = std.mem.lastIndexOf(u8, candidate, "::");
+        const base_name = if (sep) |idx| candidate[idx + 2 ..] else candidate;
+        if (!std.ascii.eqlIgnoreCase(base_name, procedure_name)) continue;
+        if (definition_key) |existing| {
+            if (!std.ascii.eqlIgnoreCase(existing, candidate)) return null;
+        } else {
+            definition_key = candidate;
+        }
+    }
+    const key = definition_key orelse return null;
+    const sep = std.mem.lastIndexOf(u8, key, "::") orelse return null;
+    return key[0..sep];
+}
+
+fn lookupUseAssociatedKnownFunctionTypeSpec(self: *context.Context, local_name: []const u8) ?TypeSpec {
+    var match: ?TypeSpec = null;
+    for (self.unit.use_imports) |use_stmt| {
+        const remote_name = use_association.remoteNameForLocal(use_stmt, local_name) orelse continue;
+        const candidate = lookupKnownFunctionTypeSpecInOwner(self, use_stmt.module_name, remote_name) orelse continue;
         if (match != null) return null;
-        match = entry.value_ptr.*;
+        match = candidate;
     }
     return match;
 }
 
-fn lookupVisibleQualifiedKnownProcedureSig(self: *context.Context, name: []const u8) ?context.Context.ProcedureSig {
+fn lookupUseAssociatedKnownProcedureSig(self: *context.Context, local_name: []const u8) ?context.Context.ProcedureSig {
     var match: ?context.Context.ProcedureSig = null;
-    var it = self.known_procedure_sigs.iterator();
-    while (it.next()) |entry| {
-        const key = entry.key_ptr.*;
-        const sep = std.mem.lastIndexOf(u8, key, "::") orelse continue;
-        if (!std.ascii.eqlIgnoreCase(key[sep + 2 ..], name)) continue;
+    for (self.unit.use_imports) |use_stmt| {
+        const remote_name = use_association.remoteNameForLocal(use_stmt, local_name) orelse continue;
+        const candidate = lookupKnownProcedureSigInOwner(self, use_stmt.module_name, remote_name) orelse continue;
         if (match != null) return null;
-        match = entry.value_ptr.*;
+        match = candidate;
     }
     return match;
 }
 
 fn lexicalProcedureLookupOwner(self: *context.Context) ?[]const u8 {
-    return self.unit.owner_name orelse self.unit.name;
+    return self.unit.name;
 }
 
 fn putKnownFunctionTypeSpecCache(self: *context.Context, name: []const u8, resolved: ?TypeSpec) void {

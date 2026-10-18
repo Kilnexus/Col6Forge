@@ -9,6 +9,7 @@ const constants = @import("../resolve_const.zig");
 const decls = @import("../resolve_decls.zig");
 const procedure_interfaces = @import("../check_statements/procedure_interfaces.zig");
 const type_kind_selector = @import("../../type_kind_selector.zig");
+const kind_selector_validation = @import("../kind_selector_validation.zig");
 
 pub fn setParameterNotConstantDiagnostic(self: *context.Context, name: []const u8) void {
     var message_buf: [256]u8 = undefined;
@@ -69,6 +70,61 @@ pub fn setAttributeConflictDiagnostic(self: *context.Context, message: []const u
         message,
         loc.text,
         "conflicting declaration here",
+        &.{},
+        &.{},
+        &.{},
+    );
+}
+
+pub fn entityHasSaveAttribute(unit: ast.ProgramUnit, name: []const u8) bool {
+    for (unit.decls) |decl| switch (decl) {
+        .type_decl => |type_decl| {
+            if (!type_decl.save) continue;
+            for (type_decl.items) |item| {
+                if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+            }
+        },
+        .save => |save_decl| {
+            if (save_decl.save_all) continue;
+            for (save_decl.items) |item| switch (item) {
+                .name => |saved_name| if (std.ascii.eqlIgnoreCase(saved_name, name)) return true,
+                .common => {},
+            };
+        },
+        else => {},
+    };
+    return false;
+}
+
+pub fn unitNameAttributeConflict(
+    self: *context.Context,
+    name: []const u8,
+    asynchronous: bool,
+    volatile_attr: bool,
+) ?[]const u8 {
+    if (!asynchronous and !volatile_attr) return null;
+    if (!std.ascii.eqlIgnoreCase(name, self.unit.name)) return null;
+    if (self.unit.kind == .function and self.unit.result_name == null) return null;
+    const unit_kind = switch (self.unit.kind) {
+        .module => "MODULE",
+        .program => "PROGRAM",
+        .subroutine => "SUBROUTINE",
+        .block_data => "BLOCK DATA",
+        .function => "FUNCTION",
+    };
+    const attribute = if (asynchronous) "ASYNCHRONOUS" else "VOLATILE";
+    return std.fmt.allocPrint(self.arena, "{s} attribute conflicts with {s}", .{ unit_kind, attribute }) catch "program unit attribute conflict";
+}
+
+pub fn setInvalidEquivalenceDiagnostic(self: *context.Context, message: []const u8) void {
+    const loc = currentDeclLocation(self);
+    self.setDiagnosticStructured(
+        loc.line,
+        loc.column,
+        catalog.semantic.invalid_equivalence.code,
+        message,
+        loc.text,
+        "invalid EQUIVALENCE here",
         &.{},
         &.{},
         &.{},
@@ -141,8 +197,11 @@ pub fn resolvedDeclTypeSpec(
         return symbols.TypeSpec.fromDerived(name);
     }
     if (kind_selector == null) return symbols.TypeSpec.fromResolvedKind(base_type_kind, base_type_kind, null);
+    try kind_selector_validation.requireNamedConstant(self, kind_selector.?);
+    try kind_selector_validation.requireIntegerIntrinsicResult(self, kind_selector.?);
     try kindSelectorMustBeIntrinsic(self, kind_selector);
     const selector_value = try constants.evalConst(self, kind_selector.?);
+    try kind_selector_validation.requireIntegerValue(self, selector_value);
     return type_kind_selector.resolveSpecWithConst(base_type_kind, kind_selector, selector_value);
 }
 

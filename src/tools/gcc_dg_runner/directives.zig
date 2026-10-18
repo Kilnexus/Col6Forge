@@ -2,6 +2,16 @@ const common = @import("common.zig");
 const std = common.std;
 const Col6Forge = common.Col6Forge;
 const zig_api = Col6Forge.zig_api;
+const directive_text = @import("directive_text.zig");
+const containsNoCase = directive_text.containsNoCase;
+const eqlNoCase = directive_text.eqlNoCase;
+const extractDirectivePattern = directive_text.extractDirectivePattern;
+const indexOfNoCase = directive_text.indexOfNoCase;
+const trimCr = directive_text.trimCr;
+const dg_options = @import("dg_options.zig");
+const hasUnsupportedDgOptions = dg_options.hasUnsupportedDgOptions;
+const parseSupportedDgOptions = dg_options.parseSupportedDgOptions;
+pub const SupportedDgOptions = dg_options.SupportedDgOptions;
 const DgDoKind = enum {
     none,
     compile,
@@ -70,7 +80,12 @@ pub const TestCase = struct {
     bounds_check: bool,
     range_check: bool,
     fbackslash: bool,
+    implicit_none: bool,
+    default_module_private: bool = false,
     allow_argument_mismatch: bool,
+    allow_invalid_boz: bool,
+    max_array_constructor_elements: usize,
+    fixed_form: Col6Forge.frontend.fixed_form.Options = .{},
     expect_compile_error: bool,
     expect_should_fail: bool,
     expected_error_patterns: []ExpectedErrorPattern,
@@ -78,6 +93,17 @@ pub const TestCase = struct {
     expected_aux_patterns: []ExpectedAuxPattern,
     expected_output_patterns: []ExpectedOutputPattern,
     prune_output_patterns: []PruneOutputPattern,
+
+    fn deinit(self: TestCase, allocator: std.mem.Allocator) void {
+        allocator.free(self.input_path);
+        allocator.free(self.rel_path);
+        allocator.free(self.work_name);
+        freePatterns(allocator, self.expected_error_patterns);
+        freePatterns(allocator, self.expected_warning_patterns);
+        freePatterns(allocator, self.expected_aux_patterns);
+        freePatterns(allocator, self.expected_output_patterns);
+        freePatterns(allocator, self.prune_output_patterns);
+    }
 };
 
 pub const ExpectedErrorPattern = struct {
@@ -112,11 +138,21 @@ pub const PruneOutputPattern = struct {
     line_no: usize,
 };
 
+fn freePatterns(allocator: std.mem.Allocator, patterns: anytype) void {
+    for (patterns) |item| allocator.free(item.pattern);
+    allocator.free(patterns);
+}
+
 pub const CaseExpectations = struct {
     bounds_check: bool,
     range_check: bool,
     fbackslash: bool,
+    implicit_none: bool,
+    default_module_private: bool = false,
     allow_argument_mismatch: bool,
+    allow_invalid_boz: bool,
+    max_array_constructor_elements: usize,
+    fixed_form: Col6Forge.frontend.fixed_form.Options = .{},
     expect_compile_error: bool,
     expect_should_fail: bool,
     expected_error_patterns: []ExpectedErrorPattern,
@@ -124,11 +160,26 @@ pub const CaseExpectations = struct {
     expected_aux_patterns: []ExpectedAuxPattern,
     expected_output_patterns: []ExpectedOutputPattern,
     prune_output_patterns: []PruneOutputPattern,
+
+    pub fn deinit(self: CaseExpectations, allocator: std.mem.Allocator) void {
+        freePatterns(allocator, self.expected_error_patterns);
+        freePatterns(allocator, self.expected_warning_patterns);
+        freePatterns(allocator, self.expected_aux_patterns);
+        freePatterns(allocator, self.expected_output_patterns);
+        freePatterns(allocator, self.prune_output_patterns);
+    }
 };
 
 pub const CaseClassification = union(enum) {
     runnable: CaseExpectations,
     skip: SkipReason,
+
+    pub fn deinit(self: CaseClassification, allocator: std.mem.Allocator) void {
+        switch (self) {
+            .runnable => |expectations| expectations.deinit(allocator),
+            .skip => {},
+        }
+    }
 };
 
 pub const ParsedDiagDirectives = struct {
@@ -139,13 +190,14 @@ pub const ParsedDiagDirectives = struct {
     aux_patterns: []ExpectedAuxPattern,
     output_patterns: []ExpectedOutputPattern,
     prune_output_patterns: []PruneOutputPattern,
-};
 
-pub const SupportedDgOptions = struct {
-    bounds_check: bool = false,
-    range_check: bool = false,
-    fbackslash: bool = false,
-    allow_argument_mismatch: bool = false,
+    fn deinit(self: ParsedDiagDirectives, allocator: std.mem.Allocator) void {
+        freePatterns(allocator, self.error_patterns);
+        freePatterns(allocator, self.warning_patterns);
+        freePatterns(allocator, self.aux_patterns);
+        freePatterns(allocator, self.output_patterns);
+        freePatterns(allocator, self.prune_output_patterns);
+    }
 };
 
 pub fn collectRunnableCases(
@@ -156,6 +208,10 @@ pub fn collectRunnableCases(
     skips: *SkipCounts,
 ) ![]TestCase {
     var list: std.ArrayList(TestCase) = .empty;
+    errdefer {
+        for (list.items) |case| case.deinit(persist_allocator);
+        list.deinit(persist_allocator);
+    }
     var dir = try zig_api.cwd().openDir(tests_dir, .{ .iterate = true });
     defer dir.close();
 
@@ -179,10 +235,14 @@ pub fn collectRunnableCases(
             },
             .runnable => |value| value,
         };
+        errdefer expectations.deinit(persist_allocator);
 
         const input_path = try std.fs.path.join(persist_allocator, &.{ tests_dir, entry.path });
+        errdefer persist_allocator.free(input_path);
         const rel_path = try persist_allocator.dupe(u8, entry.path);
+        errdefer persist_allocator.free(rel_path);
         const work_name = try makeWorkName(persist_allocator, entry.path);
+        errdefer persist_allocator.free(work_name);
         try list.append(persist_allocator, .{
             .input_path = input_path,
             .rel_path = rel_path,
@@ -190,7 +250,12 @@ pub fn collectRunnableCases(
             .bounds_check = expectations.bounds_check,
             .range_check = expectations.range_check,
             .fbackslash = expectations.fbackslash,
+            .implicit_none = expectations.implicit_none,
+            .default_module_private = expectations.default_module_private,
             .allow_argument_mismatch = expectations.allow_argument_mismatch,
+            .allow_invalid_boz = expectations.allow_invalid_boz,
+            .max_array_constructor_elements = expectations.max_array_constructor_elements,
+            .fixed_form = expectations.fixed_form,
             .expect_compile_error = expectations.expect_compile_error,
             .expect_should_fail = expectations.expect_should_fail,
             .expected_error_patterns = expectations.expected_error_patterns,
@@ -201,8 +266,14 @@ pub fn collectRunnableCases(
         });
     }
 
+    if (list.items.len == 0) return error.NoTestCases;
     std.sort.heap(TestCase, list.items, {}, testCaseLessThan);
     return list.toOwnedSlice(persist_allocator);
+}
+
+pub fn freeRunnableCases(allocator: std.mem.Allocator, cases: []TestCase) void {
+    for (cases) |case| case.deinit(allocator);
+    allocator.free(cases);
 }
 
 fn testCaseLessThan(_: void, a: TestCase, b: TestCase) bool {
@@ -242,7 +313,12 @@ pub fn classifyCase(
         .bounds_check = supported_options.bounds_check,
         .range_check = supported_options.range_check,
         .fbackslash = supported_options.fbackslash,
-        .allow_argument_mismatch = supported_options.allow_argument_mismatch,
+        .implicit_none = supported_options.implicit_none,
+        .default_module_private = supported_options.default_module_private,
+        .allow_argument_mismatch = supported_options.argument_mismatch_allowed,
+        .allow_invalid_boz = supported_options.allow_invalid_boz,
+        .max_array_constructor_elements = supported_options.max_array_constructor_elements,
+        .fixed_form = supported_options.fixed_form,
         .expect_compile_error = parsed_diag.has_error,
         .expect_should_fail = parsed_diag.has_should_fail,
         .expected_error_patterns = parsed_diag.error_patterns,
@@ -347,54 +423,6 @@ fn hasUnsupportedDejagnu(text: []const u8) bool {
         containsNoCase(text, "dg-extra-ld-options");
 }
 
-fn hasUnsupportedDgOptions(text: []const u8) bool {
-    if (containsNoCase(text, "dg-add-options")) return true;
-
-    var it = std.mem.splitScalar(u8, text, '\n');
-    while (it.next()) |raw_line| {
-        const line = trimCr(raw_line);
-        if (!containsNoCase(line, "dg-options") and !containsNoCase(line, "dg-additional-options")) continue;
-
-        if (containsNoCase(line, "dg-options")) {
-            const payload = extractDirectivePattern(line, "dg-options") orelse return true;
-            if (optionsTextHasUnsupportedFlags(payload)) return true;
-        }
-        if (containsNoCase(line, "dg-additional-options")) {
-            const payload = extractDirectivePattern(line, "dg-additional-options") orelse return true;
-            if (optionsTextHasUnsupportedFlags(payload)) return true;
-        }
-    }
-    return false;
-}
-
-fn optionsTextHasUnsupportedFlags(text: []const u8) bool {
-    return containsNoCase(text, "-std=") or
-        containsNoCase(text, "-fopenmp") or
-        containsNoCase(text, "-fopenacc") or
-        containsNoCase(text, "-fcoarray") or
-        containsNoCase(text, "-cpp") or
-        containsNoCase(text, "-nocpp") or
-        containsNoCase(text, "-ffixed-form") or
-        containsNoCase(text, "-ffree-form") or
-        containsNoCase(text, "-fdec");
-}
-
-fn parseSupportedDgOptions(text: []const u8) SupportedDgOptions {
-    var result: SupportedDgOptions = .{};
-    var it = std.mem.splitScalar(u8, text, '\n');
-    while (it.next()) |raw_line| {
-        const line = trimCr(raw_line);
-        if (!containsNoCase(line, "dg-options") and !containsNoCase(line, "dg-additional-options")) continue;
-        if (containsNoCase(line, "-fcheck=bounds")) result.bounds_check = true;
-        if (containsNoCase(line, "-fno-range-check")) result.range_check = false;
-        if (containsNoCase(line, "-frange-check")) result.range_check = true;
-        if (containsNoCase(line, "-fno-backslash")) result.fbackslash = false;
-        if (containsNoCase(line, "-fbackslash")) result.fbackslash = true;
-        if (containsNoCase(line, "-fallow-argument-mismatch")) result.allow_argument_mismatch = true;
-    }
-    return result;
-}
-
 fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDiagDirectives {
     var errors: std.ArrayList(ExpectedErrorPattern) = .empty;
     var warnings: std.ArrayList(ExpectedWarningPattern) = .empty;
@@ -429,6 +457,7 @@ fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDi
             has_error = true;
             const pattern_text = extractDirectivePattern(line, "dg-error") orelse "";
             const cleaned = try normalizeExpectedPattern(allocator, pattern_text);
+            errdefer allocator.free(cleaned);
             try errors.append(allocator, .{
                 .pattern = cleaned,
                 .line_no = line_no,
@@ -442,6 +471,7 @@ fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDi
         if (containsNoCase(line, "dg-warning")) {
             const pattern_text = extractDirectivePattern(line, "dg-warning") orelse "";
             const cleaned = try normalizeExpectedPattern(allocator, pattern_text);
+            errdefer allocator.free(cleaned);
             try warnings.append(allocator, .{
                 .pattern = cleaned,
                 .line_no = line_no,
@@ -451,6 +481,7 @@ fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDi
         if (containsNoCase(line, "dg-message")) {
             const pattern_text = extractDirectivePattern(line, "dg-message") orelse "";
             const cleaned = try normalizeExpectedPattern(allocator, pattern_text);
+            errdefer allocator.free(cleaned);
             try aux.append(allocator, .{
                 .pattern = cleaned,
                 .line_no = line_no,
@@ -461,6 +492,7 @@ fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDi
         if (containsNoCase(line, "dg-note")) {
             const pattern_text = extractDirectivePattern(line, "dg-note") orelse "";
             const cleaned = try normalizeExpectedPattern(allocator, pattern_text);
+            errdefer allocator.free(cleaned);
             try aux.append(allocator, .{
                 .pattern = cleaned,
                 .line_no = line_no,
@@ -471,6 +503,7 @@ fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDi
         if (containsNoCase(line, "dg-bogus")) {
             const pattern_text = extractDirectivePattern(line, "dg-bogus") orelse "";
             const cleaned = try normalizeExpectedPattern(allocator, pattern_text);
+            errdefer allocator.free(cleaned);
             try aux.append(allocator, .{
                 .pattern = cleaned,
                 .line_no = line_no,
@@ -481,6 +514,7 @@ fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDi
         if (containsNoCase(line, "dg-output")) {
             const pattern_text = extractDirectivePattern(line, "dg-output") orelse "";
             const cleaned = try normalizeExpectedPattern(allocator, pattern_text);
+            errdefer allocator.free(cleaned);
             try outputs.append(allocator, .{
                 .pattern = cleaned,
                 .line_no = line_no,
@@ -490,6 +524,7 @@ fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDi
         if (containsNoCase(line, "dg-prune-output")) {
             const pattern_text = extractDirectivePattern(line, "dg-prune-output") orelse "";
             const cleaned = try normalizeExpectedPattern(allocator, pattern_text);
+            errdefer allocator.free(cleaned);
             try prune_outputs.append(allocator, .{
                 .pattern = cleaned,
                 .line_no = line_no,
@@ -498,15 +533,22 @@ fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDi
         }
     }
 
-    return .{
+    var result = ParsedDiagDirectives{
         .has_error = has_error,
         .has_should_fail = has_should_fail,
-        .error_patterns = try errors.toOwnedSlice(allocator),
-        .warning_patterns = try warnings.toOwnedSlice(allocator),
-        .aux_patterns = try aux.toOwnedSlice(allocator),
-        .output_patterns = try outputs.toOwnedSlice(allocator),
-        .prune_output_patterns = try prune_outputs.toOwnedSlice(allocator),
+        .error_patterns = &.{},
+        .warning_patterns = &.{},
+        .aux_patterns = &.{},
+        .output_patterns = &.{},
+        .prune_output_patterns = &.{},
     };
+    errdefer result.deinit(allocator);
+    result.error_patterns = try errors.toOwnedSlice(allocator);
+    result.warning_patterns = try warnings.toOwnedSlice(allocator);
+    result.aux_patterns = try aux.toOwnedSlice(allocator);
+    result.output_patterns = try outputs.toOwnedSlice(allocator);
+    result.prune_output_patterns = try prune_outputs.toOwnedSlice(allocator);
+    return result;
 }
 
 fn directiveAppliesToHost(line: []const u8) bool {
@@ -518,23 +560,6 @@ fn directiveAppliesToHost(line: []const u8) bool {
 fn directiveIsXfail(line: []const u8) bool {
     return containsNoCase(line, "{ xfail") or
         containsNoCase(line, " xfail ");
-}
-
-fn extractDirectivePattern(line: []const u8, directive: []const u8) ?[]const u8 {
-    const idx = indexOfNoCase(line, directive) orelse return null;
-    var i = idx + directive.len;
-    while (i < line.len and line[i] != '"') : (i += 1) {}
-    if (i >= line.len) return null;
-    i += 1;
-    const start = i;
-    while (i < line.len) : (i += 1) {
-        if (line[i] == '\\') {
-            if (i + 1 < line.len) i += 1;
-            continue;
-        }
-        if (line[i] == '"') return line[start..i];
-    }
-    return null;
 }
 
 fn normalizeExpectedPattern(allocator: std.mem.Allocator, pattern: []const u8) ![]const u8 {
@@ -559,40 +584,12 @@ fn normalizeExpectedPattern(allocator: std.mem.Allocator, pattern: []const u8) !
     }
 
     const owned = try out.toOwnedSlice(allocator);
+    errdefer allocator.free(owned);
     const trimmed = std.mem.trim(u8, owned, " \t");
     if (trimmed.ptr == owned.ptr and trimmed.len == owned.len) return owned;
     const result = try allocator.dupe(u8, trimmed);
     allocator.free(owned);
     return result;
-}
-
-fn trimCr(line: []const u8) []const u8 {
-    return std.mem.trimEnd(u8, line, "\r");
-}
-
-fn indexOfNoCase(haystack: []const u8, needle: []const u8) ?usize {
-    if (needle.len == 0) return 0;
-    if (needle.len > haystack.len) return null;
-    var i: usize = 0;
-    while (i + needle.len <= haystack.len) : (i += 1) {
-        var j: usize = 0;
-        while (j < needle.len and std.ascii.toLower(haystack[i + j]) == std.ascii.toLower(needle[j])) : (j += 1) {}
-        if (j == needle.len) return i;
-    }
-    return null;
-}
-
-fn containsNoCase(haystack: []const u8, needle: []const u8) bool {
-    return indexOfNoCase(haystack, needle) != null;
-}
-
-fn eqlNoCase(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    var i: usize = 0;
-    while (i < a.len) : (i += 1) {
-        if (std.ascii.toLower(a[i]) != std.ascii.toLower(b[i])) return false;
-    }
-    return true;
 }
 
 fn normalizeForMatch(allocator: std.mem.Allocator, text: []const u8) ![]const u8 {
@@ -613,6 +610,7 @@ fn normalizeForMatch(allocator: std.mem.Allocator, text: []const u8) ![]const u8
         prev_space = false;
     }
     const owned = try out.toOwnedSlice(allocator);
+    errdefer allocator.free(owned);
     const trimmed = std.mem.trim(u8, owned, " ");
     if (trimmed.ptr == owned.ptr and trimmed.len == owned.len) return owned;
     const result = try allocator.dupe(u8, trimmed);
@@ -670,6 +668,7 @@ pub fn stripRegexMeta(allocator: std.mem.Allocator, pattern: []const u8) ![]cons
         }
     }
     const owned = try out.toOwnedSlice(allocator);
+    errdefer allocator.free(owned);
     const trimmed = std.mem.trim(u8, owned, " ");
     if (trimmed.ptr == owned.ptr and trimmed.len == owned.len) return owned;
     const result = try allocator.dupe(u8, trimmed);
@@ -778,3 +777,49 @@ pub fn countExpectedOutputCases(cases: []const TestCase) usize {
     return count;
 }
 
+test "classifyCase diagnostic patterns have explicit ownership" {
+    const allocator = std.testing.allocator;
+    const classification = try classifyCase(
+        allocator,
+        allocator,
+        "tests/gcc-tests/gfortran.dg",
+        "achar_3.f90",
+    );
+    defer classification.deinit(allocator);
+
+    const expectations = switch (classification) {
+        .runnable => |value| value,
+        .skip => return error.TestUnexpectedResult,
+    };
+    try std.testing.expect(expectations.expected_error_patterns.len > 0);
+    try std.testing.expect(expectations.expected_warning_patterns.len > 0);
+}
+
+fn parseDiagDirectivesAllocationCheck(allocator: std.mem.Allocator) !void {
+    const parsed = try parseDiagDirectives(allocator,
+        \\! { dg-error "first" }
+        \\! { dg-warning "second" }
+        \\! { dg-note "third" }
+        \\! { dg-output "fourth" }
+        \\! { dg-prune-output "fifth" }
+    );
+    defer parsed.deinit(allocator);
+}
+
+test "diagnostic directive parsing propagates allocation failures without leaks" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, parseDiagDirectivesAllocationCheck, .{});
+}
+
+test "gcc-dg case collection fails when the filter selects no cases" {
+    var skips = SkipCounts{};
+    try std.testing.expectError(
+        error.NoTestCases,
+        collectRunnableCases(
+            std.testing.allocator,
+            std.testing.allocator,
+            "tests/gcc-tests/gfortran.dg",
+            "no-such-gcc-dg-case-zzz",
+            &skips,
+        ),
+    );
+}

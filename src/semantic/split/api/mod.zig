@@ -7,6 +7,7 @@ const procedure_inference = @import("procedure_inference.zig");
 
 pub const SemanticProgram = types.SemanticProgram;
 pub const SemanticUnit = types.SemanticUnit;
+pub const AnalysisResult = types.AnalysisResult;
 pub const KnownFunctionType = types.KnownFunctionType;
 pub const KnownProcedureSig = types.KnownProcedureSig;
 pub const AnalyzeOptions = types.AnalyzeOptions;
@@ -51,6 +52,17 @@ pub fn analyzeProgramWithKnownAndOptionsAndDiagnostics(
     diag_bag: *diagnostic.Bag,
 ) !SemanticProgram {
     return analyze.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena, program, known_fn_types, known_proc_sigs, options, diag_bag);
+}
+
+pub fn analyzeProgramWithKnownAndOptionsAndDiagnosticsToHir(
+    arena: std.mem.Allocator,
+    program: ast.Program,
+    known_fn_types: []const KnownFunctionType,
+    known_proc_sigs: []const KnownProcedureSig,
+    options: AnalyzeOptions,
+    diag_bag: *diagnostic.Bag,
+) !AnalysisResult {
+    return analyze.analyzeProgramWithKnownAndOptionsAndDiagnosticsToHir(arena, program, known_fn_types, known_proc_sigs, options, diag_bag);
 }
 
 pub const inferProcedureArgSigs = procedure_inference.inferProcedureArgSigs;

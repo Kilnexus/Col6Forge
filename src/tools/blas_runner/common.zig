@@ -19,7 +19,10 @@ const ALLBLAS = [_][]const u8{
     "xerbla_array.f",
 };
 
-pub const FORTRAN_FALLBACK = [_][]const u8{
+// BLAS sources that are intentionally compiled by gfortran rather than the
+// translator. This is a static partition of the build, NOT a runtime fallback:
+// a translation failure fails the case and never silently switches to gfortran.
+pub const GFORTRAN_SIDE_SOURCES = [_][]const u8{
     // Empty by default: translate all .f BLAS sources when possible.
 };
 
@@ -241,4 +244,3 @@ pub const ALL_CASES = [_]BlasCase{
     .{ .name = "xblat3c", .driver = "cblat3.f", .input = "cblat3.in", .sources = XBLAT3C_SOURCES[0..] },
     .{ .name = "xblat3z", .driver = "zblat3.f", .input = "zblat3.in", .sources = XBLAT3Z_SOURCES[0..] },
 };
-

@@ -2,12 +2,21 @@ const std = @import("std");
 const Col6Forge = @import("Col6Forge");
 const types = @import("types.zig");
 const paths = @import("paths.zig");
+const module_interface = @import("module_interface.zig");
 const pipeline_error = @import("../shared/pipeline_error.zig");
 const zig_api = Col6Forge.zig_api;
 
 pub fn collectFortranKnownSymbols(
     allocator: std.mem.Allocator,
     fortran_inputs: []const []const u8,
+) !types.KnownFortranSymbols {
+    return collectFortranKnownSymbolsWithModules(allocator, fortran_inputs, &.{});
+}
+
+pub fn collectFortranKnownSymbolsWithModules(
+    allocator: std.mem.Allocator,
+    fortran_inputs: []const []const u8,
+    module_search_dirs: []const []const u8,
 ) !types.KnownFortranSymbols {
     var function_types: std.ArrayList(Col6Forge.sema.KnownFunctionType) = .empty;
     errdefer {
@@ -21,50 +30,212 @@ pub fn collectFortranKnownSymbols(
         procedure_sigs.deinit(allocator);
     }
 
+    var module_preludes: std.ArrayList(Col6Forge.frontend.parser.KnownModulePrelude) = .empty;
+    errdefer module_preludes.deinit(allocator);
+    var module_arenas: std.ArrayList(*std.heap.ArenaAllocator) = .empty;
+    errdefer {
+        for (module_arenas.items) |arena| {
+            arena.deinit();
+            allocator.destroy(arena);
+        }
+        module_arenas.deinit(allocator);
+    }
+    var module_interfaces: std.ArrayList(types.PendingModuleInterface) = .empty;
+    errdefer {
+        for (module_interfaces.items) |interface| {
+            allocator.free(interface.name);
+            allocator.free(interface.bytes);
+        }
+        module_interfaces.deinit(allocator);
+    }
+
+    var loaded = try module_interface.loadAll(allocator, module_search_dirs);
+    defer loaded.deinit(allocator);
+    for (loaded.function_types) |entry| {
+        try upsertKnownFunctionType(allocator, &function_types, entry.name, entry.type_spec);
+    }
+    for (loaded.procedure_sigs) |entry| {
+        try upsertKnownProcedureSig(allocator, &procedure_sigs, entry);
+    }
+    try module_preludes.appendSlice(allocator, loaded.module_preludes);
+    try module_arenas.appendSlice(allocator, loaded.arenas);
+    const transferred_arenas = loaded.takeArenas();
+    if (transferred_arenas.len != 0) allocator.free(transferred_arenas);
+
     const max_size = 64 * 1024 * 1024;
-    for (fortran_inputs) |input_path| {
-        const contents = zig_api.cwd().readFileAlloc(allocator, input_path, max_size) catch continue;
-        defer allocator.free(contents);
-
-        const logical_lines = Col6Forge.frontend.normalizeSourcePath(.auto, allocator, input_path, contents, false) catch continue;
-        defer Col6Forge.frontend.freeSourceFormLines(allocator, logical_lines);
-
-        var arena = std.heap.ArenaAllocator.init(allocator);
-        defer arena.deinit();
-
-        const program = Col6Forge.parseProgram(arena.allocator(), logical_lines) catch continue;
+    const input_order = try moduleDependencyOrder(allocator, fortran_inputs);
+    defer allocator.free(input_order);
+    for (input_order) |input_idx| {
+        const input_path = fortran_inputs[input_idx];
+        const arena = try allocator.create(std.heap.ArenaAllocator);
+        arena.* = std.heap.ArenaAllocator.init(allocator);
+        module_arenas.append(allocator, arena) catch |err| {
+            arena.deinit();
+            allocator.destroy(arena);
+            return err;
+        };
+        const scratch = arena.allocator();
+        const contents = zig_api.cwd().readFileAlloc(scratch, input_path, max_size) catch continue;
+        const logical_lines = Col6Forge.frontend.normalizeSourcePath(.auto, scratch, input_path, contents, false) catch continue;
+        var parse_diag_bag = Col6Forge.frontend.parser.diagnostic.Bag.init(scratch);
+        defer parse_diag_bag.deinit();
+        const program = Col6Forge.frontend.parser.parseProgramWithKnownModulesAndDiagnostics(
+            scratch,
+            logical_lines,
+            module_preludes.items,
+            &parse_diag_bag,
+        ) catch continue;
         for (program.units) |unit| {
+            if (unit.kind == .module) {
+                try module_preludes.append(allocator, .{
+                    .name = unit.name,
+                    .prelude = .{
+                        .decls = unit.decls,
+                        .decl_sources = unit.decl_sources,
+                        .access = unit.module_access,
+                        .ancestor_module_names = unit.ancestor_module_names,
+                    },
+                });
+            }
             if (unit.kind == .function) {
                 const fn_spec = Col6Forge.sema.inferFunctionTypeSpec(unit);
                 try upsertKnownFunctionType(allocator, &function_types, unit.name, fn_spec);
             }
             if (unit.kind == .function or unit.kind == .subroutine) {
-                const arg_sigs = try Col6Forge.sema.inferProcedureArgSigs(allocator, unit);
-                defer allocator.free(arg_sigs);
-                try upsertKnownProcedureSig(
-                    allocator,
-                    &procedure_sigs,
-                    unit.name,
-                    unit.kind,
-                    unit.args.len,
-                    unit.alt_return_dummy_count,
-                    arg_sigs,
-                    Col6Forge.sema.function_type.inferProcedureIsPointer(unit),
-                    if (unit.kind == .function) Col6Forge.sema.function_type.inferFunctionResultRank(unit) else 0,
-                    if (unit.kind == .function) Col6Forge.sema.inferFunctionTypeSpec(unit) else null,
-                    if (unit.kind == .function) try Col6Forge.sema.function_type.inferFunctionResultShapeSignature(allocator, unit) else &.{},
-                    if (unit.kind == .function) Col6Forge.sema.function_type.inferFunctionResultAllocatable(unit) else false,
-                    if (unit.kind == .function) Col6Forge.sema.function_type.inferFunctionResultContiguous(unit) else false,
-                    if (unit.kind == .function) Col6Forge.sema.function_type.inferFunctionResultIsProcedurePointer(unit) else false,
-                );
+                const arg_sigs = try Col6Forge.sema.inferProcedureArgSigs(scratch, unit);
+                try upsertKnownProcedureSig(allocator, &procedure_sigs, .{
+                    .name = unit.name,
+                    .kind = unit.kind,
+                    .arg_count = unit.args.len,
+                    .alt_return_count = unit.alt_return_dummy_count,
+                    .args = arg_sigs,
+                    .pure = unit.pure,
+                    .elemental = unit.elemental,
+                    .is_pointer = Col6Forge.sema.function_type.inferProcedureIsPointer(unit),
+                    .result_rank = if (unit.kind == .function) Col6Forge.sema.function_type.inferFunctionResultRank(unit) else 0,
+                    .result_type_spec = if (unit.kind == .function) Col6Forge.sema.inferFunctionTypeSpec(unit) else null,
+                    .result_shape_signature = if (unit.kind == .function) try Col6Forge.sema.function_type.inferFunctionResultShapeSignature(scratch, unit) else &.{},
+                    .result_allocatable = if (unit.kind == .function) Col6Forge.sema.function_type.inferFunctionResultAllocatable(unit) else false,
+                    .result_contiguous = if (unit.kind == .function) Col6Forge.sema.function_type.inferFunctionResultContiguous(unit) else false,
+                    .result_procedure_pointer = if (unit.kind == .function) Col6Forge.sema.function_type.inferFunctionResultIsProcedurePointer(unit) else false,
+                    .actual_requires_explicit_interface = unit.owner_name != null,
+                    .definition_known_from_current_program = true,
+                });
             }
         }
+        if (Col6Forge.sema.analyzeProgramWithKnown(
+            scratch,
+            program,
+            function_types.items,
+            procedure_sigs.items,
+        )) |sem_program| {
+            const built = try module_interface.buildPending(allocator, program, sem_program);
+            defer if (built.len != 0) allocator.free(built);
+            module_interfaces.appendSlice(allocator, built) catch |err| {
+                for (built) |interface| {
+                    allocator.free(interface.name);
+                    allocator.free(interface.bytes);
+                }
+                return err;
+            };
+        } else |_| {}
     }
 
     return .{
         .function_types = try function_types.toOwnedSlice(allocator),
         .procedure_sigs = try procedure_sigs.toOwnedSlice(allocator),
+        .module_preludes = try module_preludes.toOwnedSlice(allocator),
+        .module_arenas = try module_arenas.toOwnedSlice(allocator),
+        .module_interfaces = try module_interfaces.toOwnedSlice(allocator),
     };
+}
+
+fn moduleDependencyOrder(allocator: std.mem.Allocator, fortran_inputs: []const []const u8) ![]usize {
+    var module_owners = std.StringHashMap(usize).init(allocator);
+    defer {
+        var keys = module_owners.keyIterator();
+        while (keys.next()) |key| allocator.free(key.*);
+        module_owners.deinit();
+    }
+    const uses_by_file = try allocator.alloc(std.ArrayList([]const u8), fortran_inputs.len);
+    defer {
+        for (uses_by_file) |*uses| {
+            for (uses.items) |name| allocator.free(name);
+            uses.deinit(allocator);
+        }
+        allocator.free(uses_by_file);
+    }
+    for (uses_by_file) |*uses| uses.* = .empty;
+
+    const max_size = 64 * 1024 * 1024;
+    for (fortran_inputs, 0..) |input_path, input_idx| {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();
+        const scratch = arena.allocator();
+        const contents = zig_api.cwd().readFileAlloc(scratch, input_path, max_size) catch continue;
+        const logical_lines = Col6Forge.frontend.normalizeSourcePath(.auto, scratch, input_path, contents, false) catch continue;
+        const program = Col6Forge.parseProgram(scratch, logical_lines) catch continue;
+        for (program.units) |unit| {
+            if (unit.kind != .module) continue;
+            const module_name = try lowerDup(allocator, unit.name);
+            if (module_owners.contains(module_name)) {
+                allocator.free(module_name);
+                return error.DuplicateModuleDefinition;
+            }
+            try module_owners.put(module_name, input_idx);
+            for (unit.use_imports) |use_import| {
+                try uses_by_file[input_idx].append(allocator, try lowerDup(allocator, use_import.module_name));
+            }
+        }
+    }
+
+    const deps = try allocator.alloc(std.ArrayList(usize), fortran_inputs.len);
+    defer {
+        for (deps) |*file_deps| file_deps.deinit(allocator);
+        allocator.free(deps);
+    }
+    for (deps) |*file_deps| file_deps.* = .empty;
+    for (uses_by_file, 0..) |uses, input_idx| {
+        for (uses.items) |module_name| {
+            const owner_idx = module_owners.get(module_name) orelse continue;
+            if (owner_idx == input_idx or containsIndex(deps[input_idx].items, owner_idx)) continue;
+            try deps[input_idx].append(allocator, owner_idx);
+        }
+    }
+
+    const completed = try allocator.alloc(bool, fortran_inputs.len);
+    defer allocator.free(completed);
+    @memset(completed, false);
+    var order: std.ArrayList(usize) = .empty;
+    errdefer order.deinit(allocator);
+    // ponytail: O(n²) file ordering; use reverse adjacency if project-scale input makes this measurable.
+    while (order.items.len < fortran_inputs.len) {
+        var progressed = false;
+        for (fortran_inputs, 0..) |_, input_idx| {
+            if (completed[input_idx] or !dependenciesComplete(deps[input_idx].items, completed)) continue;
+            completed[input_idx] = true;
+            try order.append(allocator, input_idx);
+            progressed = true;
+        }
+        if (!progressed) return error.ModuleDependencyCycle;
+    }
+    return order.toOwnedSlice(allocator);
+}
+
+fn lowerDup(allocator: std.mem.Allocator, text: []const u8) ![]u8 {
+    const owned = try allocator.dupe(u8, text);
+    for (owned) |*ch| ch.* = std.ascii.toLower(ch.*);
+    return owned;
+}
+
+fn containsIndex(items: []const usize, needle: usize) bool {
+    for (items) |item| if (item == needle) return true;
+    return false;
+}
+
+fn dependenciesComplete(deps: []const usize, completed: []const bool) bool {
+    for (deps) |dep| if (!completed[dep]) return false;
+    return true;
 }
 
 pub fn translateFortranInputs(
@@ -78,6 +249,7 @@ pub fn translateFortranInputs(
     time_report: bool,
     known_function_types: []const Col6Forge.sema.KnownFunctionType,
     known_procedure_sigs: []const Col6Forge.sema.KnownProcedureSig,
+    known_module_preludes: []const Col6Forge.frontend.parser.KnownModulePrelude,
 ) !types.TranslatedFortran {
     var ll_paths: std.ArrayList([]const u8) = .empty;
     errdefer {
@@ -104,6 +276,7 @@ pub fn translateFortranInputs(
             time_report,
             known_function_types,
             known_procedure_sigs,
+            known_module_preludes,
             &diag_bag,
         ) catch |err| {
             allocator.free(ll_path);
@@ -140,48 +313,21 @@ fn upsertKnownFunctionType(
 fn upsertKnownProcedureSig(
     allocator: std.mem.Allocator,
     list: *std.ArrayList(Col6Forge.sema.KnownProcedureSig),
-    name: []const u8,
-    kind: Col6Forge.ast.ProgramUnitKind,
-    arg_count: usize,
-    alt_return_count: usize,
-    args: []const Col6Forge.sema.KnownProcedureSig.ArgSig,
-    is_pointer: bool,
-    result_rank: usize,
-    result_type_spec: ?Col6Forge.sema.TypeSpec,
-    result_shape_signature: []const []const u8,
-    result_allocatable: bool,
-    result_contiguous: bool,
-    result_procedure_pointer: bool,
+    sig: Col6Forge.sema.KnownProcedureSig,
 ) !void {
-    if (indexOfKnownProcedureSig(list.items, name)) |idx| {
+    if (indexOfKnownProcedureSig(list.items, sig.name)) |idx| {
         if (list.items[idx].args.len != 0) allocator.free(list.items[idx].args);
-        list.items[idx].kind = kind;
-        list.items[idx].arg_count = arg_count;
-        list.items[idx].alt_return_count = alt_return_count;
-        list.items[idx].args = if (args.len == 0) &.{} else try allocator.dupe(Col6Forge.sema.KnownProcedureSig.ArgSig, args);
-        list.items[idx].is_pointer = is_pointer;
-        list.items[idx].result_rank = result_rank;
-        list.items[idx].result_type_spec = result_type_spec;
-        list.items[idx].result_shape_signature = result_shape_signature;
-        list.items[idx].result_allocatable = result_allocatable;
-        list.items[idx].result_contiguous = result_contiguous;
-        list.items[idx].result_procedure_pointer = result_procedure_pointer;
+        const owned_name = list.items[idx].name;
+        list.items[idx] = sig;
+        list.items[idx].name = owned_name;
+        list.items[idx].args = if (sig.args.len == 0) &.{} else try allocator.dupe(Col6Forge.sema.KnownProcedureSig.ArgSig, sig.args);
         return;
     }
-    try list.append(allocator, .{
-        .name = try allocator.dupe(u8, name),
-        .kind = kind,
-        .arg_count = arg_count,
-        .alt_return_count = alt_return_count,
-        .args = if (args.len == 0) &.{} else try allocator.dupe(Col6Forge.sema.KnownProcedureSig.ArgSig, args),
-        .is_pointer = is_pointer,
-        .result_rank = result_rank,
-        .result_type_spec = result_type_spec,
-        .result_shape_signature = result_shape_signature,
-        .result_allocatable = result_allocatable,
-        .result_contiguous = result_contiguous,
-        .result_procedure_pointer = result_procedure_pointer,
-    });
+    var owned = sig;
+    owned.name = try allocator.dupe(u8, sig.name);
+    errdefer allocator.free(owned.name);
+    owned.args = if (sig.args.len == 0) &.{} else try allocator.dupe(Col6Forge.sema.KnownProcedureSig.ArgSig, sig.args);
+    try list.append(allocator, owned);
 }
 
 fn indexOfKnownFunctionType(list: []const Col6Forge.sema.KnownFunctionType, name: []const u8) ?usize {
@@ -209,6 +355,7 @@ pub fn emitPipelineToWriter(
     time_report: bool,
     known_function_types: []const Col6Forge.sema.KnownFunctionType,
     known_procedure_sigs: []const Col6Forge.sema.KnownProcedureSig,
+    known_module_preludes: []const Col6Forge.frontend.parser.KnownModulePrelude,
     diag_bag: *Col6Forge.diag.Bag,
 ) !void {
     try Col6Forge.runPipelineToWriterWithOptionsAndDiagnostics(
@@ -225,6 +372,7 @@ pub fn emitPipelineToWriter(
             .coarse_source_map = false,
             .known_function_types = known_function_types,
             .known_procedure_sigs = known_procedure_sigs,
+            .known_module_preludes = known_module_preludes,
         },
         diag_bag,
     );
@@ -241,6 +389,7 @@ fn emitPipelineToFile(
     time_report: bool,
     known_function_types: []const Col6Forge.sema.KnownFunctionType,
     known_procedure_sigs: []const Col6Forge.sema.KnownProcedureSig,
+    known_module_preludes: []const Col6Forge.frontend.parser.KnownModulePrelude,
     diag_bag: *Col6Forge.diag.Bag,
 ) !void {
     var out_file = try zig_api.cwd().createFile(output_path, .{ .truncate = true });
@@ -258,17 +407,19 @@ fn emitPipelineToFile(
         time_report,
         known_function_types,
         known_procedure_sigs,
+        known_module_preludes,
         diag_bag,
     );
     try out_writer.interface.flush();
 }
 
-fn writeTempSourceFile(tmp: *std.testing.TmpDir, allocator: std.mem.Allocator, file_name: []const u8, source: []const u8) ![]u8 {
-    var file = try tmp.dir.createFile(file_name, .{ .truncate = true });
-    defer file.close();
-    try file.writeAll(source);
+pub fn writeTempSourceFile(tmp: *std.testing.TmpDir, allocator: std.mem.Allocator, file_name: []const u8, source: []const u8) ![]u8 {
+    const io = std.testing.io;
+    const file = try tmp.dir.createFile(io, file_name, .{ .truncate = true });
+    defer file.close(io);
+    try file.writeStreamingAll(io, source);
 
-    const dir_path = try tmp.dir.realpathAlloc(allocator, ".");
+    const dir_path = try tmp.dir.realPathFileAlloc(io, ".", allocator);
     defer allocator.free(dir_path);
     return std.fs.path.join(allocator, &.{ dir_path, file_name });
 }
@@ -293,15 +444,15 @@ test "emitPipelineToFile preserves fine-grained fixed-form diagnostics for cc tr
     defer diag_bag.deinit();
 
     try testing.expectError(
-        error.UnexpectedToken,
-        emitPipelineToFile(allocator, input_path, output_path, false, .default, .auto, null, false, &.{}, &.{}, &diag_bag),
+        error.MissingName,
+        emitPipelineToFile(allocator, input_path, output_path, false, .default, .auto, null, false, &.{}, &.{}, &.{}, &diag_bag),
     );
 
     const diag_info = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(diag_info);
     try testing.expectEqual(@as(usize, 3), diag_info.line);
     try testing.expectEqual(@as(usize, 8), diag_info.column);
-    try testing.expectEqualStrings(Col6Forge.error_catalog.parser.unexpected_token.code, diag_info.code);
+    try testing.expectEqualStrings(Col6Forge.error_catalog.parser.missing_name.code, diag_info.code);
     try testing.expectEqualStrings("     1 )", diag_info.line_text);
 }
 
@@ -314,6 +465,8 @@ test "emitPipelineToFile accepts repository interface_assignment_4" {
 
     const output_path = try writeTempSourceFile(&tmp, allocator, "translated.ll", "");
     defer allocator.free(output_path);
+    var diag_bag = Col6Forge.diag.Bag.init(allocator);
+    defer diag_bag.deinit();
 
     try emitPipelineToFile(
         allocator,
@@ -326,6 +479,8 @@ test "emitPipelineToFile accepts repository interface_assignment_4" {
         false,
         &.{},
         &.{},
+        &.{},
+        &diag_bag,
     );
 }
 
@@ -336,20 +491,12 @@ test "translateFortranInputs accepts repository interface_assignment_4 with coll
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    const work_rel = try tmp.dir.realpathAlloc(allocator, ".");
+    const work_rel = try tmp.dir.realPathFileAlloc(testing.io, ".", allocator);
     defer allocator.free(work_rel);
 
     const inputs = [_][]const u8{"tests/gcc-tests/gfortran.dg/interface_assignment_4.f90"};
-    const known = try collectFortranKnownSymbols(allocator, &inputs);
-    defer {
-        for (known.function_types) |entry| allocator.free(entry.name);
-        allocator.free(known.function_types);
-        for (known.procedure_sigs) |entry| {
-            allocator.free(entry.name);
-            if (entry.args.len != 0) allocator.free(entry.args);
-        }
-        allocator.free(known.procedure_sigs);
-    }
+    var known = try collectFortranKnownSymbols(allocator, &inputs);
+    defer known.deinit(allocator);
 
     const translated = try translateFortranInputs(
         allocator,
@@ -362,38 +509,48 @@ test "translateFortranInputs accepts repository interface_assignment_4 with coll
         false,
         known.function_types,
         known.procedure_sigs,
+        known.module_preludes,
     );
-    defer {
-        for (translated.ll_paths) |path| allocator.free(path);
-        allocator.free(translated.ll_paths);
-    }
+    var owned_translated = translated;
+    defer owned_translated.deinit(allocator);
     try testing.expectEqual(@as(usize, 1), translated.ll_paths.len);
 }
 
-test "translateFortranInputs accepts repository interface_assignment_4 with collected known symbols and GPA" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+test "translateFortranInputs shares module preludes across files independent of input order" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
 
-    var tmp = std.testing.tmpDir(.{});
+    var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
-
-    const work_rel = try tmp.dir.realpathAlloc(allocator, ".");
+    const module_path = try writeTempSourceFile(
+        &tmp,
+        allocator,
+        "defs.f90",
+        "module defs\n" ++
+            "  integer, parameter :: n = 3\n" ++
+            "end module defs\n",
+    );
+    defer allocator.free(module_path);
+    const consumer_path = try writeTempSourceFile(
+        &tmp,
+        allocator,
+        "consumer.f90",
+        "program consumer\n" ++
+            "  use defs, only: local_n => n\n" ++
+            "  integer :: values(local_n)\n" ++
+            "  values = 1\n" ++
+            "end program consumer\n",
+    );
+    defer allocator.free(consumer_path);
+    const work_rel = try tmp.dir.realPathFileAlloc(testing.io, ".", allocator);
     defer allocator.free(work_rel);
 
-    const inputs = [_][]const u8{"tests/gcc-tests/gfortran.dg/interface_assignment_4.f90"};
-    const known = try collectFortranKnownSymbols(allocator, &inputs);
-    defer {
-        for (known.function_types) |entry| allocator.free(entry.name);
-        allocator.free(known.function_types);
-        for (known.procedure_sigs) |entry| {
-            allocator.free(entry.name);
-            if (entry.args.len != 0) allocator.free(entry.args);
-        }
-        allocator.free(known.procedure_sigs);
-    }
+    const inputs = [_][]const u8{ consumer_path, module_path };
+    var known = try collectFortranKnownSymbols(allocator, &inputs);
+    defer known.deinit(allocator);
+    try testing.expectEqual(@as(usize, 1), known.module_preludes.len);
 
-    const translated = try translateFortranInputs(
+    var translated = try translateFortranInputs(
         allocator,
         work_rel,
         &inputs,
@@ -404,10 +561,36 @@ test "translateFortranInputs accepts repository interface_assignment_4 with coll
         false,
         known.function_types,
         known.procedure_sigs,
+        known.module_preludes,
     );
-    defer {
-        for (translated.ll_paths) |path| allocator.free(path);
-        allocator.free(translated.ll_paths);
-    }
-    try std.testing.expectEqual(@as(usize, 1), translated.ll_paths.len);
+    defer translated.deinit(allocator);
+    try testing.expectEqual(@as(usize, 2), translated.ll_paths.len);
+}
+
+test "collectFortranKnownSymbols rejects cyclic local module dependencies" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const a_path = try writeTempSourceFile(
+        &tmp,
+        allocator,
+        "a.f90",
+        "module a\n" ++
+            "  use b\n" ++
+            "end module a\n",
+    );
+    defer allocator.free(a_path);
+    const b_path = try writeTempSourceFile(
+        &tmp,
+        allocator,
+        "b.f90",
+        "module b\n" ++
+            "  use a\n" ++
+            "end module b\n",
+    );
+    defer allocator.free(b_path);
+    const inputs = [_][]const u8{ a_path, b_path };
+    try testing.expectError(error.ModuleDependencyCycle, collectFortranKnownSymbols(allocator, &inputs));
 }

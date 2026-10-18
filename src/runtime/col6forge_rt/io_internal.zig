@@ -835,7 +835,7 @@ fn writeInternalMarkedSlice(dst: [*]u8, len: usize, src: []const u8) void {
                 dst[col] = ch;
             }
         }
-        col += 1;
+        col = checkedAdd(col, 1) orelse len;
         i += 1;
     }
 }

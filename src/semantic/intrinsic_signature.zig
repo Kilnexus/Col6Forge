@@ -23,7 +23,11 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "PRESENT", .logical },
     .{ "SAME_TYPE_AS", .logical },
     .{ "KIND", .integer },
+    .{ "CEILING", .integer },
+    .{ "FLOOR", .integer },
     .{ "INT", .integer },
+    .{ "INT2", .integer },
+    .{ "INT8", .integer },
     .{ "ACCESS", .integer },
     .{ "CHDIR", .integer },
     .{ "CHMOD", .integer },
@@ -56,6 +60,8 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "ISHFT", .integer },
     .{ "ISHFTC", .integer },
     .{ "COUNT", .integer },
+    .{ "MINLOC", .integer },
+    .{ "MAXLOC", .integer },
     .{ "SIGNAL", .integer },
     .{ "INDEX", .integer },
     .{ "LINK", .integer },
@@ -175,12 +181,15 @@ pub fn resultDependsOnArgs(name: []const u8) bool {
     const upper = upper_buf[0..name.len];
     if (std.mem.eql(u8, upper, "ABS")) return true;
     if (std.mem.eql(u8, upper, "PACK")) return true;
+    if (std.mem.eql(u8, upper, "TRANSPOSE")) return true;
     if (std.mem.eql(u8, upper, "CSHIFT")) return true;
     if (std.mem.eql(u8, upper, "EOSHIFT")) return true;
     if (std.mem.eql(u8, upper, "MERGE")) return true;
     if (std.mem.eql(u8, upper, "REPEAT")) return true;
     if (std.mem.eql(u8, upper, "TRANSFER")) return true;
     if (std.mem.eql(u8, upper, "HUGE")) return true;
+    if (std.mem.eql(u8, upper, "MINVAL") or std.mem.eql(u8, upper, "MAXVAL")) return true;
+    if (std.mem.eql(u8, upper, "MINLOC") or std.mem.eql(u8, upper, "MAXLOC")) return true;
     if (IntrinsicSameArgMap.has(upper)) return true;
     if (IntrinsicHomogeneousArgsMap.has(upper)) return true;
     return false;
@@ -206,6 +215,7 @@ pub fn inferResultType(
     }
 
     if (std.mem.eql(u8, upper, "PACK") or
+        std.mem.eql(u8, upper, "TRANSPOSE") or
         std.mem.eql(u8, upper, "CSHIFT") or
         std.mem.eql(u8, upper, "EOSHIFT"))
     {
@@ -213,7 +223,10 @@ pub fn inferResultType(
         return args[0];
     }
 
-    if (std.mem.eql(u8, upper, "SUM")) {
+    if (std.mem.eql(u8, upper, "SUM") or
+        std.mem.eql(u8, upper, "MINVAL") or
+        std.mem.eql(u8, upper, "MAXVAL"))
+    {
         if (args.len == 0) return current;
         return args[0];
     }
@@ -399,7 +412,7 @@ test "inferResultType uses mold argument type for TRANSFER" {
     const testing = std.testing;
 
     const int_arg = symbols.TypeSpec.fromResolvedKind(.integer, .integer, 4);
-    const c_ptr_mold = symbols.TypeSpec.fromResolvedKind(.derived, .derived, null).withDerivedTypeName("c_ptr");
+    const c_ptr_mold = symbols.TypeSpec.fromDerived("c_ptr");
     const inferred = try inferResultType("TRANSFER", fixedTypeSpec(.integer), &.{ int_arg, c_ptr_mold });
 
     try testing.expectEqual(ast.TypeKind.derived, inferred.lowered_kind);

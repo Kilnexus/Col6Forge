@@ -4,7 +4,6 @@ const context = @import("../token_stream.zig");
 const expr = @import("../expr.zig");
 const format = @import("format.zig");
 const helpers = @import("helpers.zig");
-const lexer = @import("../../lexer.zig");
 
 const LineParser = context.LineParser;
 const StmtNode = ast.StmtNode;
@@ -112,6 +111,13 @@ pub fn parseWriteStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtE
 
 pub fn parseReadStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!StmtNode {
     _ = lp.consumeKeyword("READ");
+    if (parenthesizedReadFormatHasTrailingConcat(lp.*)) {
+        const format_spec = try parseFormatValue(arena, lp);
+        _ = lp.expect(.comma) orelse return error.UnexpectedToken;
+        const args = try parseIoList(arena, lp);
+        const unit_expr = try makeIntegerLiteral(arena, 5);
+        return .{ .read = .{ .unit = unit_expr, .format = format_spec, .rec = null, .args = args, .err_label = null, .end_label = null, .iostat = null } };
+    }
     if (!lp.peekIs(.l_paren)) {
         const format_spec = try parseFormatValue(arena, lp);
         var args: []*Expr = &.{};
@@ -210,8 +216,29 @@ pub fn parseReadStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtEr
     return .{ .read = .{ .unit = unit_final, .format = format_spec, .rec = rec_expr, .args = args, .err_label = err_label, .end_label = end_label, .iostat = iostat_expr, .controls = try controls.toOwnedSlice() } };
 }
 
+fn parenthesizedReadFormatHasTrailingConcat(lp: LineParser) bool {
+    if (!lp.peekIs(.l_paren)) return false;
+    var depth: usize = 0;
+    var idx = lp.index;
+    while (idx < lp.tokens.len) : (idx += 1) {
+        switch (lp.tokens[idx].kind) {
+            .l_paren => depth += 1,
+            .r_paren => {
+                depth -= 1;
+                if (depth == 0) {
+                    return idx + 2 < lp.tokens.len and
+                        lp.tokens[idx + 1].kind == .slash and
+                        lp.tokens[idx + 2].kind == .slash;
+                }
+            },
+            else => {},
+        }
+    }
+    return false;
+}
+
 pub fn parsePrintStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!StmtNode {
-    _ = lp.consumeKeyword("PRINT");
+    if (!lp.consumeKeyword("PRINT")) _ = lp.consumeKeywordPrefix("PRINT");
     const format_spec = try parseFormatValue(arena, lp);
 
     var args: []*Expr = &.{};
@@ -366,24 +393,63 @@ fn parseFormatValue(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!as
         _ = lp.next();
         return .{ .list_directed = {} };
     }
-    if (tok.kind == .integer and !helpers.nextTokenIs(lp.*, .equals)) {
+    if (tok.kind == .integer and
+        (lp.index + 1 == lp.tokens.len or helpers.nextTokenIs(lp.*, .comma) or helpers.nextTokenIs(lp.*, .r_paren)))
+    {
         _ = lp.next();
         return .{ .label = normalizeLabelText(lp.tokenText(tok)) };
     }
 
     const fmt_expr = try expr.parseExpr(lp, arena, 0);
-    if (fmt_expr.* == .literal) {
-        const lit = fmt_expr.literal;
-        if (lit.kind == .string) {
-            const items = try format.parseInlineFormatSpec(arena, lit.text, lexer.TokenKind.string);
-            return .{ .inline_items = items };
-        }
-        if (lit.kind == .hollerith) {
-            const items = try format.parseInlineFormatSpec(arena, lit.text, lexer.TokenKind.hollerith);
-            return .{ .inline_items = items };
-        }
-    }
+    if (try parseConstantFormatExpr(arena, fmt_expr)) |items| return .{ .inline_items = items };
+    try validateConstantConcatenatedFormatExpr(arena, fmt_expr);
     return .{ .expr = fmt_expr };
+}
+
+fn parseConstantFormatExpr(arena: std.mem.Allocator, expr_node: *Expr) ParseStmtError!?[]ast.FormatItem {
+    var text = std.array_list.Managed(u8).init(arena);
+    if (!(try appendConstantFormatText(arena, &text, expr_node))) return null;
+    return try format.parseFormatItems(arena, text.items);
+}
+
+fn appendConstantFormatText(
+    arena: std.mem.Allocator,
+    text: *std.array_list.Managed(u8),
+    expr_node: *Expr,
+) ParseStmtError!bool {
+    return switch (expr_node.*) {
+        .literal => |lit| switch (lit.kind) {
+            .string => blk: {
+                try text.appendSlice(try format.decodeInlineFormatText(arena, lit.text, .string));
+                break :blk true;
+            },
+            .hollerith => blk: {
+                try text.appendSlice(try format.decodeInlineFormatText(arena, lit.text, .hollerith));
+                break :blk true;
+            },
+            else => false,
+        },
+        else => false,
+    };
+}
+
+fn validateConstantConcatenatedFormatExpr(arena: std.mem.Allocator, expr_node: *Expr) ParseStmtError!void {
+    if (expr_node.* != .binary or expr_node.binary.op != .concat) return;
+    var text = std.array_list.Managed(u8).init(arena);
+    if (!(try appendConstantConcatenatedFormatText(arena, &text, expr_node))) return;
+    _ = try format.parseFormatItems(arena, text.items);
+}
+
+fn appendConstantConcatenatedFormatText(
+    arena: std.mem.Allocator,
+    text: *std.array_list.Managed(u8),
+    expr_node: *Expr,
+) ParseStmtError!bool {
+    if (expr_node.* != .binary or expr_node.binary.op != .concat) {
+        return appendConstantFormatText(arena, text, expr_node);
+    }
+    if (!(try appendConstantConcatenatedFormatText(arena, text, expr_node.binary.left))) return false;
+    return appendConstantConcatenatedFormatText(arena, text, expr_node.binary.right);
 }
 
 pub fn parseRewindStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!StmtNode {

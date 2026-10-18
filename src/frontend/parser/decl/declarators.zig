@@ -128,6 +128,8 @@ pub fn consumeDeclAttributes(lp: *LineParser, arena: std.mem.Allocator) !DeclAtt
             const attr_name = lp.tokenText(attr_tok);
             saw_attr = true;
             if (context.eqNoCase(attr_name, "PARAMETER")) attrs.parameter = true;
+            if (context.eqNoCase(attr_name, "KIND")) attrs.kind_parameter = true;
+            if (context.eqNoCase(attr_name, "LEN")) attrs.len_parameter = true;
             if (context.eqNoCase(attr_name, "SAVE")) attrs.save = true;
             if (context.eqNoCase(attr_name, "ALLOCATABLE")) attrs.allocatable = true;
             if (context.eqNoCase(attr_name, "POINTER")) {
@@ -137,8 +139,15 @@ pub fn consumeDeclAttributes(lp: *LineParser, arena: std.mem.Allocator) !DeclAtt
             if (context.eqNoCase(attr_name, "TARGET")) attrs.target = true;
             if (context.eqNoCase(attr_name, "OPTIONAL")) attrs.optional = true;
             if (context.eqNoCase(attr_name, "NOPASS")) attrs.nopass = true;
-            if (context.eqNoCase(attr_name, "PRIVATE")) attrs.private = true;
-            if (context.eqNoCase(attr_name, "PUBLIC")) attrs.private = false;
+            if (context.eqNoCase(attr_name, "PRIVATE")) {
+                attrs.private = true;
+                attrs.public = false;
+            }
+            if (context.eqNoCase(attr_name, "PUBLIC")) {
+                attrs.private = false;
+                attrs.public = true;
+            }
+            if (context.eqNoCase(attr_name, "PROTECTED")) attrs.protected = true;
             if (context.eqNoCase(attr_name, "EXTERNAL")) attrs.external = true;
             if (context.eqNoCase(attr_name, "ASYNCHRONOUS")) attrs.asynchronous = true;
             if (context.eqNoCase(attr_name, "CONTIGUOUS")) attrs.contiguous = true;
@@ -300,21 +309,19 @@ pub fn parseCharacterLenSpec(lp: *LineParser, arena: std.mem.Allocator) !ParsedC
         var parsed: ParsedCharacterLen = .{};
         while (!lp.peekIs(.r_paren)) {
             if (lp.peek()) |tok| {
-                if (tok.kind == .identifier and context.eqNoCase(lp.tokenText(tok), "LEN")) {
+                if (tok.kind == .identifier and
+                    context.eqNoCase(lp.tokenText(tok), "LEN") and
+                    lp.index + 1 < lp.tokens.len and
+                    lp.tokens[lp.index + 1].kind == .equals)
+                {
                     _ = lp.next();
-                    if (lp.consume(.equals)) {
-                        if (lp.consume(.colon)) {
-                            parsed.deferred = true;
-                        } else if (lp.consume(.star)) {
-                            parsed.expr = try makeAssumedCharLenExpr(arena);
-                        } else {
-                            parsed.expr = try expr.parseExpr(lp, arena, 0);
-                        }
-                    } else if (lp.consume(.l_paren)) {
-                        parsed.expr = try expr.parseExpr(lp, arena, 0);
-                        _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+                    _ = lp.next();
+                    if (lp.consume(.colon)) {
+                        parsed.deferred = true;
+                    } else if (lp.consume(.star)) {
+                        parsed.expr = try makeAssumedCharLenExpr(arena);
                     } else {
-                        return error.UnexpectedToken;
+                        parsed.expr = try expr.parseExpr(lp, arena, 0);
                     }
                     _ = lp.consume(.comma);
                     continue;

@@ -14,6 +14,7 @@ const bind_entities = @import("bind_entities.zig");
 const check_const = @import("../check_const.zig");
 const helpers = @import("helpers.zig");
 const interfaces = @import("interfaces.zig");
+const namelist = @import("namelist.zig");
 const equivalence = @import("equivalence.zig");
 const procedure_interfaces = @import("../check_statements/procedure_interfaces.zig");
 const assumed_size = @import("../assumed_size.zig");
@@ -21,10 +22,12 @@ const decl_scan = @import("../decl_scan.zig");
 const init_state = @import("../declaration_initialization_state.zig");
 const spec_expr = @import("../resolve_decls_spec_expr.zig");
 const validation_helpers = @import("validation_helpers.zig");
+const initializer_array_limits = @import("../initializer_array_limits.zig");
 
 const resolvedDeclTypeSpec = helpers.resolvedDeclTypeSpec;
 const ensureImplicitRuleNoOverlap = helpers.ensureImplicitRuleNoOverlap;
 const setAttributeConflictDiagnostic = helpers.setAttributeConflictDiagnostic;
+const setInvalidEquivalenceDiagnostic = helpers.setInvalidEquivalenceDiagnostic;
 const setSourceDiagnostic = helpers.setSourceDiagnostic;
 const setParameterNotConstantDiagnostic = helpers.setParameterNotConstantDiagnostic;
 const setParameterTypeMismatchDiagnostic = helpers.setParameterTypeMismatchDiagnostic;
@@ -116,7 +119,7 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
             if (isImportedPreludeDecl(self)) return;
             try validation_helpers.validateDerivedTypeDef(self, derived);
         },
-        .import => {},
+        .import => |import_decl| try namelist.apply(self, import_decl),
         .intent => {},
         .optional => {},
         .value => |value_decl| {
@@ -134,7 +137,12 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
             try interfaces.validateExplicitInterfaceBlock(self, interface_block);
         },
         .dimension => |dim| {
+            const standalone_attribute = dim.target or dim.asynchronous or dim.volatile_attr;
             for (dim.items) |item| {
+                if (helpers.unitNameAttributeConflict(self, item.name, dim.asynchronous, dim.volatile_attr)) |message| {
+                    setAttributeConflictDiagnostic(self, message);
+                    return error.DuplicateDeclaration;
+                }
                 if (currentFunctionOriginalNameWithResultName(self, item.name)) {
                     setAttributeConflictDiagnostic(self, "RESULT variable");
                     return error.DuplicateDeclaration;
@@ -162,11 +170,18 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                     );
                     return error.DuplicateDeclaration;
                 }
-                if (implicitNoneActive(self) and symbols_mod.findSymbolIndex(self, item.name) == null and !decl_scan.declaresNameLaterInCurrentUnit(self, item.name)) {
+                if (implicitNoneActive(self) and
+                    symbols_mod.findSymbolIndex(self, item.name) == null and
+                    (!standalone_attribute or symbols_mod.lookupHostAssociatedParameter(self, item.name) == null) and
+                    !decl_scan.declaresNameLaterInCurrentUnit(self, item.name))
+                {
                     setAttributeConflictDiagnostic(self, "has no IMPLICIT type");
                     return error.DuplicateDeclaration;
                 }
-                const idx = try symbols_mod.ensureDeclaredSymbol(self, item.name);
+                const idx = if (standalone_attribute)
+                    try symbols_mod.ensureSymbol(self, item.name)
+                else
+                    try symbols_mod.ensureDeclaredSymbol(self, item.name);
                 if (item.dims.len > 0 and init_state.initializedSource(self, item.name) != null) {
                     setAttributeConflictDiagnostic(self, "DIMENSION attribute after its initialization");
                     return error.DuplicateDeclaration;
@@ -177,17 +192,26 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                 }
                 try assumed_size.validateDeclaratorDims(self, item, self.symbols.items[idx].storage, false);
                 try spec_expr.validateDeclaratorDimensionExprs(self, item.dims);
-                self.symbols.items[idx].dims = item.dims;
+                if (item.dims.len != 0) {
+                    self.symbols.items[idx].dims = item.dims;
+                }
                 if (dim.allocatable) {
                     self.symbols.items[idx].is_allocatable = true;
                 }
                 if (dim.pointer) {
                     self.symbols.items[idx].is_pointer = true;
                 }
+                if (dim.target) {
+                    self.symbols.items[idx].is_target = true;
+                }
             }
         },
         .parameter => |param| {
             for (param.assigns) |assign| {
+                if (helpers.entityHasSaveAttribute(self.unit, assign.name)) {
+                    setAttributeConflictDiagnostic(self, "PARAMETER attribute conflicts with SAVE");
+                    return error.DuplicateDeclaration;
+                }
                 if (init_state.initializedSource(self, assign.name) != null) {
                     setAttributeConflictDiagnostic(self, "Initializing already initialized variable");
                     return error.DuplicateDeclaration;
@@ -196,6 +220,7 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                 var sym = &self.symbols.items[idx];
                 sym.kind = .parameter;
                 sym.storage = .local;
+                try initializer_array_limits.validate(self, assign.name, assign.value);
                 if (sym.dims.len != 0) {
                     if (sym.isCharacter() and sym.effectiveCharLenKind() != .constant) {
                         if (inferCharacterParameterLength(self, assign.value)) |char_len| {
@@ -254,7 +279,31 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                     }
                 }
                 for (block.items) |item| {
-                    if (commonNameIsUseAssociated(self, item.name)) {
+                    if (std.ascii.eqlIgnoreCase(item.name, self.unit.name)) {
+                        const source = self.unit.source;
+                        self.setDiagnostic(
+                            if (source.line == 0) 1 else source.line,
+                            if (source.column == 0) 1 else source.column,
+                            catalog.semantic.duplicate_declaration.code,
+                            "Name is also the current program unit",
+                            source.text,
+                        );
+                        setAttributeConflictDiagnostic(self, "Current program unit cannot appear in a COMMON block");
+                        if (!self.usesExplicitDiagnosticBag()) return error.DuplicateDeclaration;
+                        if (first_error == null) first_error = error.DuplicateDeclaration;
+                        continue;
+                    }
+                    if (symbols_mod.hasKnownHostDerivedType(self, item.name) and
+                        symbols_mod.findSymbolIndex(self, item.name) == null and
+                        !decl_scan.declaresNameLaterInCurrentUnit(self, item.name))
+                    {
+                        emitHostDerivedCommonConflict(self, item.name);
+                        setAttributeConflictDiagnostic(self, "COMMON has an incompatible object of the same name");
+                        if (!self.usesExplicitDiagnosticBag()) return error.DuplicateDeclaration;
+                        if (first_error == null) first_error = error.DuplicateDeclaration;
+                        continue;
+                    }
+                    if (!isImportedPreludeDecl(self) and commonNameIsUseAssociated(self, item.name)) {
                         setAttributeConflictDiagnostic(self, "COMMON entity is USE associated from module");
                         if (!self.usesExplicitDiagnosticBag()) return error.DuplicateDeclaration;
                         if (first_error == null) first_error = error.DuplicateDeclaration;
@@ -313,7 +362,7 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                     };
                     const sym = self.symbols.items[designator.symbol_idx];
                     if (sym.kind == .parameter or sym.kind == .function or sym.is_intrinsic) {
-                        setAttributeConflictDiagnostic(self, "EQUIVALENCE object is not a variable");
+                        setInvalidEquivalenceDiagnostic(self, "EQUIVALENCE object is not a variable");
                         if (!self.usesExplicitDiagnosticBag()) return error.InvalidEquivalence;
                         if (first_error == null) first_error = error.InvalidEquivalence;
                         continue;
@@ -348,7 +397,7 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                         .byte_offset = designator.byte_offset,
                     };
                     if (seen.contains(designator_key)) {
-                        setAttributeConflictDiagnostic(self, "Duplicate EQUIVALENCE object");
+                        setInvalidEquivalenceDiagnostic(self, "Duplicate EQUIVALENCE object");
                         if (!self.usesExplicitDiagnosticBag()) return error.InvalidEquivalence;
                         if (first_error == null) first_error = error.InvalidEquivalence;
                         continue;
@@ -357,13 +406,13 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
 
                     if (root) |base| {
                         if (!equivalenceTypeCompatible(base.type_spec, designator.type_spec)) {
-                            setAttributeConflictDiagnostic(self, "EQUIVALENCE objects have incompatible types");
+                            setInvalidEquivalenceDiagnostic(self, "EQUIVALENCE objects have incompatible types");
                             if (!self.usesExplicitDiagnosticBag()) return error.InvalidEquivalence;
                             if (first_error == null) first_error = error.InvalidEquivalence;
                             continue;
                         }
                         if (validation_helpers.equivalenceInitializersConflict(self, base.symbol_idx, designator.symbol_idx)) {
-                            setAttributeConflictDiagnostic(self, "Overlapping unequal initializers");
+                            setInvalidEquivalenceDiagnostic(self, "Overlapping unequal initializers");
                             if (!self.usesExplicitDiagnosticBag()) return error.InvalidEquivalence;
                             if (first_error == null) first_error = error.InvalidEquivalence;
                             continue;
@@ -376,7 +425,7 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                             continue;
                         };
                         if (commonEquivalenceOverlap(self)) {
-                            setAttributeConflictDiagnostic(self, "indirectly overlap COMMON; equivalenced to another COMMON");
+                            setInvalidEquivalenceDiagnostic(self, "indirectly overlap COMMON; equivalenced to another COMMON");
                             if (!self.usesExplicitDiagnosticBag()) return error.InvalidEquivalence;
                             if (first_error == null) first_error = error.InvalidEquivalence;
                             continue;
@@ -725,8 +774,7 @@ fn commonNameIsUseAssociated(self: *context.Context, name: []const u8) bool {
         if (self.unit.owner_name) |unit_owner| {
             if (std.ascii.eqlIgnoreCase(unit_owner, owner_name)) continue;
         }
-        const exported_name = decl_queries.exportedName(self.unit.decls[decl_idx]) orelse continue;
-        if (std.ascii.eqlIgnoreCase(exported_name, name)) return true;
+        if (decl_queries.exportsName(self.unit.decls[decl_idx], name)) return true;
     }
     return false;
 }
@@ -800,12 +848,26 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
         var sym = &self.symbols.items[idx];
         sym.kind = .parameter;
         sym.storage = .local;
+        try initializer_array_limits.validate(self, item.name, init_expr);
 
         if (sym.dims.len != 0) {
             if (sym.isCharacter() and sym.effectiveCharLenKind() != .constant) {
                 if (inferCharacterParameterLength(self, init_expr)) |char_len| {
                     sym.applyTypeSpec(sym.type_spec.withCharacterLength(.constant, char_len));
                 }
+            }
+            if (sym.loweredKind() == .derived and init_expr.* != .array_constructor) {
+                const assign = ast.ParamAssign{ .name = item.name, .value = init_expr };
+                const assigned_value = check_const.checkParameterAssign(self, assign) catch |err| {
+                    if (err == error.ParameterNotConstant) setParameterNotConstantDiagnostic(self, item.name);
+                    return err;
+                };
+                sym.const_value = check_const.coerceParameterValue(self, sym.type_spec, assigned_value) catch |err| {
+                    if (err == error.ParameterTypeMismatch) {
+                        setParameterTypeMismatchDiagnostic(self, item.name, sym.loweredKind(), assigned_value);
+                    }
+                    return err;
+                };
             }
             continue;
         }
@@ -842,6 +904,21 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
                 },
             }
         }
+    }
+}
+
+fn emitHostDerivedCommonConflict(self: *context.Context, name: []const u8) void {
+    for (self.unit.decls, 0..) |decl, decl_idx| {
+        if (decl != .type_decl or decl.type_decl.derived_type_name == null or
+            !std.ascii.eqlIgnoreCase(decl.type_decl.derived_type_name.?, name)) continue;
+        const source = if (decl_idx < self.unit.decl_sources.len) self.unit.decl_sources[decl_idx] else ast.DeclSource{};
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.duplicate_declaration.code,
+            "Derived type cannot be host associated at (1)",
+            source.text,
+        );
     }
 }
 

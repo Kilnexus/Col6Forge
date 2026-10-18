@@ -43,8 +43,8 @@ const makeTestSymbol = h.makeTestSymbol;
 const makeLiteral = h.makeLiteral;
 const makeIdent = h.makeIdent;
 
-fn initHarnessForTarget(allocator: std.mem.Allocator, target: ?[]const u8) !TestHarness {
-    var harness = try TestHarness.init(allocator);
+fn initHarnessForTarget(allocator: std.mem.Allocator, target: ?[]const u8) !*TestHarness {
+    const harness = try TestHarness.init(allocator);
     harness.ctx.options.target = target;
     return harness;
 }
@@ -56,9 +56,9 @@ test "emitCall and emitArgPointer build call args" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const arg_expr = try makeIdent(harness.arena.allocator(), "A");
@@ -79,26 +79,26 @@ test "emitCall complex_f64 uses hidden sret pointer and void call ABI" {
 
     var windows_harness = try initHarnessForTarget(allocator, "x86_64-pc-windows-msvc");
     defer windows_harness.deinit();
-    var windows_buffer = std.array_list.Managed(u8).init(allocator);
+    var windows_buffer: std.Io.Writer.Allocating = .init(allocator);
     defer windows_buffer.deinit();
-    const windows_writer = windows_buffer.writer();
+    const windows_writer = &windows_buffer.writer;
     var windows_builder = builder_mod.Builder(@TypeOf(windows_writer)).init(windows_writer);
 
     const windows_call = try emitCall(&windows_harness.ctx, &windows_builder, "zfun_", .complex_f64, no_args, false);
     try testing.expectEqual(IRType.complex_f64, windows_call.ty);
-    try testing.expect(std.mem.indexOf(u8, windows_buffer.items, "call void @zfun_(ptr") != null);
-    try testing.expect(std.mem.indexOf(u8, windows_buffer.items, "call ptr @zfun_") == null);
+    try testing.expect(std.mem.indexOf(u8, windows_buffer.written(), "call void @zfun_(ptr") != null);
+    try testing.expect(std.mem.indexOf(u8, windows_buffer.written(), "call ptr @zfun_") == null);
 
     var linux_harness = try initHarnessForTarget(allocator, "x86_64-linux-gnu");
     defer linux_harness.deinit();
-    var linux_buffer = std.array_list.Managed(u8).init(allocator);
+    var linux_buffer: std.Io.Writer.Allocating = .init(allocator);
     defer linux_buffer.deinit();
-    const linux_writer = linux_buffer.writer();
+    const linux_writer = &linux_buffer.writer;
     var linux_builder = builder_mod.Builder(@TypeOf(linux_writer)).init(linux_writer);
 
     const linux_call = try emitCall(&linux_harness.ctx, &linux_builder, "zfun_", .complex_f64, no_args, false);
     try testing.expectEqual(IRType.complex_f64, linux_call.ty);
-    try testing.expect(std.mem.indexOf(u8, linux_buffer.items, "call {double, double} @zfun_(") != null);
+    try testing.expect(std.mem.indexOf(u8, linux_buffer.written(), "call {double, double} @zfun_(") != null);
 }
 
 test "emitCall complex_f32 ABI matches target convention" {
@@ -109,25 +109,25 @@ test "emitCall complex_f32 ABI matches target convention" {
 
     var windows_harness = try initHarnessForTarget(allocator, "x86_64-pc-windows-msvc");
     defer windows_harness.deinit();
-    var windows_buffer = std.array_list.Managed(u8).init(allocator);
+    var windows_buffer: std.Io.Writer.Allocating = .init(allocator);
     defer windows_buffer.deinit();
-    const windows_writer = windows_buffer.writer();
+    const windows_writer = &windows_buffer.writer;
     var windows_builder = builder_mod.Builder(@TypeOf(windows_writer)).init(windows_writer);
 
     const windows_call = try emitCall(&windows_harness.ctx, &windows_builder, "cfun_", .complex_f32, no_args, false);
     try testing.expectEqual(IRType.complex_f32, windows_call.ty);
-    try testing.expect(std.mem.indexOf(u8, windows_buffer.items, "call i64 @cfun_(") != null);
+    try testing.expect(std.mem.indexOf(u8, windows_buffer.written(), "call i64 @cfun_(") != null);
 
     var linux_harness = try initHarnessForTarget(allocator, "x86_64-linux-gnu");
     defer linux_harness.deinit();
-    var linux_buffer = std.array_list.Managed(u8).init(allocator);
+    var linux_buffer: std.Io.Writer.Allocating = .init(allocator);
     defer linux_buffer.deinit();
-    const linux_writer = linux_buffer.writer();
+    const linux_writer = &linux_buffer.writer;
     var linux_builder = builder_mod.Builder(@TypeOf(linux_writer)).init(linux_writer);
 
     const linux_call = try emitCall(&linux_harness.ctx, &linux_builder, "cfun_", .complex_f32, no_args, false);
     try testing.expectEqual(IRType.complex_f32, linux_call.ty);
-    try testing.expect(std.mem.indexOf(u8, linux_buffer.items, "call <2 x float> @cfun_(") != null);
+    try testing.expect(std.mem.indexOf(u8, linux_buffer.written(), "call <2 x float> @cfun_(") != null);
 }
 
 test "emitCall appends descriptor arrays for known deferred-shape dummy" {
@@ -151,18 +151,18 @@ test "emitCall appends descriptor arrays for known deferred-shape dummy" {
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const arg_expr = try makeIdent(harness.arena.allocator(), "ARR");
     const arg_list = @constCast(&[_]*Expr{arg_expr});
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, arg_list, true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "alloca i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "store i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %arr, ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "alloca i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "store i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %arr, ptr %t") != null);
 }
 
 test "emitCall materializes descriptor arrays for triplet array section actual" {
@@ -186,9 +186,9 @@ test "emitCall materializes descriptor arrays for triplet array section actual" 
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower = try makeLiteral(harness.arena.allocator(), .integer, "1");
@@ -200,9 +200,9 @@ test "emitCall materializes descriptor arrays for triplet array section actual" 
     section.* = .{ .call_or_subscript = .{ .name = "ARR", .args = @constCast(&[_]*Expr{range}) } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{section}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "getelementptr i32, ptr %arr, i64 0") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "store i64 2") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "getelementptr i32, ptr %arr, i64 %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "store i64 %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall materializes descriptor arrays for mixed-rank multidimensional section actual" {
@@ -226,9 +226,9 @@ test "emitCall materializes descriptor arrays for mixed-rank multidimensional se
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const scalar_idx = try makeLiteral(harness.arena.allocator(), .integer, "2");
@@ -241,10 +241,10 @@ test "emitCall materializes descriptor arrays for mixed-rank multidimensional se
     section.* = .{ .call_or_subscript = .{ .name = "ARR2", .args = @constCast(&[_]*Expr{ scalar_idx, range }) } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{section}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "getelementptr i32, ptr %arr2") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "mul i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "store i64 2") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "getelementptr i32, ptr %arr2") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "mul i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "store i64 %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall scales character section descriptor base pointer by runtime element length" {
@@ -269,9 +269,9 @@ test "emitCall scales character section descriptor base pointer by runtime eleme
     });
     try harness.ctx.char_arg_lens.put("CARR", .{ .name = "%clen", .ty = .i32, .is_ptr = false });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower = try makeLiteral(harness.arena.allocator(), .integer, "2");
@@ -282,9 +282,9 @@ test "emitCall scales character section descriptor base pointer by runtime eleme
     section.* = .{ .call_or_subscript = .{ .name = "CARR", .args = @constCast(&[_]*Expr{range}) } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{section}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "sext i32 %clen to i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "getelementptr i8, ptr %carr") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "sext i32 %clen to i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "getelementptr i8, ptr %carr") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall materializes contiguous descriptor arrays for intrinsic array conversion actual" {
@@ -308,9 +308,9 @@ test "emitCall materializes contiguous descriptor arrays for intrinsic array con
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const src = try makeIdent(harness.arena.allocator(), "ARR");
@@ -318,9 +318,9 @@ test "emitCall materializes contiguous descriptor arrays for intrinsic array con
     convert.* = .{ .call_or_subscript = .{ .name = "DBLE", .args = @constCast(&[_]*Expr{src}) } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{convert}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@malloc") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "store i64 1") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "store i64 1") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall supports intrinsic array conversion over rank-1 section actual" {
@@ -344,9 +344,9 @@ test "emitCall supports intrinsic array conversion over rank-1 section actual" {
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower = try makeLiteral(harness.arena.allocator(), .integer, "1");
@@ -360,10 +360,10 @@ test "emitCall supports intrinsic array conversion over rank-1 section actual" {
     convert.* = .{ .call_or_subscript = .{ .name = "DBLE", .args = @constCast(&[_]*Expr{section}) } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{convert}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@malloc") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "mul i64 %t") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "getelementptr i32, ptr %arr") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "mul i64 %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "getelementptr i32, ptr %arr") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall supports intrinsic array conversion over unary-plus section actual" {
@@ -387,9 +387,9 @@ test "emitCall supports intrinsic array conversion over unary-plus section actua
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower = try makeLiteral(harness.arena.allocator(), .integer, "1");
@@ -405,9 +405,9 @@ test "emitCall supports intrinsic array conversion over unary-plus section actua
     convert.* = .{ .call_or_subscript = .{ .name = "DBLE", .args = @constCast(&[_]*Expr{unary}) } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{convert}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@malloc") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "getelementptr i32, ptr %arr") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "getelementptr i32, ptr %arr") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall materializes unary-minus section actual for descriptor dummy" {
@@ -431,9 +431,9 @@ test "emitCall materializes unary-minus section actual for descriptor dummy" {
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower = try makeLiteral(harness.arena.allocator(), .integer, "1");
@@ -447,10 +447,10 @@ test "emitCall materializes unary-minus section actual for descriptor dummy" {
     unary.* = .{ .unary = .{ .op = .minus, .expr = section } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{unary}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "alloca i32, i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "sub i32 0") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "store i64 1") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "sub i32 0") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "store i64 1") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall materializes binary section-plus-scalar actual for descriptor dummy" {
@@ -474,9 +474,9 @@ test "emitCall materializes binary section-plus-scalar actual for descriptor dum
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower = try makeLiteral(harness.arena.allocator(), .integer, "1");
@@ -491,10 +491,10 @@ test "emitCall materializes binary section-plus-scalar actual for descriptor dum
     sum.* = .{ .binary = .{ .op = .add, .left = section, .right = scalar } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{sum}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "alloca i32, i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "add i32") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "store i64 1") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "add i32") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "store i64 1") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall materializes nested binary array actual for descriptor dummy" {
@@ -518,9 +518,9 @@ test "emitCall materializes nested binary array actual for descriptor dummy" {
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower = try makeLiteral(harness.arena.allocator(), .integer, "1");
@@ -538,11 +538,11 @@ test "emitCall materializes nested binary array actual for descriptor dummy" {
     sum2.* = .{ .binary = .{ .op = .add, .left = sum1, .right = two } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{sum2}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "alloca i32, i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "add i32") != null);
-    try testing.expect(std.mem.indexOfPos(u8, buffer.items, 0, "add i32") != std.mem.indexOfPos(u8, buffer.items, std.mem.indexOf(u8, buffer.items, "add i32").? + 1, "add i32"));
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "store i64 1") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "add i32") != null);
+    try testing.expect(std.mem.indexOfPos(u8, buffer.written(), 0, "add i32") != std.mem.indexOfPos(u8, buffer.written(), std.mem.indexOf(u8, buffer.written(), "add i32").? + 1, "add i32"));
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "store i64 1") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall materializes binary section-plus-section actual for descriptor dummy" {
@@ -566,9 +566,9 @@ test "emitCall materializes binary section-plus-section actual for descriptor du
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower1 = try makeLiteral(harness.arena.allocator(), .integer, "1");
@@ -591,11 +591,11 @@ test "emitCall materializes binary section-plus-section actual for descriptor du
     sum.* = .{ .binary = .{ .op = .add, .left = left, .right = right } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{sum}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "alloca i32, i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "getelementptr i32, ptr %arr") != null);
-    try testing.expect(std.mem.indexOfPos(u8, buffer.items, 0, "load i32, ptr") != std.mem.indexOfPos(u8, buffer.items, std.mem.indexOf(u8, buffer.items, "load i32, ptr").? + 1, "load i32, ptr"));
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "add i32") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "getelementptr i32, ptr %arr") != null);
+    try testing.expect(std.mem.indexOfPos(u8, buffer.written(), 0, "load i32, ptr") != std.mem.indexOfPos(u8, buffer.written(), std.mem.indexOf(u8, buffer.written(), "load i32, ptr").? + 1, "load i32, ptr"));
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "add i32") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall guards binary array actual shape compatibility" {
@@ -619,9 +619,9 @@ test "emitCall guards binary array actual shape compatibility" {
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower_a = try makeLiteral(harness.arena.allocator(), .integer, "1");
@@ -645,9 +645,9 @@ test "emitCall guards binary array actual shape compatibility" {
 
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{binary_expr}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "icmp eq i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@llvm.trap") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "icmp eq i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@llvm.trap") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall materializes unary-minus over binary array actual for descriptor dummy" {
@@ -671,9 +671,9 @@ test "emitCall materializes unary-minus over binary array actual for descriptor 
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower = try makeLiteral(harness.arena.allocator(), .integer, "1");
@@ -690,10 +690,10 @@ test "emitCall materializes unary-minus over binary array actual for descriptor 
     neg.* = .{ .unary = .{ .op = .minus, .expr = sum } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{neg}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "alloca i32, i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "add i32") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "sub i32 0") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "add i32") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "sub i32 0") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall supports intrinsic array conversion over binary section-plus-scalar actual" {
@@ -717,9 +717,9 @@ test "emitCall supports intrinsic array conversion over binary section-plus-scal
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower = try makeLiteral(harness.arena.allocator(), .integer, "1");
@@ -736,11 +736,11 @@ test "emitCall supports intrinsic array conversion over binary section-plus-scal
     convert.* = .{ .call_or_subscript = .{ .name = "DBLE", .args = @constCast(&[_]*Expr{sum}) } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{convert}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "alloca i32, i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "add i32") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@malloc") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "store double") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "add i32") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "store double") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall supports intrinsic array conversion over contiguous multidim actual" {
@@ -774,9 +774,9 @@ test "emitCall supports intrinsic array conversion over contiguous multidim actu
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const src = try makeIdent(harness.arena.allocator(), "ARR");
@@ -784,10 +784,10 @@ test "emitCall supports intrinsic array conversion over contiguous multidim actu
     convert.* = .{ .call_or_subscript = .{ .name = "DBLE", .args = @constCast(&[_]*Expr{src}) } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{convert}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@malloc") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "mul i64 1, 2") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "mul i64 %t, 3") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "sext i32 2 to i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "sext i32 3 to i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall supports intrinsic array conversion over noncontiguous multidim section actual" {
@@ -821,9 +821,9 @@ test "emitCall supports intrinsic array conversion over noncontiguous multidim s
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower_i = try makeLiteral(a, .integer, "1");
@@ -841,11 +841,11 @@ test "emitCall supports intrinsic array conversion over noncontiguous multidim s
     convert.* = .{ .call_or_subscript = .{ .name = "DBLE", .args = @constCast(&[_]*Expr{section}) } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{convert}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@malloc") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "srem i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "sdiv i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "getelementptr i32, ptr %arr2") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "srem i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "sdiv i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "getelementptr i32, ptr %arr2") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall falls back to unit character length for descriptor-scaled character section actual" {
@@ -869,9 +869,9 @@ test "emitCall falls back to unit character length for descriptor-scaled charact
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower = try makeLiteral(harness.arena.allocator(), .integer, "2");
@@ -882,9 +882,9 @@ test "emitCall falls back to unit character length for descriptor-scaled charact
     section.* = .{ .call_or_subscript = .{ .name = "CARR", .args = @constCast(&[_]*Expr{range}) } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{section}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "icmp ne i64 1, 1") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "getelementptr i8, ptr %carr") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void (...) @foo_(ptr %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "icmp ne i64 1, 1") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "getelementptr i8, ptr %carr") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @foo_(ptr %t") != null);
 }
 
 test "emitCall rejects scalar actual for descriptor dummy with explicit non-array error" {
@@ -908,9 +908,9 @@ test "emitCall rejects scalar actual for descriptor dummy with explicit non-arra
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const scalar = try makeLiteral(harness.arena.allocator(), .integer, "42");
@@ -941,9 +941,9 @@ test "emitCall rejects descriptor actual rank mismatch with explicit ABI error" 
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower = try makeLiteral(harness.arena.allocator(), .integer, "1");

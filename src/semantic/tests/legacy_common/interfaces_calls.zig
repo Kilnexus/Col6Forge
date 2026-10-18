@@ -13,13 +13,14 @@ const analyzeProgramWithKnown = api.analyzeProgramWithKnown;
 const analyzeProgramWithDiagnostics = helpers.analyzeProgramWithDiagnostics;
 const DiagCapture = helpers.DiagCapture;
 
-test "semantic reports CF3110 for function argument count mismatch" {
+test "semantic reports CF3170 for function argument count mismatch" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
     const source =
         "      PROGRAM P\n" ++
         "      INTEGER X\n" ++
+        "      INTEGER F\n" ++
         "      X=F(1)\n" ++
         "      END\n" ++
         "      INTEGER FUNCTION F(A,B)\n" ++
@@ -38,13 +39,13 @@ test "semantic reports CF3110 for function argument count mismatch" {
     try testing.expectError(error.InvalidArgumentCount, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
     const diag = try diag_capture.take();
     defer diag_capture.release(diag);
-    try testing.expectEqual(@as(usize, 3), diag.line);
-    try testing.expectEqual(@as(usize, 9), diag.column);
-    try testing.expect(std.mem.eql(u8, diag.code, "CF3110"));
+    try testing.expectEqual(@as(usize, 4), diag.line);
+    try testing.expectEqual(@as(usize, 7), diag.column);
+    try testing.expect(std.mem.eql(u8, diag.code, "CF3170"));
     try testing.expect(std.mem.eql(u8, diag.line_text, "X=F(1)"));
 }
 
-test "semantic reports CF3110 with explicit interface related location" {
+test "semantic reports CF3170 with explicit interface related location" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
@@ -70,7 +71,7 @@ test "semantic reports CF3110 with explicit interface related location" {
     try testing.expectError(error.InvalidArgumentCount, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
     const diag = try diag_capture.take();
     defer diag_capture.release(diag);
-    try testing.expect(std.mem.eql(u8, diag.code, "CF3110"));
+    try testing.expect(std.mem.eql(u8, diag.code, "CF3170"));
     try testing.expect(std.mem.eql(u8, diag.line_text, "X=F(1)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "call site conflicts here"));
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
@@ -111,13 +112,13 @@ test "semantic reports ambiguous interfaces with related location" {
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
     try testing.expect(std.mem.eql(u8, diag.message, "Ambiguous interfaces"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    module procedure sub_b"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "module procedure sub_b"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "ambiguous specific here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 3), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "    module procedure sub_a"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "module procedure sub_a"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "conflicting specific here"));
 }
 
@@ -160,16 +161,16 @@ test "semantic reports ambiguous reference with related location" {
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
     try testing.expect(std.mem.eql(u8, diag.message, "ambiguous reference"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "  print *, my_fun(a)"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "print *, my_fun(a)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "ambiguous reference here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 2), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 10), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "    function my_fun(a)"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "function my_fun(a)"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "conflicting visible procedure here"));
     try testing.expectEqual(@as(usize, 3), diag.secondary_spans[1].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[1].line_text, "    function my_fun(a)"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[1].line_text, "function my_fun(a)"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[1].label, "conflicting visible procedure here"));
 }
 
@@ -209,16 +210,16 @@ test "semantic reports declaration-side ambiguous interfaces with multiple relat
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
     try testing.expect(std.mem.eql(u8, diag.message, "Ambiguous interfaces"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    module procedure sub_c"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "module procedure sub_c"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "ambiguous specific here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 2), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 3), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "    module procedure sub_a"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "module procedure sub_a"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "conflicting specific here"));
     try testing.expectEqual(@as(usize, 4), diag.secondary_spans[1].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[1].line_text, "    module procedure sub_b"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[1].line_text, "module procedure sub_b"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[1].label, "conflicting specific here"));
 }
 
@@ -258,13 +259,13 @@ test "semantic reports visible prelude generic specific reuse with related locat
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
     try testing.expect(std.mem.eql(u8, diag.message, "is already present in the interface"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    subroutine bar(x)"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "subroutine bar(x)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "duplicate specific here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 3), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "    module procedure bar"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "module procedure bar"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "visible prelude specific here"));
 }
 
@@ -298,13 +299,13 @@ test "semantic reports mixed generic specific kinds with related location" {
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
     try testing.expect(std.mem.eql(u8, diag.message, "all SUBROUTINEs or all FUNCTIONs"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    function fun_b(y)"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "function fun_b(y)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "conflicting specific kind here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 3), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "    subroutine sub_a(x)"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "subroutine sub_a(x)"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "generic interface first established here"));
 }
 
@@ -333,13 +334,13 @@ test "semantic reports non-procedure generic specific with related declaration" 
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
     try testing.expect(std.mem.eql(u8, diag.message, "neither function nor subroutine"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    procedure x"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "procedure x"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "referenced non-procedure here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 2), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "  integer :: x"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "integer :: x"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "non-procedure declaration here"));
 }
 
@@ -367,7 +368,7 @@ test "semantic reports unknown generic specific procedure" {
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
     try testing.expect(std.mem.eql(u8, diag.message, "neither function nor subroutine"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    procedure missing_proc"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "procedure missing_proc"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "unknown procedure entry here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
@@ -399,13 +400,13 @@ test "semantic reports ABSTRACT INTERFACE bind-name misuse with related end loca
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
     try testing.expect(std.mem.eql(u8, diag.message, "NAME not allowed on BIND.C. for ABSTRACT INTERFACE"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    subroutine foo() bind(c, name=\"bar\")"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "subroutine foo() bind(c, name=\"bar\")"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "invalid BIND(C) NAME here"));
-    try testing.expectEqual(@as(usize, 1), diag.notes.len);
+    try testing.expectEqual(@as(usize, 2), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 4), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "    end subroutine"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "end subroutine"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "END INTERFACE expected here"));
 }
 
@@ -436,7 +437,7 @@ test "semantic reports ABSTRACT INTERFACE module procedure misuse" {
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
     try testing.expect(std.mem.eql(u8, diag.message, "must be in a generic module interface"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    module procedure foo"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "module procedure foo"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "invalid MODULE PROCEDURE here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
@@ -469,7 +470,7 @@ test "semantic reports deferred-shape interface function result" {
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
     try testing.expect(std.mem.eql(u8, diag.message, "function result cannot have a deferred shape"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    function foo() result(r)"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "function foo() result(r)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "invalid deferred-shape result here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
@@ -508,15 +509,15 @@ test "semantic reports known procedure result type mismatch with related visible
     try testing.expectError(error.InvalidArgumentCount, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
     const diag = try diag_capture.take();
     defer diag_capture.release(diag);
-    try testing.expect(std.mem.eql(u8, diag.code, "CF3110"));
+    try testing.expect(std.mem.eql(u8, diag.code, "CF3141"));
     try testing.expect(std.mem.eql(u8, diag.message, "Type mismatch in function result"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    real function f(x)"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "real function f(x)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "function result type conflicts here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 3), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "    integer function f(x)"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "integer function f(x)"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "visible known procedure here"));
 }
 
@@ -550,13 +551,13 @@ test "semantic reports interface derived type use before later host definition" 
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
     try testing.expect(std.mem.eql(u8, diag.message, "is being used before it is defined"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    subroutine foo(x)"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "subroutine foo(x)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "uses derived type before definition here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 8), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "  type :: t"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "type :: t"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "derived type declared later here"));
 }
 
@@ -592,16 +593,16 @@ test "semantic reports call-site ambiguous interfaces with related location" {
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
     try testing.expect(std.mem.eql(u8, diag.message, "Ambiguous interfaces"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "  call foo(1)"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "call foo(1)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "call site conflicts here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 2), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 3), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "    subroutine ext1(x)"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "subroutine ext1(x)"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "conflicting visible generic specific here"));
     try testing.expectEqual(@as(usize, 8), diag.secondary_spans[1].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[1].line_text, "    subroutine ext2(y)"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[1].line_text, "subroutine ext2(y)"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[1].label, "conflicting visible generic specific here"));
 }
 
@@ -630,15 +631,15 @@ test "semantic reports procedure actual mismatch with related interface location
     try testing.expectError(error.InvalidArgumentCount, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
     const diag = try diag_capture.take();
     defer diag_capture.release(diag);
-    try testing.expect(std.mem.eql(u8, diag.code, "CF3110"));
-    try testing.expect(std.mem.eql(u8, diag.message, "Type mismatch in argument"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "  call foo(1.0)"));
+    try testing.expect(std.mem.eql(u8, diag.code, "CF3139"));
+    try testing.expect(std.mem.eql(u8, diag.message, "passed REAL(4) to INTEGER(32)"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "call foo(1.0)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "actual argument conflicts here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 4), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "      integer x"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "integer x"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "visible dummy declaration here"));
 }
 
@@ -664,15 +665,15 @@ test "semantic reports implicit external type mismatch with related previous cal
     try testing.expectError(error.InvalidArgumentCount, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
     const diag = try diag_capture.take();
     defer diag_capture.release(diag);
-    try testing.expect(std.mem.eql(u8, diag.code, "CF3110"));
+    try testing.expect(std.mem.eql(u8, diag.code, "CF3139"));
     try testing.expect(std.mem.eql(u8, diag.message, "Type mismatch in argument"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "  x = foo(1.0)"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "x = foo(1.0)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "implicit external actual conflicts here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 3), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "  x = foo(1)"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "x = foo(1)"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "previous implicit external actual here"));
 }
 
@@ -693,7 +694,7 @@ test "semantic allows implicit external character actuals with different lengths
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    try analyzeProgram(arena.allocator(), program);
+    _ = try analyzeProgram(arena.allocator(), program);
 }
 
 test "semantic allows implicit external array and array element sequence actuals" {
@@ -714,7 +715,7 @@ test "semantic allows implicit external array and array element sequence actuals
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    try analyzeProgram(arena.allocator(), program);
+    _ = try analyzeProgram(arena.allocator(), program);
 }
 
 test "semantic accepts maxloc mask keyword on array intrinsic call" {
@@ -734,7 +735,7 @@ test "semantic accepts maxloc mask keyword on array intrinsic call" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    try analyzeProgram(arena.allocator(), program);
+    _ = try analyzeProgram(arena.allocator(), program);
 }
 
 test "semantic reports implicit external argument-count mismatch with related previous call" {
@@ -759,15 +760,15 @@ test "semantic reports implicit external argument-count mismatch with related pr
     try testing.expectError(error.InvalidArgumentCount, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
     const diag = try diag_capture.take();
     defer diag_capture.release(diag);
-    try testing.expect(std.mem.eql(u8, diag.code, "CF3110"));
+    try testing.expect(std.mem.eql(u8, diag.code, "CF3137"));
     try testing.expect(std.mem.eql(u8, diag.message, "wrong number of arguments"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "  x = foo(1, 2)"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "x = foo(1, 2)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "implicit external call conflicts here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 3), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "  x = foo(1)"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "x = foo(1)"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "previous implicit external call here"));
 }
 
@@ -803,16 +804,16 @@ test "semantic reports procedure actual mismatch with actual procedure declarati
     try testing.expectError(error.InvalidArgumentCount, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
     const diag = try diag_capture.take();
     defer diag_capture.release(diag);
-    try testing.expect(std.mem.eql(u8, diag.code, "CF3110"));
+    try testing.expect(std.mem.eql(u8, diag.code, "CF3141"));
     try testing.expect(std.mem.eql(u8, diag.message, "Type mismatch in function result"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "  call outer(actual)"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "call outer(actual)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "actual argument conflicts here"));
     try testing.expectEqual(@as(usize, 2), diag.secondary_spans.len);
-    try testing.expectEqual(@as(usize, 5), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "        integer function p(x)"));
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "visible dummy declaration here"));
+    try testing.expectEqual(@as(usize, 3), diag.secondary_spans[0].line);
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "subroutine outer(p)"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "visible interface here"));
     try testing.expectEqual(@as(usize, 10), diag.secondary_spans[1].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[1].line_text, "    real function actual(x)"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[1].line_text, "real function actual(x)"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[1].label, "actual procedure declared here"));
 }
 
@@ -841,15 +842,15 @@ test "semantic reports variable definition context with related interface locati
     try testing.expectError(error.AssignmentTypeMismatch, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
     const diag = try diag_capture.take();
     defer diag_capture.release(diag);
-    try testing.expect(std.mem.eql(u8, diag.code, "CF3108"));
+    try testing.expect(std.mem.eql(u8, diag.code, "CF3183"));
     try testing.expect(std.mem.eql(u8, diag.message, "in variable definition context"));
-    try testing.expect(std.mem.eql(u8, diag.line_text, "  call foo(1)"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "call foo(1)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "non-definable actual argument here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 4), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "      integer, intent(out) :: x"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "integer, intent(out) :: x"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "visible dummy declaration here"));
 }
 
@@ -936,13 +937,13 @@ test "semantic reports abstract passed-object actual with related type location"
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3110"));
     try testing.expect(std.mem.indexOf(u8, diag.message, "is of the ABSTRACT type") != null);
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    call obj%abstract_t%p()"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "call obj%abstract_t%p()"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "abstract passed-object actual here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 2), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "  type, abstract :: abstract_t"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "type, abstract :: abstract_t"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "abstract type declared here"));
 }
 
@@ -973,12 +974,12 @@ test "semantic reports concrete abstract-type declaration with related type sour
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3107"));
     try testing.expect(std.mem.indexOf(u8, diag.message, "is of the ABSTRACT type") != null);
-    try testing.expect(std.mem.eql(u8, diag.line_text, "    type(base_t) :: x"));
+    try testing.expect(std.mem.eql(u8, diag.line_text, "type(base_t) :: x"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "concrete abstract-type entity here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
     try testing.expectEqual(@as(usize, 1), diag.helps.len);
     try testing.expectEqual(@as(usize, 1), diag.secondary_spans.len);
     try testing.expectEqual(@as(usize, 2), diag.secondary_spans[0].line);
-    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "  type, abstract :: base_t"));
+    try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].line_text, "type, abstract :: base_t"));
     try testing.expect(std.mem.eql(u8, diag.secondary_spans[0].label, "abstract type declared here"));
 }

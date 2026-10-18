@@ -12,7 +12,7 @@ test "invariant call arity 01 subroutine call too few args fails" {
         "      SUBROUTINE T(A)\n" ++
         "      INTEGER A\n" ++
         "      END\n";
-    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3110");
+    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3170");
 }
 
 test "invariant call arity 02 subroutine call too many args fails" {
@@ -23,33 +23,35 @@ test "invariant call arity 02 subroutine call too many args fails" {
         "      SUBROUTINE T(A)\n" ++
         "      INTEGER A\n" ++
         "      END\n";
-    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3110");
+    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3137");
 }
 
 test "invariant call arity 03 function call too few args fails" {
     const source =
         "      PROGRAM P\n" ++
         "      INTEGER X\n" ++
+        "      INTEGER F\n" ++
         "      X=F()\n" ++
         "      END\n" ++
         "      INTEGER FUNCTION F(A)\n" ++
         "      INTEGER A\n" ++
         "      F=A\n" ++
         "      END\n";
-    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3110");
+    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3170");
 }
 
 test "invariant call arity 04 function call too many args fails" {
     const source =
         "      PROGRAM P\n" ++
         "      INTEGER X\n" ++
+        "      INTEGER F\n" ++
         "      X=F(1,2)\n" ++
         "      END\n" ++
         "      INTEGER FUNCTION F(A)\n" ++
         "      INTEGER A\n" ++
         "      F=A\n" ++
         "      END\n";
-    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3110");
+    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3137");
 }
 
 test "invariant call arity 05 CALLing a function fails" {
@@ -61,7 +63,7 @@ test "invariant call arity 05 CALLing a function fails" {
         "      INTEGER A\n" ++
         "      F=A\n" ++
         "      END\n";
-    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3110");
+    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3172");
 }
 
 test "invariant call arity 06 using subroutine as function fails" {
@@ -73,7 +75,7 @@ test "invariant call arity 06 using subroutine as function fails" {
         "      SUBROUTINE T(A)\n" ++
         "      INTEGER A\n" ++
         "      END\n";
-    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3110");
+    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3171");
 }
 
 test "invariant call arity 07 intrinsic SIN needs at least one arg" {
@@ -82,7 +84,7 @@ test "invariant call arity 07 intrinsic SIN needs at least one arg" {
         "      REAL X\n" ++
         "      X=SIN()\n" ++
         "      END\n";
-    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3110");
+    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3170");
 }
 
 test "invariant call arity 08 intrinsic SIN rejects too many args" {
@@ -91,7 +93,7 @@ test "invariant call arity 08 intrinsic SIN rejects too many args" {
         "      REAL X\n" ++
         "      X=SIN(1.0,2.0)\n" ++
         "      END\n";
-    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3110");
+    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3137");
 }
 
 test "invariant call arity 09 intrinsic MAX needs at least two args" {
@@ -121,7 +123,7 @@ test "invariant call arity 11 alternate return requires matching dummy star" {
         "      SUBROUTINE T(A)\n" ++
         "      INTEGER A\n" ++
         "      END\n";
-    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3110");
+    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3137");
 }
 
 test "invariant call arity 12 dummy procedure argument skips global arity checks" {
@@ -191,7 +193,7 @@ test "invariant call arity 14 missing alternate return label is rejected" {
         "      INTEGER A\n" ++
         "      RETURN\n" ++
         "      END\n";
-    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3110");
+    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3137");
 }
 
 test "invariant call arity 15 unresolved EXTERNAL with alternate return is trusted" {

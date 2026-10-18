@@ -18,9 +18,12 @@ const root_control = @import("control_helpers.zig");
 const root_interface = @import("interface.zig");
 const root_spec_eval = @import("spec_eval.zig");
 const root_binding_owners = @import("binding_owners.zig");
+const root_accessibility = @import("accessibility.zig");
 const bind_recovery = @import("units/bind_recovery.zig");
 const no_arg_check = @import("units/no_arg_check.zig");
 const submodule_validation = @import("units/submodule_validation.zig");
+const interface_block = @import("units/interface_block.zig");
+const enum_block = @import("units/enum_block.zig");
 
 const ProgramUnit = ast.ProgramUnit;
 const Decl = ast.Decl;
@@ -31,6 +34,7 @@ const ProgramUnitHeader = root_header.ProgramUnitHeader;
 const validateSubmoduleNameAvailability = submodule_validation.validateSubmoduleNameAvailability;
 const noteInvalidSubmoduleVisibility = submodule_validation.noteInvalidSubmoduleVisibility;
 const noteMissingSubmoduleProcedure = submodule_validation.noteMissingSubmoduleProcedure;
+const declsContainModuleProcedureInterface = submodule_validation.declsContainModuleProcedureInterface;
 const validateSubmoduleVisibleGenericSpecificReuse = submodule_validation.validateSubmoduleVisibleGenericSpecificReuse;
 const validateSubmoduleProcedureMatch = submodule_validation.validateSubmoduleProcedureMatch;
 const formalCount = submodule_validation.formalCount;
@@ -43,12 +47,14 @@ const noteInvalidModuleProcedureInterfaceBodyDecls = submodule_validation.noteIn
 pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(ProgramUnit)) !void {
     const module_header_source = root_diagnostics.sourceFromLine(self.lines[self.index]);
     const module_name = try self.moduleHeaderName(self.index);
+    const module_ancestry = try root_accessibility.appendAncestor(self.arena, &.{}, module_name);
     self.index += 1;
     var module_decls = std.array_list.Managed(Decl).init(self.arena);
     var module_decl_sources = std.array_list.Managed(DeclSource).init(self.arena);
     var module_uses = std.array_list.Managed(ast.UseStmt).init(self.arena);
     var module_param_ints = std.StringHashMap(i64).init(self.arena);
     var module_array_names = std.StringHashMap(array_info.ArrayInfo).init(self.arena);
+    var module_access_builder = root_accessibility.Builder.init(self.arena, self.default_module_private);
     var saw_contains = false;
     while (self.index < self.lines.len) {
         const line = self.lines[self.index];
@@ -61,11 +67,14 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
                 stored_decls = imported.decls;
                 stored_decl_sources = imported.decl_sources;
             }
-            stored_decls = try root_binding_owners.annotateDeclBindingOwners(self.arena, stored_decls, module_name, .module);
+            stored_decls = try root_binding_owners.annotateDeclOwners(self.arena, stored_decls, module_name, .module);
             stored_decl_sources = try root_prelude.annotateDeclSourcesOwner(self.arena, stored_decl_sources, module_name);
+            const module_access = try module_access_builder.finish();
             try self.module_preludes.put(module_name, .{
                 .decls = stored_decls,
                 .decl_sources = stored_decl_sources,
+                .access = module_access,
+                .ancestor_module_names = module_ancestry,
             });
             try units.append(.{
                 .kind = .module,
@@ -74,6 +83,8 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
                 .args = &.{},
                 .decls = @constCast(stored_decls),
                 .decl_sources = @constCast(stored_decl_sources),
+                .module_access = module_access,
+                .ancestor_module_names = module_ancestry,
                 .use_imports = try module_uses.toOwnedSlice(),
                 .stmts = &.{},
                 .expr_sources = &.{},
@@ -89,11 +100,14 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
                 stored_decls = imported.decls;
                 stored_decl_sources = imported.decl_sources;
             }
-            stored_decls = try root_binding_owners.annotateDeclBindingOwners(self.arena, stored_decls, module_name, .module);
+            stored_decls = try root_binding_owners.annotateDeclOwners(self.arena, stored_decls, module_name, .module);
             stored_decl_sources = try root_prelude.annotateDeclSourcesOwner(self.arena, stored_decl_sources, module_name);
+            const module_access = try module_access_builder.finish();
             try self.module_preludes.put(module_name, .{
                 .decls = stored_decls,
                 .decl_sources = stored_decl_sources,
+                .access = module_access,
+                .ancestor_module_names = module_ancestry,
             });
             try units.append(.{
                 .kind = .module,
@@ -102,6 +116,8 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
                 .args = &.{},
                 .decls = @constCast(stored_decls),
                 .decl_sources = @constCast(stored_decl_sources),
+                .module_access = module_access,
+                .ancestor_module_names = module_ancestry,
                 .use_imports = try module_uses.toOwnedSlice(),
                 .stmts = &.{},
                 .expr_sources = &.{},
@@ -132,7 +148,20 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
             self.index += 1;
             continue;
         };
+        if (enum_block.isEnumStart(line, tokens)) {
+            try enum_block.parse(self, &module_decls, &module_decl_sources, &module_param_ints);
+            continue;
+        }
+        if (enum_block.isEnumeratorStart(line, tokens)) {
+            enum_block.noteOrphanEnumerator(self.diag_bag, line);
+            self.index += 1;
+            continue;
+        }
         var lp = LineParser.init(line, tokens);
+        if (try module_access_builder.consume(&lp, self.arena)) {
+            self.index += 1;
+            continue;
+        }
         if (try root_prelude.tryParsePreludeUseImport(&lp, self.arena)) |use_import| {
             try module_uses.append(use_import);
             self.index += 1;
@@ -144,7 +173,15 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
             try module_decl_sources.append(root_diagnostics.sourceFromLine(line));
             continue;
         }
-        if (decl.isDeclarationStart(lp)) {
+        if (lineLooksLikeStatementFunction(lp)) {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.semantic.assignment_type_mismatch.code,
+                "Unexpected STATEMENT FUNCTION",
+                line.text,
+            );
+        } else if (decl.isDeclarationStart(lp)) {
             const decl_node = decl.parseDecl(&lp, self.arena) catch {
                 self.index += 1;
                 continue;
@@ -163,14 +200,6 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
             );
             try module_decls.append(decl_node);
             try module_decl_sources.append(root_diagnostics.sourceFromLine(line));
-        } else if (moduleLineLooksLikeStatementFunction(lp)) {
-            self.diag_bag.set(
-                line.span.start_line,
-                if (line.segments.len > 0) line.segments[0].column else 1,
-                catalog.semantic.assignment_type_mismatch.code,
-                "Unexpected STATEMENT FUNCTION",
-                line.text,
-            );
         }
         self.index += 1;
     }
@@ -181,12 +210,16 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
         stored_decls = imported.decls;
         stored_decl_sources = imported.decl_sources;
     }
-    stored_decls = try root_binding_owners.annotateDeclBindingOwners(self.arena, stored_decls, module_name, .module);
+    stored_decls = try root_binding_owners.annotateDeclOwners(self.arena, stored_decls, module_name, .module);
     stored_decl_sources = try root_prelude.annotateDeclSourcesOwner(self.arena, stored_decl_sources, module_name);
+    const module_access = try module_access_builder.finish();
     try self.module_preludes.put(module_name, .{
         .decls = stored_decls,
         .decl_sources = stored_decl_sources,
+        .access = module_access,
+        .ancestor_module_names = module_ancestry,
     });
+    const stored_use_imports = try module_uses.toOwnedSlice();
     try units.append(.{
         .kind = .module,
         .name = module_name,
@@ -194,7 +227,9 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
         .args = &.{},
         .decls = @constCast(stored_decls),
         .decl_sources = @constCast(stored_decl_sources),
-        .use_imports = try module_uses.toOwnedSlice(),
+        .module_access = module_access,
+        .ancestor_module_names = module_ancestry,
+        .use_imports = stored_use_imports,
         .stmts = &.{},
         .expr_sources = &.{},
     });
@@ -203,24 +238,55 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
     while (self.index < self.lines.len) {
         root_diagnostics.noteFallbackForLine(self.diag_bag, self.lines[self.index]);
         if (self.isModuleEndAt(self.index)) {
+            self.pending_owner_name = null;
+            self.pending_owner_kind = null;
+            self.pending_owner_decls = null;
+            self.pending_owner_decl_sources = null;
+            self.pending_owner_args = null;
             self.index += 1;
             return;
         }
         if (self.isStandaloneEndAt(self.index)) {
+            self.pending_owner_name = null;
+            self.pending_owner_kind = null;
+            self.pending_owner_decls = null;
+            self.pending_owner_decl_sources = null;
+            self.pending_owner_args = null;
             self.index += 1;
             return;
         }
-        var unit = try self.parseProgramUnit();
-        unit.owner_name = module_name;
-        unit.owner_kind = .module;
-        if (stored_decls.len != 0) {
-            unit = try root_prelude.prependDecls(self.arena, unit, stored_decls, stored_decl_sources);
+        if (self.pending_owner_name != null and self.isProgramUnitEndAt(self.index)) {
+            self.pending_owner_name = null;
+            self.pending_owner_kind = null;
+            self.pending_owner_decls = null;
+            self.pending_owner_decl_sources = null;
+            self.pending_owner_args = null;
+            self.index += 1;
+            continue;
         }
+        const parsing_internal = self.pending_owner_name != null;
+        var unit = try self.parseProgramUnit();
+        unit.use_imports = try mergeUseImports(self.arena, stored_use_imports, unit.use_imports);
+        if (!parsing_internal) {
+            unit.owner_name = module_name;
+            unit.owner_kind = .module;
+            if (stored_decls.len != 0) {
+                unit = try root_prelude.prependDecls(self.arena, unit, stored_decls, stored_decl_sources);
+            }
+        }
+        unit.ancestor_module_names = module_ancestry;
         try units.append(unit);
+        if (!parsing_internal and root_control.unitHasContains(unit)) {
+            self.pending_owner_name = unit.name;
+            self.pending_owner_kind = .procedure;
+            self.pending_owner_decls = unit.decls;
+            self.pending_owner_decl_sources = unit.decl_sources;
+            self.pending_owner_args = unit.args;
+        }
     }
 }
 
-fn moduleLineLooksLikeStatementFunction(lp: LineParser) bool {
+fn lineLooksLikeStatementFunction(lp: LineParser) bool {
     var scan = lp;
     _ = scan.expectIdentifier() orelse return false;
     _ = scan.expect(.l_paren) orelse return false;
@@ -237,6 +303,13 @@ pub fn parseSubmoduleContainer(self: anytype, units: *std.array_list.Managed(Pro
     const header_tokens = try self.tokensForIndex(self.index);
     var header_lp = LineParser.init(header_line, header_tokens);
     const submodule_header = try root_header.parseSubmoduleHeader(self.arena, &header_lp);
+    const parent_ancestry = blk: {
+        if (self.module_preludes.get(submodule_header.parent_name)) |parent_prelude| {
+            if (parent_prelude.ancestor_module_names.len != 0) break :blk parent_prelude.ancestor_module_names;
+        }
+        break :blk try root_accessibility.appendAncestor(self.arena, &.{}, submodule_header.parent_name);
+    };
+    const submodule_ancestry = try root_accessibility.appendAncestor(self.arena, parent_ancestry, submodule_header.name);
     validateSubmoduleNameAvailability(self.diag_bag, header_line, &self.module_preludes, submodule_header.name);
     self.index += 1;
 
@@ -286,6 +359,15 @@ pub fn parseSubmoduleContainer(self: anytype, units: *std.array_list.Managed(Pro
             self.index += 1;
             continue;
         };
+        if (enum_block.isEnumStart(line, tokens)) {
+            try enum_block.parse(self, &module_decls, &module_decl_sources, &module_param_ints);
+            continue;
+        }
+        if (enum_block.isEnumeratorStart(line, tokens)) {
+            enum_block.noteOrphanEnumerator(self.diag_bag, line);
+            self.index += 1;
+            continue;
+        }
         noteInvalidSubmoduleVisibility(self.diag_bag, line, tokens);
         var lp = LineParser.init(line, tokens);
         if (try root_prelude.tryParsePreludeUseImport(&lp, self.arena)) |use_import| {
@@ -345,12 +427,14 @@ pub fn parseSubmoduleContainer(self: anytype, units: *std.array_list.Managed(Pro
         stored_decls = merged.decls;
         stored_decl_sources = merged.decl_sources;
     }
-    stored_decls = try root_binding_owners.annotateDeclBindingOwners(self.arena, stored_decls, submodule_header.name, .module);
+    stored_decls = try root_binding_owners.annotateDeclOwners(self.arena, stored_decls, submodule_header.name, .module);
     stored_decl_sources = try root_prelude.annotateDeclSourcesOwner(self.arena, stored_decl_sources, submodule_header.name);
     try self.module_preludes.put(submodule_header.name, .{
         .decls = stored_decls,
         .decl_sources = stored_decl_sources,
+        .ancestor_module_names = submodule_ancestry,
     });
+    const stored_use_imports = try module_uses.toOwnedSlice();
     try units.append(.{
         .kind = .module,
         .name = submodule_header.name,
@@ -360,13 +444,14 @@ pub fn parseSubmoduleContainer(self: anytype, units: *std.array_list.Managed(Pro
         .args = &.{},
         .decls = @constCast(stored_decls),
         .decl_sources = @constCast(stored_decl_sources),
-        .use_imports = try module_uses.toOwnedSlice(),
+        .ancestor_module_names = submodule_ancestry,
+        .use_imports = stored_use_imports,
         .stmts = &.{},
         .expr_sources = &.{},
     });
 
     if (!saw_contains) {
-        noteMissingSubmoduleProcedure(self.diag_bag, header_line);
+        if (!declsContainModuleProcedureInterface(stored_decls)) noteMissingSubmoduleProcedure(self.diag_bag, header_line);
         if (self.isSubmoduleEndAt(self.index) or self.isStandaloneEndAt(self.index)) self.index += 1;
         return;
     }
@@ -397,6 +482,7 @@ pub fn parseSubmoduleContainer(self: anytype, units: *std.array_list.Managed(Pro
         const unit_header_line = self.lines[self.index];
         const parsing_internal = self.pending_owner_name != null;
         var unit = if (try parseInheritedModuleProcedureUnit(self, stored_decls)) |parsed| parsed else try self.parseProgramUnit();
+        unit.use_imports = try mergeUseImports(self.arena, stored_use_imports, unit.use_imports);
         const requires_interface = unit.is_module_procedure;
         if (!parsing_internal) {
             unit.is_module_procedure = true;
@@ -408,6 +494,7 @@ pub fn parseSubmoduleContainer(self: anytype, units: *std.array_list.Managed(Pro
                 unit = try root_prelude.prependDecls(self.arena, unit, stored_decls, stored_decl_sources);
             }
         }
+        unit.ancestor_module_names = submodule_ancestry;
         try units.append(unit);
         if (!parsing_internal and root_control.unitHasContains(unit)) {
             self.pending_owner_name = unit.name;
@@ -417,6 +504,13 @@ pub fn parseSubmoduleContainer(self: anytype, units: *std.array_list.Managed(Pro
             self.pending_owner_args = unit.args;
         }
     }
+}
+
+fn mergeUseImports(arena: std.mem.Allocator, inherited: []const ast.UseStmt, local: []const ast.UseStmt) ![]ast.UseStmt {
+    const merged = try arena.alloc(ast.UseStmt, inherited.len + local.len);
+    @memcpy(merged[0..inherited.len], inherited);
+    @memcpy(merged[inherited.len..], local);
+    return merged;
 }
 
 pub fn parseProgramUnit(self: anytype) !ProgramUnit {
@@ -557,6 +651,8 @@ fn programUnitHeaderFromInterfaceProcedure(
             .type_kind = type_spec.type_kind,
             .kind_selector = type_spec.kind_selector,
             .derived_type_name = type_spec.derived_type_name,
+            .derived_type_actuals = type_spec.derived_type_actuals,
+            .derived_type_actuals_present = type_spec.derived_type_actuals_present,
             .polymorphic = type_spec.polymorphic,
             .items = decl_items,
             .allocatable = false,
@@ -594,6 +690,7 @@ pub fn parseProgramUnitBody(
     var array_names = std.StringHashMap(array_info.ArrayInfo).init(self.arena);
     var pending_no_arg_check = std.StringHashMap(void).init(self.arena);
     var spec_part_open = true;
+    var implicit_part_closed = false;
     const implicit_program_recovery = header.kind == .program and std.mem.startsWith(u8, header.name, "__COL6FORGE_PROGRAM");
     var recovered_stmt_error = false;
     var saw_unexpected_end_recovery = false;
@@ -623,6 +720,12 @@ pub fn parseProgramUnitBody(
             }
         }
         if (!do_ctx.hasPending()) {
+            if (enum_block.isEndEnum(line, tokens)) {
+                enum_block.noteOrphanEndEnum(self.diag_bag, line, header.kind);
+                saw_program_unit_end = true;
+                self.index += 1;
+                break;
+            }
             if (stmt_lp.isKeywordSplit("CONTAINS")) {
                 try stmts.append(root_control.makeContainsStmt(line));
                 self.index += 1;
@@ -666,7 +769,23 @@ pub fn parseProgramUnitBody(
                 break;
             }
         }
+        if (enum_block.isEnumStart(line, tokens)) {
+            if (spec_part_open) {
+                implicit_part_closed = true;
+                try enum_block.parse(self, &decls, &decl_sources, &param_ints);
+            } else {
+                enum_block.noteUnexpectedEnum(self.diag_bag, line);
+                self.index += 1;
+            }
+            continue;
+        }
+        if (enum_block.isEnumeratorStart(line, tokens)) {
+            enum_block.noteOrphanEnumerator(self.diag_bag, line);
+            self.index += 1;
+            continue;
+        }
         if (spec_part_open and root_predicates.isDerivedTypeStartTokens(line, tokens)) {
+            implicit_part_closed = true;
             const decl_node = self.parseDerivedTypeDef() catch |err| {
                 if (err == error.DuplicateAbstractAttribute) return err;
                 root_diagnostics.setParseDiagnosticFromStream(self.diag_bag, line, stmt_lp, err);
@@ -677,6 +796,7 @@ pub fn parseProgramUnitBody(
             continue;
         }
         if (spec_part_open and root_predicates.isInterfaceStartTokens(line, tokens)) {
+            implicit_part_closed = true;
             const decl_node = self.parseInterfaceBlock() catch |err| {
                 root_diagnostics.setParseDiagnosticFromStream(self.diag_bag, line, stmt_lp, err);
                 return err;
@@ -685,11 +805,25 @@ pub fn parseProgramUnitBody(
             try decl_sources.append(root_diagnostics.sourceFromLine(line));
             continue;
         }
-        if ((spec_part_open or do_ctx.isInsideBlock()) and decl.isDeclarationStart(stmt_lp)) {
+        if ((spec_part_open or do_ctx.isInsideBlock()) and
+            decl.isDeclarationStart(stmt_lp) and
+            !lineLooksLikeStatementFunction(stmt_lp))
+        {
             var decl_node = decl.parseDecl(&stmt_lp, self.arena) catch |err| {
                 root_diagnostics.setParseDiagnosticFromStream(self.diag_bag, line, stmt_lp, err);
                 return err;
             };
+            if (decl_node == .implicit and implicit_part_closed) {
+                self.diag_bag.set(
+                    line.span.start_line,
+                    if (line.segments.len > 0) line.segments[0].column else 1,
+                    catalog.parser.unexpected_token.code,
+                    "IMPLICIT statement cannot follow a data declaration statement",
+                    line.text,
+                );
+                return error.UnexpectedToken;
+            }
+            if (decl_node != .implicit and decl_node != .import) implicit_part_closed = true;
             if (do_ctx.isInsideBlock() and saveDeclSpecifiesCommonBlock(decl_node)) {
                 self.diag_bag.set(
                     line.span.start_line,
@@ -777,6 +911,8 @@ pub fn parseProgramUnitBody(
         );
     }
 
+    const stored_stmts = try stmts.toOwnedSlice();
+
     var unit = ProgramUnit{
         .kind = header.kind,
         .name = header.name,
@@ -792,7 +928,8 @@ pub fn parseProgramUnitBody(
         .alt_return_dummy_count = header.alt_return_dummy_count,
         .decls = try decls.toOwnedSlice(),
         .decl_sources = try decl_sources.toOwnedSlice(),
-        .stmts = try stmts.toOwnedSlice(),
+        .use_imports = try root_prelude.collectUseImports(self.arena, stored_stmts),
+        .stmts = stored_stmts,
         .expr_sources = try self.expr_capture.sliceFrom(expr_mark),
     };
     unit = try self.importUsedModulePreludes(unit);
@@ -808,26 +945,15 @@ fn saveDeclSpecifiesCommonBlock(decl_node: Decl) bool {
 }
 
 pub fn importUsedModulePreludes(self: anytype, unit: ProgramUnit) !ProgramUnit {
-    var imported = unit;
-    var seen = std.StringHashMap(void).init(self.arena);
-    for (unit.stmts) |stmt_node| {
-        if (stmt_node.node != .use_stmt) continue;
-        const use_stmt = stmt_node.node.use_stmt;
-        const prelude = try root_prelude.lookupPreludeOrBuiltin(self.arena, use_stmt.module_name, &self.module_preludes) orelse continue;
-        if (!use_stmt.has_only and use_stmt.only_items.len == 0) {
-            if (seen.contains(use_stmt.module_name)) continue;
-            imported = try root_prelude.prependDecls(self.arena, imported, prelude.decls, prelude.decl_sources);
-            try seen.put(use_stmt.module_name, {});
-            continue;
-        }
-        const selected = if (use_stmt.has_only)
-            try root_prelude.selectPreludeDecls(self.arena, prelude, use_stmt, self.diag_bag)
-        else
-            try root_prelude.importPreludeDecls(self.arena, &.{}, &.{}, &.{use_stmt}, &self.module_preludes, self.diag_bag);
-        if (selected.decls.len == 0) continue;
-        imported = try root_prelude.prependDecls(self.arena, imported, selected.decls, selected.decl_sources);
-    }
-    return imported;
+    const selected = try root_prelude.importPreludeDecls(
+        self.arena,
+        &.{},
+        &.{},
+        unit.use_imports,
+        &self.module_preludes,
+        self.diag_bag,
+    );
+    return root_prelude.prependDecls(self.arena, unit, selected.decls, selected.decl_sources);
 }
 
 pub fn moduleHeaderName(self: anytype, line_index: usize) ![]const u8 {
@@ -839,157 +965,5 @@ pub fn moduleHeaderName(self: anytype, line_index: usize) ![]const u8 {
 }
 
 pub fn parseInterfaceBlock(self: anytype) anyerror!Decl {
-    if (self.index >= self.lines.len) return error.UnexpectedEOF;
-    const header_line = self.lines[self.index];
-    const header_tokens = try self.tokensForIndex(self.index);
-    var lp = LineParser.init(header_line, header_tokens);
-    const is_abstract = lp.consumeKeyword("ABSTRACT");
-    if (!lp.consumeKeyword("INTERFACE")) return error.UnexpectedToken;
-    var invalid_named_abstract = false;
-    if (is_abstract) {
-        var lookahead = lp;
-        if (stmt.action_stmt.consumeDoubleColon(&lookahead)) {
-            invalid_named_abstract = true;
-            _ = lookahead.readName(self.arena);
-            lp = lookahead;
-        }
-    }
-    const interface_name = if (invalid_named_abstract) null else try root_interface.parseInterfaceGenericName(self.arena, &lp);
-    self.index += 1;
-    var module_procedures = std.array_list.Managed([]const u8).init(self.arena);
-    var module_procedure_sources = std.array_list.Managed(DeclSource).init(self.arena);
-    var specific_procedures = std.array_list.Managed([]const u8).init(self.arena);
-    var specific_procedure_sources = std.array_list.Managed(DeclSource).init(self.arena);
-    var procedures = std.array_list.Managed([]const u8).init(self.arena);
-    var procedure_sources = std.array_list.Managed(DeclSource).init(self.arena);
-    var procedure_headers = std.array_list.Managed(ast.InterfaceProcedure).init(self.arena);
-    var deferred_error: ?anyerror = null;
-
-    while (self.index < self.lines.len) {
-        const line = self.lines[self.index];
-        root_diagnostics.noteFallbackForLine(self.diag_bag, line);
-        const tokens = try self.tokensForIndex(self.index);
-        switch (try root_interface.classifyInterfaceEnd(self.arena, line, tokens, interface_name)) {
-            .valid => {
-                if (invalid_named_abstract) {
-                    self.diag_bag.set(
-                        header_line.span.start_line,
-                        1,
-                        catalog.parser.unexpected_token.code,
-                        "Syntax error in ABSTRACT INTERFACE statement",
-                        header_line.text,
-                    );
-                    self.diag_bag.set(
-                        line.span.start_line,
-                        1,
-                        catalog.parser.unexpected_token.code,
-                        "Expecting END MODULE statement",
-                        line.text,
-                    );
-                }
-                self.index += 1;
-                if (deferred_error) |err| return err;
-                return .{ .interface_block = .{
-                    .abstract = is_abstract,
-                    .name = interface_name,
-                    .module_procedures = try module_procedures.toOwnedSlice(),
-                    .module_procedure_sources = try module_procedure_sources.toOwnedSlice(),
-                    .specific_procedures = try specific_procedures.toOwnedSlice(),
-                    .specific_procedure_sources = try specific_procedure_sources.toOwnedSlice(),
-                    .procedures = try procedures.toOwnedSlice(),
-                    .procedure_sources = try procedure_sources.toOwnedSlice(),
-                    .procedure_headers = try procedure_headers.toOwnedSlice(),
-                } };
-            },
-            .invalid_end_interface => {
-                root_interface.noteInvalidInterfaceEnd(self.diag_bag, line, interface_name);
-                self.index += 1;
-                continue;
-            },
-            .other_end_stmt => {
-                root_interface.noteMissingInterfaceEnd(self.diag_bag, line);
-                self.index += 1;
-                continue;
-            },
-            .none => {},
-        }
-        var body_lp = LineParser.init(line, tokens);
-        if (body_lp.consumeKeyword("MODULE") and body_lp.consumeKeyword("PROCEDURE")) {
-            _ = stmt.action_stmt.consumeDoubleColon(&body_lp);
-            while (true) {
-                const procedure_name = body_lp.readName(self.arena) orelse return error.MissingName;
-                try module_procedures.append(procedure_name);
-                try module_procedure_sources.append(.{
-                    .line = line.span.start_line,
-                    .column = 1,
-                    .text = line.text,
-                });
-                if (!body_lp.consume(.comma)) break;
-            }
-        } else if (body_lp.consumeKeyword("PROCEDURE")) {
-            _ = stmt.action_stmt.consumeDoubleColon(&body_lp);
-            while (true) {
-                const procedure_name = body_lp.readName(self.arena) orelse return error.MissingName;
-                try specific_procedures.append(procedure_name);
-                try specific_procedure_sources.append(.{
-                    .line = line.span.start_line,
-                    .column = 1,
-                    .text = line.text,
-                });
-                if (!body_lp.consume(.comma)) break;
-            }
-        } else if (root_interface.consumeUnexpectedInterfaceStart(self.diag_bag, line, &body_lp)) {
-        } else if (root_interface.consumeUnexpectedAttributeDeclaration(self.diag_bag, line, &body_lp)) {
-            deferred_error = error.UnexpectedToken;
-        } else {
-            var block_data_counter: usize = 0;
-            const line_has_module_prefix = lineHasModuleProcedurePrefix(line, tokens);
-            const header = root_header.parseProgramUnitHeader(self.arena, &body_lp, &block_data_counter) catch |err| blk: {
-                if (err == error.UnexpectedToken and bind_recovery.isBindCProcedureHeaderMissingParens(line, tokens)) {
-                    self.diag_bag.set(
-                        line.span.start_line,
-                        if (line.segments.len > 0) line.segments[0].column else 1,
-                        catalog.parser.unexpected_token.code,
-                        "Missing required parentheses",
-                        line.text,
-                    );
-                    deferred_error = error.UnexpectedToken;
-                }
-                break :blk null;
-            };
-            if (header != null) {
-                if (bind_recovery.isBindCProcedureHeaderMissingParens(line, tokens)) {
-                    self.diag_bag.set(
-                        line.span.start_line,
-                        if (line.segments.len > 0) line.segments[0].column else 1,
-                        catalog.parser.unexpected_token.code,
-                        "Missing required parentheses",
-                        line.text,
-                    );
-                    deferred_error = error.UnexpectedToken;
-                    self.index += 1;
-                    continue;
-                }
-                const body_start_index = self.index + 1;
-                const expr_mark = self.expr_capture.mark();
-                self.index += 1;
-                const proc_unit = try self.parseProgramUnitBody(header.?, true, line, expr_mark);
-                const proc_source = root_diagnostics.sourceFromLine(line);
-                const end_line = self.lines[self.index - 1];
-                noteInvalidModuleProcedureInterfaceBodyLines(self, line_has_module_prefix, body_start_index, self.index - 1);
-                noteInvalidModuleProcedureInterfaceBodyDecls(self.diag_bag, proc_unit);
-                try procedures.append(proc_unit.name);
-                try procedure_sources.append(proc_source);
-                try procedure_headers.append(root_interface.interfaceProcedureFromUnit(proc_unit, proc_source, .{
-                    .line = end_line.span.start_line,
-                    .column = 1,
-                    .text = end_line.text,
-                }));
-                continue;
-            }
-        }
-        self.index += 1;
-    }
-    root_interface.noteUnexpectedInterfaceEof(self.diag_bag, self.lines[self.lines.len - 1]);
-    return error.UnexpectedEOF;
+    return interface_block.parseInterfaceBlock(self);
 }

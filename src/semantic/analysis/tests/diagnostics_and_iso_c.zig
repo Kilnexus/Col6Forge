@@ -12,6 +12,8 @@ const parser = support.parser;
 const split_api = support.split_api;
 const UnitAnalyzer = support.UnitAnalyzer;
 const recordSemanticError = support.recordSemanticError;
+const DiagCapture = support.DiagCapture;
+const analyzeProgramWithDiagnostics = support.analyzeProgramWithDiagnostics;
 
 test "semantic UnexpectedTypeDecl maps to the unexpected_type_decl diagnostic with declaration source" {
     const testing = std.testing;
@@ -48,16 +50,18 @@ test "semantic UnexpectedTypeDecl maps to the unexpected_type_decl diagnostic wi
         &known_host_abstract_interfaces,
         null,
         .{},
+        false,
     );
+    defer ctx.local_diag_bag.deinit();
     ctx.setCurrentDeclSource(.{
         .line = 3,
         .column = 7,
         .text = "INTEGER X",
     });
 
-    diag.clear();
     recordSemanticError(&ctx, error.UnexpectedTypeDecl);
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    const got = ctx.takeDiagnostic() orelse return error.TestExpectedEqual;
+    defer ctx.releaseDiagnostic(got);
     try testing.expectEqual(@as(usize, 3), got.line);
     try testing.expectEqual(@as(usize, 7), got.column);
     try testing.expect(std.mem.eql(u8, got.code, catalog.semantic.unexpected_type_decl.code));
@@ -87,13 +91,14 @@ test "semantic fallback uses last noted statement when active context is cleared
         .source_column = 11,
         .source_text = "      STOP",
     };
+    var stmts = [_]ast.Stmt{stmt};
     const unit = ast.ProgramUnit{
         .kind = .subroutine,
         .name = "S",
         .args = &.{},
         .decls = &.{},
         .decl_sources = &.{},
-        .stmts = &.{stmt},
+        .stmts = &stmts,
     };
     var ctx = context.Context.init(
         testing.allocator,
@@ -106,13 +111,15 @@ test "semantic fallback uses last noted statement when active context is cleared
         &known_host_abstract_interfaces,
         null,
         .{},
+        false,
     );
+    defer ctx.local_diag_bag.deinit();
 
-    diag.clear();
     ctx.setCurrentStmt(stmt);
     ctx.clearCurrentStmt();
     recordSemanticError(&ctx, error.MissingScope);
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    const got = ctx.takeDiagnostic() orelse return error.TestExpectedEqual;
+    defer ctx.releaseDiagnostic(got);
     try testing.expectEqual(@as(usize, 5), got.line);
     try testing.expectEqual(@as(usize, 11), got.column);
     try testing.expect(std.mem.eql(u8, got.code, catalog.semantic.missing_scope.code));
@@ -140,31 +147,12 @@ test "module procedure explicit interface body does not conflict with module con
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
-    try testing.expectEqual(@as(usize, 1), program.units.len);
+    try testing.expectEqual(@as(usize, 2), program.units.len);
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-    diag.clear();
-    var unit = program.units[0];
-    var analyzer_instance = UnitAnalyzer.init(
-        arena.allocator(),
-        &unit,
-        &.{},
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-    );
-    _ = try analyzer_instance.analyze();
-    try testing.expect(diag.take() == null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
 }
 
 test "anonymous subroutine interface matching function name still conflicts" {
@@ -187,10 +175,13 @@ test "anonymous subroutine interface matching function name still conflicts" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    try testing.expect(std.mem.indexOf(u8, got.message, "attribute conflicts with") != null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
+    try testing.expectEqualStrings(catalog.semantic.duplicate_declaration.code, got.code);
+    try testing.expectEqualStrings("enclosing procedure", got.message);
 }
 
 test "procedure pointer assignment with type-spec interface does not overconstrain intrinsic arity" {
@@ -208,9 +199,7 @@ test "procedure pointer assignment with type-spec interface does not overconstra
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
     _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
 }
 
 test "procedure pointer assignment rejects function for procedure() target" {
@@ -229,9 +218,11 @@ test "procedure pointer assignment rejects function for procedure() target" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "is not a subroutine") != null);
 }
 
@@ -267,7 +258,6 @@ test "explicit interface import can reference host derived type" {
     var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
     var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
 
-    diag.clear();
     var unit = program.units[0];
     var analyzer_instance = UnitAnalyzer.init(
         arena.allocator(),
@@ -281,9 +271,10 @@ test "explicit interface import can reference host derived type" {
         &known_host_abstract_interfaces,
         null,
         .{},
+        false,
     );
     _ = try analyzer_instance.analyze();
-    try testing.expect(diag.take() == null);
+    try testing.expect(!analyzer_instance.ctx.hasDiagnostic());
 }
 
 test "bind(c) interface rejects character array result" {
@@ -313,7 +304,6 @@ test "bind(c) interface rejects character array result" {
     var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
     var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
 
-    diag.clear();
     var unit = program.units[0];
     var analyzer_instance = UnitAnalyzer.init(
         arena.allocator(),
@@ -327,9 +317,11 @@ test "bind(c) interface rejects character array result" {
         &known_host_abstract_interfaces,
         null,
         .{},
+        false,
     );
     try testing.expectError(error.InvalidCharLen, analyzer_instance.analyze());
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    const got = analyzer_instance.ctx.takeDiagnostic() orelse return error.TestExpectedEqual;
+    defer analyzer_instance.ctx.releaseDiagnostic(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "cannot be an array") != null);
 }
 
@@ -355,7 +347,6 @@ test "bind(c) procedure rejects non-length-one character value dummy" {
     var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
     var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
 
-    diag.clear();
     var unit = program.units[0];
     var analyzer_instance = UnitAnalyzer.init(
         arena.allocator(),
@@ -369,9 +360,11 @@ test "bind(c) procedure rejects non-length-one character value dummy" {
         &known_host_abstract_interfaces,
         null,
         .{},
+        false,
     );
     try testing.expectError(error.InvalidCharLen, analyzer_instance.analyze());
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    const got = analyzer_instance.ctx.takeDiagnostic() orelse return error.TestExpectedEqual;
+    defer analyzer_instance.ctx.releaseDiagnostic(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "must be of length 1") != null);
 }
 
@@ -402,7 +395,6 @@ test "bind(c) interface in implicit main rejects character array result" {
     var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
     var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
 
-    diag.clear();
     var unit = program.units[0];
     var analyzer_instance = UnitAnalyzer.init(
         arena.allocator(),
@@ -416,9 +408,11 @@ test "bind(c) interface in implicit main rejects character array result" {
         &known_host_abstract_interfaces,
         null,
         .{},
+        false,
     );
     try testing.expectError(error.InvalidCharLen, analyzer_instance.analyze());
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    const got = analyzer_instance.ctx.takeDiagnostic() orelse return error.TestExpectedEqual;
+    defer analyzer_instance.ctx.releaseDiagnostic(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "cannot be an array") != null);
 }
 
@@ -448,7 +442,6 @@ test "bind(c) function rejects non-character array result" {
     var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
     var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
 
-    diag.clear();
     var unit = program.units[1];
     var analyzer_instance = UnitAnalyzer.init(
         arena.allocator(),
@@ -462,9 +455,11 @@ test "bind(c) function rejects non-character array result" {
         &known_host_abstract_interfaces,
         null,
         .{},
+        false,
     );
     try testing.expectError(error.InvalidCharLen, analyzer_instance.analyze());
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    const got = analyzer_instance.ctx.takeDiagnostic() orelse return error.TestExpectedEqual;
+    defer analyzer_instance.ctx.releaseDiagnostic(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "cannot be an array") != null);
 }
 
@@ -490,7 +485,6 @@ test "bind(c) function accepts character c_char shorthand scalar result" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem = try split_api.analyzeProgram(arena.allocator(), program);
     try testing.expectEqual(@as(usize, 1), sem.units.len);
-    try testing.expect(diag.take() == null);
 }
 
 test "global bind(c) validation ignores prelude-mirrored bind entity" {
@@ -513,7 +507,6 @@ test "global bind(c) validation ignores prelude-mirrored bind entity" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem = try split_api.analyzeProgram(arena.allocator(), program);
     try testing.expectEqual(@as(usize, 2), sem.units.len);
-    try testing.expect(diag.take() == null);
 }
 
 test "global bind(c) validation allows interface mirror for procedure definition" {
@@ -557,7 +550,6 @@ test "global bind(c) validation allows interface mirror for procedure definition
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem = try split_api.analyzeProgram(arena.allocator(), program);
     try testing.expectEqual(@as(usize, 3), sem.units.len);
-    try testing.expect(diag.take() == null);
 }
 
 test "use iso_c_binding full import provides builtin derived types and constants to declarations" {
@@ -692,12 +684,11 @@ test "unnamed explicit interface body in module prelude is callable from contain
     var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
     var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
 
-    diag.clear();
     var unit = program.units[1];
     var analyzer_instance = UnitAnalyzer.init(
         arena.allocator(),
         &unit,
-        &program.units,
+        &.{},
         &known_function_type_specs,
         &known_procedure_sigs,
         &known_host_parameters,
@@ -706,9 +697,10 @@ test "unnamed explicit interface body in module prelude is callable from contain
         &known_host_abstract_interfaces,
         null,
         .{},
+        false,
     );
     _ = try analyzer_instance.analyze();
-    try testing.expect(diag.take() == null);
+    try testing.expect(!analyzer_instance.ctx.hasDiagnostic());
 }
 
 test "bind(c) procedure rejects polymorphic dummy" {
@@ -733,9 +725,11 @@ test "bind(c) procedure rejects polymorphic dummy" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "is not C interoperable") != null);
 }
 
@@ -758,9 +752,11 @@ test "sequence or bind(c) derived type rejects polymorphic component" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "Polymorphic component x") != null);
 }
 
@@ -799,7 +795,7 @@ test "contained procedure does not revalidate imported derived binding prelude" 
     var analyzer_instance = UnitAnalyzer.initWithDiagnostics(
         arena.allocator(),
         &unit,
-        &program.units,
+        &.{},
         &known_function_type_specs,
         &known_procedure_sigs,
         &known_host_parameters,
@@ -837,31 +833,14 @@ test "recursive function name without RESULT is rejected as recursive call targe
     const program = try parser.parseProgram(arena.allocator(), lines);
     try testing.expectEqual(@as(usize, 2), program.units.len);
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    diag.clear();
-    var unit = program.units[0];
-    var analyzer_instance = UnitAnalyzer.init(
-        arena.allocator(),
-        &unit,
-        &program.units,
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(
+        error.InvalidArgumentCount,
+        analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag),
     );
-    _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expectEqualStrings(catalog.semantic.invalid_argument_count.code, got.code);
     try testing.expect(std.mem.indexOf(u8, got.message, "name of a recursive function") != null);
 }

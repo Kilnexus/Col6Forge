@@ -102,6 +102,21 @@ pub const TokenStream = struct {
         self.index += count;
         return true;
     }
+
+    pub fn isKeywordPrefix(self: TokenStream, text: []const u8) bool {
+        const tok = self.peek() orelse return false;
+        if (tok.kind != .identifier) return false;
+        const token_text = self.tokenText(tok);
+        return token_text.len > text.len and std.ascii.startsWithIgnoreCase(token_text, text);
+    }
+
+    pub fn consumeKeywordPrefix(self: *TokenStream, text: []const u8) bool {
+        if (!self.isKeywordPrefix(text)) return false;
+        self.tokens[self.index].start += text.len;
+        self.tokens[self.index].column += text.len;
+        self.tokens[self.index].range.start.column += text.len;
+        return true;
+    }
 };
 
 pub const LineParser = TokenStream;

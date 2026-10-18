@@ -14,6 +14,10 @@ pub const pipeline = struct {
     pub const generic = ErrorInfo{ .code = "CF0000", .message = "unclassified pipeline failure" };
     pub const input_not_found = ErrorInfo{ .code = "CF0001", .message = "input file not found" };
     pub const normalize_failed = ErrorInfo{ .code = "CF0002", .message = "failed to normalize source form" };
+    pub const include_cycle = ErrorInfo{ .code = "CF0003", .message = "cyclic INCLUDE dependency" };
+    pub const include_depth_exceeded = ErrorInfo{ .code = "CF0004", .message = "INCLUDE nesting exceeds pipeline limit" };
+    pub const include_expansion_too_large = ErrorInfo{ .code = "CF0005", .message = "expanded INCLUDE content exceeds pipeline limit" };
+    pub const include_not_found = ErrorInfo{ .code = "CF0006", .message = "INCLUDE file not found" };
 };
 
 pub const lexer = struct {
@@ -225,6 +229,9 @@ pub const codegen = struct {
     pub const non_constant_character_length = ErrorInfo{ .code = "CF4135", .message = "non-constant CHARACTER length in storage-backed lowering path" };
     pub const implied_do_expansion_too_large = ErrorInfo{ .code = "CF4136", .message = "implied DO expansion exceeds compilation limit" };
     pub const substring_exceeds_string_length = ErrorInfo{ .code = "CF4137", .message = "substring bound exceeds the string length" };
+    pub const select_type_unsupported = ErrorInfo{ .code = "CF4138", .message = "SELECT TYPE requires run-time type dispatch, which is not implemented" };
+    pub const select_rank_unsupported = ErrorInfo{ .code = "CF4139", .message = "SELECT RANK requires run-time rank dispatch, which is not implemented" };
+    pub const associate_not_lowered = ErrorInfo{ .code = "CF4140", .message = "ASSOCIATE block reached code generation without being lowered" };
     pub const generic = ErrorInfo{ .code = "CF4199", .message = "code generation failed" };
 };
 
@@ -331,6 +338,9 @@ pub fn codegenInfoFor(err: anyerror) ErrorInfo {
         error.EmitLimitExceeded => codegen.emit_limit_exceeded,
         error.UnexpectedToken => codegen.unexpected_token,
         error.MissingRecordNumber => codegen.missing_record_number,
+        error.SelectTypeUnsupported, error.OrphanSelectTypeClause => codegen.select_type_unsupported,
+        error.SelectRankUnsupported => codegen.select_rank_unsupported,
+        error.AssociateNotLowered => codegen.associate_not_lowered,
         else => codegen.generic,
     };
 }
@@ -339,6 +349,10 @@ pub const doc_entries = [_]DocEntry{
     doc(pipeline.generic, "pipeline"),
     doc(pipeline.input_not_found, "pipeline"),
     doc(pipeline.normalize_failed, "pipeline"),
+    doc(pipeline.include_cycle, "pipeline"),
+    doc(pipeline.include_depth_exceeded, "pipeline"),
+    doc(pipeline.include_expansion_too_large, "pipeline"),
+    doc(pipeline.include_not_found, "pipeline"),
     doc(lexer.unexpected_character, "lexer"),
     doc(lexer.invalid_hollerith, "lexer"),
     doc(lexer.hollerith_length_overflow, "lexer"),
@@ -537,6 +551,9 @@ pub const doc_entries = [_]DocEntry{
     doc(codegen.non_constant_character_length, "codegen"),
     doc(codegen.implied_do_expansion_too_large, "codegen"),
     doc(codegen.substring_exceeds_string_length, "codegen"),
+    doc(codegen.select_type_unsupported, "codegen"),
+    doc(codegen.select_rank_unsupported, "codegen"),
+    doc(codegen.associate_not_lowered, "codegen"),
     doc(codegen.generic, "codegen"),
 };
 
@@ -577,6 +594,6 @@ fn verifyDocEntries() void {
 }
 
 comptime {
-    @setEvalBranchQuota(100000);
+    @setEvalBranchQuota(1_000_000);
     verifyDocEntries();
 }

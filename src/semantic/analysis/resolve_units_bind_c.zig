@@ -5,6 +5,37 @@ const context = @import("context.zig");
 const interface_bind_c = @import("resolve_specs/interfaces_bind_c.zig");
 const symbols_mod = @import("resolve_symbols.zig");
 
+pub fn validateBindCProcedureAttributes(ctx: *context.Context) !void {
+    if (!ctx.unit.bind_c) return;
+    const source = ctx.unit.source;
+    if (ctx.unit.alt_return_dummy_count != 0) {
+        ctx.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.duplicate_declaration.code,
+            "Alternate return dummy argument is not permitted in a BIND(C) procedure",
+            source.text,
+        );
+        return error.DuplicateDeclaration;
+    }
+    if (!ctx.unit.elemental) return;
+    ctx.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.duplicate_declaration.code,
+        "BIND(C) attribute conflicts with ELEMENTAL",
+        source.text,
+    );
+    ctx.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.parser.unexpected_token.code,
+        "Expecting END PROGRAM statement",
+        source.text,
+    );
+    return error.DuplicateDeclaration;
+}
+
 pub fn validateBindCCharacters(ctx: *context.Context) !void {
     if (!ctx.unit.bind_c) return;
     if (ctx.unit.kind != .subroutine and ctx.unit.kind != .function) return;

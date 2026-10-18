@@ -4,6 +4,7 @@ const procedure_pass = @import("../../../../common/procedure_pass.zig");
 const context = @import("../../context.zig");
 const symbols = @import("../../../symbol/mod.zig");
 const symbols_mod = @import("../../resolve_symbols.zig");
+const generic_interface_ambiguity = @import("../../generic_interface_ambiguity.zig");
 const binding_search = @import("../../type_bound_binding_search.zig");
 const procedure_interfaces = @import("../../check_statements/procedure_interfaces.zig");
 const diagnostics = @import("diagnostics.zig");
@@ -279,7 +280,14 @@ fn validateGenericBindingAmbiguity(
     while (i < specifics.items.len) : (i += 1) {
         var j: usize = i + 1;
         while (j < specifics.items.len) : (j += 1) {
-            if (!genericBindingSpecificAmbiguous(specifics.items[i], specifics.items[j])) continue;
+            if (!generic_interface_ambiguity.typeBoundGenericSpecificAmbiguousInInterface(
+                self,
+                current_family[0].name,
+                specifics.items[i].sig,
+                specifics.items[j].sig,
+                specifics.items[i].pass_idx,
+                specifics.items[j].pass_idx,
+            )) continue;
             const related = [_]ast.DeclSource{ specifics.items[i].source, specifics.items[j].source };
             setBindingDiagnosticWithRelated(self, current_family[0], "are ambiguous", related[0..], "conflicting generic binding specific here");
             return error.DuplicateDeclaration;
@@ -288,14 +296,7 @@ fn validateGenericBindingAmbiguity(
     return null;
 }
 
-pub fn bindingInterfaceIsGeneric(self: *context.Context, iface_name: []const u8) bool {
-    for (self.unit.decls) |decl| {
-        if (decl != .interface_block) continue;
-        const generic_name = decl.interface_block.name orelse continue;
-        if (std.ascii.eqlIgnoreCase(generic_name, iface_name)) return true;
-    }
-    return false;
-}
+pub const bindingInterfaceIsGeneric = procedure_interfaces.hasVisibleGenericInterface;
 
 pub fn bindingInterfaceIsStatementFunction(self: *context.Context, iface_name: []const u8) bool {
     for (self.unit.stmts) |stmt| {
@@ -570,6 +571,11 @@ fn validateOverridingDummyArguments(
             setBindingDiagnostic(self, binding, message);
             return error.DuplicateDeclaration;
         }
+        if (parent_arg.intent != child_arg.intent) {
+            const message = std.fmt.allocPrint(self.arena, "INTENT mismatch in argument '{s}'", .{parent_arg.name}) catch "INTENT mismatch in argument";
+            setBindingDiagnostic(self, binding, message);
+            return error.DuplicateDeclaration;
+        }
     }
     return null;
 }
@@ -677,16 +683,7 @@ fn genericBindingTargetSpecific(
             .source = target.source,
         };
     }
-    if (findAncestorBindingByName(self, derived.parent_name, target_name)) |target| {
-        if (target.is_generic) return null;
-        const sig = bindingInfoReferenceSig(self, target) orelse return null;
-        return .{
-            .sig = sig,
-            .pass_idx = if (target.nopass) null else procedure_pass.procedurePassArgIndex(sig.args, target.pass_name),
-            .source = target.source,
-        };
-    }
-    return null;
+    return ancestorGenericBindingSpecific(self, derived.parent_name, target_name);
 }
 
 fn genericBindingInfoTargetSpecific(
@@ -695,25 +692,30 @@ fn genericBindingInfoTargetSpecific(
     binding: context.Context.DerivedTypeInfo.BindingInfo,
 ) ?GenericBindingSpecific {
     const target_name = binding.implementation_name orelse return null;
-    if (findResolvedBindingByName(derived.bindings, target_name)) |target| {
-        if (target.is_generic) return null;
-        const sig = bindingInfoReferenceSig(self, target) orelse return null;
-        return .{
-            .sig = sig,
-            .pass_idx = if (target.nopass) null else procedure_pass.procedurePassArgIndex(sig.args, target.pass_name),
-            .source = target.source,
-        };
-    }
-    if (findAncestorBindingByName(self, derived.parent_name, target_name)) |target| {
-        if (target.is_generic) return null;
-        const sig = bindingInfoReferenceSig(self, target) orelse return null;
-        return .{
-            .sig = sig,
-            .pass_idx = if (target.nopass) null else procedure_pass.procedurePassArgIndex(sig.args, target.pass_name),
-            .source = target.source,
-        };
-    }
-    return null;
+    const target = findResolvedBindingByName(derived.bindings, target_name) orelse
+        return ancestorGenericBindingSpecific(self, derived.parent_name, target_name);
+    if (target.is_generic) return null;
+    const sig = bindingInfoReferenceSig(self, target) orelse return null;
+    return .{
+        .sig = sig,
+        .pass_idx = if (target.nopass) null else procedure_pass.procedurePassArgIndex(sig.args, target.pass_name),
+        .source = target.source,
+    };
+}
+
+fn ancestorGenericBindingSpecific(
+    self: *context.Context,
+    parent_name: ?[]const u8,
+    target_name: []const u8,
+) ?GenericBindingSpecific {
+    const target = findAncestorBindingByName(self, parent_name, target_name) orelse return null;
+    if (target.is_generic) return null;
+    const sig = bindingInfoReferenceSig(self, target) orelse return null;
+    return .{
+        .sig = sig,
+        .pass_idx = if (target.nopass) null else procedure_pass.procedurePassArgIndex(sig.args, target.pass_name),
+        .source = target.source,
+    };
 }
 
 fn lookupQualifiedProcedureSig(
@@ -841,54 +843,6 @@ fn collectAncestorGenericBindingSpecifics(
         }
         current_name = derived.parent_name;
     }
-}
-
-fn genericBindingSpecificAmbiguous(a: GenericBindingSpecific, b: GenericBindingSpecific) bool {
-    if (a.sig.kind != b.sig.kind) return false;
-    if (genericBindingRequiredArgCount(a) != genericBindingRequiredArgCount(b)) return false;
-
-    var a_idx: usize = 0;
-    var b_idx: usize = 0;
-    while (true) {
-        while (genericBindingShouldSkipArg(a, a_idx)) : (a_idx += 1) {}
-        while (genericBindingShouldSkipArg(b, b_idx)) : (b_idx += 1) {}
-        if (a_idx >= a.sig.args.len or b_idx >= b.sig.args.len) {
-            return a_idx >= a.sig.args.len and b_idx >= b.sig.args.len;
-        }
-        if (!genericBindingArgEquivalent(a.sig.args[a_idx], b.sig.args[b_idx])) return false;
-        a_idx += 1;
-        b_idx += 1;
-    }
-}
-
-fn genericBindingRequiredArgCount(specific: GenericBindingSpecific) usize {
-    var count: usize = 0;
-    for (specific.sig.args, 0..) |arg, idx| {
-        if (specific.pass_idx != null and idx == specific.pass_idx.?) continue;
-        if (!arg.optional) count += 1;
-    }
-    return count;
-}
-
-fn genericBindingShouldSkipArg(specific: GenericBindingSpecific, idx: usize) bool {
-    if (idx >= specific.sig.args.len) return false;
-    if (specific.pass_idx != null and idx == specific.pass_idx.?) return true;
-    return specific.sig.args[idx].optional;
-}
-
-fn genericBindingArgEquivalent(a: context.Context.ProcedureSig.ArgSig, b: context.Context.ProcedureSig.ArgSig) bool {
-    if (a.is_procedure or b.is_procedure) return a.is_procedure and b.is_procedure;
-    if (a.rank != b.rank) return false;
-    if (a.pointer != b.pointer) return false;
-    if (a.allocatable != b.allocatable) return false;
-    if (a.type_spec.lowered_kind != b.type_spec.lowered_kind) return false;
-    if (a.type_spec.lowered_kind == .derived) {
-        if (a.type_spec.derived_type_name == null or b.type_spec.derived_type_name == null) {
-            return a.type_spec.derived_type_name == null and b.type_spec.derived_type_name == null;
-        }
-        return std.ascii.eqlIgnoreCase(a.type_spec.derived_type_name.?, b.type_spec.derived_type_name.?);
-    }
-    return true;
 }
 
 fn findResolvedBindingByName(

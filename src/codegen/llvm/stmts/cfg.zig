@@ -50,7 +50,7 @@ pub fn buildLocalBlocks(ctx: *Context, stmts: []Stmt, prefix: []const u8) !Local
                     if (ctx.label_map.get(canonical)) |existing| break :blk_name existing;
                 }
                 const allocated = try std.fmt.allocPrint(ctx.allocator, "L{s}", .{label});
-                errdefer ctx.allocator.free(allocated);
+                try ctx.ownLabelName(allocated);
                 try ctx.label_map.put(label, allocated);
                 if (!std.mem.eql(u8, canonical, label) and !ctx.label_map.contains(canonical)) {
                     try ctx.label_map.put(canonical, allocated);
@@ -111,15 +111,6 @@ pub fn resolveLabel(ctx: *Context, local_map: ?*const std.StringHashMap([]const 
         if (map.get(label)) |name| return name;
         if (!std.mem.eql(u8, canonical, label)) {
             if (map.get(canonical)) |name| return name;
-        }
-    }
-    return null;
-}
-
-pub fn findLabelIndex(stmts: []Stmt, label: []const u8) ?usize {
-    for (stmts, 0..) |stmt, idx| {
-        if (stmt.label) |stmt_label| {
-            if (std.mem.eql(u8, stmt_label, label)) return idx;
         }
     }
     return null;

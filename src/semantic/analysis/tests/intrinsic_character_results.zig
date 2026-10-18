@@ -34,6 +34,6 @@ test "character array intrinsics preserve element character length" {
     var diag_bag = diagnostic.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    try split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag);
+    _ = try split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }

@@ -1,3 +1,4 @@
+const std = @import("std");
 const ast = @import("../../../../input.zig");
 const context = @import("../../../codegen/context/mod.zig");
 const pointer_misc = @import("pointer_misc.zig");
@@ -8,6 +9,7 @@ const common = @import("../../../codegen/common.zig");
 const llvm_types = @import("../../../types.zig");
 const expr = @import("../../../codegen/expression/mod.zig");
 const expr_dispatch = @import("../../../codegen/expression/dispatch/mod.zig");
+const complex = @import("../../../codegen/expression/complex.zig");
 
 const Context = context.Context;
 const ValueRef = context.ValueRef;
@@ -15,14 +17,10 @@ const ValueRef = context.ValueRef;
 const EmitError = anyerror;
 
 pub fn emitAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!void {
-    const lowered_target = try lowerArraySectionSubstringExpr(ctx, assign.target);
-    const lowered_value = try lowerArraySectionSubstringExpr(ctx, assign.value);
-    if (lowered_target != null or lowered_value != null) {
-        return emitAssignment(ctx, builder, .{
-            .target = lowered_target orelse assign.target,
-            .value = lowered_value orelse assign.value,
-        });
-    }
+    try lowerArraySectionSubstringExpr(ctx, assign.target);
+    try lowerArraySectionSubstringExpr(ctx, assign.value);
+
+    if (try emitComplexPartAssignment(ctx, builder, assign)) return;
 
     if (assign.target.* == .call_or_subscript) {
         const target = assign.target.call_or_subscript;
@@ -40,6 +38,10 @@ pub fn emitAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) E
         character_mod.trackCharAssignment(ctx, assign.target, null);
         return;
     }
+    if (try whole_array.emitWholeCharacterArrayActualAssignment(ctx, builder, assign)) {
+        character_mod.trackCharAssignment(ctx, assign.target, null);
+        return;
+    }
     if (try whole_array.emitWholeArrayCopyAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitWholeArrayGeneratedAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitWholeArrayRuntimeGeneratedAssignment(ctx, builder, assign)) return;
@@ -47,10 +49,6 @@ pub fn emitAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) E
     if (try whole_array.emitDirectArrayActualAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitWholeArrayExprAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitProjectedComponentConstructorAssignment(ctx, builder, assign)) return;
-    if (try whole_array.emitWholeCharacterArrayActualAssignment(ctx, builder, assign)) {
-        character_mod.trackCharAssignment(ctx, assign.target, null);
-        return;
-    }
     if (try whole_array.emitWholeCharacterArrayScalarAssignment(ctx, builder, assign)) {
         character_mod.trackCharAssignment(ctx, assign.target, null);
         return;
@@ -86,6 +84,27 @@ pub fn emitAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) E
     const target_ty = try assignmentTargetIRType(ctx, assign.target);
     const coerced = try expr.coerce(ctx, builder, value, target_ty);
     try builder.store(coerced, target_ptr);
+}
+
+fn emitComplexPartAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!bool {
+    if (assign.target.* != .component) return false;
+    const target = assign.target.component;
+    if (target.has_parens or target.args.len != 0) return false;
+    const is_imag = std.ascii.eqlIgnoreCase(target.name, "im");
+    if (!is_imag and !std.ascii.eqlIgnoreCase(target.name, "re")) return false;
+
+    const current = try expr.emitExpr(ctx, builder, target.base);
+    if (!complex.isComplexType(current.ty)) return false;
+    const elem_ty = complex.complexElemType(current.ty) orelse return error.UnsupportedComplexType;
+    var replacement = try expr.emitExpr(ctx, builder, assign.value);
+    if (replacement.ty != elem_ty) replacement = try expr.coerce(ctx, builder, replacement, elem_ty);
+    const preserved = try complex.extractComplex(ctx, builder, current, if (is_imag) 0 else 1);
+    const updated = if (is_imag)
+        try complex.buildComplex(ctx, builder, preserved, replacement, current.ty)
+    else
+        try complex.buildComplex(ctx, builder, replacement, preserved, current.ty);
+    try builder.store(updated, try expr.emitLValue(ctx, builder, target.base));
+    return true;
 }
 
 pub fn emitPointerAssignment(ctx: *Context, builder: anytype, assign: ast.PointerAssignment) EmitError!void {
@@ -157,60 +176,69 @@ fn assignmentTargetIRType(ctx: *Context, target: *ast.Expr) EmitError!@import(".
     return expr.exprType(ctx, target);
 }
 
-fn lowerArraySectionSubstringExpr(ctx: *Context, expr_node: *ast.Expr) EmitError!?*ast.Expr {
-    if (expr_node.* == .component) {
-        const comp = expr_node.component;
-        const lowered_base = try lowerArraySectionSubstringExpr(ctx, comp.base);
-        if (lowered_base != null) {
-            const lowered = try ctx.allocator.create(ast.Expr);
-            lowered.* = .{ .component = .{
-                .base = lowered_base.?,
-                .name = comp.name,
-                .args = comp.args,
-                .has_parens = comp.has_parens,
+fn lowerArraySectionSubstringExpr(ctx: *Context, expr_node: *ast.Expr) EmitError!void {
+    switch (expr_node.*) {
+        .array_constructor => {},
+        .call_or_subscript => |call| for (call.args) |arg| try lowerArraySectionSubstringExpr(ctx, arg),
+        .component => |comp| {
+            try lowerArraySectionSubstringExpr(ctx, comp.base);
+            for (comp.args) |arg| try lowerArraySectionSubstringExpr(ctx, arg);
+        },
+        .dim_range => |range| {
+            if (range.lower) |lower| try lowerArraySectionSubstringExpr(ctx, lower);
+            try lowerArraySectionSubstringExpr(ctx, range.upper);
+            if (range.stride) |stride| try lowerArraySectionSubstringExpr(ctx, stride);
+        },
+        .unary => |un| try lowerArraySectionSubstringExpr(ctx, un.expr),
+        .binary => |bin| {
+            try lowerArraySectionSubstringExpr(ctx, bin.left);
+            try lowerArraySectionSubstringExpr(ctx, bin.right);
+        },
+        .complex_literal => |lit| {
+            try lowerArraySectionSubstringExpr(ctx, lit.real);
+            try lowerArraySectionSubstringExpr(ctx, lit.imag);
+        },
+        .implied_do => |implied| {
+            for (implied.items) |item| try lowerArraySectionSubstringExpr(ctx, item);
+            try lowerArraySectionSubstringExpr(ctx, implied.start);
+            try lowerArraySectionSubstringExpr(ctx, implied.end);
+            if (implied.step) |step| try lowerArraySectionSubstringExpr(ctx, step);
+        },
+        .substring => |sub| {
+            for (sub.args) |arg| try lowerArraySectionSubstringExpr(ctx, arg);
+            if (sub.start) |start| try lowerArraySectionSubstringExpr(ctx, start);
+            if (sub.end) |end| try lowerArraySectionSubstringExpr(ctx, end);
+            if (!whole_array.isArraySectionSubstringTarget(ctx, sub)) return;
+            const sym = ctx.findSymbol(sub.name) orelse return;
+            if (sym.dims.len != 1) return;
+
+            const upper_expr = if (sub.end) |end_expr|
+                end_expr
+            else blk: {
+                const assumed = try ctx.allocator.create(ast.Expr);
+                assumed.* = .{ .literal = .{
+                    .kind = .assumed_size,
+                    .text = "*",
+                } };
+                break :blk assumed;
+            };
+
+            const range = try ctx.allocator.create(ast.Expr);
+            range.* = .{ .dim_range = .{
+                .lower = sub.start,
+                .upper = upper_expr,
+                .stride = null,
+                .assumed_shape = sub.end == null,
             } };
-            if (ctx.ref_kinds.get(@as(usize, @intFromPtr(expr_node)))) |kind| {
-                try ctx.ref_kinds.put(@as(usize, @intFromPtr(lowered)), kind);
-            }
-            return lowered;
-        }
-        return null;
+            const args = try ctx.allocator.alloc(*ast.Expr, 1);
+            args[0] = range;
+
+            expr_node.* = .{ .call_or_subscript = .{
+                .name = sub.name,
+                .args = args,
+            } };
+            try ctx.ref_kinds.put(@as(usize, @intFromPtr(expr_node)), .subscript);
+        },
+        else => {},
     }
-
-    if (expr_node.* != .substring) return null;
-    const sub = expr_node.substring;
-    if (!whole_array.isArraySectionSubstringTarget(ctx, sub)) return null;
-    const sym = ctx.findSymbol(sub.name) orelse return null;
-    if (sym.dims.len != 1) return null;
-
-    const upper_expr = if (sub.end) |end_expr|
-        end_expr
-    else blk: {
-        const assumed = try ctx.allocator.create(ast.Expr);
-        assumed.* = .{ .literal = .{
-            .kind = .assumed_size,
-            .text = "*",
-        } };
-        break :blk assumed;
-    };
-
-    const range = try ctx.allocator.create(ast.Expr);
-    range.* = .{ .dim_range = .{
-        .lower = sub.start,
-        .upper = upper_expr,
-        .stride = null,
-        .assumed_shape = sub.end == null,
-    } };
-    const args = try ctx.allocator.alloc(*ast.Expr, 1);
-    args[0] = range;
-
-    const lowered = try ctx.allocator.create(ast.Expr);
-    lowered.* = .{ .call_or_subscript = .{
-        .name = sub.name,
-        .args = args,
-    } };
-    if (ctx.ref_kinds.get(@as(usize, @intFromPtr(expr_node)))) |kind| {
-        try ctx.ref_kinds.put(@as(usize, @intFromPtr(lowered)), kind);
-    }
-    return lowered;
 }

@@ -12,6 +12,13 @@ const zig_api = @import("../../compat/zig_api.zig");
 const PipelineProfile = profile_mod.PipelineProfile;
 const nowNs = profile_mod.nowNs;
 const elapsedNs = profile_mod.elapsedNs;
+const max_include_depth = 32;
+const max_expanded_size = 64 * 1024 * 1024;
+
+const IncludeLimits = struct {
+    depth: usize = max_include_depth,
+    expanded_size: usize = max_expanded_size,
+};
 
 pub fn runPipeline(allocator: std.mem.Allocator, input_path: []const u8, emit: types.EmitKind) !types.PipelineResult {
     return runPipelineWithOptions(allocator, input_path, emit, .{});
@@ -53,7 +60,10 @@ pub fn runPipelineWithOptionsAndDiagnostics(
 
     const contents = try readInputFile(allocator, input_path, diag_bag, &profile);
     defer allocator.free(contents);
-    const expanded_contents = try expandIncludeStatements(allocator, input_path, contents, 0);
+    const expanded_contents = expandIncludes(allocator, input_path, contents, diag_bag) catch |err| {
+        profile.markFailure(.pipeline);
+        return err;
+    };
     defer allocator.free(expanded_contents);
     const logical_lines = try normalizeInput(allocator, input_path, expanded_contents, options, diag_bag, &profile);
     defer source_form.freeLogicalLines(allocator, logical_lines);
@@ -107,7 +117,10 @@ pub fn runPipelineToWriterWithOptionsAndDiagnostics(
 
     const contents = try readInputFile(allocator, input_path, diag_bag, &profile);
     defer allocator.free(contents);
-    const expanded_contents = try expandIncludeStatements(allocator, input_path, contents, 0);
+    const expanded_contents = expandIncludes(allocator, input_path, contents, diag_bag) catch |err| {
+        profile.markFailure(.pipeline);
+        return err;
+    };
     defer allocator.free(expanded_contents);
     const logical_lines = try normalizeInput(allocator, input_path, expanded_contents, options, diag_bag, &profile);
     defer source_form.freeLogicalLines(allocator, logical_lines);
@@ -138,36 +151,149 @@ fn readInputFile(
     return contents;
 }
 
-fn expandIncludeStatements(
+const IncludeContext = struct {
+    allocator: std.mem.Allocator,
+    diag_bag: *diag.Bag,
+    limits: IncludeLimits,
+    resident_source_bytes: usize,
+    stack: std.ArrayList([]const u8) = .empty,
+
+    fn deinit(self: *IncludeContext) void {
+        for (self.stack.items) |path| self.allocator.free(path);
+        self.stack.deinit(self.allocator);
+    }
+
+    fn push(self: *IncludeContext, path: []const u8) !void {
+        try self.stack.append(self.allocator, try std.fs.path.resolve(self.allocator, &.{path}));
+    }
+
+    fn pop(self: *IncludeContext) void {
+        self.allocator.free(self.stack.pop().?);
+    }
+
+    fn contains(self: *const IncludeContext, path: []const u8) bool {
+        for (self.stack.items) |active| {
+            if (pathEqual(active, path)) return true;
+        }
+        return false;
+    }
+
+    fn fail(self: *IncludeContext, input_path: []const u8, line_no: usize, line: []const u8, info: catalog.ErrorInfo, detail: []const u8) void {
+        self.diag_bag.add(input_path, line_no, 1, info.code, detail, line);
+    }
+};
+
+fn expandIncludes(
+    allocator: std.mem.Allocator,
+    input_path: []const u8,
+    contents: []const u8,
+    diag_bag: *diag.Bag,
+) ![]u8 {
+    return expandIncludesWithLimits(allocator, input_path, contents, diag_bag, .{});
+}
+
+fn expandIncludesWithLimits(
+    allocator: std.mem.Allocator,
+    input_path: []const u8,
+    contents: []const u8,
+    diag_bag: *diag.Bag,
+    limits: IncludeLimits,
+) ![]u8 {
+    if (contents.len > limits.expanded_size) {
+        diag_bag.add(input_path, 1, 1, catalog.pipeline.include_expansion_too_large.code, catalog.pipeline.include_expansion_too_large.message, "");
+        return error.IncludeExpansionTooLarge;
+    }
+    var ctx = IncludeContext{
+        .allocator = allocator,
+        .diag_bag = diag_bag,
+        .limits = limits,
+        .resident_source_bytes = contents.len,
+    };
+    defer ctx.deinit();
+    try ctx.push(input_path);
+    var out = std.array_list.Managed(u8).init(allocator);
+    errdefer out.deinit();
+    try appendIncludeStatements(allocator, input_path, contents, 0, &ctx, &out);
+    return out.toOwnedSlice();
+}
+
+fn appendIncludeStatements(
     allocator: std.mem.Allocator,
     input_path: []const u8,
     contents: []const u8,
     depth: usize,
-) ![]u8 {
-    if (depth >= 32) return allocator.dupe(u8, contents);
-
-    var out = std.array_list.Managed(u8).init(allocator);
-    defer out.deinit();
-
-    var it = std.mem.splitScalar(u8, contents, '\n');
-    while (it.next()) |raw_line| {
-        const line = trimCr(raw_line);
-        if (parseIncludeFilename(line)) |include_name| {
-            if (try readIncludeFile(allocator, input_path, include_name)) |included| {
-                defer allocator.free(included.path);
-                defer allocator.free(included.contents);
-                const expanded = try expandIncludeStatements(allocator, included.path, included.contents, depth + 1);
-                defer allocator.free(expanded);
-                try out.appendSlice(expanded);
-                if (expanded.len == 0 or expanded[expanded.len - 1] != '\n') try out.append('\n');
-                continue;
-            }
-        }
-        try out.appendSlice(line);
-        try out.append('\n');
+    ctx: *IncludeContext,
+    out: *std.array_list.Managed(u8),
+) !void {
+    if (depth >= ctx.limits.depth) {
+        ctx.fail(input_path, 1, "", catalog.pipeline.include_depth_exceeded, catalog.pipeline.include_depth_exceeded.message);
+        return error.IncludeDepthExceeded;
     }
 
-    return out.toOwnedSlice();
+    var it = std.mem.splitScalar(u8, contents, '\n');
+    var line_no: usize = 0;
+    while (it.next()) |raw_line| {
+        line_no += 1;
+        const line = trimCr(raw_line);
+        if (parseIncludeFilename(line)) |include_name| {
+            const resident_remaining = ctx.limits.expanded_size -| ctx.resident_source_bytes;
+            const included = readIncludeFile(allocator, input_path, include_name, resident_remaining) catch |err| switch (err) {
+                error.StreamTooLong => {
+                    ctx.fail(input_path, line_no, line, catalog.pipeline.include_expansion_too_large, catalog.pipeline.include_expansion_too_large.message);
+                    return error.IncludeExpansionTooLarge;
+                },
+                else => return err,
+            } orelse {
+                const message = try std.fmt.allocPrint(allocator, "{s}: {s}", .{ catalog.pipeline.include_not_found.message, include_name });
+                defer allocator.free(message);
+                ctx.fail(input_path, line_no, line, catalog.pipeline.include_not_found, message);
+                return error.IncludeFileNotFound;
+            };
+            defer allocator.free(included.path);
+            defer allocator.free(included.contents);
+            ctx.resident_source_bytes += included.contents.len;
+            defer ctx.resident_source_bytes -= included.contents.len;
+            const resolved_path = try std.fs.path.resolve(allocator, &.{included.path});
+            defer allocator.free(resolved_path);
+            if (ctx.contains(resolved_path)) {
+                const message = try std.fmt.allocPrint(allocator, "{s}: {s}", .{ catalog.pipeline.include_cycle.message, include_name });
+                defer allocator.free(message);
+                ctx.fail(input_path, line_no, line, catalog.pipeline.include_cycle, message);
+                return error.IncludeCycle;
+            }
+            try ctx.stack.append(allocator, try allocator.dupe(u8, resolved_path));
+            defer ctx.pop();
+            const include_start = out.items.len;
+            try appendIncludeStatements(allocator, included.path, included.contents, depth + 1, ctx, out);
+            if (out.items.len == include_start or out.items[out.items.len - 1] != '\n') try appendExpanded(out, "\n", ctx, input_path, line_no, line);
+            continue;
+        }
+        try appendExpanded(out, line, ctx, input_path, line_no, line);
+        try appendExpanded(out, "\n", ctx, input_path, line_no, line);
+    }
+}
+
+fn appendExpanded(
+    out: *std.array_list.Managed(u8),
+    bytes: []const u8,
+    ctx: *IncludeContext,
+    input_path: []const u8,
+    line_no: usize,
+    line: []const u8,
+) !void {
+    if (bytes.len > ctx.limits.expanded_size -| out.items.len) {
+        ctx.fail(input_path, line_no, line, catalog.pipeline.include_expansion_too_large, catalog.pipeline.include_expansion_too_large.message);
+        return error.IncludeExpansionTooLarge;
+    }
+    try out.appendSlice(bytes);
+}
+
+fn pathEqual(a: []const u8, b: []const u8) bool {
+    const builtin = @import("builtin");
+    return if (builtin.os.tag == .windows)
+        std.ascii.eqlIgnoreCase(a, b)
+    else
+        std.mem.eql(u8, a, b);
 }
 
 const IncludeFile = struct {
@@ -179,6 +305,7 @@ fn readIncludeFile(
     allocator: std.mem.Allocator,
     input_path: []const u8,
     include_name: []const u8,
+    max_size: usize,
 ) !?IncludeFile {
     const include_path = if (std.fs.path.isAbsolute(include_name))
         try allocator.dupe(u8, include_name)
@@ -188,14 +315,18 @@ fn readIncludeFile(
     };
     errdefer allocator.free(include_path);
 
-    const max_size = 64 * 1024 * 1024;
-    const included = zig_api.cwd().readFileAlloc(allocator, include_path, max_size) catch |err| switch (err) {
+    const read_limit = max_size +| 1;
+    const included = zig_api.cwd().readFileAlloc(allocator, include_path, read_limit) catch |err| switch (err) {
         error.FileNotFound => {
             allocator.free(include_path);
             return null;
         },
         else => return err,
     };
+    if (included.len > max_size) {
+        allocator.free(included);
+        return error.StreamTooLong;
+    }
     return .{ .path = include_path, .contents = included };
 }
 
@@ -251,7 +382,7 @@ fn normalizeInput(
     profile: *PipelineProfile,
 ) ![]logical_line.LogicalLine {
     const normalize_start = nowNs();
-    const logical_lines = source_form.normalizePath(.auto, allocator, input_path, contents, options.coarse_source_map) catch |err| {
+    const logical_lines = source_form.normalizePathWithOptions(.auto, allocator, input_path, contents, options.coarse_source_map, options.fixed_form) catch |err| {
         profile.normalize_ns = elapsedNs(normalize_start);
         profile.markFailure(.normalize);
         diagnostics.setDefaultDiagnostic(diag_bag, input_path, contents, catalog.pipeline.normalize_failed.code, catalog.pipeline.normalize_failed.message, err);
@@ -259,4 +390,86 @@ fn normalizeInput(
     };
     profile.normalize_ns = elapsedNs(normalize_start);
     return logical_lines;
+}
+
+fn writeIncludeTestFile(
+    tmp: *std.testing.TmpDir,
+    allocator: std.mem.Allocator,
+    name: []const u8,
+    contents: []const u8,
+) ![:0]u8 {
+    const io = std.testing.io;
+    const file = try tmp.dir.createFile(io, name, .{ .truncate = true });
+    defer file.close(io);
+    try file.writeStreamingAll(io, contents);
+    return tmp.dir.realPathFileAlloc(io, name, allocator);
+}
+
+test "INCLUDE expansion enforces a global size budget" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const include_path = try writeIncludeTestFile(&tmp, allocator, "x", "12345678901234567");
+    defer allocator.free(include_path);
+    const source = "include\"x\"\n" ** 8;
+    const input_path = try writeIncludeTestFile(&tmp, allocator, "root.f90", source);
+    defer allocator.free(input_path);
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+
+    try testing.expectError(
+        error.IncludeExpansionTooLarge,
+        expandIncludesWithLimits(allocator, input_path, source, &diag_bag, .{ .expanded_size = 105 }),
+    );
+    const diag_info = diag_bag.take() orelse return error.TestExpectedEqual;
+    defer diag_bag.release(diag_info);
+    try testing.expectEqualStrings(catalog.pipeline.include_expansion_too_large.code, diag_info.code);
+}
+
+test "oversized INCLUDE file reports the expansion diagnostic" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const include_path = try writeIncludeTestFile(&tmp, allocator, "large.inc", "123456789");
+    defer allocator.free(include_path);
+    const input_path = try writeIncludeTestFile(&tmp, allocator, "root.f90", "include \"large.inc\"\n");
+    defer allocator.free(input_path);
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+
+    try testing.expectError(
+        error.IncludeExpansionTooLarge,
+        expandIncludesWithLimits(allocator, input_path, "include \"large.inc\"\n", &diag_bag, .{ .expanded_size = 24 }),
+    );
+    const diag_info = diag_bag.take() orelse return error.TestExpectedEqual;
+    defer diag_bag.release(diag_info);
+    try testing.expectEqualStrings(catalog.pipeline.include_expansion_too_large.code, diag_info.code);
+}
+
+test "INCLUDE expansion enforces the nesting depth limit" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const child_path = try writeIncludeTestFile(&tmp, allocator, "child.inc", "include \"leaf.inc\"\n");
+    defer allocator.free(child_path);
+    const leaf_path = try writeIncludeTestFile(&tmp, allocator, "leaf.inc", "integer :: value\n");
+    defer allocator.free(leaf_path);
+    const input_path = try writeIncludeTestFile(&tmp, allocator, "root.f90", "include \"child.inc\"\n");
+    defer allocator.free(input_path);
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+
+    try testing.expectError(
+        error.IncludeDepthExceeded,
+        expandIncludesWithLimits(allocator, input_path, "include \"child.inc\"\n", &diag_bag, .{ .depth = 1 }),
+    );
+    const diag_info = diag_bag.take() orelse return error.TestExpectedEqual;
+    defer diag_bag.release(diag_info);
+    try testing.expectEqualStrings(catalog.pipeline.include_depth_exceeded.code, diag_info.code);
 }

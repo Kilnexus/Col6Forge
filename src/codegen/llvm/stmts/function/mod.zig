@@ -46,6 +46,7 @@ pub fn emitFunction(ctx: *Context, builder: anytype) EmitError!void {
     try saved_state.installSavedGlobals(ctx, builder, &save_info, sig_info.return_symbol_name);
     try saved_state.installSavedInitGuardGlobal(ctx, builder, &save_info);
     try signature.emit(ctx, builder, sig_info);
+    try host_assoc.bindHostAssocDeferredDummies(ctx, builder, sig_info.return_symbol_name, sig_info.unit_has_contains);
     try locals_mod.installFunctionLocals(ctx, builder, &save_info, .{
         .return_symbol_name = sig_info.return_symbol_name,
         .uses_explicit_result_name = sig_info.uses_explicit_result_name,
@@ -129,14 +130,14 @@ test "emitFunction emits a simple assignment" {
     var ctx = try Context.init(a, "test.f", unit, &sem_unit, &decls, &defined, &formats, &inline_formats, &string_pool, &intrinsic_wrappers, &known_procedure_sigs, .{}, &diag_bag);
     defer ctx.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     try emitFunction(&ctx, &builder);
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "alloca") != null);
     try testing.expect(std.mem.indexOf(u8, output, "store i32 1") != null);
 }
@@ -196,14 +197,14 @@ test "emitFunction lowers default INTEGER to i64 when target layout widens it" {
     }, &diag_bag);
     defer ctx.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     try emitFunction(&ctx, &builder);
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "alloca i64") != null);
     try testing.expect(std.mem.indexOf(u8, output, "store i64 1") != null);
 }

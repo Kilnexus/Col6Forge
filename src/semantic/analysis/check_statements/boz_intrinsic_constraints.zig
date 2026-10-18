@@ -20,6 +20,10 @@ pub fn checkExprCall(self: *context.Context, name: []const u8, args: []*ast.Expr
     }
     if (std.ascii.eqlIgnoreCase(name, "complex")) {
         try checkComplex(self, args);
+        return;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "float")) {
+        try checkFloat(self, args);
     }
 }
 
@@ -61,8 +65,14 @@ fn checkComplex(self: *context.Context, args: []*ast.Expr) anyerror!void {
     const first_boz = exprIsBozLiteral(args[0]);
     const second_boz = args.len >= 2 and exprIsBozLiteral(args[1]);
     if (first_boz and second_boz) return emit(self, args[1], "cannot both be BOZ");
+    if (self.allow_invalid_boz) return;
     if (first_boz) return emit(self, args[0], "cannot appear in the COMPLEX intrinsic");
     if (second_boz) return emit(self, args[1], "cannot appear in the COMPLEX intrinsic");
+}
+
+fn checkFloat(self: *context.Context, args: []*ast.Expr) anyerror!void {
+    if (args.len < 1 or !exprIsBozLiteral(args[0]) or self.allow_invalid_boz) return;
+    return emit(self, args[0], "cannot appear in the FLOAT intrinsic");
 }
 
 fn checkIntegerOrBoz(self: *context.Context, expr_node: *ast.Expr) anyerror!void {
@@ -82,7 +92,7 @@ fn isBitwiseBinaryIntrinsic(name: []const u8) bool {
 
 fn exprIsBozLiteral(expr_node: *ast.Expr) bool {
     if (expr_node.* != .literal or expr_node.literal.kind != .string) return false;
-    return literal_utils.parseBozInt(expr_node.literal.text) catch null != null;
+    return literal_utils.parseBozDigits(expr_node.literal.text) != null;
 }
 
 fn emit(self: *context.Context, expr_node: *ast.Expr, message: []const u8) anyerror {

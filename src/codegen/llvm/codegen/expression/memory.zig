@@ -4,6 +4,7 @@ const ir = @import("../../../ir.zig");
 const llvm_types = @import("../../types.zig");
 const common = @import("../common.zig");
 const context = @import("../context/mod.zig");
+const const_eval = @import("../context/support/const_eval.zig");
 const utils = @import("../utils.zig");
 
 const binary = @import("binary.zig");
@@ -23,17 +24,22 @@ pub const ProjectedComponentArrayView = struct {
     stride_bytes: usize,
 };
 
+pub fn emitSymbolDataPtr(ctx: *Context, builder: anytype, name: []const u8, sym: ast.sema.Symbol) !ValueRef {
+    var ptr = try ctx.getPointer(name);
+    if (sym.is_pointer) {
+        const loaded_name = try ctx.nextTemp();
+        try builder.load(loaded_name, .ptr, ptr);
+        ptr = .{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
+    }
+    return ptr;
+}
+
 pub fn emitSubscriptPtr(ctx: *Context, builder: anytype, call: CallOrSubscript) !ValueRef {
     const sym = ctx.findSymbol(call.name) orelse return error.UnknownSymbol;
     if (sym.dims.len == 0) return error.ArraysUnsupported;
     if (call.args.len == 0) return error.InvalidSubscript;
     if (call.args.len != sym.dims.len) return error.InvalidSubscript;
-    var base_ptr = try ctx.getPointer(call.name);
-    if (sym.is_pointer) {
-        const loaded_name = try ctx.nextTemp();
-        try builder.load(loaded_name, .ptr, base_ptr);
-        base_ptr = .{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
-    }
+    const base_ptr = try emitSymbolDataPtr(ctx, builder, call.name, sym);
     const elem_ty = common.symbolElementIRType(sym, ctx.options.target_layout);
 
     var offset = try emitColumnMajorOffset(ctx, builder, sym, call.args);
@@ -45,8 +51,15 @@ pub fn emitSubscriptPtr(ctx: *Context, builder: anytype, call: CallOrSubscript) 
         }
     }
 
+    var gep_ty = elem_ty;
+    if (sym.loweredKind() == .derived) {
+        const type_name = sym.type_spec.derived_type_name orelse return error.UnknownSymbol;
+        const layout = ctx.findDerivedTypeLayout(type_name) orelse return error.UnknownSymbol;
+        offset = try binary.emitMul(ctx, builder, offset, i64Const(ctx, @intCast(layout.size)));
+        gep_ty = .i8;
+    }
     const gep = try ctx.nextTemp();
-    try builder.gep(gep, elem_ty, base_ptr, offset);
+    try builder.gep(gep, gep_ty, base_ptr, offset);
     return .{ .name = gep, .ty = .ptr, .is_ptr = true };
 }
 
@@ -152,8 +165,15 @@ pub fn emitLinearSubscriptPtr(ctx: *Context, builder: anytype, call: CallOrSubsc
             idx1_adj = try binary.emitMul(ctx, builder, idx1_adj, scale);
         }
     }
+    var gep_ty = elem_ty;
+    if (sym.loweredKind() == .derived) {
+        const type_name = sym.type_spec.derived_type_name orelse return error.UnknownSymbol;
+        const layout = ctx.findDerivedTypeLayout(type_name) orelse return error.UnknownSymbol;
+        idx1_adj = try binary.emitMul(ctx, builder, idx1_adj, i64Const(ctx, @intCast(layout.size)));
+        gep_ty = .i8;
+    }
     const gep = try ctx.nextTemp();
-    try builder.gep(gep, elem_ty, base_ptr, idx1_adj);
+    try builder.gep(gep, gep_ty, base_ptr, idx1_adj);
     return .{ .name = gep, .ty = .ptr, .is_ptr = true };
 }
 
@@ -259,7 +279,7 @@ pub fn emitProjectedComponentArrayView(
     if (comp.has_parens or comp.args.len != 0) return null;
     const component = try lookupComponentLayout(ctx, comp);
     if (component.procedure or component.dims.len != 0 or component.pointer or component.allocatable) return null;
-    if (component.type_spec.lowered_kind == .derived or component.type_spec.lowered_kind == .character) return null;
+    if (component.type_spec.lowered_kind == .derived) return null;
 
     const base_view = try emitDerivedArrayBaseView(ctx, builder, comp.base) orelse return null;
     var base_ptr = base_view.base_ptr;
@@ -270,7 +290,10 @@ pub fn emitProjectedComponentArrayView(
     }
     return .{
         .base_ptr = base_ptr,
-        .elem_ty = llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout),
+        .elem_ty = if (component.type_spec.lowered_kind == .character)
+            .i8
+        else
+            llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout),
         .count = base_view.count,
         .stride_bytes = base_view.elem_stride_bytes,
     };
@@ -378,7 +401,7 @@ fn emitComponentOffset(ctx: *Context, builder: anytype, dims: []*Expr, args: []*
         var stride = i64Const(ctx, 1);
         var prior: usize = 0;
         while (prior < idx) : (prior += 1) {
-            const extent = try emitDimValue(ctx, builder, dims[prior]);
+            const extent = try emitDimSpanValue(ctx, builder, dims[prior]);
             stride = try binary.emitMul(ctx, builder, stride, extent);
         }
         const adjusted = try binary.emitSub(ctx, builder, index_val, lower);
@@ -552,6 +575,14 @@ pub fn emitComponentDescriptorSlotPtr(
 }
 
 pub fn emitDimValue(ctx: *Context, builder: anytype, expr: *Expr) !ValueRef {
+    return emitDimValueMode(ctx, builder, expr, true);
+}
+
+fn emitDimSpanValue(ctx: *Context, builder: anytype, expr: *Expr) !ValueRef {
+    return emitDimValueMode(ctx, builder, expr, false);
+}
+
+fn emitDimValueMode(ctx: *Context, builder: anytype, expr: *Expr, clamp_empty: bool) !ValueRef {
     switch (expr.*) {
         .literal => |lit| {
             if (lit.kind == .assumed_size) return oneIndexValue();
@@ -560,6 +591,9 @@ pub fn emitDimValue(ctx: *Context, builder: anytype, expr: *Expr) !ValueRef {
             if (range.upper.* == .literal and range.upper.literal.kind == .assumed_size) {
                 return oneIndexValue();
             }
+            const constant_upper = const_eval.evalConstInt(ctx, range.upper);
+            const constant_lower = if (range.lower) |lower_expr| const_eval.evalConstInt(ctx, lower_expr) else 1;
+            const statically_nonempty = constant_upper != null and constant_lower != null and constant_upper.? >= constant_lower.?;
             var upper = try dispatch.emitExpr(ctx, builder, range.upper);
             upper = try casting.coerce(ctx, builder, upper, index_ty);
             var lower_val = oneIndexValue();
@@ -567,8 +601,23 @@ pub fn emitDimValue(ctx: *Context, builder: anytype, expr: *Expr) !ValueRef {
                 lower_val = try dispatch.emitExpr(ctx, builder, lower_expr);
                 lower_val = try casting.coerce(ctx, builder, lower_val, index_ty);
             }
+            if (!clamp_empty or statically_nonempty) {
+                const diff = try binary.emitSub(ctx, builder, upper, lower_val);
+                return binary.emitAdd(ctx, builder, diff, oneIndexValue());
+            }
+            const is_empty_name = try ctx.nextTemp();
+            try builder.compare(is_empty_name, "icmp", "slt", index_ty, upper, lower_val);
             const diff = try binary.emitSub(ctx, builder, upper, lower_val);
-            return binary.emitAdd(ctx, builder, diff, oneIndexValue());
+            const extent = try binary.emitAdd(ctx, builder, diff, oneIndexValue());
+            const clamped_name = try ctx.nextTemp();
+            try builder.select(
+                clamped_name,
+                index_ty,
+                .{ .name = is_empty_name, .ty = .i1, .is_ptr = false },
+                i64Const(ctx, 0),
+                extent,
+            );
+            return .{ .name = clamped_name, .ty = index_ty, .is_ptr = false };
         },
         else => {},
     }
@@ -621,7 +670,13 @@ pub fn emitSymbolDimMultiplier(ctx: *Context, builder: anytype, sym: ast.sema.Sy
     var stride = oneIndexValue();
     var idx: usize = 0;
     while (idx < dim_index) : (idx += 1) {
-        const extent = try emitSymbolDimExtent(ctx, builder, sym, idx);
+        const extent = try emitRuntimeArrayDimSlotOrExpr(
+            ctx,
+            builder,
+            ctx.runtimeArrayDimExtentSlot(sym.name, idx),
+            sym.dims[idx],
+            emitDimSpanValue,
+        );
         stride = try binary.emitMul(ctx, builder, stride, extent);
     }
     return stride;

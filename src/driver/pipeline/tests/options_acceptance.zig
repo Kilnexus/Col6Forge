@@ -8,6 +8,7 @@ const runPipelineWithOptionsAndDiagnostics = common.runPipelineWithOptionsAndDia
 const runPipelineToWriterWithOptionsAndDiagnostics = common.runPipelineToWriterWithOptionsAndDiagnostics;
 const PipelineDiagCapture = common.PipelineDiagCapture;
 const writeTempSourceFile = common.writeTempSourceFile;
+const runPipelineAndFreeOutput = common.runPipelineAndFreeOutput;
 test "runPipelineWithOptionsAndDiagnostics keeps diagnostics in explicit bag" {
     const testing = std.testing;
     const allocator = testing.allocator;
@@ -62,6 +63,31 @@ test "runPipelineWithOptionsAndDiagnostics accepts slash array constructor assig
     try testing.expect(!diag_bag.has());
 }
 
+test "runPipelineWithOptionsAndDiagnostics forgets DIRECT mode after CLOSE" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "      PROGRAM P\n" ++
+        "      INTEGER I\n" ++
+        "      OPEN(UNIT=10, ACCESS='DIRECT', RECL=4)\n" ++
+        "      CLOSE(UNIT=10)\n" ++
+        "      OPEN(UNIT=10, ACCESS='SEQUENTIAL')\n" ++
+        "      READ(UNIT=10) I\n" ++
+        "      END\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "reopen_sequential.f", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(!diag_bag.has());
+}
+
 test "runPipelineWithOptionsAndDiagnostics expands same-directory INCLUDE statement" {
     const testing = std.testing;
     const allocator = testing.allocator;
@@ -74,9 +100,9 @@ test "runPipelineWithOptionsAndDiagnostics expands same-directory INCLUDE statem
         "  integer :: x\n" ++
         "  x = 7\n" ++
         "end subroutine\n";
-    var include_file = try tmp.dir.createFile("included_body.inc", .{ .truncate = true });
-    try include_file.writeAll(included);
-    include_file.close();
+    const include_file = try tmp.dir.createFile(std.testing.io, "included_body.inc", .{ .truncate = true });
+    try include_file.writeStreamingAll(std.testing.io, included);
+    include_file.close(std.testing.io);
 
     const source =
         "include \"included_body.inc\"\n";
@@ -90,6 +116,43 @@ test "runPipelineWithOptionsAndDiagnostics expands same-directory INCLUDE statem
     defer allocator.free(result.output);
     try testing.expect(!diag_bag.has());
     try testing.expect(std.mem.indexOf(u8, result.output, "from_include") != null);
+}
+
+test "runPipelineWithOptionsAndDiagnostics rejects cyclic INCLUDE statements" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const second = try tmp.dir.createFile(std.testing.io, "cycle_b.inc", .{ .truncate = true });
+    try second.writeStreamingAll(std.testing.io, "include \"cycle_a.f90\"\n");
+    second.close(std.testing.io);
+    const file_path = try writeTempSourceFile(&tmp, allocator, "cycle_a.f90", "include \"cycle_b.inc\"\n");
+    defer allocator.free(file_path);
+
+    var capture = PipelineDiagCapture.init(allocator);
+    defer capture.deinit();
+    const diag_info = try capture.expectError(allocator, file_path, .llvm, .{}, error.IncludeCycle);
+    defer capture.release(diag_info);
+    try testing.expectEqualStrings(catalog.pipeline.include_cycle.code, diag_info.code);
+}
+
+test "runPipelineWithOptionsAndDiagnostics reports missing INCLUDE files" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const file_path = try writeTempSourceFile(&tmp, allocator, "missing_include.f90", "include \"missing.inc\"\n");
+    defer allocator.free(file_path);
+
+    var capture = PipelineDiagCapture.init(allocator);
+    defer capture.deinit();
+    const diag_info = try capture.expectError(allocator, file_path, .llvm, .{}, error.IncludeFileNotFound);
+    defer capture.release(diag_info);
+    try testing.expectEqualStrings(catalog.pipeline.include_not_found.code, diag_info.code);
 }
 
 test "runPipeline rejects real DO by default but accepts it under f77 dialect lowering" {
@@ -109,7 +172,12 @@ test "runPipeline rejects real DO by default but accepts it under f77 dialect lo
     const file_path = try writeTempSourceFile(&tmp, allocator, "legacy_real_do.f", source);
     defer allocator.free(file_path);
 
-    try testing.expectError(error.AssignmentTypeMismatch, runPipelineWithOptions(allocator, file_path, .llvm, .{}));
+    if (runPipelineWithOptions(allocator, file_path, .llvm, .{})) |unexpected| {
+        allocator.free(unexpected.output);
+        return error.TestUnexpectedError;
+    } else |err| {
+        try testing.expectEqual(error.AssignmentTypeMismatch, err);
+    }
 
     const result = try runPipelineWithOptions(allocator, file_path, .llvm, .{ .dialect = .f77_legacy });
     defer allocator.free(result.output);
@@ -135,7 +203,12 @@ test "runPipeline accepts integer DO with real bounds under f77 dialect lowering
     const file_path = try writeTempSourceFile(&tmp, allocator, "legacy_integer_do_real_bounds.f", source);
     defer allocator.free(file_path);
 
-    try testing.expectError(error.AssignmentTypeMismatch, runPipelineWithOptions(allocator, file_path, .llvm, .{}));
+    if (runPipelineWithOptions(allocator, file_path, .llvm, .{})) |unexpected| {
+        allocator.free(unexpected.output);
+        return error.TestUnexpectedError;
+    } else |err| {
+        try testing.expectEqual(error.AssignmentTypeMismatch, err);
+    }
 
     const result = try runPipelineWithOptions(allocator, file_path, .llvm, .{ .dialect = .f77_legacy });
     defer allocator.free(result.output);
@@ -263,22 +336,21 @@ test "runPipelineToWriterWithOptionsAndDiagnostics accepts fixed-shape entry-exp
     const file_path = try writeTempSourceFile(&tmp, allocator, "entry_array_function_writer.f90", source);
     defer allocator.free(file_path);
 
-    var output = std.ArrayList(u8).init(allocator);
+    var output: std.Io.Writer.Allocating = .init(allocator);
     defer output.deinit();
-    var writer = output.writer();
 
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    try runPipelineToWriterWithOptionsAndDiagnostics(allocator, file_path, .llvm, &writer, .{}, &diag_bag);
+    try runPipelineToWriterWithOptionsAndDiagnostics(allocator, file_path, .llvm, &output.writer, .{}, &diag_bag);
     try testing.expect(!diag_bag.has());
-    try testing.expect(output.items.len != 0);
+    try testing.expect(output.writer.buffered().len != 0);
 }
 
-test "runPipelineToWriterWithOptionsAndDiagnostics accepts fixed-shape entry-expanded array functions with GPA allocator" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+test "runPipelineToWriterWithOptionsAndDiagnostics accepts fixed-shape entry-expanded array functions with debug allocator" {
+    var debug_allocator: std.heap.DebugAllocator(.{}) = .init;
+    defer _ = debug_allocator.deinit();
+    const allocator = debug_allocator.allocator();
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -329,19 +401,18 @@ test "runPipelineToWriterWithOptionsAndDiagnostics accepts fixed-shape entry-exp
         "      sent = 0\n" ++
         "    end if\n" ++
         "  end function bad_stuff\n";
-    const file_path = try writeTempSourceFile(&tmp, allocator, "entry_array_function_writer_gpa.f90", source);
+    const file_path = try writeTempSourceFile(&tmp, allocator, "entry_array_function_writer_debug_allocator.f90", source);
     defer allocator.free(file_path);
 
-    var output = std.ArrayList(u8).init(allocator);
+    var output: std.Io.Writer.Allocating = .init(allocator);
     defer output.deinit();
-    var writer = output.writer();
 
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    try runPipelineToWriterWithOptionsAndDiagnostics(allocator, file_path, .llvm, &writer, .{}, &diag_bag);
+    try runPipelineToWriterWithOptionsAndDiagnostics(allocator, file_path, .llvm, &output.writer, .{}, &diag_bag);
     try std.testing.expect(!diag_bag.has());
-    try std.testing.expect(output.items.len != 0);
+    try std.testing.expect(output.writer.buffered().len != 0);
 }
 
 test "runPipelineWithOptionsAndDiagnostics rejects abstract type array constructor items across module use" {
@@ -535,10 +606,10 @@ test "runPipelineWithOptions accepts repository array_constructor_14 file" {
     try testing.expect(result.output.len != 0);
 }
 
-test "runPipelineWithOptions accepts repository array_constructor_14 file with GPA allocator" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+test "runPipelineWithOptions accepts repository array_constructor_14 file with debug allocator" {
+    var debug_allocator: std.heap.DebugAllocator(.{}) = .init;
+    defer _ = debug_allocator.deinit();
+    const allocator = debug_allocator.allocator();
 
     const result = try runPipelineWithOptions(
         allocator,
@@ -598,7 +669,7 @@ test "runPipelineWithOptionsAndDiagnostics accepts defined assignment declared w
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    _ = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    try runPipelineAndFreeOutput(allocator, file_path, &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
 
@@ -609,13 +680,6 @@ test "runPipelineWithOptionsAndDiagnostics accepts repository interface_assignme
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    _ = try runPipelineWithOptionsAndDiagnostics(
-        allocator,
-        "tests/gcc-tests/gfortran.dg/interface_assignment_4.f90",
-        .llvm,
-        .{},
-        &diag_bag,
-    );
+    try runPipelineAndFreeOutput(allocator, "tests/gcc-tests/gfortran.dg/interface_assignment_4.f90", &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
-

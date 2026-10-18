@@ -748,7 +748,7 @@ test "parseStatement preserves labeled END IF as pending continue" {
     try testing.expectEqual(@as(usize, 3), idx);
 
     const stmt2 = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
-    try testing.expectEqualStrings("0010", stmt2.label.?);
+    try testing.expectEqualStrings("10", stmt2.label.?);
     try testing.expect(stmt2.node == .cont);
     try testing.expectEqual(@as(usize, 3), idx);
 
@@ -789,7 +789,7 @@ test "parseStatement closes labeled DO when pending END IF continue shares termi
 
     const stmt3 = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
     try testing.expect(stmt3.node == .cont);
-    try testing.expectEqualStrings("0010", stmt3.label.?);
+    try testing.expectEqualStrings("10", stmt3.label.?);
     try testing.expectEqual(@as(usize, 4), idx);
     try testing.expect(do_ctx.peekTopLoop() == null);
 
@@ -827,6 +827,6 @@ test "parseStatement logical IF advances by one line and does not skip follower"
 
     const stmt3 = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
     try testing.expect(stmt3.node == .cont);
-    try testing.expectEqualStrings("0010", stmt3.label.?);
+    try testing.expectEqualStrings("10", stmt3.label.?);
     try testing.expectEqual(@as(usize, 3), idx);
 }

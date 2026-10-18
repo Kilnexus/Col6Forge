@@ -471,6 +471,7 @@ fn wholeProjectedComponentView(
     comp: ast.ComponentExpr,
 ) EmitError!?WholeArrayView {
     const view = try memory.emitProjectedComponentArrayView(ctx, builder, comp) orelse return null;
+    if (view.elem_ty == .i8) return null;
     return .{
         .base_ptr = view.base_ptr,
         .elem_ty = view.elem_ty,
@@ -534,13 +535,6 @@ pub fn supportedWholeArrayView(
     };
 }
 
-pub fn isFullDimRange(expr_node: *Expr) bool {
-    if (expr_node.* != .dim_range) return false;
-    const range = expr_node.dim_range;
-    if (range.lower != null or range.stride != null) return false;
-    return range.assumed_shape or (range.upper.* == .literal and range.upper.literal.kind == .assumed_size);
-}
-
 pub fn supportedConstructorView(expr_node: *Expr) ?ConstructorView {
     return switch (expr_node.*) {
         .array_constructor => |ctor| .{ .items = ctor.items, .count = ctor.items.len },
@@ -600,5 +594,3 @@ fn intLiteralValue(expr_node: *Expr) ?i64 {
         else => null,
     };
 }
-
-

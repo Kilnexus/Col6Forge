@@ -508,12 +508,12 @@ test "dynamic formatted read stream handles FM903 fixed-width implied-do record"
 test "formatted read stream handles external file FM903 record" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.writeFile(.{
+    try tmp.dir.writeFile(std.testing.io, .{
         .sub_path = "fm903.dat",
         .data = "    5-1111 3333-5555 7777-9999                                                  \n",
     });
 
-    const abs_path = try tmp.dir.realpathAlloc(std.testing.allocator, "fm903.dat");
+    const abs_path = try tmp.dir.realPathFileAlloc(std.testing.io, "fm903.dat", std.testing.allocator);
     defer std.testing.allocator.free(abs_path);
     const c_path = try std.testing.allocator.dupeZ(u8, abs_path);
     defer std.testing.allocator.free(c_path);
@@ -557,12 +557,12 @@ test "formatted read stream handles external file FM903 record" {
 test "formatted read stream via unit manager handles FM903 external record" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.writeFile(.{
+    try tmp.dir.writeFile(std.testing.io, .{
         .sub_path = "fm903.dat",
         .data = "    5-1111 3333-5555 7777-9999                                                  \n",
     });
 
-    const abs_path = try tmp.dir.realpathAlloc(std.testing.allocator, "fm903.dat");
+    const abs_path = try tmp.dir.realPathFileAlloc(std.testing.io, "fm903.dat", std.testing.allocator);
     defer std.testing.allocator.free(abs_path);
 
     io_control.col6forge_open(7, abs_path.ptr, @intCast(abs_path.len), 0, 0, 0, 0);
@@ -586,12 +586,12 @@ test "formatted read stream via unit manager handles FM903 external record" {
 test "formatted read stream via unit manager handles FM903 lowered static format" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.writeFile(.{
+    try tmp.dir.writeFile(std.testing.io, .{
         .sub_path = "fm903.dat",
         .data = "    5-1111 3333-5555 7777-9999                                                  \n",
     });
 
-    const abs_path = try tmp.dir.realpathAlloc(std.testing.allocator, "fm903.dat");
+    const abs_path = try tmp.dir.realPathFileAlloc(std.testing.io, "fm903.dat", std.testing.allocator);
     defer std.testing.allocator.free(abs_path);
 
     io_control.col6forge_open(7, abs_path.ptr, @intCast(abs_path.len), 0, 0, 0, 0);
@@ -614,11 +614,11 @@ test "formatted read stream via unit manager handles FM903 lowered static format
 
 test "formatted read stream via unit manager handles FM903 relative path" {
     const rel_path = "scratch/fm903_relative_unit_test.dat";
-    try std.fs.cwd().writeFile(.{
+    try std.Io.Dir.cwd().writeFile(std.testing.io, .{
         .sub_path = rel_path,
         .data = "    5-1111 3333-5555 7777-9999                                                  \n",
     });
-    defer std.fs.cwd().deleteFile(rel_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(std.testing.io, rel_path) catch {};
 
     io_control.col6forge_open(7, rel_path.ptr, @intCast(rel_path.len), 0, 0, 0, 0);
     defer io_control.col6forge_close(7, 0);
@@ -640,11 +640,11 @@ test "formatted read stream via unit manager handles FM903 relative path" {
 
 test "formatted read stream via unit manager handles FM903 relative path through open_ex" {
     const rel_path = "scratch/fm903_relative_open_ex_test.dat";
-    try std.fs.cwd().writeFile(.{
+    try std.Io.Dir.cwd().writeFile(std.testing.io, .{
         .sub_path = rel_path,
         .data = "    5-1111 3333-5555 7777-9999                                                  \n",
     });
-    defer std.fs.cwd().deleteFile(rel_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(std.testing.io, rel_path) catch {};
 
     const old = "OLD";
     try std.testing.expectEqual(
@@ -670,11 +670,11 @@ test "formatted read stream via unit manager handles FM903 relative path through
 
 test "formatted read stream via C ABI handles FM903 relative path" {
     const rel_path = "scratch/fm903_cabi_unit_test.dat";
-    try std.fs.cwd().writeFile(.{
+    try std.Io.Dir.cwd().writeFile(std.testing.io, .{
         .sub_path = rel_path,
         .data = "    5-1111 3333-5555 7777-9999                                                  \n",
     });
-    defer std.fs.cwd().deleteFile(rel_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(std.testing.io, rel_path) catch {};
 
     const old = "OLD";
     try std.testing.expectEqual(
@@ -705,7 +705,7 @@ test "formatted read stream treats blank fixed-width integer fields as zero" {
         '4', '5', ' ', ' ', ' ', ' ', ' ',
     };
     const fmt = "%7d%7d%7d%7d%7d%7d%7d%7d%7d%7d%7d%7d";
-    const state_any = col6forge_read_internal_stream_begin_dynamic(&record, record.len, 1, fmt.ptr, fmt.len) orelse return error.TestUnexpectedResult;
+    const state_any = col6forge_read_internal_stream_begin(&record, record.len, 1, fmt) orelse return error.TestUnexpectedResult;
     defer _ = col6forge_formatted_read_stream_finish(state_any);
 
     var values: [12]c_int = [_]c_int{0} ** 12;
@@ -724,7 +724,7 @@ test "formatted read stream treats blank fixed-width integer fields as zero" {
 test "formatted read stream applies descriptor precision to fixed real fields" {
     var record = [_]u8{ '1', '2', '4', '5', ' ' };
     const fmt = "%5.2f";
-    const state_any = col6forge_read_internal_stream_begin_dynamic(&record, record.len, 1, fmt.ptr, fmt.len) orelse return error.TestUnexpectedResult;
+    const state_any = col6forge_read_internal_stream_begin(&record, record.len, 1, fmt) orelse return error.TestUnexpectedResult;
     defer _ = col6forge_formatted_read_stream_finish(state_any);
 
     var value: f32 = 0.0;
@@ -735,7 +735,7 @@ test "formatted read stream applies descriptor precision to fixed real fields" {
 test "formatted read stream accepts implicit exponent sign in real fields" {
     var record = [_]u8{ ' ', '+', '0', '.', '9', '8', '7', '+', '1', ' ' };
     const fmt = "%10.3f";
-    const state_any = col6forge_read_internal_stream_begin_dynamic(&record, record.len, 1, fmt.ptr, fmt.len) orelse return error.TestUnexpectedResult;
+    const state_any = col6forge_read_internal_stream_begin(&record, record.len, 1, fmt) orelse return error.TestUnexpectedResult;
     defer _ = col6forge_formatted_read_stream_finish(state_any);
 
     var value: f32 = 0.0;

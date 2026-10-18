@@ -22,10 +22,20 @@ const c_funloc = @import("c_funloc.zig");
 const procedure_size = @import("procedure_size.zig");
 const present_intrinsic = @import("present_intrinsic.zig");
 const shift_intrinsics = @import("shift_intrinsics.zig");
+const reshape_intrinsic = @import("reshape_intrinsic.zig");
+const type_inquiry_intrinsics = @import("type_inquiry_intrinsics.zig");
 const coarray_intrinsics = @import("coarray_intrinsics.zig");
 const mvbits_constraints = @import("mvbits_constraints.zig");
+const c_pointer_intrinsics = @import("c_pointer_intrinsics.zig");
+const command_intrinsics = @import("command_intrinsics.zig");
 pub const CheckError = anyerror;
 const exprIsVariableDefinitionActual = procedure_call_diagnostics.exprIsVariableDefinitionActual;
+pub const CFPointerActuals = c_pointer_intrinsics.CFPointerActuals;
+pub const collectCFPointerActuals = c_pointer_intrinsics.collectCFPointerActuals;
+pub const checkCFPointerCallConstraints = c_pointer_intrinsics.checkCFPointerCallConstraints;
+pub const checkCFProcPointerCallConstraints = c_pointer_intrinsics.checkCFProcPointerCallConstraints;
+pub const isIsoCBindingDerivedType = c_pointer_intrinsics.isIsoCBindingDerivedType;
+pub const isoCBindingAliasMatches = c_pointer_intrinsics.isoCBindingAliasMatches;
 pub fn checkIntrinsicCallConstraintsForCallArgs(
     self: *context.Context,
     name: []const u8,
@@ -39,6 +49,7 @@ pub fn checkIntrinsicCallConstraintsForCallArgs(
         try checkRandomSeedCallConstraints(self, args);
         return;
     }
+    if (try command_intrinsics.checkCall(self, name, args)) return;
     if (leaf_helpers.lookupIntrinsicArity(self, name) == null) return;
     try checkIntrinsicSpecialActualRestrictionsForCallArgs(self, name, args);
     if (std.ascii.eqlIgnoreCase(name, "move_alloc")) {
@@ -109,8 +120,15 @@ pub fn checkIntrinsicCallConstraintsForExprArgs(
         if (args.len >= 1 and resolve_expr.exprRank(self, args[0]) != 0) return emitIntrinsicArgDiagnostic(self, args[0], "argument of 'c_associated' intrinsic at (1) must be a scalar");
         if (args.len >= 2 and resolve_expr.exprRank(self, args[1]) != 0) return emitIntrinsicArgDiagnostic(self, args[1], "argument of 'c_associated' intrinsic at (1) must be a scalar");
     }
+    if (std.ascii.eqlIgnoreCase(name, "is_contiguous") and args.len >= 1 and
+        args[0].* == .call_or_subscript and std.ascii.eqlIgnoreCase(args[0].call_or_subscript.name, "null"))
+    {
+        return emitIntrinsicArgDiagnostic(self, args[0], "argument of IS_CONTIGUOUS shall be an associated pointer");
+    }
     try coarray_intrinsics.checkExprArgs(self, name, args);
     try shift_intrinsics.checkExprArgs(self, name, args);
+    try reshape_intrinsic.checkExprArgs(self, name, args);
+    try type_inquiry_intrinsics.checkExprArgs(self, name, args);
     try checkBitExprIntrinsicConstraints(self, name, args);
     try checkRepeatExprArgs(self, name, args);
 }
@@ -186,8 +204,11 @@ fn checkIntrinsicSpecialActualRestriction(
         return emitIntrinsicArgDiagnostic(self, expr_node, "Assumed-type argument at (1) is only permitted as actual argument to intrinsic inquiry functions");
     }
     if (assumed_size.exprHasAssumedSizeArray(self, expr_node)) {
-        if (actual_idx == 0 and std.ascii.eqlIgnoreCase(name, "lbound")) return;
-        if (actual_idx == 0 and std.ascii.eqlIgnoreCase(name, "loc")) return;
+        if (actual_idx == 0 and
+            (std.ascii.eqlIgnoreCase(name, "lbound") or
+                std.ascii.eqlIgnoreCase(name, "loc") or
+                std.ascii.eqlIgnoreCase(name, "c_loc") or
+                std.ascii.eqlIgnoreCase(name, "len"))) return;
         if (actual_idx == 0 and std.ascii.eqlIgnoreCase(name, "shape")) {
             if (assumed_size.exprNeedsExplicitLastUpperBound(self, expr_node)) {
                 return emitIntrinsicArgDiagnostic(self, expr_node, assumed_size.shapeAssumedSizeMessage(self, expr_node));
@@ -803,44 +824,32 @@ fn moveAllocParentDesignator(expr_node: *ast.Expr) ?*ast.Expr {
 }
 
 fn checkDateAndTimeCallConstraints(self: *context.Context, args: []const ast.CallArg) CheckError!void {
-    const date = nthOrKeywordActual(args, 0, "date");
-    const time = nthOrKeywordActual(args, 1, "time");
-    const zone = nthOrKeywordActual(args, 2, "zone");
-    for ([_]?IntrinsicCallActual{ date, time, zone }) |actual_opt| {
-        const actual = actual_opt orelse continue;
-        if (!exprIsScalarCharacterVariableKindOne(self, actual.value)) {
-            return emitCharacterKindOneIntrinsicDiagnostic(self, actual.value, false);
-        }
-    }
+    return command_intrinsics.checkDateAndTime(self, args, .{
+        .exprIsScalarCharacterVariableKindOne = exprIsScalarCharacterVariableKindOne,
+        .emitCharacterKindOneIntrinsicDiagnostic = emitCharacterKindOneIntrinsicDiagnostic,
+    });
 }
 
 fn checkGetCommandCallConstraints(self: *context.Context, args: []const ast.CallArg) CheckError!void {
-    if (nthOrKeywordActual(args, 0, "command")) |actual| {
-        if (!exprIsScalarCharacterVariableKindOne(self, actual.value)) {
-            return emitCharacterKindOneIntrinsicDiagnostic(self, actual.value, true);
-        }
-    }
+    return command_intrinsics.checkGetCommand(self, args, .{
+        .exprIsScalarCharacterVariableKindOne = exprIsScalarCharacterVariableKindOne,
+        .emitCharacterKindOneIntrinsicDiagnostic = emitCharacterKindOneIntrinsicDiagnostic,
+    });
 }
 
 fn checkGetCommandArgumentCallConstraints(self: *context.Context, args: []const ast.CallArg) CheckError!void {
-    if (nthOrKeywordActual(args, 1, "value")) |actual| {
-        if (!exprIsScalarCharacterVariableKindOne(self, actual.value)) {
-            return emitCharacterKindOneIntrinsicDiagnostic(self, actual.value, true);
-        }
-    }
+    return command_intrinsics.checkGetCommandArgument(self, args, .{
+        .exprIsScalarCharacterVariableKindOne = exprIsScalarCharacterVariableKindOne,
+        .emitCharacterKindOneIntrinsicDiagnostic = emitCharacterKindOneIntrinsicDiagnostic,
+    });
 }
 
 fn checkGetEnvironmentVariableCallConstraints(self: *context.Context, args: []const ast.CallArg) CheckError!void {
-    if (nthOrKeywordActual(args, 0, "name")) |actual| {
-        if (!exprIsScalarCharacterKindOne(self, actual.value)) {
-            return emitCharacterKindOneIntrinsicDiagnostic(self, actual.value, true);
-        }
-    }
-    if (nthOrKeywordActual(args, 1, "value")) |actual| {
-        if (!exprIsScalarCharacterVariableKindOne(self, actual.value)) {
-            return emitCharacterKindOneIntrinsicDiagnostic(self, actual.value, true);
-        }
-    }
+    return command_intrinsics.checkGetEnvironmentVariable(self, args, .{
+        .exprIsScalarCharacterVariableKindOne = exprIsScalarCharacterVariableKindOne,
+        .exprIsScalarCharacterKindOne = exprIsScalarCharacterKindOne,
+        .emitCharacterKindOneIntrinsicDiagnostic = emitCharacterKindOneIntrinsicDiagnostic,
+    });
 }
 
 fn checkLegacyWidecharCallConstraints(self: *context.Context, name: []const u8, args: []const ast.CallArg) CheckError!void {
@@ -880,109 +889,6 @@ fn checkLegacyWidecharCallConstraints(self: *context.Context, name: []const u8, 
             }
         }
     }
-}
-
-const CFPointerActuals = struct {
-    cptr: ?*ast.Expr = null,
-    fptr: ?*ast.Expr = null,
-    shape: ?*ast.Expr = null,
-};
-
-fn collectCFPointerActuals(args: []const ast.CallArg) CFPointerActuals {
-    var actuals: CFPointerActuals = .{};
-    var positional_idx: usize = 0;
-    for (args) |arg| {
-        switch (arg) {
-            .alt_return => {},
-            .expr => |actual| {
-                if (actual.keyword) |keyword| {
-                    if (std.ascii.eqlIgnoreCase(keyword, "cptr")) {
-                        actuals.cptr = actual.value;
-                    } else if (std.ascii.eqlIgnoreCase(keyword, "fptr")) {
-                        actuals.fptr = actual.value;
-                    } else if (std.ascii.eqlIgnoreCase(keyword, "shape")) {
-                        actuals.shape = actual.value;
-                    }
-                    continue;
-                }
-                switch (positional_idx) {
-                    0 => actuals.cptr = actual.value,
-                    1 => actuals.fptr = actual.value,
-                    2 => actuals.shape = actual.value,
-                    else => {},
-                }
-                positional_idx += 1;
-            },
-        }
-    }
-    return actuals;
-}
-
-fn checkCFPointerCallConstraints(self: *context.Context, args: []const ast.CallArg) CheckError!void {
-    const actuals = collectCFPointerActuals(args);
-    if (actuals.cptr) |cptr| {
-        const spec = try resolve_expr.exprTypeSpec(self, cptr);
-        if (!isIsoCBindingDerivedType(self, spec, "c_ptr")) {
-            return emitIntrinsicArgDiagnostic(self, cptr, "Argument CPTR at (1) to C_F_POINTER shall have the type TYPE(C_PTR).");
-        }
-    }
-    const fptr = actuals.fptr orelse return;
-    if (!exprHasPointerAttribute(self, fptr)) {
-        return emitIntrinsicArgDiagnostic(self, fptr, "Argument FPTR at (2) to C_F_POINTER must be a pointer");
-    }
-    const fptr_spec = try resolve_expr.exprTypeSpec(self, fptr);
-    if (fptr_spec.polymorphic) {
-        return emitIntrinsicArgDiagnostic(self, fptr, "Argument FPTR at (2) to C_F_POINTER shall not be polymorphic");
-    }
-    const fptr_rank = resolve_expr.exprRank(self, fptr);
-    const shape = actuals.shape orelse {
-        if (fptr_rank != 0) return emitIntrinsicArgDiagnostic(self, fptr, "Expected SHAPE argument to C_F_POINTER with array FPTR");
-        return;
-    };
-    if (fptr_rank == 0) return emitIntrinsicArgDiagnostic(self, shape, "Unexpected SHAPE argument at (1) to C_F_POINTER with scalar FPTR");
-    if (resolve_expr.exprRank(self, shape) != 1) return emitIntrinsicArgDiagnostic(self, shape, "SHAPE argument to C_F_POINTER must be of rank 1");
-    const shape_spec = try resolve_expr.exprTypeSpec(self, shape);
-    if (shape_spec.lowered_kind != .integer) return emitIntrinsicArgDiagnostic(self, shape, "SHAPE argument to C_F_POINTER must be INTEGER");
-}
-
-fn checkCFProcPointerCallConstraints(self: *context.Context, args: []const ast.CallArg) CheckError!void {
-    const actuals = collectCFPointerActuals(args);
-    const cptr = actuals.cptr orelse return;
-    const spec = try resolve_expr.exprTypeSpec(self, cptr);
-    if (isIsoCBindingDerivedType(self, spec, "c_funptr")) return;
-    return emitIntrinsicArgDiagnostic(self, cptr, "Argument CPTR at (1) to C_F_PROCPOINTER shall have the type TYPE(C_FUNPTR).");
-}
-
-fn isIsoCBindingDerivedType(self: *context.Context, spec: symbols.TypeSpec, expected_name: []const u8) bool {
-    if (spec.lowered_kind != .derived) return false;
-    const actual_name = spec.derived_type_name orelse return false;
-    if (std.ascii.eqlIgnoreCase(actual_name, expected_name)) return true;
-    const strict_c_handle =
-        std.ascii.eqlIgnoreCase(expected_name, "c_ptr") or
-        std.ascii.eqlIgnoreCase(expected_name, "c_funptr");
-    if (resolve_symbols.findSymbolIndex(self, actual_name)) |idx| {
-        const alias_sym = self.symbols.items[idx];
-        if (alias_sym.type_spec.lowered_kind == .derived) {
-            if (alias_sym.type_spec.derived_type_name) |canonical_name| {
-                if (std.ascii.eqlIgnoreCase(canonical_name, expected_name)) return true;
-                if (!strict_c_handle and resolve_symbols.areConcreteDerivedTypesCompatible(self, expected_name, canonical_name)) return true;
-            }
-        }
-    }
-    if (isoCBindingAliasMatches(actual_name, expected_name)) return true;
-    if (strict_c_handle) return false;
-    return resolve_symbols.areConcreteDerivedTypesCompatible(self, expected_name, actual_name);
-}
-
-fn isoCBindingAliasMatches(actual_name: []const u8, expected_name: []const u8) bool {
-    var actual_buf: [128]u8 = undefined;
-    var expected_buf: [32]u8 = undefined;
-    if (actual_name.len > actual_buf.len or expected_name.len > expected_buf.len) return false;
-    for (actual_name, 0..) |ch, i| actual_buf[i] = std.ascii.toLower(ch);
-    for (expected_name, 0..) |ch, i| expected_buf[i] = std.ascii.toLower(ch);
-    const actual = actual_buf[0..actual_name.len];
-    const expected = expected_buf[0..expected_name.len];
-    return std.mem.indexOf(u8, actual, expected) != null;
 }
 
 fn emitIntrinsicArgDiagnostic(self: *context.Context, expr_node: *ast.Expr, message: []const u8) CheckError {

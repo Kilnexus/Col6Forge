@@ -22,8 +22,11 @@ pub fn writePipelineErrorDiagnosticWithOptions(
     err: anyerror,
     options: diagnostic_render.RenderOptions,
 ) !void {
-    if (diag_bag.latest()) |pipeline_diag| {
-        return diagnostic_render.writeDiagnosticWithOptions(writer, pipeline_diag, options);
+    if (diag_bag.has()) {
+        for (diag_bag.items.items) |pipeline_diag| {
+            try diagnostic_render.writeDiagnosticWithOptions(writer, pipeline_diag, options);
+        }
+        return;
     }
 
     if (err == error.FileNotFound) {
@@ -56,8 +59,8 @@ pub fn setParseDiagnostic(
     contents: []const u8,
     logical_lines: []logical_line.LogicalLine,
     err: anyerror,
-) void {
-    if (appendParserDiagnostics(diag_bag, parse_diag_bag, input_path, contents, logical_lines, err)) return;
+) !void {
+    if (try appendParserDiagnostics(diag_bag, parse_diag_bag, input_path, contents, logical_lines, err)) return;
     if (parse_diag_bag.fallbackSource()) |fallback| {
         const raw_line = sourceLineAt(contents, fallback.line);
         const line_text = if (raw_line.len > 0) raw_line else fallback.line_text;
@@ -106,7 +109,7 @@ pub fn appendParserDiagnostics(
     contents: []const u8,
     logical_lines: []logical_line.LogicalLine,
     err: anyerror,
-) bool {
+) !bool {
     var appended = false;
     while (parse_diag_bag.take()) |parse_info| {
         defer parse_diag_bag.release(parse_info);
@@ -115,8 +118,8 @@ pub fn appendParserDiagnostics(
         const layout = parserAddOptionsFor(input_path, contents, logical_lines, parse_info.line, parse_info.code, err);
         var combined_spans = std.array_list.Managed(diag.DiagnosticSpan).init(diag_bag.allocator);
         defer combined_spans.deinit();
-        for (parse_info.secondary_spans) |span| combined_spans.append(span) catch {};
-        if (layout.secondary_span) |secondary_span| combined_spans.append(secondary_span) catch {};
+        try combined_spans.appendSlice(parse_info.secondary_spans);
+        if (layout.secondary_span) |secondary_span| try combined_spans.append(secondary_span);
         diag_bag.addDetailed(input_path, parse_info.line, parse_info.column, parse_info.code, parse_info.message, line_text, .{
             .stage = .parser,
             .primary_label = if (parse_info.primary_label.len != 0) parse_info.primary_label else layout.primary_label,
@@ -127,6 +130,38 @@ pub fn appendParserDiagnostics(
         appended = true;
     }
     return appended;
+}
+
+test "parser diagnostic secondary span allocation failure is reported" {
+    var parse_bag = parser.diagnostic.Bag.init(std.testing.allocator);
+    defer parse_bag.deinit();
+    parse_bag.setStructured(
+        1,
+        1,
+        catalog.parser.unexpected_token.code,
+        catalog.parser.unexpected_token.message,
+        "bad input",
+        "",
+        &.{},
+        &.{},
+        &.{.{
+            .file_path = "input.f90",
+            .line = 1,
+            .column = 1,
+            .end_column = 2,
+            .line_text = "bad input",
+            .label = "related",
+        }},
+    );
+
+    var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 0 });
+    var pipeline_bag = diag.Bag.init(failing.allocator());
+    defer pipeline_bag.deinit();
+
+    try std.testing.expectError(
+        error.OutOfMemory,
+        appendParserDiagnostics(&pipeline_bag, &parse_bag, "input.f90", "bad input", &.{}, error.UnexpectedToken),
+    );
 }
 
 const ParserDiagnosticLayout = struct {

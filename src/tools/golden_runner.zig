@@ -37,11 +37,12 @@ pub fn main(init: std.process.Init) !void {
     }
 
     var log_state: LogState = .{};
-    const cases = try collectTestCases(arena_allocator, options.tests_dir, options.filter, options.dialect);
-    if (cases.len == 0) {
-        log_state.stdout("no .f tests found\n", .{});
-        return;
-    }
+    const cases = collectTestCases(arena_allocator, options.tests_dir, options.filter, options.dialect) catch |err| {
+        if (err == error.NoTestCases) {
+            log_state.stderr("no .f test cases selected\n", .{});
+        }
+        return err;
+    };
     var progress = try Progress.init(cases.len);
     defer progress.deinit();
 
@@ -75,7 +76,6 @@ const Options = struct {
     dialect: Col6Forge.Dialect,
     show_help: bool,
     timeout_ms: u64,
-    jobs: usize,
 };
 
 const ParseArgError = union(enum) {
@@ -83,7 +83,6 @@ const ParseArgError = union(enum) {
     unknown_flag: []const u8,
     invalid_std: []const u8,
     invalid_timeout: []const u8,
-    invalid_jobs: []const u8,
 };
 
 const ParseArgsOutcome = union(enum) {
@@ -99,7 +98,6 @@ fn parseArgs(args: []const []const u8) ParseArgsOutcome {
     var dialect: Col6Forge.Dialect = .default;
     var show_help = false;
     var timeout_ms: u64 = 30_000;
-    var jobs = defaultJobs();
 
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
@@ -144,15 +142,6 @@ fn parseArgs(args: []const []const u8) ParseArgsOutcome {
             };
             continue;
         }
-        if (std.mem.eql(u8, arg, "--jobs") or std.mem.eql(u8, arg, "-j")) {
-            if (i + 1 >= args.len) return .{ .failure = .{ .missing_value = arg } };
-            i += 1;
-            jobs = std.fmt.parseInt(usize, args[i], 10) catch {
-                return .{ .failure = .{ .invalid_jobs = args[i] } };
-            };
-            if (jobs == 0) return .{ .failure = .{ .invalid_jobs = args[i] } };
-            continue;
-        }
         return .{ .failure = .{ .unknown_flag = arg } };
     }
 
@@ -164,7 +153,6 @@ fn parseArgs(args: []const []const u8) ParseArgsOutcome {
         .dialect = dialect,
         .show_help = show_help,
         .timeout_ms = timeout_ms,
-        .jobs = jobs,
     } };
 }
 
@@ -176,21 +164,19 @@ fn printParseArgError(file: zig_api.File, parse_err: ParseArgError) !void {
         .unknown_flag => |flag| try writer.interface.print("error: unknown flag: {s}\n", .{flag}),
         .invalid_std => |value| try writer.interface.print("error: invalid Fortran standard: {s} (expected default, f95, f77, or legacy)\n", .{value}),
         .invalid_timeout => |value| try writer.interface.print("error: invalid timeout value: {s}\n", .{value}),
-        .invalid_jobs => |value| try writer.interface.print("error: invalid jobs value: {s} (must be positive integer)\n", .{value}),
     }
     try writer.interface.flush();
 }
 
 fn printUsage(file: zig_api.File) !void {
     try file.writeAll(
-        \\Usage: golden_runner [--tests-dir <dir>] [--filter <text>] [--std <default|f77>] [--update] [--timeout <ms>] [--jobs <n>] [-emit-llvm]
+        \\Usage: golden_runner [--tests-dir <dir>] [--filter <text>] [--std <default|f77>] [--update] [--timeout <ms>] [-emit-llvm]
         \\Options:
         \\  --tests-dir <dir>  Root directory to scan for .f files (default: tests/NIST_F78_test_suite)
         \\  --filter <text>    Only run tests whose relative path contains this text
         \\  --std <mode>       Fortran dialect gate for pipeline runs (default: default)
         \\  --update           Overwrite golden .ll files with current output
         \\  --timeout <ms>     Per-test timeout in milliseconds (default: 30000)
-        \\  --jobs <n>, -j <n> Parallel job count (default: CPU cores)
         \\  -emit-llvm         Emit LLVM IR (default)
         \\  -h, --help         Show this help
         \\
@@ -228,6 +214,10 @@ fn collectTestCases(
         try list.append(allocator, .{ .input_path = input_path, .golden_path = golden_path });
     }
 
+    if (list.items.len == 0) {
+        list.deinit(allocator);
+        return error.NoTestCases;
+    }
     std.sort.heap(TestCase, list.items, {}, testCaseLessThan);
     return list.toOwnedSlice(allocator);
 }
@@ -273,14 +263,65 @@ const Comparator = struct {
         diff: ?[]const u8,
     };
 
+    const GeneratedName = struct {
+        prefix: []const u8,
+        text: []const u8,
+        end: usize,
+    };
+
+    const AlphaNames = struct {
+        expected_to_actual: std.StringHashMap([]const u8),
+        actual_to_expected: std.StringHashMap([]const u8),
+
+        fn init(allocator: std.mem.Allocator) AlphaNames {
+            return .{
+                .expected_to_actual = std.StringHashMap([]const u8).init(allocator),
+                .actual_to_expected = std.StringHashMap([]const u8).init(allocator),
+            };
+        }
+
+        fn deinit(self: *AlphaNames) void {
+            self.expected_to_actual.deinit();
+            self.actual_to_expected.deinit();
+        }
+
+        fn clear(self: *AlphaNames) void {
+            self.expected_to_actual.clearRetainingCapacity();
+            self.actual_to_expected.clearRetainingCapacity();
+        }
+
+        fn containsEither(self: *const AlphaNames, expected: []const u8, actual: []const u8) bool {
+            return self.expected_to_actual.contains(expected) or self.actual_to_expected.contains(actual);
+        }
+
+        fn match(self: *AlphaNames, expected: []const u8, actual: []const u8) !bool {
+            if (self.expected_to_actual.get(expected)) |mapped| {
+                return std.mem.eql(u8, mapped, actual);
+            }
+            if (self.actual_to_expected.contains(actual)) return false;
+            try self.expected_to_actual.put(expected, actual);
+            errdefer _ = self.expected_to_actual.remove(expected);
+            try self.actual_to_expected.put(actual, expected);
+            return true;
+        }
+    };
+
     pub fn compareText(allocator: std.mem.Allocator, expected: []const u8, actual: []const u8) !CompareResult {
         if (std.mem.eql(u8, expected, actual)) {
             return .{ .ok = true, .diff = null };
         }
 
+        var local_names = AlphaNames.init(allocator);
+        defer local_names.deinit();
+        var module_type_names = AlphaNames.init(allocator);
+        defer module_type_names.deinit();
+        var string_names = AlphaNames.init(allocator);
+        defer string_names.deinit();
+        try collectModuleNames(expected, actual, &module_type_names, &string_names);
         var exp_it = std.mem.splitScalar(u8, expected, '\n');
         var act_it = std.mem.splitScalar(u8, actual, '\n');
         var line_no: usize = 1;
+        var in_function = false;
 
         while (true) : (line_no += 1) {
             const exp_opt = exp_it.next();
@@ -308,7 +349,18 @@ const Comparator = struct {
 
             const exp_line = trimCr(exp_opt.?);
             const act_line = trimCr(act_opt.?);
-            if (!std.mem.eql(u8, exp_line, act_line)) {
+            if (std.mem.startsWith(u8, exp_line, "define ") and std.mem.startsWith(u8, act_line, "define ")) {
+                local_names.clear();
+                in_function = true;
+            }
+            if (!try linesAlphaEquivalent(
+                &local_names,
+                &module_type_names,
+                &string_names,
+                in_function,
+                exp_line,
+                act_line,
+            )) {
                 const diff = try std.fmt.allocPrint(
                     allocator,
                     "line {d} mismatch\nexpected: {s}\nactual:   {s}\n",
@@ -316,11 +368,255 @@ const Comparator = struct {
                 );
                 return .{ .ok = false, .diff = diff };
             }
+            if (in_function and std.mem.eql(u8, exp_line, "}") and std.mem.eql(u8, act_line, "}")) {
+                in_function = false;
+            }
         }
 
         return .{ .ok = true, .diff = null };
     }
+
+    fn linesAlphaEquivalent(
+        local_names: *AlphaNames,
+        module_type_names: *AlphaNames,
+        string_names: *AlphaNames,
+        in_function: bool,
+        expected: []const u8,
+        actual: []const u8,
+    ) !bool {
+        var expected_index: usize = 0;
+        var actual_index: usize = 0;
+        var in_string = false;
+
+        while (expected_index < expected.len and actual_index < actual.len) {
+            if (!in_string) {
+                const expected_name = generatedNameAt(expected, expected_index);
+                const actual_name = generatedNameAt(actual, actual_index);
+                if (expected_name != null or actual_name != null) {
+                    if (expected_name == null or actual_name == null) return false;
+                    if (!std.mem.eql(u8, expected_name.?.prefix, actual_name.?.prefix)) return false;
+                    const expected_text = expected_name.?.text;
+                    const actual_text = actual_name.?.text;
+                    if (expected_name.?.prefix[0] == '@') {
+                        if (string_names.containsEither(expected_text, actual_text)) {
+                            if (!try string_names.match(expected_text, actual_text)) return false;
+                        } else if (!std.mem.eql(u8, expected_text, actual_text)) return false;
+                    } else if (module_type_names.containsEither(expected_text, actual_text)) {
+                        if (!try module_type_names.match(expected_text, actual_text)) return false;
+                    } else if (in_function) {
+                        if (!try local_names.match(expected_text, actual_text)) return false;
+                    } else if (!std.mem.eql(u8, expected_text, actual_text)) return false;
+                    expected_index = expected_name.?.end;
+                    actual_index = actual_name.?.end;
+                    continue;
+                }
+            }
+
+            if (expected[expected_index] != actual[actual_index]) return false;
+            if (expected[expected_index] == '"') in_string = !in_string;
+            expected_index += 1;
+            actual_index += 1;
+        }
+
+        return expected_index == expected.len and actual_index == actual.len;
+    }
+
+    fn collectModuleNames(
+        expected: []const u8,
+        actual: []const u8,
+        module_type_names: *AlphaNames,
+        string_names: *AlphaNames,
+    ) !void {
+        var exp_it = std.mem.splitScalar(u8, expected, '\n');
+        var act_it = std.mem.splitScalar(u8, actual, '\n');
+        while (true) {
+            const exp_opt = exp_it.next();
+            const act_opt = act_it.next();
+            if (exp_opt == null or act_opt == null) return;
+            const exp_line = trimCr(exp_opt.?);
+            const act_line = trimCr(act_opt.?);
+
+            if (moduleTypeDefinitionName(exp_line)) |expected_name| {
+                const actual_name = moduleTypeDefinitionName(act_line) orelse continue;
+                if (std.mem.eql(u8, expected_name.prefix, actual_name.prefix)) {
+                    _ = try module_type_names.match(expected_name.text, actual_name.text);
+                }
+            }
+            if (privateStringDefinitionName(exp_line)) |expected_name| {
+                const actual_name = privateStringDefinitionName(act_line) orelse continue;
+                _ = try string_names.match(expected_name.text, actual_name.text);
+            }
+        }
+    }
+
+    fn moduleTypeDefinitionName(line: []const u8) ?GeneratedName {
+        if (line.len == 0 or line[0] != '%') return null;
+        const name = generatedNameAt(line, 0) orelse return null;
+        if (!std.mem.startsWith(u8, line[name.end..], " = type ")) return null;
+        return name;
+    }
+
+    fn privateStringDefinitionName(line: []const u8) ?GeneratedName {
+        if (line.len == 0 or line[0] != '@') return null;
+        const name = generatedNameAt(line, 0) orelse return null;
+        if (!std.mem.eql(u8, name.prefix, "@str")) return null;
+        const suffix = line[name.end..];
+        if (!std.mem.startsWith(u8, suffix, " = private ")) return null;
+        if (std.mem.indexOf(u8, suffix, " constant ") == null) return null;
+        if (std.mem.indexOf(u8, suffix, " c\"") == null) return null;
+        return name;
+    }
+
+    fn generatedNameAt(line: []const u8, start: usize) ?GeneratedName {
+        if (std.mem.startsWith(u8, line[start..], "@str")) {
+            var end = start + "@str".len;
+            while (end < line.len and std.ascii.isDigit(line[end])) : (end += 1) {}
+            if (end == start + "@str".len) return null;
+            if (end < line.len and isLlvmNameChar(line[end])) return null;
+            return .{ .prefix = "@str", .text = line[start..end], .end = end };
+        }
+
+        if (line[start] != '%') return bareGeneratedLabelAt(line, start);
+        var end = start + 1;
+        while (end < line.len and isLlvmNameChar(line[end])) : (end += 1) {}
+        var digits_start = end;
+        while (digits_start > start + 1 and std.ascii.isDigit(line[digits_start - 1])) : (digits_start -= 1) {}
+        if (digits_start == end or digits_start == start + 1) return null;
+        const prefix = line[start + 1 .. digits_start];
+        if (std.mem.eql(u8, prefix, "L")) return null;
+        return .{ .prefix = prefix, .text = line[start + 1 .. end], .end = end };
+    }
+
+    fn bareGeneratedLabelAt(line: []const u8, start: usize) ?GeneratedName {
+        if (start > 0 and !std.ascii.isWhitespace(line[start - 1])) return null;
+        if (!std.ascii.isAlphabetic(line[start]) and line[start] != '_') return null;
+        var end = start + 1;
+        while (end < line.len and isLlvmNameChar(line[end])) : (end += 1) {}
+        if (end >= line.len or line[end] != ':') return null;
+        var digits_start = end;
+        while (digits_start > start and std.ascii.isDigit(line[digits_start - 1])) : (digits_start -= 1) {}
+        if (digits_start == end or digits_start == start) return null;
+        const prefix = line[start..digits_start];
+        if (std.mem.eql(u8, prefix, "L")) return null;
+        return .{ .prefix = prefix, .text = line[start..end], .end = end };
+    }
+
+    fn isLlvmNameChar(ch: u8) bool {
+        return std.ascii.isAlphanumeric(ch) or ch == '_' or ch == '.' or ch == '$' or ch == '-';
+    }
 };
+
+test "golden comparator accepts generated LLVM name renumbering" {
+    const expected =
+        \\define void @run() {
+        \\entry:
+        \\  %t0 = load i32, ptr %t1
+        \\  br label %bb0
+        \\bb0:
+        \\  call void @use(i32 %t0, ptr @str0)
+        \\}
+        \\@str0 = private unnamed_addr constant [2 x i8] c"x\\00"
+    ;
+    const actual =
+        \\define void @run() {
+        \\entry:
+        \\  %t41 = load i32, ptr %t7
+        \\  br label %bb12
+        \\bb12:
+        \\  call void @use(i32 %t41, ptr @str9)
+        \\}
+        \\@str9 = private unnamed_addr constant [2 x i8] c"x\\00"
+    ;
+
+    const result = try Comparator.compareText(std.testing.allocator, expected, actual);
+    defer if (result.diff) |diff| std.testing.allocator.free(diff);
+    try std.testing.expect(result.ok);
+}
+
+test "golden comparator rejects inconsistent generated LLVM references" {
+    const expected =
+        \\  %t0 = load i32, ptr %t1
+        \\  call void @use(i32 %t0)
+    ;
+    const actual =
+        \\  %t4 = load i32, ptr %t7
+        \\  call void @use(i32 %t7)
+    ;
+
+    const result = try Comparator.compareText(std.testing.allocator, expected, actual);
+    defer if (result.diff) |diff| std.testing.allocator.free(diff);
+    try std.testing.expect(!result.ok);
+}
+
+test "golden comparator scopes generated LLVM names per function" {
+    const expected =
+        \\define void @first() {
+        \\  %t0 = load i32, ptr %t1
+        \\}
+        \\define void @second() {
+        \\  %t0 = load i32, ptr %t1
+        \\}
+    ;
+    const actual =
+        \\define void @first() {
+        \\  %t10 = load i32, ptr %t11
+        \\}
+        \\define void @second() {
+        \\  %t20 = load i32, ptr %t21
+        \\}
+    ;
+
+    const result = try Comparator.compareText(std.testing.allocator, expected, actual);
+    defer if (result.diff) |diff| std.testing.allocator.free(diff);
+    try std.testing.expect(result.ok);
+}
+
+test "golden comparator keeps numbered module types module scoped" {
+    const expected =
+        \\%ty0 = type { i32 }
+        \\define void @run(ptr %t0) {
+        \\  %t1 = load %ty0, ptr %t0
+        \\}
+    ;
+    const equivalent =
+        \\%ty8 = type { i32 }
+        \\define void @run(ptr %t4) {
+        \\  %t5 = load %ty8, ptr %t4
+        \\}
+    ;
+    const wrong_reference =
+        \\%ty8 = type { i32 }
+        \\define void @run(ptr %t4) {
+        \\  %t5 = load %ty9, ptr %t4
+        \\}
+    ;
+
+    const equivalent_result = try Comparator.compareText(std.testing.allocator, expected, equivalent);
+    defer if (equivalent_result.diff) |diff| std.testing.allocator.free(diff);
+    try std.testing.expect(equivalent_result.ok);
+
+    const wrong_result = try Comparator.compareText(std.testing.allocator, expected, wrong_reference);
+    defer if (wrong_result.diff) |diff| std.testing.allocator.free(diff);
+    try std.testing.expect(!wrong_result.ok);
+}
+
+test "golden comparator does not rename unregistered str symbols" {
+    const expected = "declare void @str0()";
+    const actual = "declare void @str9()";
+
+    const result = try Comparator.compareText(std.testing.allocator, expected, actual);
+    defer if (result.diff) |diff| std.testing.allocator.free(diff);
+    try std.testing.expect(!result.ok);
+}
+
+test "golden comparator does not rename identifiers inside strings" {
+    const expected = "@s = private constant [4 x i8] c\"%t0\\00\"";
+    const actual = "@s = private constant [4 x i8] c\"%t9\\00\"";
+
+    const result = try Comparator.compareText(std.testing.allocator, expected, actual);
+    defer if (result.diff) |diff| std.testing.allocator.free(diff);
+    try std.testing.expect(!result.ok);
+}
 
 fn trimCr(line: []const u8) []const u8 {
     return std.mem.trimEnd(u8, line, "\r");
@@ -374,6 +670,12 @@ fn processCase(
     }
 
     if (options.update) {
+        if (zig_api.cwd().readFileAlloc(allocator, case.golden_path, 64 * 1024 * 1024)) |expected| {
+            defer allocator.free(expected);
+            const comparison = try Comparator.compareText(allocator, expected, result.output);
+            defer if (comparison.diff) |diff| allocator.free(diff);
+            if (comparison.ok) return .{ .ok = true, .updated = false };
+        } else |_| {}
         try writeFile(case.golden_path, result.output);
         return .{ .ok = true, .updated = true };
     }
@@ -404,30 +706,6 @@ fn processCase(
     }
 
     return .{ .ok = true, .updated = false };
-}
-
-fn runCaseParallel(
-    allocator: std.mem.Allocator,
-    case: TestCase,
-    options: Options,
-    log_state: *LogState,
-    progress: *Progress,
-    failures: *std.atomic.Value(usize),
-    updated: *std.atomic.Value(usize),
-) void {
-    logProgress(log_state, progress, case.input_path);
-    const result = processCase(allocator, case, options, log_state) catch {
-        _ = failures.fetchAdd(1, .seq_cst);
-        _ = progress.completed.fetchAdd(1, .seq_cst);
-        return;
-    };
-    if (!result.ok) {
-        _ = failures.fetchAdd(1, .seq_cst);
-    }
-    if (result.updated) {
-        _ = updated.fetchAdd(1, .seq_cst);
-    }
-    _ = progress.completed.fetchAdd(1, .seq_cst);
 }
 
 const Progress = struct {
@@ -483,14 +761,33 @@ fn formatDuration(buf: []u8, total_ms: u64) []const u8 {
     return std.fmt.bufPrint(buf, "{d:0>2}:{d:0>2}:{d:0>2}", .{ hours, minutes, seconds }) catch "00:00:00";
 }
 
-fn defaultJobs() usize {
-    return std.Thread.getCpuCount() catch 1;
-}
-
 fn parseDialect(text: []const u8) !Col6Forge.Dialect {
     if (std.ascii.eqlIgnoreCase(text, "default")) return .default;
     if (std.ascii.eqlIgnoreCase(text, "f95")) return .default;
     if (std.ascii.eqlIgnoreCase(text, "f77")) return .f77_legacy;
     if (std.ascii.eqlIgnoreCase(text, "legacy")) return .f77_legacy;
     return error.InvalidDialect;
+}
+
+test "golden runner fails when the filter selects no cases" {
+    try std.testing.expectError(
+        error.NoTestCases,
+        collectTestCases(
+            std.testing.allocator,
+            "tests/NIST_F78_test_suite",
+            "no-such-golden-case-zzz",
+            .default,
+        ),
+    );
+}
+
+test "golden runner no longer accepts the unimplemented --jobs flag" {
+    const args = [_][]const u8{ "golden_runner", "--jobs", "4" };
+    switch (parseArgs(&args)) {
+        .success => return error.UnexpectedParseSuccess,
+        .failure => |parse_err| switch (parse_err) {
+            .unknown_flag => |flag| try std.testing.expectEqualStrings("--jobs", flag),
+            else => return error.UnexpectedParseFailure,
+        },
+    }
 }

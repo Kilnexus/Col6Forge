@@ -26,7 +26,22 @@ fn parseExprDepth(lp: *LineParser, arena: std.mem.Allocator, min_prec: u8, depth
     var left = try parsePrimary(lp, arena, depth + 1);
     while (true) {
         if (arrays.isSlashArrayConstructorEnd(lp.*)) break;
-        const op_info = shared.peekBinaryOp(lp.*) orelse break;
+        const op_info = shared.peekBinaryOp(lp.*) orelse {
+            if (!lp.peekIs(.dot_op) or shared.prec_eqv < min_prec) break;
+            const source = shared.sourceForExpr(left) orelse shared.currentSource(lp.*);
+            const op_tok = lp.next();
+            const op_name = parseDefinedDotOperatorName(arena, lp.tokenText(op_tok)) orelse return error.UnexpectedToken;
+            const right = try parseExprDepth(lp, arena, shared.prec_eqv + 1, depth + 1);
+            const call_args = try arena.alloc(*Expr, 2);
+            call_args[0] = left;
+            call_args[1] = right;
+            left = try shared.makeExprNode(
+                arena,
+                .{ .call_or_subscript = .{ .name = op_name, .args = call_args } },
+                source,
+            );
+            continue;
+        };
         if (op_info.prec < min_prec) break;
         const source = shared.sourceForExpr(left) orelse shared.currentSource(lp.*);
         var consumed: usize = 0;
@@ -346,10 +361,7 @@ fn parsePrimary(lp: *LineParser, arena: std.mem.Allocator, depth: usize) ParseEx
                 if (!lp.consume(.comma)) break;
             }
             _ = lp.expect(.r_bracket) orelse return error.UnexpectedToken;
-            if (items.items.len == 0) {
-                if (type_spec != null) return error.InvalidArrayConstructorSyntax;
-                return error.UnexpectedToken;
-            }
+            if (items.items.len == 0 and type_spec == null) return error.UnexpectedToken;
             return shared.makeExprNode(
                 arena,
                 .{ .array_constructor = .{ .type_spec = type_spec, .items = try items.toOwnedSlice() } },
@@ -435,7 +447,9 @@ fn parseDefinedDotOperatorName(arena: std.mem.Allocator, text: []const u8) ?[]co
     const end = i;
     while (i < text.len and std.ascii.isWhitespace(text[i])) : (i += 1) {}
     if (start == end or i >= text.len or text[i] != '.') return null;
-    return arena.dupe(u8, text[start..end]) catch null;
+    const core = arena.alloc(u8, end - start) catch return null;
+    for (text[start..end], core) |ch, *out| out.* = std.ascii.toLower(ch);
+    return std.fmt.allocPrint(arena, "operator(.{s}.)", .{core}) catch null;
 }
 
 fn logicalLiteralText(arena: std.mem.Allocator, source_text: []const u8, base: []const u8) ![]const u8 {

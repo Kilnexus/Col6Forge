@@ -121,9 +121,16 @@ test "parseProgram parses submodule container and inherited module procedure imp
     try testing.expectEqualStrings("y", program.units[2].result_name.?);
     try testing.expectEqual(@as(usize, 1), program.units[2].args.len);
     try testing.expectEqualStrings("n", program.units[2].args[0]);
-    try testing.expect(program.units[2].decls[0] == .type_decl);
-    try testing.expectEqualStrings("y", program.units[2].decls[0].type_decl.items[0].name);
-    try testing.expectEqual(@as(usize, 1), program.units[2].decls[0].type_decl.items[0].dims.len);
+    var saw_result_decl = false;
+    for (program.units[2].decls) |decl_node| {
+        if (decl_node != .type_decl) continue;
+        for (decl_node.type_decl.items) |item| {
+            if (!std.ascii.eqlIgnoreCase(item.name, "y")) continue;
+            try testing.expectEqual(@as(usize, 1), item.dims.len);
+            saw_result_decl = true;
+        }
+    }
+    try testing.expect(saw_result_decl);
 }
 
 test "parseProgramWithDiagnostics reports orphan submodule module procedure end-procedure recovery" {
@@ -330,7 +337,7 @@ test "parseProgram preserves interface procedure declaration sources" {
     try testing.expectEqual(proc_header.decls.len, proc_header.decl_sources.len);
     try testing.expectEqual(@as(usize, 1), proc_header.decl_sources.len);
     try testing.expectEqual(@as(usize, 4), proc_header.decl_sources[0].line);
-    try testing.expectEqualStrings("      integer :: x", proc_header.decl_sources[0].text);
+    try testing.expectEqualStrings("integer :: x", proc_header.decl_sources[0].text);
 }
 
 test "parseProgramWithDiagnostics recovers malformed submodule header and rejects orphan module procedure" {

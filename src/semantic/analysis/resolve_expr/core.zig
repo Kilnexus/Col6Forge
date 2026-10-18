@@ -173,6 +173,7 @@ pub fn exprRank(self: *context.Context, expr: *ast.Expr) usize {
             break :blk calls.exprRankForCallOrSubscript(self, expr, call, .{
                 .refKindIndex = refKindIndex,
                 .exprRank = exprRank,
+                .exprTypeSpec = exprTypeSpec,
             });
         },
         .substring => |sub| blk: {
@@ -317,17 +318,20 @@ fn resolvedExprType(self: *context.Context, expr: *ast.Expr) ResolveError!ast.Ty
 
 test "exprType treats D exponent real literal as DOUBLE PRECISION" {
     const testing = std.testing;
-    var known_fn_specs = std.StringHashMap(symbols.TypeSpec).init(testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var known_fn_specs = std.StringHashMap(symbols.TypeSpec).init(allocator);
     defer known_fn_specs.deinit();
-    var known_sig = std.StringHashMap(context.Context.ProcedureSig).init(testing.allocator);
+    var known_sig = std.StringHashMap(context.Context.ProcedureSig).init(allocator);
     defer known_sig.deinit();
-    var known_host = std.StringHashMap(symbols.Symbol).init(testing.allocator);
+    var known_host = std.StringHashMap(symbols.Symbol).init(allocator);
     defer known_host.deinit();
-    var known_host_derived = std.StringHashMap(context.Context.DerivedTypeInfo).init(testing.allocator);
+    var known_host_derived = std.StringHashMap(context.Context.DerivedTypeInfo).init(allocator);
     defer known_host_derived.deinit();
-    var known_host_interfaces = std.StringHashMap(ast.DeclSource).init(testing.allocator);
+    var known_host_interfaces = std.StringHashMap(ast.DeclSource).init(allocator);
     defer known_host_interfaces.deinit();
-    var known_host_abstract = std.StringHashMap(void).init(testing.allocator);
+    var known_host_abstract = std.StringHashMap(void).init(allocator);
     defer known_host_abstract.deinit();
 
     const unit = ast.ProgramUnit{
@@ -338,7 +342,7 @@ test "exprType treats D exponent real literal as DOUBLE PRECISION" {
         .decl_sources = &.{},
         .stmts = &.{},
     };
-    var ctx = context.Context.init(testing.allocator, unit, &known_fn_specs, &known_sig, &known_host, &known_host_derived, &known_host_interfaces, &known_host_abstract, null, .{});
+    var ctx = context.Context.init(allocator, unit, &known_fn_specs, &known_sig, &known_host, &known_host_derived, &known_host_interfaces, &known_host_abstract, null, .{}, false);
 
     var lit = ast.Expr{ .literal = .{ .kind = .real, .text = "1.0D0" } };
     try testing.expectEqual(ast.TypeKind.double_precision, try exprType(&ctx, &lit));
@@ -346,17 +350,20 @@ test "exprType treats D exponent real literal as DOUBLE PRECISION" {
 
 test "exprType treats _8 real kind suffix as DOUBLE PRECISION" {
     const testing = std.testing;
-    var known_fn_specs = std.StringHashMap(symbols.TypeSpec).init(testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var known_fn_specs = std.StringHashMap(symbols.TypeSpec).init(allocator);
     defer known_fn_specs.deinit();
-    var known_sig = std.StringHashMap(context.Context.ProcedureSig).init(testing.allocator);
+    var known_sig = std.StringHashMap(context.Context.ProcedureSig).init(allocator);
     defer known_sig.deinit();
-    var known_host = std.StringHashMap(symbols.Symbol).init(testing.allocator);
+    var known_host = std.StringHashMap(symbols.Symbol).init(allocator);
     defer known_host.deinit();
-    var known_host_derived = std.StringHashMap(context.Context.DerivedTypeInfo).init(testing.allocator);
+    var known_host_derived = std.StringHashMap(context.Context.DerivedTypeInfo).init(allocator);
     defer known_host_derived.deinit();
-    var known_host_interfaces = std.StringHashMap(ast.DeclSource).init(testing.allocator);
+    var known_host_interfaces = std.StringHashMap(ast.DeclSource).init(allocator);
     defer known_host_interfaces.deinit();
-    var known_host_abstract = std.StringHashMap(void).init(testing.allocator);
+    var known_host_abstract = std.StringHashMap(void).init(allocator);
     defer known_host_abstract.deinit();
 
     const unit = ast.ProgramUnit{
@@ -367,7 +374,7 @@ test "exprType treats _8 real kind suffix as DOUBLE PRECISION" {
         .decl_sources = &.{},
         .stmts = &.{},
     };
-    var ctx = context.Context.init(testing.allocator, unit, &known_fn_specs, &known_sig, &known_host, &known_host_derived, &known_host_interfaces, &known_host_abstract, null, .{});
+    var ctx = context.Context.init(allocator, unit, &known_fn_specs, &known_sig, &known_host, &known_host_derived, &known_host_interfaces, &known_host_abstract, null, .{}, false);
 
     var lit = ast.Expr{ .literal = .{ .kind = .real, .text = "1.0_8" } };
     try testing.expectEqual(ast.TypeKind.double_precision, try exprType(&ctx, &lit));
@@ -375,17 +382,20 @@ test "exprType treats _8 real kind suffix as DOUBLE PRECISION" {
 
 test "exprType promotes complex literal to COMPLEX*16 when component is DOUBLE PRECISION" {
     const testing = std.testing;
-    var known_fn_specs = std.StringHashMap(symbols.TypeSpec).init(testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var known_fn_specs = std.StringHashMap(symbols.TypeSpec).init(allocator);
     defer known_fn_specs.deinit();
-    var known_sig = std.StringHashMap(context.Context.ProcedureSig).init(testing.allocator);
+    var known_sig = std.StringHashMap(context.Context.ProcedureSig).init(allocator);
     defer known_sig.deinit();
-    var known_host = std.StringHashMap(symbols.Symbol).init(testing.allocator);
+    var known_host = std.StringHashMap(symbols.Symbol).init(allocator);
     defer known_host.deinit();
-    var known_host_derived = std.StringHashMap(context.Context.DerivedTypeInfo).init(testing.allocator);
+    var known_host_derived = std.StringHashMap(context.Context.DerivedTypeInfo).init(allocator);
     defer known_host_derived.deinit();
-    var known_host_interfaces = std.StringHashMap(ast.DeclSource).init(testing.allocator);
+    var known_host_interfaces = std.StringHashMap(ast.DeclSource).init(allocator);
     defer known_host_interfaces.deinit();
-    var known_host_abstract = std.StringHashMap(void).init(testing.allocator);
+    var known_host_abstract = std.StringHashMap(void).init(allocator);
     defer known_host_abstract.deinit();
 
     const unit = ast.ProgramUnit{
@@ -396,7 +406,7 @@ test "exprType promotes complex literal to COMPLEX*16 when component is DOUBLE P
         .decl_sources = &.{},
         .stmts = &.{},
     };
-    var ctx = context.Context.init(testing.allocator, unit, &known_fn_specs, &known_sig, &known_host, &known_host_derived, &known_host_interfaces, &known_host_abstract, null, .{});
+    var ctx = context.Context.init(allocator, unit, &known_fn_specs, &known_sig, &known_host, &known_host_derived, &known_host_interfaces, &known_host_abstract, null, .{}, false);
 
     var real_part = ast.Expr{ .literal = .{ .kind = .real, .text = "1.0D0" } };
     var imag_part = ast.Expr{ .literal = .{ .kind = .real, .text = "2.0" } };

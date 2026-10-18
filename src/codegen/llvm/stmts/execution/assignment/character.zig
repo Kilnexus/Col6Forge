@@ -143,24 +143,6 @@ pub fn storeCharacterValue(ctx: *Context, builder: anytype, target_ptr: ValueRef
     try storeCharacterValueDynamic(ctx, builder, target_ptr, target_len, value_expr);
 }
 
-fn emitCharacterBytesStore(
-    ctx: *Context,
-    builder: anytype,
-    target_ptr: ValueRef,
-    char_len: usize,
-    bytes: []const u8,
-) EmitError!void {
-    var i: usize = 0;
-    while (i < char_len) : (i += 1) {
-        const byte: u8 = if (i < bytes.len) bytes[i] else ' ';
-        const offset = ValueRef{ .name = try ctx.intLiteral(@intCast(i)), .ty = .i32, .is_ptr = false };
-        const gep = try ctx.nextTemp();
-        try builder.gep(gep, .i8, target_ptr, offset);
-        const val = ValueRef{ .name = try ctx.intLiteral(byte), .ty = .i8, .is_ptr = false };
-        try builder.store(val, .{ .name = gep, .ty = .ptr, .is_ptr = true });
-    }
-}
-
 pub fn storeCharacterValueDynamic(
     ctx: *Context,
     builder: anytype,
@@ -168,7 +150,16 @@ pub fn storeCharacterValueDynamic(
     target_len: ValueRef,
     value_expr: *ast.Expr,
 ) EmitError!void {
-    const plan = (try expr_dispatch.emitCharacterValuePlan(ctx, builder, value_expr)) orelse return error.UnsupportedCharacterArgumentLength;
+    const plan = (try expr_dispatch.emitCharacterValuePlan(ctx, builder, value_expr)) orelse {
+        const err: anyerror = if (value_expr.* == .binary and value_expr.binary.op == .concat)
+            error.UnsupportedConcat
+        else
+            error.UnsupportedCharacterArgumentLength;
+        if (!ctx.hasDiagnostic()) {
+            if (ctx.sourceForExpr(value_expr)) |source| ctx.setDiagnosticFromSource(source, err);
+        }
+        return err;
+    };
     var target_len_i32 = target_len;
     if (target_len_i32.ty != .i32) {
         target_len_i32 = try expr.coerceCheckedI32(ctx, builder, target_len_i32);

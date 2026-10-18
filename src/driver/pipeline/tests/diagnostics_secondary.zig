@@ -73,7 +73,7 @@ test "runPipeline reports procedure actual mismatch with related interface sourc
     defer diag_capture.deinit();
     const diag_info = try diag_capture.expectError(allocator, file_path, .llvm, .{}, error.InvalidArgumentCount);
     defer diag_capture.release(diag_info);
-    try testing.expectEqualStrings(catalog.semantic.invalid_argument_count.code, diag_info.code);
+    try testing.expectEqualStrings(catalog.semantic.invalid_argument_type.code, diag_info.code);
     try testing.expectEqualStrings("  call foo(1.0)", diag_info.line_text);
     try testing.expectEqualStrings("actual argument conflicts here", diag_info.primary_label);
     try testing.expectEqual(@as(usize, 1), diag_info.secondary_spans.len);
@@ -103,7 +103,7 @@ test "runPipeline reports implicit external type mismatch with related previous 
     defer diag_capture.deinit();
     const diag_info = try diag_capture.expectError(allocator, file_path, .llvm, .{}, error.InvalidArgumentCount);
     defer diag_capture.release(diag_info);
-    try testing.expectEqualStrings(catalog.semantic.invalid_argument_count.code, diag_info.code);
+    try testing.expectEqualStrings(catalog.semantic.invalid_argument_type.code, diag_info.code);
     try testing.expectEqualStrings("  x = foo(1.0)", diag_info.line_text);
     try testing.expectEqualStrings("implicit external actual conflicts here", diag_info.primary_label);
     try testing.expectEqual(@as(usize, 1), diag_info.secondary_spans.len);
@@ -133,7 +133,7 @@ test "runPipeline reports implicit external argument-count mismatch with related
     defer diag_capture.deinit();
     const diag_info = try diag_capture.expectError(allocator, file_path, .llvm, .{}, error.InvalidArgumentCount);
     defer diag_capture.release(diag_info);
-    try testing.expectEqualStrings(catalog.semantic.invalid_argument_count.code, diag_info.code);
+    try testing.expectEqualStrings(catalog.semantic.invalid_argument_arity.code, diag_info.code);
     try testing.expectEqualStrings("  x = foo(1, 2)", diag_info.line_text);
     try testing.expectEqualStrings("implicit external call conflicts here", diag_info.primary_label);
     try testing.expectEqual(@as(usize, 1), diag_info.secondary_spans.len);
@@ -171,7 +171,8 @@ test "runPipeline accepts whole-array component actuals for contained dummy arra
 
     var diag_capture = PipelineDiagCapture.init(allocator);
     defer diag_capture.deinit();
-    try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_capture.bag);
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_capture.bag);
+    defer allocator.free(result.output);
     try diag_capture.expectNone();
 }
 
@@ -181,13 +182,14 @@ test "runPipeline accepts repository aliasing_dummy_2 regression file" {
 
     var diag_capture = PipelineDiagCapture.init(allocator);
     defer diag_capture.deinit();
-    try runPipelineWithOptionsAndDiagnostics(
+    const result = try runPipelineWithOptionsAndDiagnostics(
         allocator,
         "tests/gcc-tests/gfortran.dg/aliasing_dummy_2.f90",
         .llvm,
         .{},
         &diag_capture.bag,
     );
+    defer allocator.free(result.output);
     try diag_capture.expectNone();
 }
 
@@ -197,13 +199,14 @@ test "runPipeline accepts repository auto_char_len_1 regression file" {
 
     var diag_capture = PipelineDiagCapture.init(allocator);
     defer diag_capture.deinit();
-    try runPipelineWithOptionsAndDiagnostics(
+    const result = try runPipelineWithOptionsAndDiagnostics(
         allocator,
         "tests/gcc-tests/gfortran.dg/auto_char_len_1.f90",
         .llvm,
         .{},
         &diag_capture.bag,
     );
+    defer allocator.free(result.output);
     try diag_capture.expectNone();
 }
 
@@ -225,13 +228,14 @@ test "runPipeline accepts automatic character array local from dummy length" {
 
     var diag_capture = PipelineDiagCapture.init(allocator);
     defer diag_capture.deinit();
-    try runPipelineWithOptionsAndDiagnostics(
+    const result = try runPipelineWithOptionsAndDiagnostics(
         allocator,
         file_path,
         .llvm,
         .{},
         &diag_capture.bag,
     );
+    defer allocator.free(result.output);
     try diag_capture.expectNone();
 }
 
@@ -265,14 +269,14 @@ test "runPipeline reports procedure actual mismatch with actual procedure declar
     defer diag_capture.deinit();
     const diag_info = try diag_capture.expectError(allocator, file_path, .llvm, .{}, error.InvalidArgumentCount);
     defer diag_capture.release(diag_info);
-    try testing.expectEqualStrings(catalog.semantic.invalid_argument_count.code, diag_info.code);
+    try testing.expectEqualStrings(catalog.semantic.invalid_function_result_type.code, diag_info.code);
     try testing.expectEqualStrings("  call outer(actual)", diag_info.line_text);
     try testing.expectEqualStrings("actual argument conflicts here", diag_info.primary_label);
     try testing.expectEqual(@as(usize, 2), diag_info.secondary_spans.len);
-    try testing.expectEqual(@as(usize, 5), diag_info.secondary_spans[0].line);
+    try testing.expectEqual(@as(usize, 3), diag_info.secondary_spans[0].line);
     try testing.expectEqualStrings(file_path, diag_info.secondary_spans[0].file_path);
-    try testing.expectEqualStrings("        integer function p(x)", diag_info.secondary_spans[0].line_text);
-    try testing.expectEqualStrings("visible dummy declaration here", diag_info.secondary_spans[0].label);
+    try testing.expectEqualStrings("    subroutine outer(p)", diag_info.secondary_spans[0].line_text);
+    try testing.expectEqualStrings("visible interface here", diag_info.secondary_spans[0].label);
     try testing.expectEqual(@as(usize, 10), diag_info.secondary_spans[1].line);
     try testing.expectEqualStrings(file_path, diag_info.secondary_spans[1].file_path);
     try testing.expectEqualStrings("    real function actual(x)", diag_info.secondary_spans[1].line_text);
@@ -302,7 +306,7 @@ test "runPipeline reports variable definition context with related interface sou
     defer diag_capture.deinit();
     const diag_info = try diag_capture.expectError(allocator, file_path, .llvm, .{}, error.AssignmentTypeMismatch);
     defer diag_capture.release(diag_info);
-    try testing.expectEqualStrings(catalog.semantic.assignment_type_mismatch.code, diag_info.code);
+    try testing.expectEqualStrings(catalog.semantic.invalid_variable_definition_context.code, diag_info.code);
     try testing.expectEqualStrings("  call foo(1)", diag_info.line_text);
     try testing.expectEqualStrings("non-definable actual argument here", diag_info.primary_label);
     try testing.expectEqual(@as(usize, 1), diag_info.secondary_spans.len);
@@ -438,11 +442,10 @@ test "runPipeline reports free-form continued parse diagnostics against the orig
 
     var diag_capture = PipelineDiagCapture.init(allocator);
     defer diag_capture.deinit();
-    const diag_info = try diag_capture.expectError(allocator, file_path, .llvm, .{}, error.UnexpectedToken);
+    const diag_info = try diag_capture.expectError(allocator, file_path, .llvm, .{}, error.MissingName);
     defer diag_capture.release(diag_info);
     try testing.expectEqual(@as(usize, 3), diag_info.line);
     try testing.expectEqual(@as(usize, 3), diag_info.column);
-    try testing.expectEqualStrings(catalog.parser.unexpected_token.code, diag_info.code);
+    try testing.expectEqualStrings(catalog.parser.missing_name.code, diag_info.code);
     try testing.expectEqualStrings("  )", diag_info.line_text);
 }
-

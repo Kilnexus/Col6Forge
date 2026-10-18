@@ -10,19 +10,81 @@ const api = @import("mod.zig");
 const procedure_inference = @import("procedure_inference.zig");
 const analyzeProgram = api.analyzeProgram;
 const analyzeProgramWithKnownAndOptionsAndDiagnostics = api.analyzeProgramWithKnownAndOptionsAndDiagnostics;
+const analyzeProgramWithKnownAndOptionsAndDiagnosticsToHir = api.analyzeProgramWithKnownAndOptionsAndDiagnosticsToHir;
 
-test "analyzeProgramWithKnownAndOptionsAndDiagnostics keeps semantic diagnostics in explicit bag" {
+fn semanticUnitByName(sem: symbols.SemanticProgram, name: []const u8) ?symbols.SemanticUnit {
+    for (sem.units) |unit| {
+        if (std.ascii.eqlIgnoreCase(unit.name, name)) return unit;
+    }
+    return null;
+}
+
+test "semantic analysis lowers typed HIR expression metadata" {
     const testing = std.testing;
     const allocator = testing.allocator;
-
     const source =
-        \\      SUBROUTINE S
-        \\      CHARACTER*0 A
+        \\      SUBROUTINE S(A,I)
+        \\      INTEGER A(3),I
+        \\      I = A(2)
         \\      END
         \\
     ;
     const lines = try fixed_form.normalizeFixedForm(allocator, source);
     defer fixed_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    var diag_bag = diagnostic.Bag.init(arena.allocator());
+    defer diag_bag.deinit();
+
+    const analysis = try analyzeProgramWithKnownAndOptionsAndDiagnosticsToHir(
+        arena.allocator(),
+        program,
+        &.{},
+        &.{},
+        .{ .target_layout = .{ .default_integer_bits = 64 } },
+        &diag_bag,
+    );
+
+    try testing.expectEqual(@as(usize, 1), analysis.semantic.units.len);
+    try testing.expectEqual(@as(usize, 1), analysis.hir.units.len);
+    try testing.expectEqual(@as(u16, 64), analysis.hir.target_layout.default_integer_bits);
+    try testing.expect(analysis.hir.findProcedure("S") != null);
+
+    const unit = &analysis.hir.units[0];
+    var found_subscript = false;
+    for (unit.expressions) |info| {
+        if (info.syntax.* != .call_or_subscript) continue;
+        if (!std.ascii.eqlIgnoreCase(info.syntax.call_or_subscript.name, "A")) continue;
+        found_subscript = true;
+        try testing.expect(unit.exprInfo(info.syntax) != null);
+        try testing.expectEqual(ast.TypeKind.integer, info.type_spec.lowered_kind);
+        try testing.expectEqual(@as(usize, 0), info.rank);
+        try testing.expectEqual(symbols.ResolvedRefKind.subscript, info.resolution);
+        try testing.expectEqual(@as(usize, 3), info.source.line);
+        try testing.expectEqual(@as(?symbols.ConstValue, null), info.const_value);
+        const symbol_index = info.symbol_index orelse return error.TestExpectedEqual;
+        try testing.expectEqualStrings("A", unit.semantic.symbols[symbol_index].name);
+    }
+    try testing.expect(found_subscript);
+}
+
+test "analyzeProgramWithKnownAndOptionsAndDiagnostics keeps polymorphic PRINT diagnostic in explicit bag" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "program p\n" ++
+        "  type :: t\n" ++
+        "    integer :: i\n" ++
+        "  end type\n" ++
+        "  class(t), allocatable :: x\n" ++
+        "  allocate(t :: x)\n" ++
+        "  print *, x\n" ++
+        "end program p\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
@@ -32,7 +94,7 @@ test "analyzeProgramWithKnownAndOptionsAndDiagnostics keeps semantic diagnostics
     defer diag_bag.deinit();
 
     try testing.expectError(
-        error.InvalidCharLen,
+        error.AssignmentTypeMismatch,
         analyzeProgramWithKnownAndOptionsAndDiagnostics(
             arena.allocator(),
             program,
@@ -45,9 +107,9 @@ test "analyzeProgramWithKnownAndOptionsAndDiagnostics keeps semantic diagnostics
 
     const diag = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(diag);
-    try testing.expectEqualStrings(catalog.semantic.invalid_char_len.code, diag.code);
-    try testing.expectEqual(@as(usize, 2), diag.line);
-    try testing.expect(diagnostic.take() == null);
+    try testing.expectEqualStrings(catalog.semantic.assignment_type_mismatch.code, diag.code);
+    try testing.expectEqualStrings("Data transfer element at .1. cannot be polymorphic", diag.message);
+    try testing.expectEqual(@as(usize, 7), diag.line);
 }
 
 test "analyzeProgram installs single-target generic interface aliases with pointer metadata" {
@@ -83,8 +145,7 @@ test "analyzeProgram installs single-target generic interface aliases with point
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem = try analyzeProgram(arena.allocator(), program);
 
-    try testing.expectEqual(@as(usize, 2), sem.units.len);
-    const caller = sem.units[1];
+    const caller = semanticUnitByName(sem, "s") orelse return error.TestExpectedEqual;
     var found_x = false;
     for (caller.symbols) |sym| {
         if (!std.ascii.eqlIgnoreCase(sym.name, "x_")) continue;
@@ -216,14 +277,13 @@ test "analyzeProgram accepts pointer assignment from single-target generic funct
     const program = try parser.parseProgram(arena.allocator(), lines);
 
     _ = try analyzeProgram(arena.allocator(), program);
-    try testing.expect(diagnostic.take() == null);
 }
 
-test "analyzeProgramWithKnownAndOptionsAndDiagnostics rejects polymorphic print data transfer element" {
+test "analyzeProgramWithKnownAndOptionsAndDiagnostics reports class_24 pointer target violation" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const source = try std.fs.cwd().readFileAlloc(allocator, "tests/gcc-tests/gfortran.dg/class_24.f03", 1024 * 1024);
+    const source = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tests/gcc-tests/gfortran.dg/class_24.f03", allocator, .limited(1024 * 1024));
     defer allocator.free(source);
 
     const lines = try free_form.normalizeFreeForm(allocator, source);
@@ -249,7 +309,9 @@ test "analyzeProgramWithKnownAndOptionsAndDiagnostics rejects polymorphic print 
 
     const diag_info = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(diag_info);
-    try testing.expect(std.mem.indexOf(u8, diag_info.message, "cannot be polymorphic") != null);
+    try testing.expectEqual(@as(usize, 19), diag_info.line);
+    try testing.expectEqualStrings(catalog.semantic.assignment_type_mismatch.code, diag_info.code);
+    try testing.expectEqualStrings("Pointer assignment target is neither TARGET nor POINTER", diag_info.message);
 }
 
 test "inferProcedureArgSigs marks implicit dummy procedure arguments from call usage" {
@@ -354,7 +416,6 @@ test "analyzeProgram selects the unique visible generic specific after USE assoc
     const program = try parser.parseProgram(arena.allocator(), lines);
 
     _ = try analyzeProgram(arena.allocator(), program);
-    try testing.expect(diagnostic.take() == null);
 }
 
 test "analyzeProgram installs single-target generic assignment aliases declared with procedure" {
@@ -381,17 +442,19 @@ test "analyzeProgram installs single-target generic assignment aliases declared 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
-    const sem = try analyzeProgram(arena.allocator(), program);
+    var diag_bag = diagnostic.Bag.init(arena.allocator());
+    defer diag_bag.deinit();
+    const analysis = try analyzeProgramWithKnownAndOptionsAndDiagnosticsToHir(
+        arena.allocator(),
+        program,
+        &.{},
+        &.{},
+        .{},
+        &diag_bag,
+    );
 
-    try testing.expectEqual(@as(usize, 2), sem.units.len);
-    const unit = sem.units[1];
-    var found_assignment = false;
-    for (unit.symbols) |sym| {
-        if (!std.ascii.eqlIgnoreCase(sym.name, "assignment(=)")) continue;
-        found_assignment = true;
-        try testing.expect(sym.kind == .subroutine);
-    }
-    try testing.expect(found_assignment);
+    const assignment = analysis.hir.findProcedure("assignment(=)") orelse return error.TestExpectedEqual;
+    try testing.expectEqual(ast.ProgramUnitKind.subroutine, assignment.signature.kind);
 }
 
 test "analyzeProgramWithKnownAndOptionsAndDiagnostics accepts defined assignment declared with procedure" {
@@ -531,8 +594,7 @@ test "analyzeProgram accepts renamed derived types imported through module prelu
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem = try analyzeProgram(arena.allocator(), program);
 
-    try testing.expectEqual(@as(usize, 1), sem.units.len);
-    const unit = sem.units[0];
+    const unit = semanticUnitByName(sem, "foo_sub") orelse return error.TestExpectedEqual;
     var found = false;
     for (unit.symbols) |sym| {
         if (!std.ascii.eqlIgnoreCase(sym.name, "PR")) continue;
@@ -569,8 +631,7 @@ test "analyzeProgram keeps non-renamed derived types visible for USE rename with
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem = try analyzeProgram(arena.allocator(), program);
 
-    try testing.expectEqual(@as(usize, 1), sem.units.len);
-    const unit = sem.units[0];
+    const unit = semanticUnitByName(sem, "s") orelse return error.TestExpectedEqual;
     var found_x = false;
     var found_y = false;
     for (unit.symbols) |sym| {
@@ -615,7 +676,14 @@ test "analyzeProgram resolves module function result type through USE without ON
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem = try analyzeProgram(arena.allocator(), program);
 
-    try testing.expectEqual(@as(usize, 2), sem.units.len);
+    const unit = semanticUnitByName(sem, "p") orelse return error.TestExpectedEqual;
+    var found_bar = false;
+    for (unit.symbols) |sym| {
+        if (!std.ascii.eqlIgnoreCase(sym.name, "bar")) continue;
+        found_bar = true;
+        try testing.expectEqual(ast.TypeKind.integer, sym.loweredKind());
+    }
+    try testing.expect(found_bar);
 }
 
 test "analyzeProgram accepts inherited generic type-bound calls dispatched through overriding specifics" {

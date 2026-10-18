@@ -12,6 +12,7 @@ const cfg = @import("../cfg.zig");
 const ir = @import("../../../ir.zig");
 const llvm_types = @import("../../types.zig");
 const procedure_pass = @import("../../../../common/procedure_pass.zig");
+const use_association = @import("../../../../common/use_association.zig");
 
 const Context = context.Context;
 const ValueRef = context.ValueRef;
@@ -247,8 +248,61 @@ fn ensureTypedExternalDeclForCall(
     ret_ty: ir.IRType,
     args: []*ast.Expr,
 ) EmitError![]const u8 {
-    const mangled = try ctx.mangleName(name);
+    const mangled = try externalProcedureIRName(ctx, name);
     return ensureTypedExternalDeclForResolvedCall(ctx, name, mangled, ret_ty, args);
+}
+
+fn externalProcedureIRName(ctx: *Context, name: []const u8) ![]const u8 {
+    const plain = try ctx.mangleName(name);
+    if (try localContainedProcedureIRName(ctx, name)) |local| return local;
+    if (try useAssociatedProcedureIRName(ctx, name)) |imported| return imported;
+    return plain;
+}
+
+fn localContainedProcedureIRName(ctx: *Context, name: []const u8) !?[]const u8 {
+    if (try procedureIRNameForOwner(ctx, ctx.unit.name, name, .procedure, true)) |local| return local;
+    const owner_name = ctx.unit.owner_name orelse return null;
+    return procedureIRNameForOwner(ctx, owner_name, name, ctx.unit.owner_kind orelse .procedure, true);
+}
+
+fn useAssociatedProcedureIRName(ctx: *Context, local_name: []const u8) !?[]const u8 {
+    var match: ?[]const u8 = null;
+    var targets = use_association.targetIterator(ctx.unit.use_imports, local_name);
+    while (targets.next()) |target| {
+        const candidate = (try procedureIRNameForOwner(ctx, target.module_name, target.remote_name, .module, false)) orelse continue;
+        if (match) |existing| {
+            if (!std.ascii.eqlIgnoreCase(existing, candidate)) return null;
+        } else {
+            match = candidate;
+        }
+    }
+    return match;
+}
+
+fn procedureIRNameForOwner(
+    ctx: *Context,
+    owner_name: []const u8,
+    procedure_name: []const u8,
+    owner_kind: ast.LexicalOwnerKind,
+    require_definition: bool,
+) !?[]const u8 {
+    const qualified = try std.fmt.allocPrint(ctx.allocator, "{s}::{s}", .{ owner_name, procedure_name });
+    defer ctx.allocator.free(qualified);
+    const sig = ctx.known_procedure_sigs.get(qualified) orelse return null;
+    const ir_name = try utils.mangleProcedureUnitName(ctx.allocator, .{
+        .kind = sig.kind,
+        .name = procedure_name,
+        .owner_name = owner_name,
+        .owner_kind = owner_kind,
+        .args = &.{},
+        .decls = &.{},
+        .stmts = &.{},
+    });
+    if (require_definition and !ctx.defined.contains(ir_name)) {
+        ctx.allocator.free(ir_name);
+        return null;
+    }
+    return ir_name;
 }
 
 fn ensureTypedExternalDeclForResolvedCall(

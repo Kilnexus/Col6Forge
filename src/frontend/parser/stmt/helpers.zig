@@ -18,19 +18,6 @@ pub fn isGotoStart(lp: LineParser) bool {
     return tmp.isKeywordSplit("TO");
 }
 
-pub fn parseGotoLabel(lp: *LineParser) ParseStmtError![]const u8 {
-    if (lp.isKeywordSplit("GOTO")) {
-        _ = lp.consumeKeyword("GOTO");
-    } else if (lp.isKeywordSplit("GO")) {
-        _ = lp.consumeKeyword("GO");
-        if (!lp.isKeywordSplit("TO")) return error.UnexpectedToken;
-        _ = lp.consumeKeyword("TO");
-    } else {
-        return error.UnexpectedToken;
-    }
-    return parseLabelToken(lp);
-}
-
 pub fn parseLabelToken(lp: *LineParser) ParseStmtError![]const u8 {
     const tok = lp.peek() orelse return error.UnexpectedToken;
     if (tok.kind != .integer and tok.kind != .identifier) return error.UnexpectedToken;
@@ -66,20 +53,6 @@ pub fn nextTokenIsEquals(lp: LineParser) bool {
 pub fn nextTokenIs(lp: LineParser, kind: lexer.TokenKind) bool {
     if (lp.index + 1 >= lp.tokens.len) return false;
     return lp.tokens[lp.index + 1].kind == kind;
-}
-
-pub fn tokenAfterKeywordIs(lp: LineParser, keyword: []const u8, kind: lexer.TokenKind) bool {
-    const span = lp.keywordSpan(keyword) orelse return false;
-    const idx = lp.index + span;
-    if (idx >= lp.tokens.len) return false;
-    return lp.tokens[idx].kind == kind;
-}
-
-pub fn lineHasEquals(lp: LineParser) bool {
-    for (lp.tokens[lp.index..]) |tok| {
-        if (tok.kind == .equals) return true;
-    }
-    return false;
 }
 
 pub fn looksLikeBlankInsensitiveAssignment(lp: LineParser) bool {
@@ -246,7 +219,7 @@ pub fn parseGotoStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtEr
             _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
             return .{ .assigned_goto = .{ .var_name = name, .labels = labels } };
         }
-        return .{ .goto = .{ .label = name } };
+        return .{ .assigned_goto = .{ .var_name = name, .labels = &.{} } };
     }
 
     const target = try parseLabelToken(lp);

@@ -176,7 +176,7 @@ fn lookupDefinedOperatorResult(
     return symbols_mod.lookupKnownFunctionResolvedSpec(self, op_name) orelse null;
 }
 
-fn lookupDefinedOperatorSig(
+pub fn lookupDefinedOperatorSig(
     self: *context.Context,
     op_name: []const u8,
     actuals: []const *ast.Expr,

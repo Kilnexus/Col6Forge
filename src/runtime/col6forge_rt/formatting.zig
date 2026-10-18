@@ -3,7 +3,10 @@ const runtime_text = @import("runtime_text.zig");
 
 extern fn snprintf(str: [*c]u8, n: usize, format: [*:0]const u8, ...) c_int;
 
-const COL6FORGE_FMT_BUFFER_LEN: usize = 64;
+// Formatted fields may legally be wider than a default source line; keep the
+// internal staging buffer large enough that ordinary F/E/G/A widths are never
+// silently truncated by the ring slot.
+const COL6FORGE_FMT_BUFFER_LEN: usize = 512;
 const COL6FORGE_FMT_RING_SLOTS: usize = 512;
 
 const FmtThreadState = struct {

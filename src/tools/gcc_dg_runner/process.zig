@@ -115,7 +115,12 @@ fn emitPipelineToFile(
     bounds_check: bool,
     range_check: bool,
     fbackslash: bool,
+    implicit_none: bool,
+    default_module_private: bool,
     allow_argument_mismatch: bool,
+    allow_invalid_boz: bool,
+    max_array_constructor_elements: usize,
+    fixed_form: Col6Forge.frontend.fixed_form.Options,
     diag_bag: *Col6Forge.diag.Bag,
 ) !void {
     const result = try Col6Forge.runPipelineWithOptionsAndDiagnostics(
@@ -128,7 +133,13 @@ fn emitPipelineToFile(
             .bounds_check = bounds_check,
             .range_check = range_check,
             .fbackslash = fbackslash,
+            .implicit_none = implicit_none,
+            .default_module_private = default_module_private,
             .allow_argument_mismatch = allow_argument_mismatch,
+            .allow_invalid_boz = allow_invalid_boz,
+            .allow_common_mismatch = true,
+            .max_array_constructor_elements = max_array_constructor_elements,
+            .fixed_form = fixed_form,
         },
         diag_bag,
     );
@@ -301,6 +312,7 @@ fn replaceAllLiteralAlloc(allocator: std.mem.Allocator, haystack: []const u8, ne
 
 fn pruneOutputText(allocator: std.mem.Allocator, case: TestCase, source_text: []const u8) ![]const u8 {
     var current: []const u8 = try allocator.dupe(u8, source_text);
+    errdefer allocator.free(current);
     for (case.prune_output_patterns) |prune| {
         if (prune.pattern.len == 0) continue;
         var literal = prune.pattern;
@@ -353,12 +365,16 @@ fn cleanupWorkDir(path: []const u8) void {
 }
 
 pub fn processCase(
-    allocator: std.mem.Allocator,
+    backing_allocator: std.mem.Allocator,
     root_path: []const u8,
     case: TestCase,
     options: Options,
     log_state: *LogState,
 ) !bool {
+    var arena = std.heap.ArenaAllocator.init(backing_allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
     const check_warnings = options.strict_level == .warning or options.strict_level == .full;
     const check_aux = options.strict_level == .full;
     const check_output = options.strict_level == .full;
@@ -389,8 +405,7 @@ pub fn processCase(
     var warning_diag_text: []const u8 = "";
     var pipeline_diag_bag = Col6Forge.diag.Bag.init(allocator);
     defer pipeline_diag_bag.deinit();
-
-    emitPipelineToFile(allocator, abs_input_path, options.emit, ll_path, case.bounds_check, case.range_check, case.fbackslash, case.allow_argument_mismatch, &pipeline_diag_bag) catch |err| {
+    emitPipelineToFile(allocator, abs_input_path, options.emit, ll_path, case.bounds_check, case.range_check, case.fbackslash, case.implicit_none, case.default_module_private, case.allow_argument_mismatch, case.allow_invalid_boz, case.max_array_constructor_elements, case.fixed_form, &pipeline_diag_bag) catch |err| {
         compile_failed = true;
         match_text = try formatPipelineFailureMatchText(allocator, &pipeline_diag_bag);
         diag_text = try formatPipelineFailureText(allocator, log_state, abs_input_path, &pipeline_diag_bag, err, !expect_failure);
@@ -504,25 +519,6 @@ pub fn processCase(
     return true;
 }
 
-pub fn runCaseParallel(
-    allocator: std.mem.Allocator,
-    root_path: []const u8,
-    case: TestCase,
-    options: Options,
-    log_state: *LogState,
-    progress: *Progress,
-    failures: *std.atomic.Value(usize),
-) void {
-    logProgress(log_state, progress, case.rel_path);
-    const ok = processCase(allocator, root_path, case, options, log_state) catch {
-        _ = failures.fetchAdd(1, .seq_cst);
-        _ = progress.completed.fetchAdd(1, .seq_cst);
-        return;
-    };
-    if (!ok) _ = failures.fetchAdd(1, .seq_cst);
-    _ = progress.completed.fetchAdd(1, .seq_cst);
-}
-
 test "processCase accepts repository c_ptr_tests_16 case" {
     const testing = std.testing;
     const allocator = testing.allocator;
@@ -533,6 +529,7 @@ test "processCase accepts repository c_ptr_tests_16 case" {
     const tests_dir = "tests/gcc-tests/gfortran.dg";
     const rel_path = "c_ptr_tests_16.f90";
     const classification = try classifyCase(allocator, allocator, tests_dir, rel_path);
+    defer classification.deinit(allocator);
     const expectations = switch (classification) {
         .skip => |reason| {
             std.debug.print("unexpected skip: {s}\n", .{@tagName(reason)});
@@ -553,7 +550,10 @@ test "processCase accepts repository c_ptr_tests_16 case" {
         .bounds_check = expectations.bounds_check,
         .range_check = expectations.range_check,
         .fbackslash = expectations.fbackslash,
+        .implicit_none = expectations.implicit_none,
         .allow_argument_mismatch = expectations.allow_argument_mismatch,
+        .allow_invalid_boz = expectations.allow_invalid_boz,
+        .max_array_constructor_elements = expectations.max_array_constructor_elements,
         .expect_compile_error = expectations.expect_compile_error,
         .expect_should_fail = expectations.expect_should_fail,
         .expected_error_patterns = expectations.expected_error_patterns,
@@ -573,7 +573,6 @@ test "processCase accepts repository c_ptr_tests_16 case" {
             .filter = rel_path,
             .emit = .llvm,
             .timeout_ms = 120_000,
-            .jobs = 1,
             .show_help = false,
             .verbose = false,
             .keep_work = false,
@@ -583,4 +582,3 @@ test "processCase accepts repository c_ptr_tests_16 case" {
     );
     try testing.expect(ok);
 }
-

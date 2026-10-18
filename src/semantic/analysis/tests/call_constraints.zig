@@ -12,6 +12,8 @@ const parser = support.parser;
 const split_api = support.split_api;
 const UnitAnalyzer = support.UnitAnalyzer;
 const recordSemanticError = support.recordSemanticError;
+const DiagCapture = support.DiagCapture;
+const analyzeProgramWithDiagnostics = support.analyzeProgramWithDiagnostics;
 
 test "type-bound function called by CALL reports should be a SUBROUTINE" {
     const testing = std.testing;
@@ -42,32 +44,11 @@ test "type-bound function called by CALL reports should be a SUBROUTINE" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     try testing.expectEqual(@as(usize, 3), program.units.len);
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    diag.clear();
-    var unit = program.units[0];
-    var analyzer_instance = UnitAnalyzer.init(
-        arena.allocator(),
-        &unit,
-        &.{},
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        false,
-    );
-    _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expectEqualStrings("should be a SUBROUTINE", got.message);
 }
 
@@ -101,31 +82,10 @@ test "parent component selector supports type-bound CALL" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     try testing.expectEqual(@as(usize, 3), program.units.len);
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    diag.clear();
-    var unit = program.units[0];
-    var analyzer_instance = UnitAnalyzer.init(
-        arena.allocator(),
-        &unit,
-        &.{},
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        false,
-    );
-    _ = try analyzer_instance.analyze();
-    try testing.expect(diag.take() == null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
 }
 
 test "polymorphic actual requires explicit interface" {
@@ -151,32 +111,11 @@ test "polymorphic actual requires explicit interface" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     try testing.expectEqual(@as(usize, 2), program.units.len);
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    diag.clear();
-    var unit = program.units[0];
-    var analyzer_instance = UnitAnalyzer.init(
-        arena.allocator(),
-        &unit,
-        &.{},
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        false,
-    );
-    _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expectEqualStrings(catalog.semantic.explicit_interface_required.code, got.code);
 }
 
@@ -200,32 +139,11 @@ test "assumed-shape dummy without visible interface requires explicit interface"
     const program = try parser.parseProgram(arena.allocator(), lines);
     try testing.expectEqual(@as(usize, 2), program.units.len);
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    diag.clear();
-    var unit = program.units[0];
-    var analyzer_instance = UnitAnalyzer.init(
-        arena.allocator(),
-        &unit,
-        &.{},
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        false,
-    );
-    _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expectEqualStrings(catalog.semantic.explicit_interface_required.code, got.code);
 }
 
@@ -250,32 +168,11 @@ test "optional dummy without visible interface requires explicit interface" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     try testing.expectEqual(@as(usize, 2), program.units.len);
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    diag.clear();
-    var unit = program.units[0];
-    var analyzer_instance = UnitAnalyzer.init(
-        arena.allocator(),
-        &unit,
-        &.{},
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        false,
-    );
-    _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expectEqualStrings(catalog.semantic.explicit_interface_required.code, got.code);
 }
 
@@ -313,7 +210,6 @@ test "intrinsic call with keyword actuals does not require explicit interface" {
     var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
     var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
 
-    diag.clear();
     var unit = program.units[0];
     var analyzer_instance = UnitAnalyzer.init(
         arena.allocator(),
@@ -329,8 +225,8 @@ test "intrinsic call with keyword actuals does not require explicit interface" {
         .{},
         false,
     );
-    try analyzer_instance.analyze();
-    try testing.expect(diag.take() == null);
+    _ = try analyzer_instance.analyze();
+    try testing.expect(!analyzer_instance.ctx.hasDiagnostic());
 }
 
 test "move_alloc intrinsic call diagnoses duplicate stat keyword instead of explicit interface" {
@@ -350,32 +246,11 @@ test "move_alloc intrinsic call diagnoses duplicate stat keyword instead of expl
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    diag.clear();
-    var unit = program.units[0];
-    var analyzer_instance = UnitAnalyzer.init(
-        arena.allocator(),
-        &unit,
-        &.{},
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        false,
-    );
-    _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expectEqualStrings(catalog.semantic.invalid_intrinsic_keyword_argument.code, got.code);
     try testing.expect(std.mem.indexOf(u8, got.message, "Keyword 'stat'") != null);
 }
@@ -404,7 +279,6 @@ test "no_arg_check dummy is preserved into intrinsic actual restrictions" {
     var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
     var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
 
-    diag.clear();
     var unit = program.units[0];
     var analyzer_instance = UnitAnalyzer.init(
         arena.allocator(),
@@ -421,8 +295,8 @@ test "no_arg_check dummy is preserved into intrinsic actual restrictions" {
         false,
     );
     _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    const got = analyzer_instance.ctx.takeDiagnostic() orelse return error.TestExpectedEqual;
+    defer analyzer_instance.ctx.releaseDiagnostic(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "NO_ARG_CHECK") != null);
 }
 
@@ -456,12 +330,12 @@ test "allocatable polymorphic dummy enforces polymorphic allocatable same declar
 
     var diag_bag = diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
-    _ = split_api.analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_bag) catch {};
+    _ = split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag) catch {};
 
     try testing.expect(diag_bag.count() >= 3);
-    try testing.expect(std.mem.indexOf(u8, diag_bag.items[0].message, "must be polymorphic") != null);
-    try testing.expect(std.mem.indexOf(u8, diag_bag.items[1].message, "must be ALLOCATABLE") != null);
-    try testing.expect(std.mem.indexOf(u8, diag_bag.items[2].message, "same declared type") != null);
+    try testing.expect(std.mem.indexOf(u8, diag_bag.items.items[0].message, "must be polymorphic") != null);
+    try testing.expect(std.mem.indexOf(u8, diag_bag.items.items[1].message, "must be ALLOCATABLE") != null);
+    try testing.expect(std.mem.indexOf(u8, diag_bag.items.items[2].message, "same declared type") != null);
 }
 
 test "TRANSFER rejects mold with zero storage size" {
@@ -489,7 +363,6 @@ test "TRANSFER rejects mold with zero storage size" {
     var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
     var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
 
-    diag.clear();
     var unit = program.units[0];
     var analyzer_instance = UnitAnalyzer.init(
         arena.allocator(),
@@ -506,8 +379,8 @@ test "TRANSFER rejects mold with zero storage size" {
         false,
     );
     _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    const got = analyzer_instance.ctx.takeDiagnostic() orelse return error.TestExpectedEqual;
+    defer analyzer_instance.ctx.releaseDiagnostic(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "shall not have storage size 0") != null);
 }
 
@@ -515,7 +388,7 @@ test "assumed_type_5 third unit keeps NO_ARG_CHECK on analyzed symbol" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const source = try std.fs.cwd().readFileAlloc(allocator, "tests/gcc-tests/gfortran.dg/assumed_type_5.f90", 1024 * 1024);
+    const source = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tests/gcc-tests/gfortran.dg/assumed_type_5.f90", allocator, .limited(1024 * 1024));
     defer allocator.free(source);
     const lines = try free_form.normalizeFreeForm(allocator, source);
     defer free_form.freeLogicalLines(allocator, lines);
@@ -547,7 +420,7 @@ test "assumed_type_5 third unit keeps NO_ARG_CHECK on analyzed symbol" {
         false,
     );
     _ = analyzer_instance.analyze() catch {};
-    const a_idx = analyzer_instance.ctx.findSymbolIndex("a") orelse return error.TestExpectedEqual;
+    const a_idx = @import("../resolve_symbols.zig").findSymbolIndex(&analyzer_instance.ctx, "a") orelse return error.TestExpectedEqual;
     try testing.expect(analyzer_instance.ctx.symbols.items[a_idx].no_arg_check);
 }
 
@@ -555,7 +428,7 @@ test "assumed_type_5 third unit emits NO_ARG_CHECK diagnostic in isolation" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const source = try std.fs.cwd().readFileAlloc(allocator, "tests/gcc-tests/gfortran.dg/assumed_type_5.f90", 1024 * 1024);
+    const source = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tests/gcc-tests/gfortran.dg/assumed_type_5.f90", allocator, .limited(1024 * 1024));
     defer allocator.free(source);
     const lines = try free_form.normalizeFreeForm(allocator, source);
     defer free_form.freeLogicalLines(allocator, lines);
@@ -590,7 +463,7 @@ test "assumed_type_5 third unit emits NO_ARG_CHECK diagnostic in isolation" {
         &diag_bag,
     );
     _ = analyzer_instance.analyze() catch {};
-    const items = diag_bag.items();
+    const items = diag_bag.items.items;
     try testing.expect(items.len != 0);
     var saw_no_arg_check = false;
     for (items) |item| {
@@ -603,7 +476,7 @@ test "assumed_type_5 full program analysis includes NO_ARG_CHECK diagnostics" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const source = try std.fs.cwd().readFileAlloc(allocator, "tests/gcc-tests/gfortran.dg/assumed_type_5.f90", 1024 * 1024);
+    const source = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tests/gcc-tests/gfortran.dg/assumed_type_5.f90", allocator, .limited(1024 * 1024));
     defer allocator.free(source);
     const lines = try free_form.normalizeFreeForm(allocator, source);
     defer free_form.freeLogicalLines(allocator, lines);
@@ -623,7 +496,7 @@ test "assumed_type_5 full program analysis includes NO_ARG_CHECK diagnostics" {
         &diag_bag,
     ) catch {};
 
-    const items = diag_bag.items();
+    const items = diag_bag.items.items;
     var saw_no_arg_check = false;
     for (items) |item| {
         if (std.mem.indexOf(u8, item.message, "NO_ARG_CHECK") != null) saw_no_arg_check = true;
@@ -647,43 +520,19 @@ test "move_alloc intrinsic call rejects INTENT(IN) allocatable from-argument" {
 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
-    const program = try parser.parseProgram(arena.allocator(), lines);
+    const arena_allocator = arena.allocator();
+    const program = try parser.parseProgram(arena_allocator, lines);
     try testing.expectEqual(@as(usize, 1), program.units.len);
 
-    var diag_bag = diag.Bag.init(testing.allocator);
-    defer diag_bag.deinit();
-
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(testing.allocator);
-    defer known_function_type_specs.deinit();
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(testing.allocator);
-    defer known_procedure_sigs.deinit();
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(testing.allocator);
-    defer known_host_parameters.deinit();
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(testing.allocator);
-    defer known_host_derived_types.deinit();
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(testing.allocator);
-    defer known_host_interface_sources.deinit();
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(testing.allocator);
-    defer known_host_abstract_interfaces.deinit();
-
-    var analyzer = UnitAnalyzer.initWithDiagnostics(
-        testing.allocator,
-        @constCast(&program.units[0]),
-        &.{},
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        true,
-        &diag_bag,
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(
+        error.InvalidArgumentCount,
+        analyzeProgramWithDiagnostics(arena_allocator, program, &diag_capture.bag),
     );
-    try testing.expectError(error.InvalidArgumentCount, analyzer.analyze());
-    try testing.expect(diag_bag.items.len != 0);
-    try testing.expect(std.mem.indexOf(u8, diag_bag.items[0].message, "INTENT(IN)") != null);
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
+    try testing.expect(std.mem.indexOf(u8, got.message, "INTENT(IN)") != null);
 }
 
 test "move_alloc intrinsic call rejects aliasing between from and to" {
@@ -707,27 +556,28 @@ test "move_alloc intrinsic call rejects aliasing between from and to" {
 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
-    const program = try parser.parseProgram(arena.allocator(), lines);
+    const arena_allocator = arena.allocator();
+    const program = try parser.parseProgram(arena_allocator, lines);
     try testing.expectEqual(@as(usize, 1), program.units.len);
 
-    var diag_bag = diag.Bag.init(testing.allocator);
+    var diag_bag = diag.Bag.init(arena_allocator);
     defer diag_bag.deinit();
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(testing.allocator);
+    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena_allocator);
     defer known_function_type_specs.deinit();
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(testing.allocator);
+    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena_allocator);
     defer known_procedure_sigs.deinit();
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(testing.allocator);
+    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena_allocator);
     defer known_host_parameters.deinit();
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(testing.allocator);
+    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena_allocator);
     defer known_host_derived_types.deinit();
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(testing.allocator);
+    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena_allocator);
     defer known_host_interface_sources.deinit();
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(testing.allocator);
+    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena_allocator);
     defer known_host_abstract_interfaces.deinit();
 
     var analyzer = UnitAnalyzer.initWithDiagnostics(
-        testing.allocator,
+        arena_allocator,
         @constCast(&program.units[0]),
         &.{},
         &known_function_type_specs,
@@ -742,8 +592,8 @@ test "move_alloc intrinsic call rejects aliasing between from and to" {
         &diag_bag,
     );
     try testing.expectError(error.InvalidArgumentCount, analyzer.analyze());
-    try testing.expect(diag_bag.items.len != 0);
-    try testing.expect(std.mem.indexOf(u8, diag_bag.items[0].message, "aliasing restrictions") != null);
+    try testing.expect(diag_bag.count() != 0);
+    try testing.expect(std.mem.indexOf(u8, diag_bag.items.items[0].message, "aliasing restrictions") != null);
 }
 
 test "date_and_time intrinsic call diagnoses wide character actual instead of explicit interface" {
@@ -769,7 +619,6 @@ test "date_and_time intrinsic call diagnoses wide character actual instead of ex
     var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
     var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
 
-    diag.clear();
     var unit = program.units[0];
     var analyzer_instance = UnitAnalyzer.init(
         arena.allocator(),
@@ -786,8 +635,8 @@ test "date_and_time intrinsic call diagnoses wide character actual instead of ex
         false,
     );
     _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    const got = analyzer_instance.ctx.takeDiagnostic() orelse return error.TestExpectedEqual;
+    defer analyzer_instance.ctx.releaseDiagnostic(got);
     try testing.expectEqualStrings(catalog.semantic.invalid_argument_count.code, got.code);
     try testing.expect(std.mem.indexOf(u8, got.message, "must be of kind 1") != null);
 }
@@ -811,32 +660,11 @@ test "c_f_pointer rejects shape actual for scalar fptr" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     try testing.expectEqual(@as(usize, 1), program.units.len);
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    diag.clear();
-    var unit = program.units[0];
-    var analyzer_instance = UnitAnalyzer.init(
-        arena.allocator(),
-        &unit,
-        &.{},
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        false,
-    );
-    _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expectEqualStrings(catalog.semantic.invalid_argument_count.code, got.code);
     try testing.expect(std.mem.indexOf(u8, got.message, "Unexpected SHAPE argument") != null);
 }
@@ -861,34 +689,13 @@ test "c_f_pointer rejects non-pointer fptr actual" {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
-    try testing.expectEqual(@as(usize, 1), program.units.len);
+    try testing.expectEqual(@as(usize, 2), program.units.len);
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    diag.clear();
-    var unit = program.units[0];
-    var analyzer_instance = UnitAnalyzer.init(
-        arena.allocator(),
-        &unit,
-        &.{},
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        false,
-    );
-    _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expectEqualStrings(catalog.semantic.invalid_argument_count.code, got.code);
     try testing.expect(std.mem.indexOf(u8, got.message, "must be a pointer") != null);
 }

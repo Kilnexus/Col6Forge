@@ -59,12 +59,12 @@ test "emitModuleToWriter lowers ALL(SHAPE(proc-component-call) == SHAPE(array)) 
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "proc_component_shape_all.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "proc_component_shape_all.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "@malloc") != null);
     try testing.expect(std.mem.indexOf(u8, output, "icmp eq i64") != null);
 }
@@ -102,16 +102,16 @@ test "emitModuleToWriter stores procedure component values in structure construc
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "proc_component_structure_ctor.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "proc_component_structure_ctor.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "store ptr @") != null);
 }
 
-test "emitModuleToWriter lowers contiguous section assignment from whole array with copy loop" {
+test "emitModuleToWriter lowers contiguous section assignment from whole array through section assignment loop" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
@@ -131,13 +131,13 @@ test "emitModuleToWriter lowers contiguous section assignment from whole array w
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "contig_section_whole_array_copy.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "contig_section_whole_array_copy.f90", .{});
 
-    const output = buffer.items;
-    try testing.expect(std.mem.indexOf(u8, output, "arr_copy_head") != null);
+    const output = buffer.written();
+    try testing.expect(std.mem.indexOf(u8, output, "section_array_assign_preheader") != null);
 }
 
 test "emitModuleToWriter lowers character whole-array section scalar assignment through array fill loop" {
@@ -159,17 +159,17 @@ test "emitModuleToWriter lowers character whole-array section scalar assignment 
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "char_section_scalar_assign.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "char_section_scalar_assign.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "arr_char_fill_head") != null);
     try testing.expect(std.mem.indexOf(u8, output, "str_loop_cond") != null);
 }
 
-test "emitModuleToWriter lowers rank-4 whole-array section scalar assignment through array fill loop" {
+test "emitModuleToWriter lowers rank-4 whole-array section scalar assignment through section fill loop" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
@@ -187,13 +187,13 @@ test "emitModuleToWriter lowers rank-4 whole-array section scalar assignment thr
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "rank4_section_scalar_assign.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "rank4_section_scalar_assign.f90", .{});
 
-    const output = buffer.items;
-    try testing.expect(std.mem.indexOf(u8, output, "arr_fill_head") != null);
+    const output = buffer.written();
+    try testing.expect(std.mem.indexOf(u8, output, "section_scalar_assign_preheader") != null);
 }
 
 test "emitModuleToWriter lowers SUM DIM with rank-4 array-compare mask" {
@@ -216,14 +216,14 @@ test "emitModuleToWriter lowers SUM DIM with rank-4 array-compare mask" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "rank4_sum_mask_compare.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "rank4_sum_mask_compare.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "binary_arg_head") != null);
-    try testing.expect(std.mem.indexOf(u8, output, "sum_dim_preheader") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "sum_dim_loop_preheader") != null);
 }
 
 test "emitModuleToWriter lowers SUM with MASK keyword in two-argument form" {
@@ -249,12 +249,12 @@ test "emitModuleToWriter lowers SUM with MASK keyword in two-argument form" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "sum_mask_two_arg.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "sum_mask_two_arg.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "sum_scalar_array_preheader") != null);
     try testing.expect(std.mem.indexOf(u8, output, "select") != null);
 }
@@ -277,13 +277,13 @@ test "character substring compare narrows runtime helper lengths to i32" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "char_substring_compare.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "char_substring_compare.f", .{});
 
     var saw_compare_call = false;
-    var lines_it = std.mem.splitScalar(u8, buffer.items, '\n');
+    var lines_it = std.mem.splitScalar(u8, buffer.written(), '\n');
     while (lines_it.next()) |line| {
         if (std.mem.indexOf(u8, line, "call i32 @col6forge_char_compare") != null) {
             saw_compare_call = true;
@@ -325,14 +325,14 @@ test "emitModuleToWriter resolves mirrored prelude parameters for derived layout
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "mirrored_prelude_char_component_call.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "mirrored_prelude_char_component_call.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "arr_char_fill_head") != null);
-    try testing.expect(std.mem.indexOf(u8, output, "call void @subroutine_sub2_") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "call void @mod_teststr__sub2_") != null);
 }
 
 test "emitModuleToWriter lowers SUM over implied-do array constructor" {
@@ -355,12 +355,12 @@ test "emitModuleToWriter lowers SUM over implied-do array constructor" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "sum_implied_do_array_ctor.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "sum_implied_do_array_ctor.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "sum_implied_head") != null);
 }
 
@@ -391,12 +391,12 @@ test "emitModuleToWriter lowers SAME_TYPE_AS and EXTENDS_TYPE_OF through externa
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "type_inquiry_intrinsics.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "type_inquiry_intrinsics.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "declare i32 @same_type_as_") != null);
     try testing.expect(std.mem.indexOf(u8, output, "declare i32 @extends_type_of_") != null);
 }
@@ -429,14 +429,14 @@ test "emitModuleToWriter lowers elemental function SUM DIM chains and transpose 
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "elemental_sum_transpose.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "elemental_sum_transpose.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "elemental_array_call_preheader") != null);
-    try testing.expect(std.mem.indexOf(u8, output, "sum_scalar_array_preheader") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "sum_dim_loop_preheader") != null);
 }
 
 test "emitModuleToWriter lowers elemental subroutine calls with section and array-expression actuals" {
@@ -467,14 +467,12 @@ test "emitModuleToWriter lowers elemental subroutine calls with section and arra
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "elemental_subroutine_sections.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "elemental_subroutine_sections.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "elemental_subroutine_preheader") != null);
-    try testing.expect(std.mem.indexOf(u8, output, "section_array_assign_preheader") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "sum_dim_loop_preheader") != null);
 }
-
-

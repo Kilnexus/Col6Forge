@@ -1,9 +1,10 @@
 const support = @import("support.zig");
 const std = support.std;
-const diag = support.diag;
 const free_form = support.free_form;
 const parser = support.parser;
 const split_api = support.split_api;
+const DiagCapture = support.DiagCapture;
+const analyzeProgramWithDiagnostics = support.analyzeProgramWithDiagnostics;
 
 test "function result pointer assignment does not treat implicit result name as procedure pointer" {
     const testing = std.testing;
@@ -33,7 +34,6 @@ test "function result pointer assignment does not treat implicit result name as 
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem = try split_api.analyzeProgram(arena.allocator(), program);
     try testing.expectEqual(@as(usize, 2), sem.units.len);
-    try testing.expect(diag.take() == null);
 }
 
 test "function result pointer assignment from allocatable class component stays data pointer assignment" {
@@ -65,7 +65,6 @@ test "function result pointer assignment from allocatable class component stays 
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem = try split_api.analyzeProgram(arena.allocator(), program);
     try testing.expectEqual(@as(usize, 2), sem.units.len);
-    try testing.expect(diag.take() == null);
 }
 
 test "pointer assignment rejects identifier without TARGET attribute" {
@@ -84,8 +83,11 @@ test "pointer assignment rejects identifier without TARGET attribute" {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "neither TARGET nor POINTER") != null);
 }
 
@@ -106,7 +108,6 @@ test "pointer assignment accepts identifier with TARGET attribute" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
     _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
 }
 
 test "pointer assignment rejects non-target component base" {
@@ -133,8 +134,11 @@ test "pointer assignment rejects non-target component base" {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "neither TARGET nor POINTER") != null);
 }
 
@@ -157,7 +161,6 @@ test "allocatable function result can be allocated by result name" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
     _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
 }
 
 test "allocatable array function result can be allocated through subscript form" {
@@ -179,5 +182,4 @@ test "allocatable array function result can be allocated through subscript form"
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
     _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
 }

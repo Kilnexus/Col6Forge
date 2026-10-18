@@ -5,6 +5,7 @@ const literals = @import("literals.zig");
 const evaluator = @import("../evaluator.zig");
 const eval_mod = @import("mod.zig");
 const array_reductions = @import("intrinsics/array_reductions.zig");
+const transfer = @import("intrinsics/transfer.zig");
 
 const ConstValue = symbols.ConstValue;
 const ExprMeasureKind = evaluator.ExprMeasureKind;
@@ -14,6 +15,8 @@ const ConstCallKind = enum {
     transfer,
     achar,
     acos,
+    bessel_j0,
+    erfc_scaled,
     sqrt,
     log10,
     atan,
@@ -27,8 +30,12 @@ const ConstCallKind = enum {
     max,
     minval,
     maxval,
+    minloc,
+    maxloc,
+    sum,
     selected_real_kind,
     selected_int_kind,
+    selected_unsigned_kind,
     selected_char_kind,
     same_type_as,
     kind,
@@ -43,6 +50,7 @@ const ConstCallKind = enum {
     anint,
     nint,
     ceiling,
+    floor,
     int,
     size,
     lbound,
@@ -58,6 +66,10 @@ const ConstCallMap = std.StaticStringMap(ConstCallKind).initComptime(.{
     .{ "CHAR", .achar },
     .{ "ACOS", .acos },
     .{ "DACOS", .acos },
+    .{ "BESJ0", .bessel_j0 },
+    .{ "BESSEL_J0", .bessel_j0 },
+    .{ "DBESJ0", .bessel_j0 },
+    .{ "ERFC_SCALED", .erfc_scaled },
     .{ "SQRT", .sqrt },
     .{ "LOG10", .log10 },
     .{ "ATAN", .atan },
@@ -73,8 +85,12 @@ const ConstCallMap = std.StaticStringMap(ConstCallKind).initComptime(.{
     .{ "MAX", .max },
     .{ "MINVAL", .minval },
     .{ "MAXVAL", .maxval },
+    .{ "MINLOC", .minloc },
+    .{ "MAXLOC", .maxloc },
+    .{ "SUM", .sum },
     .{ "SELECTED_REAL_KIND", .selected_real_kind },
     .{ "SELECTED_INT_KIND", .selected_int_kind },
+    .{ "SELECTED_UNSIGNED_KIND", .selected_unsigned_kind },
     .{ "SELECTED_CHAR_KIND", .selected_char_kind },
     .{ "SAME_TYPE_AS", .same_type_as },
     .{ "KIND", .kind },
@@ -85,6 +101,8 @@ const ConstCallMap = std.StaticStringMap(ConstCallKind).initComptime(.{
     .{ "CMPLX", .cmplx },
     .{ "DCMPLX", .cmplx },
     .{ "REAL", .real },
+    .{ "DREAL", .real },
+    .{ "REALPART", .real },
     .{ "EXP", .exp },
     .{ "DEXP", .exp },
     .{ "LOG", .log },
@@ -94,6 +112,7 @@ const ConstCallMap = std.StaticStringMap(ConstCallKind).initComptime(.{
     .{ "NINT", .nint },
     .{ "IDNINT", .nint },
     .{ "CEILING", .ceiling },
+    .{ "FLOOR", .floor },
     .{ "INT", .int },
     .{ "SIZE", .size },
     .{ "LBOUND", .lbound },
@@ -116,7 +135,7 @@ pub fn evalConstCall(
                 ((try literals.evalConstCharLen(call.args[0], resolver, eval_const_fn)) orelse return null);
             return .{ .integer = std.math.cast(i64, len) orelse return error.NumberTooLong };
         },
-        .transfer => return evalConstTransfer(call.args, resolver, eval_const_fn),
+        .transfer => return transfer.evalConstTransfer(call.args, resolver, eval_const_fn),
         .achar => {
             if (call.args.len == 0 or call.args.len > 2) return null;
             const first = (try eval_const_fn(call.args[0], resolver)) orelse return null;
@@ -141,6 +160,23 @@ pub fn evalConstCall(
             return .{ .real = .{
                 .value = std.math.acos(to_real_fn(arg)),
                 .is_double = is_double,
+            } };
+        },
+        .bessel_j0 => {
+            if (call.args.len != 1) return null;
+            const arg = (try eval_const_fn(call.args[0], resolver)) orelse return null;
+            const value = besselJ0(to_real_fn(arg)) orelse return null;
+            return .{ .real = .{
+                .value = value,
+                .is_double = std.ascii.eqlIgnoreCase(call.name, "dbesj0") or constValuePrefersDouble(arg),
+            } };
+        },
+        .erfc_scaled => {
+            if (call.args.len != 1) return null;
+            const arg = (try eval_const_fn(call.args[0], resolver)) orelse return null;
+            return .{ .real = .{
+                .value = erfcScaled(to_real_fn(arg)) orelse return null,
+                .is_double = constValuePrefersDouble(arg),
             } };
         },
         .sqrt => {
@@ -221,6 +257,9 @@ pub fn evalConstCall(
         .max => return evalConstMinMax(call.args, resolver, eval_const_fn, false),
         .minval => return array_reductions.evalConstMinMaxVal(call.args, resolver, eval_const_fn, true),
         .maxval => return array_reductions.evalConstMinMaxVal(call.args, resolver, eval_const_fn, false),
+        .minloc => return array_reductions.evalConstMinMaxLoc(call.args, resolver, eval_const_fn, true),
+        .maxloc => return array_reductions.evalConstMinMaxLoc(call.args, resolver, eval_const_fn, false),
+        .sum => return array_reductions.evalConstSum(call.args, resolver, eval_const_fn),
         .selected_real_kind => {
             if (call.args.len == 0 or call.args.len > 2) return null;
             const precision = (try eval_const_fn(call.args[0], resolver)) orelse return null;
@@ -242,6 +281,15 @@ pub fn evalConstCall(
                 else => return null,
             };
             return .{ .integer = selectedIntKindForDigits(p) };
+        },
+        .selected_unsigned_kind => {
+            if (call.args.len != 1) return null;
+            const precision = (try eval_const_fn(call.args[0], resolver)) orelse return null;
+            const p = switch (precision) {
+                .integer => |v| v,
+                else => return null,
+            };
+            return .{ .integer = selectedUnsignedKindForDigits(p) };
         },
         .selected_char_kind => {
             if (call.args.len != 1) return null;
@@ -294,9 +342,18 @@ pub fn evalConstCall(
         .real => {
             if (call.args.len == 0 or call.args.len > 2) return null;
             const arg = (try eval_const_fn(call.args[0], resolver)) orelse return null;
+            const requested_double = if (call.args.len == 2) blk: {
+                const kind_arg = (try eval_const_fn(call.args[1], resolver)) orelse return null;
+                break :blk switch (kind_arg) {
+                    .integer => |value| value >= 8,
+                    else => return null,
+                };
+            } else false;
+            const force_double = std.ascii.eqlIgnoreCase(call.name, "dreal") or requested_double;
             return switch (arg) {
-                .integer => |v| .{ .real = .{ .value = @floatFromInt(v), .is_double = true } },
-                .real => |v| .{ .real = .{ .value = v.value, .is_double = true } },
+                .integer => |v| .{ .real = .{ .value = @floatFromInt(v), .is_double = force_double } },
+                .real => |v| .{ .real = .{ .value = v.value, .is_double = force_double or (call.args.len == 1 and v.is_double) } },
+                .complex => |v| .{ .real = .{ .value = v.real, .is_double = force_double or (call.args.len == 1 and v.is_double) } },
                 else => null,
             };
         },
@@ -332,10 +389,17 @@ pub fn evalConstCall(
             if (value < @as(f64, @floatFromInt(std.math.minInt(i64))) or value > @as(f64, @floatFromInt(std.math.maxInt(i64)))) return null;
             return .{ .integer = @intFromFloat(value) };
         },
-        .ceiling => {
+        .ceiling, .floor => {
             if (call.args.len == 0 or call.args.len > 2) return null;
             const arg = (try eval_const_fn(call.args[0], resolver)) orelse return null;
-            return .{ .integer = @intFromFloat(@ceil(to_real_fn(arg))) };
+            if (call.args.len == 2) {
+                const kind_arg = (try eval_const_fn(call.args[1], resolver)) orelse return null;
+                if (kind_arg != .integer) return null;
+            }
+            const real = to_real_fn(arg);
+            const value = if (std.ascii.eqlIgnoreCase(call.name, "ceiling")) @ceil(real) else @floor(real);
+            if (value < @as(f64, @floatFromInt(std.math.minInt(i64))) or value > @as(f64, @floatFromInt(std.math.maxInt(i64)))) return null;
+            return .{ .integer = @intFromFloat(value) };
         },
         .int => {
             if (call.args.len == 0 or call.args.len > 2) return null;
@@ -348,6 +412,7 @@ pub fn evalConstCall(
             return switch (arg) {
                 .integer => arg,
                 .real => |v| .{ .integer = @intFromFloat(@trunc(v.value)) },
+                .complex => |v| .{ .integer = @intFromFloat(@trunc(v.real)) },
                 else => null,
             };
         },
@@ -361,7 +426,7 @@ pub fn evalConstCall(
                     else => return null,
                 };
             } else null;
-            const extent = switch (call.args[0].*) {
+            var extent = switch (call.args[0].*) {
                 .identifier => |ident| res.arrayExtent(ident, dim),
                 .array_constructor => |ctor| blk: {
                     if (dim != null and dim.? != 1) break :blk null;
@@ -379,8 +444,18 @@ pub fn evalConstCall(
                     break :blk elem_count;
                 },
                 else => null,
-            } orelse return null;
-            return .{ .integer = extent };
+            };
+            if (extent == null and dim == null) {
+                const total_bytes = res.exprMeasure(call.args[0], .sizeof_bytes);
+                const element_bits = res.exprMeasure(call.args[0], .storage_size_bits);
+                if (total_bytes != null and element_bits != null and element_bits.? > 0 and @rem(element_bits.?, 8) == 0) {
+                    const element_bytes = @divExact(element_bits.?, 8);
+                    if (@rem(total_bytes.?, element_bytes) == 0) {
+                        extent = @divExact(total_bytes.?, element_bytes);
+                    }
+                }
+            }
+            return .{ .integer = extent orelse return null };
         },
         .lbound, .ubound => {
             if (call.args.len == 0 or call.args.len > 2) return null;
@@ -449,258 +524,6 @@ fn evalConstIndex(string_bytes: []const u8, substring_bytes: []const u8, back: b
         0;
 }
 
-fn evalConstTransfer(
-    args: []const *ast.Expr,
-    resolver: anytype,
-    eval_const_fn: anytype,
-) !?ConstValue {
-    if (args.len < 2 or args.len > 3) return null;
-    if (args.len == 3) return null;
-
-    const res = resolver orelse return null;
-    const source_value = try eval_const_fn(args[0], resolver);
-    const source_spec = res.exprTypeSpec(args[0]) orelse return null;
-    const mold_spec = res.exprTypeSpec(args[1]) orelse return null;
-
-    const raw = (try encodeCharacterTransferSourceBytes(args[0], source_value, source_spec, resolver, eval_const_fn, res)) orelse return null;
-    return (try decodeTransferResult(res, raw, args[1], mold_spec)) orelse return null;
-}
-
-fn encodeCharacterTransferSourceBytes(
-    source_expr: *const ast.Expr,
-    maybe_source_value: ?ConstValue,
-    source_spec: symbols.TypeSpec,
-    resolver: anytype,
-    eval_const_fn: anytype,
-    const_resolver: evaluator.ConstResolver,
-) !?[]u8 {
-    if (maybe_source_value) |source_value| {
-        switch (source_value) {
-            .string => |bytes| {
-                if (source_spec.lowered_kind == .character) {
-                    return encodeCharacterTransferBytes(const_resolver, bytes, source_spec);
-                }
-                return duplicateRawTransferBytes(const_resolver, bytes);
-            },
-            .integer => |value| return encodeIntegerTransferBytes(const_resolver, value, source_spec),
-            .logical => |value| return encodeIntegerTransferBytes(const_resolver, if (value) 1 else 0, source_spec),
-            else => {},
-        }
-    }
-
-    return switch (source_expr.*) {
-        .array_constructor => |ctor| blk: {
-            const alloc = const_resolver.allocator orelse break :blk null;
-            var out: std.ArrayList(u8) = .empty;
-            defer out.deinit(alloc);
-            for (ctor.items) |item| {
-                const item_value = (try eval_const_fn(item, resolver)) orelse break :blk null;
-                const item_text = switch (item_value) {
-                    .string => |bytes| bytes,
-                    else => break :blk null,
-                };
-                const item_raw = (try encodeCharacterTransferBytes(const_resolver, item_text, source_spec)) orelse break :blk null;
-                try out.appendSlice(alloc, item_raw);
-            }
-            break :blk try out.toOwnedSlice(alloc);
-        },
-        else => null,
-    };
-}
-
-fn decodeTransferResult(
-    resolver: evaluator.ConstResolver,
-    raw: []const u8,
-    mold_expr: *const ast.Expr,
-    mold_spec: symbols.TypeSpec,
-) !?ConstValue {
-    return switch (mold_spec.lowered_kind) {
-        .character => .{ .string = (try decodeCharacterTransferBytes(resolver, raw, mold_spec)) orelse return null },
-        .integer, .logical => blk: {
-            const bytes = transferStorageBytesForExpr(resolver, mold_expr, mold_spec) orelse return null;
-            const int_value = decodeIntegerTransferBytes(raw, bytes);
-            break :blk if (mold_spec.lowered_kind == .logical)
-                .{ .logical = int_value != 0 }
-            else
-                .{ .integer = int_value };
-        },
-        .derived => .{ .string = (try decodeDerivedTransferBytes(resolver, raw, mold_expr, mold_spec)) orelse return null },
-        else => null,
-    };
-}
-
-fn encodeCharacterTransferBytes(
-    resolver: evaluator.ConstResolver,
-    text: []const u8,
-    spec: symbols.TypeSpec,
-) !?[]u8 {
-    const alloc = resolver.allocator orelse return null;
-    const char_len = constantCharacterLen(spec) orelse return null;
-    const kind_value = spec.kind_value orelse 1;
-    switch (kind_value) {
-        1 => {
-            const out = try alloc.alloc(u8, char_len);
-            @memset(out, ' ');
-            const count = @min(out.len, text.len);
-            @memcpy(out[0..count], text[0..count]);
-            return out;
-        },
-        4 => {
-            const out = try alloc.alloc(u8, char_len * 4);
-            var offset: usize = 0;
-            var iter = std.unicode.Utf8View.init(text) catch return null;
-            var utf8 = iter.iterator();
-            var chars_written: usize = 0;
-            while (chars_written < char_len) : (chars_written += 1) {
-                const codepoint = utf8.nextCodepoint() orelse ' ';
-                var buf: [4]u8 = undefined;
-                std.mem.writeInt(u32, &buf, codepoint, .little);
-                @memcpy(out[offset .. offset + 4], &buf);
-                offset += 4;
-            }
-            return out;
-        },
-        else => return null,
-    }
-}
-
-fn encodeIntegerTransferBytes(
-    resolver: evaluator.ConstResolver,
-    value: i64,
-    spec: symbols.TypeSpec,
-) !?[]u8 {
-    const alloc = resolver.allocator orelse return null;
-    const bytes = transferStorageBytesForType(spec) orelse return null;
-    const out = try alloc.alloc(u8, bytes);
-    @memset(out, 0);
-    var bits: u64 = @bitCast(value);
-    var index: usize = 0;
-    while (index < bytes) : (index += 1) {
-        out[index] = @truncate(bits & 0xff);
-        bits >>= 8;
-    }
-    return out;
-}
-
-fn duplicateRawTransferBytes(
-    resolver: evaluator.ConstResolver,
-    bytes: []const u8,
-) !?[]u8 {
-    const alloc = resolver.allocator orelse return null;
-    return try alloc.dupe(u8, bytes);
-}
-
-fn decodeCharacterTransferBytes(
-    resolver: evaluator.ConstResolver,
-    raw: []const u8,
-    spec: symbols.TypeSpec,
-) !?[]const u8 {
-    const alloc = resolver.allocator orelse return null;
-    const char_len = constantCharacterLen(spec) orelse return null;
-    const kind_value = spec.kind_value orelse 1;
-    switch (kind_value) {
-        1 => {
-            const out = try alloc.alloc(u8, char_len);
-            @memset(out, 0);
-            const count = @min(out.len, raw.len);
-            @memcpy(out[0..count], raw[0..count]);
-            return out;
-        },
-        4 => {
-            var out: std.ArrayList(u8) = .empty;
-            defer out.deinit(alloc);
-            var index: usize = 0;
-            var chars_read: usize = 0;
-            while (chars_read < char_len) : (chars_read += 1) {
-                const remaining = raw.len -| index;
-                const codepoint = if (remaining >= 4)
-                    @as(u32, raw[index]) |
-                        (@as(u32, raw[index + 1]) << 8) |
-                        (@as(u32, raw[index + 2]) << 16) |
-                        (@as(u32, raw[index + 3]) << 24)
-                else
-                    0;
-                if (codepoint > std.math.maxInt(u21)) return null;
-                var utf8_buf: [4]u8 = undefined;
-                const utf8_len = std.unicode.utf8Encode(@intCast(codepoint), &utf8_buf) catch return null;
-                try out.appendSlice(alloc, utf8_buf[0..utf8_len]);
-                index += @min(@as(usize, 4), remaining);
-            }
-            return try out.toOwnedSlice(alloc);
-        },
-        else => return null,
-    }
-}
-
-fn decodeDerivedTransferBytes(
-    resolver: evaluator.ConstResolver,
-    raw: []const u8,
-    mold_expr: *const ast.Expr,
-    mold_spec: symbols.TypeSpec,
-) !?[]const u8 {
-    const alloc = resolver.allocator orelse return null;
-    const bytes = transferStorageBytesForExpr(resolver, mold_expr, mold_spec) orelse return null;
-    const out = try alloc.alloc(u8, bytes);
-    @memset(out, 0);
-    const count = @min(out.len, raw.len);
-    @memcpy(out[0..count], raw[0..count]);
-    return out;
-}
-
-fn decodeIntegerTransferBytes(raw: []const u8, bytes: usize) i64 {
-    var accum: u64 = 0;
-    const count = @min(bytes, @min(raw.len, @sizeOf(u64)));
-    var index: usize = 0;
-    while (index < count) : (index += 1) {
-        accum |= @as(u64, raw[index]) << @intCast(index * 8);
-    }
-    if (bytes < 8 and bytes != 0) {
-        const sign_bit = @as(u64, 1) << @intCast(bytes * 8 - 1);
-        if ((accum & sign_bit) != 0) {
-            accum |= ~(@as(u64, 0)) << @intCast(bytes * 8);
-        }
-    }
-    return @bitCast(accum);
-}
-
-fn constantCharacterLen(spec: symbols.TypeSpec) ?usize {
-    if (spec.lowered_kind != .character) return null;
-    return switch (spec.char_len_kind) {
-        .constant => spec.char_len,
-        .none => spec.char_len orelse 1,
-        .assumed, .deferred => null,
-    };
-}
-
-fn transferStorageBytesForExpr(
-    resolver: evaluator.ConstResolver,
-    expr: *const ast.Expr,
-    spec: symbols.TypeSpec,
-) ?usize {
-    if (transferStorageBytesForType(spec)) |bytes| return bytes;
-    const measured = resolver.exprMeasure(expr, .sizeof_bytes);
-    return std.math.cast(usize, measured orelse return null);
-}
-
-fn transferStorageBytesForType(spec: symbols.TypeSpec) ?usize {
-    return switch (spec.lowered_kind) {
-        .integer, .logical => blk: {
-            const kind_value = spec.kind_value orelse 4;
-            if (kind_value <= 0) break :blk 4;
-            if (kind_value <= 16) break :blk std.math.cast(usize, kind_value) orelse null;
-            break :blk std.math.cast(usize, @divExact(kind_value, 8)) orelse null;
-        },
-        .derived => blk: {
-            const name = spec.derived_type_name orelse break :blk null;
-            if (std.ascii.eqlIgnoreCase(name, "c_ptr") or std.ascii.eqlIgnoreCase(name, "c_funptr")) {
-                break :blk @sizeOf(usize);
-            }
-            break :blk null;
-        },
-        else => null,
-    };
-}
-
 fn constValuePrefersDouble(value: ConstValue) bool {
     return switch (value) {
         .real => |v| v.is_double,
@@ -728,6 +551,33 @@ fn constCallKind(name: []const u8) ?ConstCallKind {
 fn roundedNearestAwayFromZero(value: f64) ?f64 {
     if (!std.math.isFinite(value)) return null;
     return if (value >= 0.0) @floor(value + 0.5) else @ceil(value - 0.5);
+}
+
+fn besselJ0(value: f64) ?f64 {
+    if (!std.math.isFinite(value)) return null;
+    const quarter_square = value * value / 4.0;
+    var sum: f64 = 1.0;
+    var term: f64 = 1.0;
+    var k: usize = 1;
+    while (k <= 128) : (k += 1) {
+        const divisor = @as(f64, @floatFromInt(k));
+        term *= -quarter_square / (divisor * divisor);
+        sum += term;
+        if (@abs(term) <= @abs(sum) * std.math.floatEps(f64)) return sum;
+    }
+    return if (std.math.isFinite(sum)) sum else null;
+}
+
+fn erfcScaled(value: f64) ?f64 {
+    if (!std.math.isFinite(value)) return null;
+    const x = @abs(value);
+    const t = 1.0 / (1.0 + 0.5 * x);
+    const polynomial = t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))));
+    const positive = t * @exp(-1.26551223 + polynomial);
+    if (value >= 0.0) return positive;
+    const exponential = @exp(value * value);
+    if (!std.math.isFinite(exponential)) return null;
+    return 2.0 * exponential - positive;
 }
 
 fn evalConstMinMax(args: []const *ast.Expr, resolver: anytype, eval_const_fn: anytype, is_min: bool) !?ConstValue {
@@ -796,6 +646,15 @@ fn selectedIntKindForDigits(precision: i64) i64 {
     if (precision <= 4) return 2;
     if (precision <= 9) return 4;
     if (precision <= 18) return 8;
+    return -1;
+}
+
+fn selectedUnsignedKindForDigits(precision: i64) i64 {
+    if (precision <= 2) return 1;
+    if (precision <= 4) return 2;
+    if (precision <= 9) return 4;
+    if (precision <= 19) return 8;
+    if (precision <= 38) return 16;
     return -1;
 }
 
@@ -895,6 +754,11 @@ fn evalConstKind(expr: *const ast.Expr, resolver: anytype, eval_const_fn: anytyp
             else => null,
         },
         .identifier, .unary, .binary, .call_or_subscript, .complex_literal => blk: {
+            if (resolver) |res| {
+                if (res.exprTypeSpec(expr)) |spec| {
+                    if (typeSpecKindValue(spec)) |kind_value| break :blk kind_value;
+                }
+            }
             const value = (try eval_const_fn(expr, resolver)) orelse break :blk null;
             break :blk switch (value) {
                 .integer => 4,
@@ -917,6 +781,15 @@ fn evalConstKind(expr: *const ast.Expr, resolver: anytype, eval_const_fn: anytyp
                 .derived => null,
             };
         },
+    };
+}
+
+fn typeSpecKindValue(spec: symbols.TypeSpec) ?i64 {
+    return switch (spec.lowered_kind) {
+        .integer, .logical, .real, .complex => spec.kind_value orelse 4,
+        .double_precision, .complex_double => spec.kind_value orelse 8,
+        .character => spec.kind_value orelse 1,
+        .derived => null,
     };
 }
 

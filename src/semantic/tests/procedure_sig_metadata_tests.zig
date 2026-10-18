@@ -359,9 +359,10 @@ test "inferFunctionResultShapeSignature preserves component-based specification 
     defer arena.deinit();
 
     const program = try parser.parseProgram(arena.allocator(), lines);
-    try testing.expectEqual(@as(usize, 2), program.units.len);
+    try testing.expectEqual(@as(usize, 3), program.units.len);
+    try testing.expectEqualStrings("global_numbering", program.units[2].owner_name.?);
 
-    const shape = try function_type.inferFunctionResultShapeSignature(arena.allocator(), program.units[1].contains[0]);
+    const shape = try function_type.inferFunctionResultShapeSignature(arena.allocator(), program.units[2]);
     try testing.expectEqual(@as(usize, 1), shape.len);
     try testing.expectEqualStrings("size(element%numbering%number2count,1)", shape[0]);
 }
@@ -388,10 +389,10 @@ test "inferFunctionResultShapeSignature derives deferred allocatable result shap
     defer arena.deinit();
 
     const program = try parser.parseProgram(arena.allocator(), lines);
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    try testing.expectEqual(@as(usize, 1), program.units[0].contains.len);
+    try testing.expectEqual(@as(usize, 2), program.units.len);
+    try testing.expectEqualStrings("x", program.units[1].owner_name.?);
 
-    const shape = try function_type.inferFunctionResultShapeSignature(arena.allocator(), program.units[0].contains[0]);
+    const shape = try function_type.inferFunctionResultShapeSignature(arena.allocator(), program.units[1]);
     try testing.expectEqual(@as(usize, 1), shape.len);
     try testing.expectEqualStrings("3", shape[0]);
 }
@@ -686,7 +687,7 @@ test "analyzeProgram accepts explicit default kind matching bind(c) result kind"
     var diag_bag = diagnostic.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    try api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag);
+    _ = try api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
 
@@ -731,7 +732,7 @@ test "analyzeProgram accepts module procedure call with named kind parameter ali
     var diag_bag = diagnostic.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    try api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag);
+    _ = try api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
 
@@ -791,14 +792,17 @@ test "inferProgramProcedures preserves contained procedure actual signatures for
     const program = try parser.parseProgram(arena.allocator(), lines);
     var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
     var known_procedure_sigs = std.StringHashMap(analysis_context.Context.ProcedureSig).init(arena.allocator());
-    try analyze_api.seedKnownProcedures(arena.allocator(), &.{}, &.{}, &known_function_type_specs, &known_procedure_sigs);
     try analyze_api.inferProgramProcedures(arena.allocator(), program, &known_function_type_specs, &known_procedure_sigs);
 
-    const test1 = known_procedure_sigs.get("test1") orelse return error.TestExpectedEqual;
-    const test2 = known_procedure_sigs.get("test2") orelse return error.TestExpectedEqual;
-    const test3 = known_procedure_sigs.get("test3") orelse return error.TestExpectedEqual;
-    const test4 = known_procedure_sigs.get("test4") orelse return error.TestExpectedEqual;
-    const test5 = known_procedure_sigs.get("test5") orelse return error.TestExpectedEqual;
+    const owner_name = for (program.units) |unit| {
+        if (std.ascii.eqlIgnoreCase(unit.name, "test1")) break unit.owner_name orelse return error.TestExpectedEqual;
+    } else return error.TestExpectedEqual;
+    const owner_key = try std.ascii.allocLowerString(arena.allocator(), owner_name);
+    const test1 = known_procedure_sigs.get(try std.fmt.allocPrint(arena.allocator(), "{s}::test1", .{owner_key})) orelse return error.TestExpectedEqual;
+    const test2 = known_procedure_sigs.get(try std.fmt.allocPrint(arena.allocator(), "{s}::test2", .{owner_key})) orelse return error.TestExpectedEqual;
+    const test3 = known_procedure_sigs.get(try std.fmt.allocPrint(arena.allocator(), "{s}::test3", .{owner_key})) orelse return error.TestExpectedEqual;
+    const test4 = known_procedure_sigs.get(try std.fmt.allocPrint(arena.allocator(), "{s}::test4", .{owner_key})) orelse return error.TestExpectedEqual;
+    const test5 = known_procedure_sigs.get(try std.fmt.allocPrint(arena.allocator(), "{s}::test5", .{owner_key})) orelse return error.TestExpectedEqual;
 
     try testing.expectEqual(ast.ProgramUnitKind.function, test1.kind);
     try testing.expectEqual(ast.TypeKind.logical, test1.result_type_spec.?.lowered_kind);

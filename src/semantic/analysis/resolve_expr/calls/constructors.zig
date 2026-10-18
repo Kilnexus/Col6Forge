@@ -27,16 +27,76 @@ pub fn validateStructureConstructorActuals(
 ) anyerror!void {
     const type_name = ctor_spec.derived_type_name orelse return error.InvalidArgumentCount;
     const components = try collectStructureConstructorComponents(self, type_name);
-    if (args.len != components.len) return error.InvalidArgumentCount;
+    const supplied = try self.arena.alloc(bool, components.len);
+    @memset(supplied, false);
+    var actual_components = std.array_list.Managed(context.Context.DerivedTypeInfo.ComponentInfo).init(self.arena);
+    var positional_idx: usize = 0;
+    var saw_keyword = false;
+    for (args) |arg| {
+        const keyword = ast.assignmentKeywordBefore(self.sourceForExpr(arg) orelse .{});
+        const component_idx = if (keyword) |keyword_name| blk: {
+            saw_keyword = true;
+            break :blk findComponentIndex(components, keyword_name) orelse return error.InvalidArgumentCount;
+        } else blk: {
+            if (saw_keyword) {
+                const source = self.sourceForExpr(arg) orelse ast.SourceRef{};
+                self.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.invalid_argument_count.code,
+                    "Missing keyword name in structure constructor",
+                    source.text,
+                );
+                return error.InvalidArgumentCount;
+            }
+            while (positional_idx < components.len and supplied[positional_idx]) positional_idx += 1;
+            if (positional_idx >= components.len) return error.InvalidArgumentCount;
+            defer positional_idx += 1;
+            break :blk positional_idx;
+        };
+        if (supplied[component_idx]) return error.InvalidArgumentCount;
+        supplied[component_idx] = true;
+        const component = components[component_idx];
+        try actual_components.append(component);
+        if (symbols_mod.componentAccessibleFromCurrentUnit(self, type_name, component)) continue;
+        const source = self.sourceForExpr(arg) orelse ast.SourceRef{};
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "'{s}' is a PRIVATE component of '{s}'",
+            .{ component.name, type_name },
+        ) catch "is a PRIVATE component";
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.invalid_component_reference.code,
+            message,
+            source.text,
+        );
+        return error.InvalidArgumentCount;
+    }
+    for (components, supplied) |component, was_supplied| {
+        if (was_supplied or component.has_default_initializer or component.allocatable) continue;
+        return error.InvalidArgumentCount;
+    }
     for (args, 0..) |arg, idx| {
         const actual_spec = try deps.exprTypeSpecCached(self, arg);
-        const component = components[idx];
+        const component = actual_components.items[idx];
         try rejectCharacterPointerLengthMismatch(self, arg, component, actual_spec);
         if (!deps.dummyArgTypeCompatible(self, component.type_spec, actual_spec)) {
             _ = name;
             return error.ArgumentTypeMismatch;
         }
     }
+}
+
+fn findComponentIndex(
+    components: []const context.Context.DerivedTypeInfo.ComponentInfo,
+    name: []const u8,
+) ?usize {
+    for (components, 0..) |component, idx| {
+        if (std.ascii.eqlIgnoreCase(component.name, name)) return idx;
+    }
+    return null;
 }
 
 fn collectStructureConstructorComponents(

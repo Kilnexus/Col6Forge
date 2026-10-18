@@ -292,10 +292,32 @@ pub fn emitRequireEqualI64(
     rhs: ValueRef,
     label_prefix: []const u8,
 ) !void {
+    return emitRequireI64(ctx, builder, lhs, rhs, "eq", label_prefix, "array_equal_fail");
+}
+
+pub fn emitRequireAtLeastI64(
+    ctx: *Context,
+    builder: anytype,
+    lhs: ValueRef,
+    rhs: ValueRef,
+    label_prefix: []const u8,
+) !void {
+    return emitRequireI64(ctx, builder, lhs, rhs, "uge", label_prefix, "array_extent_fail");
+}
+
+fn emitRequireI64(
+    ctx: *Context,
+    builder: anytype,
+    lhs: ValueRef,
+    rhs: ValueRef,
+    predicate: []const u8,
+    label_prefix: []const u8,
+    fail_prefix: []const u8,
+) !void {
     const cmp_name = try ctx.nextTemp();
-    try builder.compare(cmp_name, "icmp", "eq", .i64, lhs, rhs);
+    try builder.compare(cmp_name, "icmp", predicate, .i64, lhs, rhs);
     const ok_label = try ctx.nextLabel(label_prefix);
-    const fail_label = try ctx.nextLabel("array_equal_fail");
+    const fail_label = try ctx.nextLabel(fail_prefix);
     try builder.brCond(.{ .name = cmp_name, .ty = .i1, .is_ptr = false }, ok_label, fail_label);
 
     try builder.label(fail_label);
@@ -390,24 +412,6 @@ fn emitAbsI64(ctx: *Context, builder: anytype, value: ValueRef) !ValueRef {
     const abs_tmp = try ctx.nextTemp();
     try builder.select(abs_tmp, .i64, is_neg, .{ .name = neg_tmp, .ty = .i64, .is_ptr = false }, value);
     return .{ .name = abs_tmp, .ty = .i64, .is_ptr = false };
-}
-
-fn emitDynamicElemCountForSymbol(ctx: *Context, builder: anytype, sym: ast.sema.Symbol) !ValueRef {
-    var total = i64Const(ctx, 1);
-    for (sym.dims, 0..) |dim, dim_idx| {
-        var extent = memory.emitSymbolDimExtent(ctx, builder, sym, dim_idx) catch |err| switch (err) {
-            error.UnknownSymbol => memory.emitDimValue(ctx, builder, dim) catch |inner| switch (inner) {
-                error.UnknownSymbol => i64Const(ctx, 1),
-                else => return inner,
-            },
-            else => return err,
-        };
-        if (extent.ty != .i64) {
-            extent = try casting.coerce(ctx, builder, extent, .i64);
-        }
-        total = try emitMulI64(ctx, builder, total, extent);
-    }
-    return total;
 }
 
 pub fn emitExtentProductI64(

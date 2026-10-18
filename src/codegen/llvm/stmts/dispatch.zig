@@ -42,6 +42,14 @@ fn tryEmitLoopForUnit(
     after_mode: LoopAfterMode,
     end_next: []const u8,
 ) EmitError!?usize {
+    const prev_stmt = ctx.current_stmt;
+    ctx.setCurrentStmt(stmt);
+    defer if (prev_stmt) |previous| {
+        ctx.setCurrentStmt(previous);
+    } else {
+        ctx.clearCurrentStmt();
+    };
+
     const loop_end_label = switch (stmt.node) {
         .do_loop => |loop| loop.end_label,
         .do_while => |loop| loop.end_label,
@@ -75,6 +83,14 @@ fn tryEmitLoopForList(
     end_idx: usize,
     end_next: []const u8,
 ) EmitError!?usize {
+    const prev_stmt = ctx.current_stmt;
+    ctx.setCurrentStmt(stmt);
+    defer if (prev_stmt) |previous| {
+        ctx.setCurrentStmt(previous);
+    } else {
+        ctx.clearCurrentStmt();
+    };
+
     const loop_end_label = switch (stmt.node) {
         .do_loop => |loop| loop.end_label,
         .do_while => |loop| loop.end_label,
@@ -101,9 +117,14 @@ pub fn emitStmt(
     local_label_map: ?*const std.StringHashMap([]const u8),
 ) EmitError!bool {
     const prev_source = ctx.current_source;
+    const prev_stmt = ctx.current_stmt;
     ctx.setCurrentStmt(stmt);
     ctx.clearCurrentSource();
-    defer ctx.clearCurrentStmt();
+    defer if (prev_stmt) |previous| {
+        ctx.setCurrentStmt(previous);
+    } else {
+        ctx.clearCurrentStmt();
+    };
     defer ctx.setCurrentSource(prev_source);
 
     return emitStmtInner(ctx, builder, stmt, next_block, local_label_map) catch |err| {
@@ -139,18 +160,12 @@ fn emitStmtInner(
             try brIfNeeded(builder, next_block);
             return true;
         },
-        .associate_block => {
-            try brIfNeeded(builder, next_block);
-            return true;
+        .associate_block => |block| {
+            if (block.select_rank != null) return error.SelectRankUnsupported;
+            return error.AssociateNotLowered;
         },
-        .select_type_block => {
-            try brIfNeeded(builder, next_block);
-            return true;
-        },
-        .orphan_select_type_clause => {
-            try brIfNeeded(builder, next_block);
-            return true;
-        },
+        .select_type_block => return error.SelectTypeUnsupported,
+        .orphan_select_type_clause => return error.OrphanSelectTypeClause,
         .assign_label => |assign| {
             try execution.emitAssignLabel(ctx, builder, assign);
             try brIfNeeded(builder, next_block);

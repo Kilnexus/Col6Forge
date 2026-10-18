@@ -2,7 +2,7 @@ const std = @import("std");
 const input = @import("../../../input.zig");
 
 fn buildPrintfFormat(allocator: std.mem.Allocator, items: []const input.FormatItem) ![]const u8 {
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     errdefer buffer.deinit();
     var last_non_space: ?usize = null;
     for (items, 0..) |item, idx| {
@@ -16,46 +16,46 @@ fn buildPrintfFormat(allocator: std.mem.Allocator, items: []const input.FormatIt
     for (items[0..limit]) |item| {
         switch (item) {
             .literal => |text| {
-                try buffer.appendSlice(text);
+                try buffer.writer.writeAll(text);
             },
             .spaces => |count| {
                 var i: usize = 0;
                 while (i < count) : (i += 1) {
-                    try buffer.append(' ');
+                    try buffer.writer.writeByte(' ');
                 }
             },
             .tab => |tab| {
                 var i: usize = 0;
                 while (i < tab.count) : (i += 1) {
-                    try buffer.append(' ');
+                    try buffer.writer.writeByte(' ');
                 }
             },
             .colon => {},
             .int => |spec| {
-                try buffer.writer().print("%{d}d", .{spec.width});
+                try buffer.writer.print("%{d}d", .{spec.width});
             },
             .real => |spec| {
-                try buffer.writer().print("%{d}.{d}E", .{ spec.width, spec.precision });
+                try buffer.writer.print("%{d}.{d}E", .{ spec.width, spec.precision });
             },
             .real_fixed => |spec| {
                 if (spec.precision == 0) {
-                    try buffer.writer().print("%#{d}.0f", .{spec.width});
+                    try buffer.writer.print("%#{d}.0f", .{spec.width});
                 } else {
-                    try buffer.writer().print("%{d}.{d}f", .{ spec.width, spec.precision });
+                    try buffer.writer.print("%{d}.{d}f", .{ spec.width, spec.precision });
                 }
             },
             .char => |spec| {
                 if (spec.width == 0) {
-                    try buffer.writer().print("%s", .{});
+                    try buffer.writer.print("%s", .{});
                 } else {
-                    try buffer.writer().print("%{d}s", .{spec.width});
+                    try buffer.writer.print("%{d}s", .{spec.width});
                 }
             },
             .logical => |spec| {
                 if (spec.width == 0) {
-                    try buffer.appendSlice("%c");
+                    try buffer.writer.writeAll("%c");
                 } else {
-                    try buffer.writer().print("%{d}c", .{spec.width});
+                    try buffer.writer.print("%{d}c", .{spec.width});
                 }
             },
             .repeat_group => {},
@@ -66,7 +66,7 @@ fn buildPrintfFormat(allocator: std.mem.Allocator, items: []const input.FormatIt
             .reversion_anchor => {},
         }
     }
-    try buffer.append('\n');
+    try buffer.writer.writeByte('\n');
     return buffer.toOwnedSlice();
 }
 

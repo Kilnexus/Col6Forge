@@ -30,7 +30,8 @@ pub fn isDeclarationStart(lp: LineParser) bool {
     if (type_specs.isDoubleComplexTypeStart(lp)) return true;
     if (type_specs.isDoublePrecisionTypeStart(lp)) return true;
     if (type_specs.isDerivedTypeDeclStart(lp)) return true;
-    return lp.isKeywordSplit("DIMENSION") or lp.isKeywordSplit("ALLOCATABLE") or lp.isKeywordSplit("POINTER") or lp.isKeywordSplit("PARAMETER") or lp.isKeywordSplit("COMMON") or lp.isKeywordSplit("EQUIVALENCE") or lp.isKeywordSplit("IMPLICIT") or lp.isKeywordSplit("EXTERNAL") or lp.isKeywordSplit("INTRINSIC") or lp.isKeywordSplit("SAVE") or lp.isKeywordSplit("PROCEDURE") or lp.isKeywordSplit("IMPORT") or lp.isKeywordSplit("INTENT") or lp.isKeywordSplit("OPTIONAL") or lp.isKeywordSplit("VALUE") or lp.isKeywordSplit("BIND") or lp.isKeywordSplit("NAMELIST");
+    if (lp.isKeywordSplit("TARGET") or lp.isKeywordSplit("ASYNCHRONOUS") or lp.isKeywordSplit("VOLATILE")) return true;
+    return lp.isKeywordSplit("DIMENSION") or lp.isKeywordSplit("ALLOCATABLE") or lp.isKeywordSplit("POINTER") or lp.isKeywordSplit("PARAMETER") or lp.isKeywordSplit("COMMON") or lp.isKeywordSplit("EQUIVALENCE") or lp.isKeywordSplit("IMPLICIT") or lp.isKeywordSplit("EXTERNAL") or isLegacyExternalPrefix(lp) or lp.isKeywordSplit("INTRINSIC") or lp.isKeywordSplit("SAVE") or lp.isKeywordSplit("PROCEDURE") or lp.isKeywordSplit("IMPORT") or lp.isKeywordSplit("INTENT") or lp.isKeywordSplit("OPTIONAL") or lp.isKeywordSplit("VALUE") or lp.isKeywordSplit("BIND") or lp.isKeywordSplit("NAMELIST");
 }
 
 pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
@@ -64,10 +65,36 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
         _ = declarators.consumeDoubleColon(lp);
         return .{ .value = .{ .names = try declarators.parseNameList(lp, arena) } };
     }
+    if (lp.isKeywordSplit("TARGET")) {
+        _ = lp.consumeKeyword("TARGET");
+        _ = declarators.consumeDoubleColon(lp);
+        return .{ .dimension = .{
+            .items = try parseStandaloneAttributeItems(lp, arena, true),
+            .target = true,
+        } };
+    }
+    if (lp.isKeywordSplit("ASYNCHRONOUS")) {
+        _ = lp.consumeKeyword("ASYNCHRONOUS");
+        _ = declarators.consumeDoubleColon(lp);
+        return .{ .dimension = .{
+            .items = try parseStandaloneAttributeItems(lp, arena, false),
+            .asynchronous = true,
+        } };
+    }
+    if (lp.isKeywordSplit("VOLATILE")) {
+        _ = lp.consumeKeyword("VOLATILE");
+        _ = declarators.consumeDoubleColon(lp);
+        return .{ .dimension = .{
+            .items = try parseStandaloneAttributeItems(lp, arena, false),
+            .volatile_attr = true,
+        } };
+    }
     if (lp.isKeywordSplit("NAMELIST")) {
         _ = lp.consumeKeyword("NAMELIST");
-        try consumeNamelistDecl(lp, arena);
-        return .{ .import = .{ .names = &.{} } };
+        return .{ .import = .{
+            .names = &.{},
+            .namelist_groups = try parseNamelistGroups(lp, arena),
+        } };
     }
     if (lp.isKeywordSplit("IMPLICIT")) {
         _ = lp.consumeKeyword("IMPLICIT");
@@ -181,8 +208,8 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
         }
         return .{ .equivalence = .{ .groups = try groups.toOwnedSlice() } };
     }
-    if (lp.isKeywordSplit("EXTERNAL")) {
-        _ = lp.consumeKeyword("EXTERNAL");
+    if (lp.isKeywordSplit("EXTERNAL") or isLegacyExternalPrefix(lp.*)) {
+        if (!lp.consumeKeyword("EXTERNAL")) _ = lp.consumeKeywordPrefix("EXTERNAL");
         _ = declarators.consumeDoubleColon(lp);
         return .{ .external = .{ .names = try declarators.parseNameList(lp, arena) } };
     }
@@ -224,6 +251,7 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
             .nopass = attrs.nopass,
             .pass_name = attrs.pass_name,
             .private = attrs.private,
+            .public = attrs.public,
         } };
     }
     if (lp.isKeywordSplit("BIND")) {
@@ -248,10 +276,17 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
         .type_kind = type_spec.type_kind,
         .kind_selector = type_spec.kind_selector,
         .derived_type_name = type_spec.derived_type_name,
+        .derived_type_actuals = type_spec.derived_type_actuals,
+        .derived_type_actuals_present = type_spec.derived_type_actuals_present,
         .polymorphic = type_spec.polymorphic,
         .assumed_type = type_spec.assumed_type,
         .items = try declarators.parseDeclarators(lp, arena, default_char_len, attrs.dimension, attrs.pointer),
         .parameter = attrs.parameter,
+        .kind_parameter = attrs.kind_parameter,
+        .len_parameter = attrs.len_parameter,
+        .private = attrs.private,
+        .public = attrs.public,
+        .protected = attrs.protected,
         .save = attrs.save,
         .allocatable = attrs.allocatable,
         .pointer = attrs.pointer,
@@ -268,29 +303,36 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
     } };
 }
 
-fn consumeNamelistDecl(lp: *LineParser, arena: std.mem.Allocator) !void {
-    while (lp.peek()) |_| {
-        _ = lp.expect(.slash) orelse return error.UnexpectedToken;
-        _ = lp.readName(arena) orelse return error.MissingName;
-        _ = lp.expect(.slash) orelse return error.UnexpectedToken;
-        try consumeNamelistNames(lp, arena);
-        if (!lp.consume(.comma)) break;
-    }
+fn isLegacyExternalPrefix(lp: LineParser) bool {
+    if (!lp.line.fixed_form) return false;
+    if (!lp.isKeywordPrefix("EXTERNAL")) return false;
+    return lp.index + 1 < lp.tokens.len and lp.tokens[lp.index + 1].kind == .comma;
 }
 
-fn consumeNamelistNames(lp: *LineParser, arena: std.mem.Allocator) !void {
-    var parsed_any = false;
+fn parseNamelistGroups(lp: *LineParser, arena: std.mem.Allocator) ![]const ast.NamelistGroup {
+    var groups = std.array_list.Managed(ast.NamelistGroup).init(arena);
+    while (lp.peek()) |_| {
+        _ = lp.expect(.slash) orelse return error.UnexpectedToken;
+        const name = lp.readName(arena) orelse return error.MissingName;
+        _ = lp.expect(.slash) orelse return error.UnexpectedToken;
+        try groups.append(.{ .name = name, .objects = try parseNamelistObjects(lp, arena) });
+        if (lp.peekIs(.slash)) continue;
+        if (!lp.consume(.comma)) break;
+    }
+    if (groups.items.len == 0) return error.MissingName;
+    return groups.toOwnedSlice();
+}
+
+fn parseNamelistObjects(lp: *LineParser, arena: std.mem.Allocator) ![]const []const u8 {
+    var objects = std.array_list.Managed([]const u8).init(arena);
     while (lp.peek()) |_| {
         if (lp.peekIs(.slash)) break;
-        if (lp.consume(.comma)) {
-            if (lp.peekIs(.slash)) break;
-            continue;
-        }
-        _ = lp.readName(arena) orelse return error.MissingName;
-        parsed_any = true;
-        _ = lp.consume(.comma);
+        try objects.append(lp.readName(arena) orelse return error.MissingName);
+        if (!lp.consume(.comma)) break;
+        if (lp.peek() == null) return error.UnexpectedToken;
     }
-    if (!parsed_any) return error.MissingName;
+    if (objects.items.len == 0) return error.MissingName;
+    return objects.toOwnedSlice();
 }
 
 fn parseCrayPointerDeclarators(lp: *LineParser, arena: std.mem.Allocator) ![]ast.Declarator {
@@ -314,6 +356,21 @@ fn parseCrayPointerDeclarators(lp: *LineParser, arena: std.mem.Allocator) ![]ast
         if (!lp.consume(.comma)) break;
     }
     return out.toOwnedSlice();
+}
+
+fn parseStandaloneAttributeItems(
+    lp: *LineParser,
+    arena: std.mem.Allocator,
+    allow_array_spec: bool,
+) ![]ast.Declarator {
+    const items = try declarators.parseDeclarators(lp, arena, .{}, null, false);
+    if (items.len == 0 or lp.peek() != null) return error.UnexpectedToken;
+    for (items) |item| {
+        if ((!allow_array_spec and item.dims.len != 0) or item.char_len != null or item.char_len_deferred or item.init != null) {
+            return error.UnexpectedToken;
+        }
+    }
+    return items;
 }
 
 fn consumeBalancedParens(lp: *LineParser) !void {

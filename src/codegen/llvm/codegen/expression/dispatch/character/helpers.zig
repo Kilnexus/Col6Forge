@@ -59,6 +59,36 @@ pub fn copyCharacterBytesConst(
     }
 }
 
+pub fn emitCharacterParameterPlan(
+    ctx: *Context,
+    builder: anytype,
+    sym: anytype,
+) EmitError!?shared.CharacterValuePlan {
+    if (sym.kind != .parameter) return null;
+    const value = sym.const_value orelse return null;
+    const bytes = switch (value) {
+        .string => |string| string,
+        else => return null,
+    };
+    const buf_name = try ctx.nextTemp();
+    if (bytes.len <= 1) {
+        try builder.alloca(buf_name, .i8);
+    } else {
+        try builder.allocaArray(buf_name, .i8, bytes.len);
+    }
+    const buf_ptr = ValueRef{ .name = buf_name, .ty = .ptr, .is_ptr = true };
+    try copyCharacterBytesConst(ctx, builder, buf_ptr, bytes, 0);
+    const len_val = try ctx.constI32(@intCast(bytes.len));
+    return try shared.validatedCharacterValuePlan(.{
+        .ptr = buf_ptr,
+        .logical_len = len_val,
+        .storage_len = len_val,
+        .logical_len_const = bytes.len,
+        .storage_len_const = bytes.len,
+        .kind = .literal_temp,
+    });
+}
+
 pub fn literalBytes(allocator: std.mem.Allocator, lit: ast.Literal) ![]const u8 {
     return switch (lit.kind) {
         .string => try utils.decodeStringLiteral(allocator, lit.text),

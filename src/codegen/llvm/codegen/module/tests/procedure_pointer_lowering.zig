@@ -40,12 +40,12 @@ test "emitModuleToWriter lowers module and contained procedure pointer targets" 
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "proc_ptr_targets.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "proc_ptr_targets.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "ptr @mod_myfortran_binding__error_stop_") != null);
     try testing.expect(std.mem.indexOf(u8, output, "ptr @proc_test__f_") != null);
 }
@@ -79,12 +79,12 @@ test "emitModuleToWriter lowers procedure pointer assignment followed by procedu
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "proc_ptr_call_after_assign.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "proc_ptr_call_after_assign.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "store ptr @proc_test__f_") != null);
     try testing.expect(std.mem.indexOf(u8, output, "load ptr, ptr %t0") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call void %t") != null);
@@ -96,14 +96,19 @@ test "emitModuleToWriter keeps dummy procedure arguments as indirect calls" {
 
     const source =
         "integer function apply(fn, i)\n" ++
-        "  integer fn, i\n" ++
+        "  implicit none\n" ++
+        "  integer, external :: fn\n" ++
+        "  integer :: i\n" ++
         "  apply = fn(i) + 1\n" ++
         "end function apply\n" ++
         "integer function inc(i)\n" ++
-        "  integer i\n" ++
+        "  implicit none\n" ++
+        "  integer :: i\n" ++
         "  inc = i + 1\n" ++
         "end function inc\n" ++
         "program test\n" ++
+        "  implicit none\n" ++
+        "  integer, external :: apply, inc\n" ++
         "  print *, apply(inc, 5)\n" ++
         "end program test\n";
     const lines = try free_form.normalizeFreeForm(allocator, source);
@@ -114,12 +119,12 @@ test "emitModuleToWriter keeps dummy procedure arguments as indirect calls" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "dummy_proc_actual_indirect.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "dummy_proc_actual_indirect.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "define i32 @apply_(ptr %arg0, ptr %arg1)") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 %arg0(") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @inc_(") == null);
@@ -148,12 +153,12 @@ test "emitModuleToWriter lowers interface-only external procedure pointer target
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "proc_ptr_interface_external.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "proc_ptr_interface_external.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "store ptr @prc_is_allowed_") != null);
     try testing.expect(std.mem.indexOf(u8, output, "@proc_test__prc_is_allowed_") == null);
 }
@@ -180,12 +185,12 @@ test "emitModuleToWriter keeps interface-only external procedure targets externa
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "proc_ptr_interface_external_unnamed.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "proc_ptr_interface_external_unnamed.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "store ptr @prc_is_allowed_") != null);
     try testing.expect(std.mem.indexOf(u8, output, "@proc___col6forge_program1__prc_is_allowed_") == null);
 }
@@ -223,12 +228,12 @@ test "emitModuleToWriter calls use-associated module procedures through qualifie
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "proc_ptr_module_proc_result.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "proc_ptr_module_proc_result.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "define ptr @mod_test__specific_name_get_proc_ptr_()") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @mod_test__specific_name_get_proc_ptr_()") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @specific_name_get_proc_ptr_()") == null);
@@ -261,12 +266,12 @@ test "emitModuleToWriter lowers procedure pointer function calls with scalar ret
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "proc_ptr_scalar_result.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "proc_ptr_scalar_result.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call i32 %t") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call ptr %t") == null);
 }

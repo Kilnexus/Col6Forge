@@ -6,6 +6,7 @@ const binary = @import("../../../binary.zig");
 const utils = @import("../../../../utils.zig");
 const casting = @import("../../../casting.zig");
 const character_buffers = @import("../../../../../shared/character_buffers.zig");
+const intrinsic_shared = @import("../../../intrinsics/shared.zig");
 const shared = @import("../../shared.zig");
 const support = @import("../../array_actuals_support.zig");
 
@@ -14,6 +15,15 @@ const Expr = shared.Expr;
 const IRType = shared.IRType;
 const ValueRef = shared.ValueRef;
 const ArrayActualPlan = shared.ArrayActualPlan;
+
+const DimReductionOp = enum {
+    sum,
+    product,
+    maxval,
+    minval,
+    any,
+    all,
+};
 
 pub fn analyzeIntrinsicMergeActual(
     ctx: *Context,
@@ -91,14 +101,18 @@ pub fn analyzeIntrinsicMergeActual(
     };
 }
 
-pub fn analyzeIntrinsicSumDimActual(
+pub fn analyzeIntrinsicDimReductionActual(
     ctx: *Context,
     builder: anytype,
     call: ast.CallOrSubscript,
     hooks: anytype,
 ) !?ArrayActualPlan {
-    if (!std.ascii.eqlIgnoreCase(call.name, "sum")) return null;
-    if (call.args.len < 2 or call.args.len > 3) return null;
+    const op = classifyDimReduction(call.name) orelse return null;
+    const max_args: usize = switch (op) {
+        .any, .all => 2,
+        else => 3,
+    };
+    if (call.args.len < 2 or call.args.len > max_args) return null;
 
     const source_actual = (try hooks.resolveArrayActual(ctx, builder, call.args[0])) orelse return null;
     try source_actual.validate();
@@ -118,12 +132,17 @@ pub fn analyzeIntrinsicSumDimActual(
         out_idx += 1;
     }
 
+    const result_ty: IRType = switch (op) {
+        .any, .all => .i1,
+        else => source_actual.elem_ty,
+    };
+    const identity = reductionIdentity(ctx, op, result_ty) orelse return null;
     const result_count = try support.emitExtentProductI64(ctx, builder, extents);
-    const dst_ptr = try support.emitHeapArrayTempPointer(ctx, builder, source_actual.elem_ty, result_count);
+    const dst_ptr = try support.emitHeapArrayTempPointer(ctx, builder, result_ty, result_count);
     const multipliers = try support.emitContiguousMultipliers(ctx, builder, extents);
-    try emitZeroInitializedArrayTemp(ctx, builder, dst_ptr, source_actual.elem_ty, result_count);
+    try emitInitializedArrayTemp(ctx, builder, dst_ptr, result_ty, result_count, identity);
     const mask = if (call.args.len == 3) try analyzeIntrinsicSumMask(ctx, builder, call.args[2], hooks) else null;
-    try emitIntrinsicSumDimLoop(ctx, builder, source_actual, dst_ptr, extents, multipliers, reduce_idx, mask);
+    try emitIntrinsicDimReductionLoop(ctx, builder, op, source_actual, dst_ptr, result_ty, extents, multipliers, reduce_idx, mask);
     if (mask) |resolved_mask| {
         if (resolved_mask.array_actual) |mask_actual| {
             try support.emitMaybeFreeOwnedArrayActual(ctx, builder, mask_actual);
@@ -133,7 +152,7 @@ pub fn analyzeIntrinsicSumDimActual(
 
     return .{
         .base_ptr = dst_ptr,
-        .elem_ty = source_actual.elem_ty,
+        .elem_ty = result_ty,
         .extents = extents,
         .multipliers = multipliers,
         .address_scale = support.i64Const(ctx, 1),
@@ -200,6 +219,43 @@ pub fn analyzeIntrinsicCountDimActual(
         .storage = .materialized_temp,
         .owned_heap_ptr = dst_ptr,
         .contiguous = true,
+    };
+}
+
+fn classifyDimReduction(name: []const u8) ?DimReductionOp {
+    if (std.ascii.eqlIgnoreCase(name, "sum")) return .sum;
+    if (std.ascii.eqlIgnoreCase(name, "product")) return .product;
+    if (std.ascii.eqlIgnoreCase(name, "maxval")) return .maxval;
+    if (std.ascii.eqlIgnoreCase(name, "minval")) return .minval;
+    if (std.ascii.eqlIgnoreCase(name, "any")) return .any;
+    if (std.ascii.eqlIgnoreCase(name, "all")) return .all;
+    return null;
+}
+
+fn reductionIdentity(ctx: *Context, op: DimReductionOp, ty: IRType) ?ValueRef {
+    return switch (op) {
+        .sum => utils.zeroValue(ty),
+        .product => switch (ty) {
+            .i32, .i64 => .{ .name = ctx.intLiteral(1) catch return null, .ty = ty, .is_ptr = false },
+            .f32, .f64 => intrinsic_shared.constFloat(ctx, ty, 1.0),
+            else => null,
+        },
+        .maxval => switch (ty) {
+            .i32 => .{ .name = ctx.intLiteral(std.math.minInt(i32)) catch return null, .ty = .i32, .is_ptr = false },
+            .i64 => .{ .name = ctx.intLiteral(std.math.minInt(i64)) catch return null, .ty = .i64, .is_ptr = false },
+            .f32 => intrinsic_shared.constFloat(ctx, .f32, -std.math.floatMax(f32)),
+            .f64 => intrinsic_shared.constFloat(ctx, .f64, -std.math.floatMax(f64)),
+            else => null,
+        },
+        .minval => switch (ty) {
+            .i32 => .{ .name = ctx.intLiteral(std.math.maxInt(i32)) catch return null, .ty = .i32, .is_ptr = false },
+            .i64 => .{ .name = ctx.intLiteral(std.math.maxInt(i64)) catch return null, .ty = .i64, .is_ptr = false },
+            .f32 => intrinsic_shared.constFloat(ctx, .f32, std.math.floatMax(f32)),
+            .f64 => intrinsic_shared.constFloat(ctx, .f64, std.math.floatMax(f64)),
+            else => null,
+        },
+        .any => support.i1Const(false),
+        .all => support.i1Const(true),
     };
 }
 
@@ -374,20 +430,22 @@ fn constantI1Value(value: ValueRef) ?bool {
     return null;
 }
 
-fn emitIntrinsicSumDimLoop(
+fn emitIntrinsicDimReductionLoop(
     ctx: *Context,
     builder: anytype,
+    op: DimReductionOp,
     source_actual: ArrayActualPlan,
     dst_ptr: ValueRef,
+    result_ty: IRType,
     dst_extents: []const ValueRef,
     dst_multipliers: []const ValueRef,
     reduce_idx: usize,
     mask: ?IntrinsicSumMask,
 ) !void {
     const source_count = try support.emitExtentProductI64(ctx, builder, source_actual.extents);
-    const loop_preheader = try ctx.nextLabel("sum_dim_loop_preheader");
-    const loop_body = try ctx.nextLabel("sum_dim_loop_body");
-    const loop_exit = try ctx.nextLabel("sum_dim_loop_exit");
+    const loop_preheader = try ctx.nextLabel(if (op == .sum) "sum_dim_loop_preheader" else "reduction_dim_loop_preheader");
+    const loop_body = try ctx.nextLabel(if (op == .sum) "sum_dim_loop_body" else "reduction_dim_loop_body");
+    const loop_exit = try ctx.nextLabel(if (op == .sum) "sum_dim_loop_exit" else "reduction_dim_loop_exit");
     const idx_ptr_name = try ctx.nextTemp();
     try builder.alloca(idx_ptr_name, .i64);
     const idx_ptr = ValueRef{ .name = idx_ptr_name, .ty = .ptr, .is_ptr = true };
@@ -403,25 +461,26 @@ fn emitIntrinsicSumDimLoop(
     try builder.brCond(.{ .name = cond_name, .ty = .i1, .is_ptr = false }, loop_body, loop_exit);
 
     try builder.label(loop_body);
-    const src_val = try support.emitArrayActualElement(ctx, builder, idx_val, source_actual);
+    var src_val = try support.emitArrayActualElement(ctx, builder, idx_val, source_actual);
+    if (op == .any or op == .all) src_val = try coerceLogicalMaskValue(ctx, builder, src_val);
     const dst_linear_idx = try emitReducedLinearIndex(ctx, builder, idx_val, source_actual.extents, reduce_idx);
     const dst_elem_ptr = try memory.emitLinearizedArrayElementPtr(
         ctx,
         builder,
         dst_ptr,
-        source_actual.elem_ty,
+        result_ty,
         dst_extents,
         dst_multipliers,
         support.i64Const(ctx, 1),
         dst_linear_idx,
     );
     const current_name = try ctx.nextTemp();
-    try builder.load(current_name, source_actual.elem_ty, dst_elem_ptr);
-    const current = ValueRef{ .name = current_name, .ty = source_actual.elem_ty, .is_ptr = false };
-    const updated = try binary.emitAdd(ctx, builder, current, src_val);
+    try builder.load(current_name, result_ty, dst_elem_ptr);
+    const current = ValueRef{ .name = current_name, .ty = result_ty, .is_ptr = false };
+    const updated = try emitDimReductionUpdate(ctx, builder, op, result_ty, current, src_val);
     if (mask) |resolved_mask| {
         const mask_val = try emitIntrinsicSumMaskValue(ctx, builder, resolved_mask, idx_val);
-        const store_val = try emitMaskedSelectValue(ctx, builder, source_actual.elem_ty, mask_val, updated, current);
+        const store_val = try emitMaskedSelectValue(ctx, builder, result_ty, mask_val, updated, current);
         try builder.store(store_val, dst_elem_ptr);
     } else {
         try builder.store(updated, dst_elem_ptr);
@@ -490,6 +549,35 @@ fn emitIntrinsicCountDimLoop(
     try builder.br(loop_preheader);
 
     try builder.label(loop_exit);
+}
+
+fn emitDimReductionUpdate(
+    ctx: *Context,
+    builder: anytype,
+    op: DimReductionOp,
+    ty: IRType,
+    current: ValueRef,
+    source: ValueRef,
+) !ValueRef {
+    return switch (op) {
+        .sum => binary.emitAdd(ctx, builder, current, source),
+        .product => binary.emitMul(ctx, builder, current, source),
+        .any, .all => blk: {
+            const name = try ctx.nextTemp();
+            try builder.binary(name, if (op == .any) "or" else "and", .i1, current, source);
+            break :blk .{ .name = name, .ty = .i1, .is_ptr = false };
+        },
+        .maxval, .minval => blk: {
+            const condition = try binary.emitBinary(
+                ctx,
+                builder,
+                if (op == .maxval) .gt else .lt,
+                source,
+                current,
+            );
+            break :blk emitMaskedSelectValue(ctx, builder, ty, condition, source, current);
+        },
+    };
 }
 
 const IntrinsicSumMask = struct {
@@ -594,6 +682,17 @@ fn emitZeroInitializedArrayTemp(
     elem_ty: IRType,
     elem_count: ValueRef,
 ) !void {
+    return emitInitializedArrayTemp(ctx, builder, base_ptr, elem_ty, elem_count, utils.zeroValue(elem_ty));
+}
+
+fn emitInitializedArrayTemp(
+    ctx: *Context,
+    builder: anytype,
+    base_ptr: ValueRef,
+    elem_ty: IRType,
+    elem_count: ValueRef,
+    initial_value: ValueRef,
+) !void {
     const loop_preheader = try ctx.nextLabel("zero_array_preheader");
     const loop_body = try ctx.nextLabel("zero_array_body");
     const loop_exit = try ctx.nextLabel("zero_array_exit");
@@ -615,7 +714,7 @@ fn emitZeroInitializedArrayTemp(
     const elem_ptr_name = try ctx.nextTemp();
     try builder.gep(elem_ptr_name, elem_ty, base_ptr, idx_val);
     const elem_ptr = ValueRef{ .name = elem_ptr_name, .ty = .ptr, .is_ptr = true };
-    try builder.store(utils.zeroValue(elem_ty), elem_ptr);
+    try builder.store(initial_value, elem_ptr);
     const next_name = try ctx.nextTemp();
     try builder.binary(next_name, "add", .i64, idx_val, support.i64Const(ctx, 1));
     try builder.store(.{ .name = next_name, .ty = .i64, .is_ptr = false }, idx_ptr);

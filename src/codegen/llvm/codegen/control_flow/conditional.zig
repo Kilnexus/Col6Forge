@@ -1,6 +1,5 @@
 const std = @import("std");
 const ast = @import("../../../input.zig");
-const codegen_diag = @import("../../../diagnostic.zig");
 const sema = @import("../../../../semantic/mod.zig");
 const common = @import("../common.zig");
 const context = @import("../context/mod.zig");
@@ -22,18 +21,6 @@ const MaskInfo = struct {
 };
 
 const EmitError = anyerror;
-
-fn makeTestSymbol(name: []const u8, dims: []*ast.Expr) sema.Symbol {
-    var sym = sema.Symbol.init(
-        name,
-        sema.TypeSpec.fromResolvedKind(.integer, .integer, null),
-        dims,
-        .variable,
-        .local,
-    );
-    sym.type_explicit = true;
-    return sym;
-}
 
 pub fn emitArithIf(
     ctx: *Context,
@@ -612,102 +599,6 @@ fn isArrayValuedExpr(ctx: *Context, expr_node: *ast.Expr) bool {
     }
 }
 
-const TestHarness = struct {
-    arena: std.heap.ArenaAllocator,
-    unit: ast.ProgramUnit,
-    sem_unit: sema.SemanticUnit,
-    decls: std.StringHashMap(context.IRDecl),
-    defined: std.StringHashMap(void),
-    formats: std.StringHashMap(context.FormatInfo),
-    inline_formats: std.AutoHashMap(usize, context.FormatInfo),
-    string_pool: context.StringPool,
-    intrinsic_wrappers: std.StringHashMap(context.IntrinsicWrapperKind),
-    known_procedure_sigs: context.CaseInsensitiveStringHashMap(ast.sema.KnownProcedureSig),
-    diag_bag: codegen_diag.Bag,
-    ctx: Context,
-
-    fn init(allocator: std.mem.Allocator) !TestHarness {
-        var arena = std.heap.ArenaAllocator.init(allocator);
-        const a = arena.allocator();
-
-        const symbols = try a.alloc(sema.Symbol, 1);
-        symbols[0] = makeTestSymbol("A", try a.alloc(*ast.Expr, 0));
-        const sem_unit = sema.SemanticUnit{
-            .name = "UNIT",
-            .kind = .subroutine,
-            .symbols = symbols,
-            .implicit_rules = try a.alloc(sema.ImplicitRule, 0),
-            .resolved_refs = try a.alloc(sema.ResolvedRef, 0),
-        };
-        const unit = ast.ProgramUnit{
-            .kind = .subroutine,
-            .name = "UNIT",
-            .args = &[_][]const u8{},
-            .decls = try a.alloc(ast.Decl, 0),
-            .stmts = try a.alloc(ast.Stmt, 0),
-        };
-
-        var decls = std.StringHashMap(context.IRDecl).init(a);
-        var defined = std.StringHashMap(void).init(a);
-        var formats = std.StringHashMap(context.FormatInfo).init(a);
-        var inline_formats = std.AutoHashMap(usize, context.FormatInfo).init(a);
-        var string_pool = context.StringPool.init(a);
-        var intrinsic_wrappers = std.StringHashMap(context.IntrinsicWrapperKind).init(a);
-        var known_procedure_sigs = context.CaseInsensitiveStringHashMap(ast.sema.KnownProcedureSig).initContext(a, .{});
-        var diag_bag = codegen_diag.Bag.init(a);
-        var ctx = try Context.init(
-            a,
-            "test.f",
-            unit,
-            &sem_unit,
-            &decls,
-            &defined,
-            &formats,
-            &inline_formats,
-            &string_pool,
-            &intrinsic_wrappers,
-            &known_procedure_sigs,
-            .{},
-            &diag_bag,
-        );
-        try ctx.locals.put("A", .{ .name = "%a", .ty = .ptr, .is_ptr = true });
-
-        return .{
-            .arena = arena,
-            .unit = unit,
-            .sem_unit = sem_unit,
-            .decls = decls,
-            .defined = defined,
-            .formats = formats,
-            .inline_formats = inline_formats,
-            .string_pool = string_pool,
-            .intrinsic_wrappers = intrinsic_wrappers,
-            .known_procedure_sigs = known_procedure_sigs,
-            .diag_bag = diag_bag,
-            .ctx = ctx,
-        };
-    }
-
-    fn deinit(self: *TestHarness) void {
-        self.ctx.deinit();
-        self.decls.deinit();
-        self.defined.deinit();
-        self.formats.deinit();
-        self.inline_formats.deinit();
-        self.string_pool.deinit();
-        self.intrinsic_wrappers.deinit();
-        self.known_procedure_sigs.deinit();
-        self.diag_bag.deinit();
-        self.arena.deinit();
-    }
-};
-
-fn makeLiteral(arena: std.mem.Allocator, kind: ast.LiteralKind, text: []const u8) !*ast.Expr {
-    const node = try arena.create(ast.Expr);
-    node.* = .{ .literal = .{ .kind = kind, .text = text } };
-    return node;
-}
-
 fn emitUnterminatedStub(
     ctx: *Context,
     builder: anytype,
@@ -724,17 +615,18 @@ fn emitUnterminatedStub(
 }
 
 test "emitArithIf does not force integer compare to i32 for non-i32 values" {
+    const test_harness = @import("../expression/tests/harness.zig");
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    var harness = try TestHarness.init(allocator);
+    var harness = try test_harness.TestHarness.init(allocator);
     defer harness.deinit();
 
     try harness.ctx.label_map.put("10", "L10");
     try harness.ctx.label_map.put("20", "L20");
     try harness.ctx.label_map.put("30", "L30");
 
-    const cond = try makeLiteral(harness.arena.allocator(), .logical, "1");
+    const cond = try test_harness.makeLiteral(harness.arena.allocator(), .logical, "1");
     const arith = ast.ArithIfStmt{
         .condition = cond,
         .neg_label = "10",
@@ -742,24 +634,25 @@ test "emitArithIf does not force integer compare to i32 for non-i32 values" {
         .pos_label = "30",
     };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     try emitArithIf(&harness.ctx, &builder, arith, null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "icmp slt i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "icmp eq i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "icmp slt i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "icmp eq i64") != null);
 }
 
 test "emitIfSingle appends branch when nested emission reports unterminated" {
+    const test_harness = @import("../expression/tests/harness.zig");
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    var harness = try TestHarness.init(allocator);
+    var harness = try test_harness.TestHarness.init(allocator);
     defer harness.deinit();
 
-    const cond = try makeLiteral(harness.arena.allocator(), .logical, "1");
+    const cond = try test_harness.makeLiteral(harness.arena.allocator(), .logical, "1");
     const inner_node = try harness.arena.allocator().create(ast.StmtNode);
     inner_node.* = .{ .cont = {} };
     const ifs = ast.IfSingle{
@@ -767,12 +660,12 @@ test "emitIfSingle appends branch when nested emission reports unterminated" {
         .stmt = inner_node,
     };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const terminated = try emitIfSingle(&harness.ctx, &builder, ifs, "if_end", null, emitUnterminatedStub);
     try testing.expect(terminated);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "br label %if_end") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "br label %if_end") != null);
 }

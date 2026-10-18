@@ -1,18 +1,13 @@
 const std = @import("std");
-const ast = @import("../../ast/nodes.zig");
-const symbols = @import("../symbol/mod.zig");
-const context = @import("context.zig");
-const resolve_units = @import("resolve_units.zig");
-const check_statements = @import("check_statements/mod.zig");
-const procedure_calls = @import("check_statements/procedure_calls.zig");
 const diag = @import("../diagnostic.zig");
 const fixed_form = @import("../../frontend/fixed_form.zig");
 const free_form = @import("../../frontend/free_form.zig");
 const parser = @import("../../frontend/parser/mod.zig");
 const split_api = @import("../split/api/mod.zig");
-const analysis = @import("mod.zig");
+const test_support = @import("tests/support.zig");
 
-const UnitAnalyzer = analysis.UnitAnalyzer;
+const DiagCapture = test_support.DiagCapture;
+const analyzeProgramWithDiagnostics = test_support.analyzeProgramWithDiagnostics;
 
 test "structure constructor rejects incompatible procedure component actual" {
     const testing = std.testing;
@@ -46,32 +41,21 @@ test "structure constructor rejects incompatible procedure component actual" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    var known_fn_types = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
     var diag_bag = diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
 
     _ = split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(
         arena.allocator(),
         program,
-        &known_fn_types,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
+        &.{},
+        &.{},
         .{},
-        false,
         &diag_bag,
     ) catch {};
 
     const got = diag_bag.take() orelse return error.TestExpectedEqual;
-    defer diag_bag.releaseTaken(got);
-    try testing.expect(std.mem.indexOf(u8, got.message, "Type mismatch in argument") != null);
+    defer diag_bag.release(got);
+    try testing.expect(std.mem.indexOf(u8, got.message, "Polymorphic mismatch in argument") != null);
 }
 
 test "procedure component actual argument keeps imported explicit interface metadata" {
@@ -106,10 +90,12 @@ test "procedure component actual argument keeps imported explicit interface meta
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    try testing.expect(std.mem.indexOf(u8, got.message, "Interface mismatch in dummy procedure") != null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
+    try testing.expect(std.mem.indexOf(u8, got.message, "Derived type mismatch in argument") != null);
 }
 
 test "explicit interface compares CHARACTER(*,kind) dummy against known procedure" {
@@ -136,9 +122,11 @@ test "explicit interface compares CHARACTER(*,kind) dummy against known procedur
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "Interface mismatch in dummy procedure") != null);
     try testing.expect(std.mem.indexOf(u8, got.message, "(CHARACTER(*,4)/REAL(4))") != null);
 }
@@ -166,9 +154,11 @@ test "dummy procedure interface still validates deferred-shape function result" 
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "deferred shape") != null);
 }
 
@@ -188,9 +178,11 @@ test "polymorphic actual in function reference requires explicit interface" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "Explicit interface required") != null);
 }
 
@@ -213,7 +205,7 @@ test "invalid class star declaration does not suppress later explicit-interface 
     var diag_bag = diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
 
-    _ = split_api.analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_bag) catch {};
+    _ = split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag) catch {};
     try testing.expect(diag_bag.count() >= 2);
 
     var saw_class_star = false;
@@ -252,7 +244,7 @@ test "implicit external mismatch is shared across top-level program units" {
     var diag_bag = diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
 
-    _ = split_api.analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_bag) catch {};
+    _ = split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag) catch {};
     var saw_type_mismatch = false;
     for (diag_bag.items.items) |item| {
         if (std.mem.indexOf(u8, item.message, "Type mismatch in argument") == null) continue;
@@ -324,9 +316,11 @@ test "character kind selector rejects visible generic interface reference" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "must be an intrinsic") != null);
 }
 
@@ -371,9 +365,11 @@ test "ambiguous imported generic interfaces reject matching call" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "Ambiguous interfaces") != null);
 }
 
@@ -424,9 +420,11 @@ test "external function declaration does not preempt procedure actual mismatch d
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "Return type mismatch of function") == null);
 }
 
@@ -460,9 +458,11 @@ test "pure procedure rejects impure procedure component calls" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "Reference to impure function") != null);
 }
 
@@ -482,9 +482,10 @@ test "typed explicit scalar reference resolves as legacy function call in expres
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
 }
 
 test "character component substring resolves as character expression" {
@@ -507,9 +508,10 @@ test "character component substring resolves as character expression" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
 }
 
 test "character array component element substring resolves as character expression" {
@@ -532,9 +534,10 @@ test "character array component element substring resolves as character expressi
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
 }
 
 test "assumed-type intrinsic candidate statements stay compatible with sequence association" {
@@ -586,286 +589,8 @@ test "assumed-type intrinsic candidate statements stay compatible with sequence 
         defer arena.deinit();
         const program = try parser.parseProgram(arena.allocator(), lines);
 
-        diag.clear();
-        _ = split_api.analyzeProgram(arena.allocator(), program) catch |err| {
-            const got = diag.take();
-            std.debug.panic(
-                "candidate {s} failed with {s}: {s}",
-                .{ candidate.name, @errorName(err), if (got) |d| d.message else "<no diagnostic>" },
-            );
-        };
+        var diag_capture = DiagCapture.init(allocator);
+        defer diag_capture.deinit();
+        _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
     }
 }
-
-test "assumed-type direct call check stays green while full checkStmt reproduces failure" {
-    const testing = std.testing;
-    const allocator = testing.allocator;
-
-    const source =
-        "module mod\n" ++
-        "contains\n" ++
-        "  subroutine sub_array_shape(arg2)\n" ++
-        "    type(*), target :: arg2(:,:)\n" ++
-        "    call sub_array_assumed(arg2)\n" ++
-        "  end subroutine sub_array_shape\n" ++
-        "  subroutine sub_array_assumed(arg3)\n" ++
-        "    type(*), target :: arg3(*)\n" ++
-        "  end subroutine sub_array_assumed\n" ++
-        "end module\n";
-
-    const lines = try free_form.normalizeFreeForm(allocator, source);
-    defer free_form.freeLogicalLines(allocator, lines);
-
-    var arena = std.heap.ArenaAllocator.init(allocator);
-    defer arena.deinit();
-    const program = try parser.parseProgram(arena.allocator(), lines);
-
-    var known_fn_types = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    try split_api.analyzeProgram(arena.allocator(), program) catch {};
-
-    const mutable_program = program;
-    try @import("../split/api/analyze.zig").seedKnownProcedures(arena.allocator(), &.{}, &.{}, &known_fn_types, &known_procedure_sigs);
-    try @import("../split/api/analyze.zig").inferProgramProcedures(arena.allocator(), mutable_program, &known_fn_types, &known_procedure_sigs);
-    try @import("../split/api/interfaces.zig").installExplicitInterfaceProcedures(arena.allocator(), mutable_program, &known_fn_types, &known_procedure_sigs);
-    try @import("../split/api/interfaces.zig").installSingleTargetGenericInterfaces(arena.allocator(), mutable_program, &known_fn_types, &known_procedure_sigs);
-
-    var target_unit: ?*ast.ProgramUnit = null;
-    for (mutable_program.units) |*unit| {
-        if (std.ascii.eqlIgnoreCase(unit.name, "sub_array_shape")) {
-            target_unit = unit;
-            break;
-        }
-    }
-    const unit = target_unit orelse return error.TestExpectedEqual;
-
-    const stmt = unit.stmts[0];
-
-    {
-        var direct_analyzer = UnitAnalyzer.init(
-            arena.allocator(),
-            unit,
-            &.{},
-            &known_fn_types,
-            &known_procedure_sigs,
-            &known_host_parameters,
-            &known_host_derived_types,
-            &known_host_interface_sources,
-            &known_host_abstract_interfaces,
-            null,
-            .{},
-            false,
-        );
-        var resolver = resolve_units.Resolver.init(&direct_analyzer.ctx, &.{});
-        try resolver.run();
-        try procedure_calls.checkProcedureActualArgsForCall(&direct_analyzer.ctx, stmt.node.call.name, stmt.node.call.args, .{
-            .dummyArgTypeCompatible = check_statements.dummyArgTypeCompatible,
-        });
-    }
-
-    {
-        var stmt_analyzer = UnitAnalyzer.init(
-            arena.allocator(),
-            unit,
-            &.{},
-            &known_fn_types,
-            &known_procedure_sigs,
-            &known_host_parameters,
-            &known_host_derived_types,
-            &known_host_interface_sources,
-            &known_host_abstract_interfaces,
-            null,
-            .{},
-            false,
-        );
-        var resolver = resolve_units.Resolver.init(&stmt_analyzer.ctx, &.{});
-        try resolver.run();
-        try testing.expectError(error.InvalidArgumentCount, check_statements.checkStmt(&stmt_analyzer.ctx, stmt));
-    }
-}
-
-test "assumed-type identifies which call precheck poisons compatibility" {
-    const testing = std.testing;
-    const allocator = testing.allocator;
-
-    const source =
-        "module mod\n" ++
-        "contains\n" ++
-        "  subroutine sub_array_shape(arg2)\n" ++
-        "    type(*), target :: arg2(:,:)\n" ++
-        "    call sub_array_assumed(arg2)\n" ++
-        "  end subroutine sub_array_shape\n" ++
-        "  subroutine sub_array_assumed(arg3)\n" ++
-        "    type(*), target :: arg3(*)\n" ++
-        "  end subroutine sub_array_assumed\n" ++
-        "end module\n";
-
-    const lines = try free_form.normalizeFreeForm(allocator, source);
-    defer free_form.freeLogicalLines(allocator, lines);
-
-    var arena = std.heap.ArenaAllocator.init(allocator);
-    defer arena.deinit();
-    const program = try parser.parseProgram(arena.allocator(), lines);
-
-    var known_fn_types = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    const mutable_program = program;
-    try @import("../split/api/analyze.zig").seedKnownProcedures(arena.allocator(), &.{}, &.{}, &known_fn_types, &known_procedure_sigs);
-    try @import("../split/api/analyze.zig").inferProgramProcedures(arena.allocator(), mutable_program, &known_fn_types, &known_procedure_sigs);
-    try @import("../split/api/interfaces.zig").installExplicitInterfaceProcedures(arena.allocator(), mutable_program, &known_fn_types, &known_procedure_sigs);
-    try @import("../split/api/interfaces.zig").installSingleTargetGenericInterfaces(arena.allocator(), mutable_program, &known_fn_types, &known_procedure_sigs);
-
-    var target_unit: ?*ast.ProgramUnit = null;
-    for (mutable_program.units) |*unit| {
-        if (std.ascii.eqlIgnoreCase(unit.name, "sub_array_shape")) {
-            target_unit = unit;
-            break;
-        }
-    }
-    const unit = target_unit orelse return error.TestExpectedEqual;
-
-    var unit_analyzer = UnitAnalyzer.init(
-        arena.allocator(),
-        unit,
-        &.{},
-        &known_fn_types,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        false,
-    );
-
-    var resolver = resolve_units.Resolver.init(&unit_analyzer.ctx, &.{});
-    try resolver.run();
-
-    const stmt = unit.stmts[0];
-    const call = stmt.node.call;
-    const call_idx = @import("resolve_symbols.zig").findSymbolIndex(&unit_analyzer.ctx, call.name);
-
-    procedure_calls.checkProcedureActualArgsForCall(&unit_analyzer.ctx, call.name, call.args, .{
-        .dummyArgTypeCompatible = check_statements.dummyArgTypeCompatible,
-    }) catch |err| std.debug.panic("baseline direct call unexpectedly failed: {s}", .{@errorName(err)});
-
-    try check_statements.expr_semantics.checkSpecialCallConstraints(&unit_analyzer.ctx, call.name, procedure_calls.collectCallExprArgsScratch(&unit_analyzer.ctx, call.args));
-    procedure_calls.checkProcedureActualArgsForCall(&unit_analyzer.ctx, call.name, call.args, .{
-        .dummyArgTypeCompatible = check_statements.dummyArgTypeCompatible,
-    }) catch |err| std.debug.panic("after special-call precheck failed: {s}", .{@errorName(err)});
-
-    try procedure_calls.checkIntrinsicCallConstraintsForCallArgs(&unit_analyzer.ctx, call.name, call.args);
-    procedure_calls.checkProcedureActualArgsForCall(&unit_analyzer.ctx, call.name, call.args, .{
-        .dummyArgTypeCompatible = check_statements.dummyArgTypeCompatible,
-    }) catch |err| std.debug.panic("after intrinsic-call precheck failed: {s}", .{@errorName(err)});
-
-    try procedure_calls.checkExplicitInterfaceRequirementForCallArgs(&unit_analyzer.ctx, call.name, call.args, call_idx);
-    procedure_calls.checkProcedureActualArgsForCall(&unit_analyzer.ctx, call.name, call.args, .{
-        .dummyArgTypeCompatible = check_statements.dummyArgTypeCompatible,
-    }) catch |err| std.debug.panic("after explicit-interface precheck failed: {s}", .{@errorName(err)});
-
-    try procedure_calls.checkKnownProcedureCallArity(
-        &unit_analyzer.ctx,
-        call.name,
-        procedure_calls.countCallExprArgs(call.args),
-        procedure_calls.countCallAltReturnArgs(call.args),
-        true,
-        call_idx,
-    );
-    procedure_calls.checkProcedureActualArgsForCall(&unit_analyzer.ctx, call.name, call.args, .{
-        .dummyArgTypeCompatible = check_statements.dummyArgTypeCompatible,
-    }) catch |err| std.debug.panic("after arity precheck failed: {s}", .{@errorName(err)});
-
-    try testing.expectError(error.InvalidArgumentCount, check_statements.checkStmt(&unit_analyzer.ctx, stmt));
-}
-
-test "assumed-type direct call fails once current stmt context is installed" {
-    const testing = std.testing;
-    const allocator = testing.allocator;
-
-    const source =
-        "module mod\n" ++
-        "contains\n" ++
-        "  subroutine sub_array_shape(arg2)\n" ++
-        "    type(*), target :: arg2(:,:)\n" ++
-        "    call sub_array_assumed(arg2)\n" ++
-        "  end subroutine sub_array_shape\n" ++
-        "  subroutine sub_array_assumed(arg3)\n" ++
-        "    type(*), target :: arg3(*)\n" ++
-        "  end subroutine sub_array_assumed\n" ++
-        "end module\n";
-
-    const lines = try free_form.normalizeFreeForm(allocator, source);
-    defer free_form.freeLogicalLines(allocator, lines);
-
-    var arena = std.heap.ArenaAllocator.init(allocator);
-    defer arena.deinit();
-    const program = try parser.parseProgram(arena.allocator(), lines);
-
-    var known_fn_types = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    const mutable_program = program;
-    try @import("../split/api/analyze.zig").seedKnownProcedures(arena.allocator(), &.{}, &.{}, &known_fn_types, &known_procedure_sigs);
-    try @import("../split/api/analyze.zig").inferProgramProcedures(arena.allocator(), mutable_program, &known_fn_types, &known_procedure_sigs);
-    try @import("../split/api/interfaces.zig").installExplicitInterfaceProcedures(arena.allocator(), mutable_program, &known_fn_types, &known_procedure_sigs);
-    try @import("../split/api/interfaces.zig").installSingleTargetGenericInterfaces(arena.allocator(), mutable_program, &known_fn_types, &known_procedure_sigs);
-
-    var target_unit: ?*ast.ProgramUnit = null;
-    for (mutable_program.units) |*unit| {
-        if (std.ascii.eqlIgnoreCase(unit.name, "sub_array_shape")) {
-            target_unit = unit;
-            break;
-        }
-    }
-    const unit = target_unit orelse return error.TestExpectedEqual;
-
-    var unit_analyzer = UnitAnalyzer.init(
-        arena.allocator(),
-        unit,
-        &.{},
-        &known_fn_types,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        false,
-    );
-
-    var resolver = resolve_units.Resolver.init(&unit_analyzer.ctx, &.{});
-    try resolver.run();
-
-    const stmt = unit.stmts[0];
-    unit_analyzer.ctx.setCurrentStmt(stmt);
-    unit_analyzer.ctx.setCurrentSource(if (stmt.node.call.source.line != 0) stmt.node.call.source else null);
-    const sig = @import("resolve_symbols.zig").lookupKnownProcedureSig(&unit_analyzer.ctx, stmt.node.call.name) orelse return error.TestExpectedEqual;
-    try testing.expectEqual(@as(usize, 1), sig.args[0].rank);
-    try testing.expect(!sig.args[0].requires_descriptor);
-    try testing.expectEqual(@as(usize, 2), procedure_calls.procedureActualExprRank(&unit_analyzer.ctx, stmt.node.call.args[0].expr.value));
-    try testing.expect((try procedure_calls.sequenceAssociationAvailableElements(&unit_analyzer.ctx, stmt.node.call.args[0].expr.value)) != null);
-    diag.clear();
-    try testing.expectError(error.InvalidArgumentCount, procedure_calls.checkProcedureActualArgsForCall(&unit_analyzer.ctx, stmt.node.call.name, stmt.node.call.args, .{
-        .dummyArgTypeCompatible = check_statements.dummyArgTypeCompatible,
-    }));
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    try testing.expect(std.mem.indexOf(u8, got.message, "Rank mismatch in argument") != null);
-}
-

@@ -116,7 +116,7 @@ pub fn Bag(comptime Diag: type, comptime options: Options) type {
                 self.freeOwned(owned);
                 return;
             }
-            self.items.append(owned) catch {};
+            self.items.append(owned) catch self.freeOwned(owned);
         }
 
         pub fn take(self: *Self) ?Diag {
@@ -297,4 +297,28 @@ pub fn freeSpans(allocator: std.mem.Allocator, spans: []const common_diag.Diagno
         allocator.free(span.label);
     }
     allocator.free(spans);
+}
+
+test "owned diagnostic bag frees a diagnostic when append allocation fails" {
+    const TestDiagnostic = struct {
+        line: usize,
+        column: usize,
+        code: []const u8,
+        message: []const u8,
+        line_text: []const u8,
+        primary_label: []const u8 = "",
+        notes: []const common_diag.DiagnosticMessage = &.{},
+        helps: []const common_diag.DiagnosticMessage = &.{},
+        secondary_spans: []const common_diag.DiagnosticSpan = &.{},
+    };
+
+    var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 3 });
+    var bag = Bag(TestDiagnostic, .{}).init(failing.allocator());
+    defer bag.deinit();
+
+    bag.set(1, 1, "C", "M", "L");
+
+    try std.testing.expect(failing.has_induced_failure);
+    try std.testing.expectEqual(@as(usize, 0), bag.count());
+    try std.testing.expectEqual(failing.allocated_bytes, failing.freed_bytes);
 }

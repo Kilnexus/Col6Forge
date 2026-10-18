@@ -30,7 +30,7 @@ test "procedure call assumed-type helpers keep array section rank and sequence c
         .decl_sources = &.{},
         .stmts = &.{},
     };
-    var ctx = context.Context.init(a, unit, &known_fn_specs, &known_sig, &known_host, &known_host_derived, &known_host_interfaces, &known_host_abstract, null, .{});
+    var ctx = context.Context.init(a, unit, &known_fn_specs, &known_sig, &known_host, &known_host_derived, &known_host_interfaces, &known_host_abstract, null, .{}, false);
     try ctx.initScopeTree();
     try resolve_symbols.initImplicitDefaults(&ctx);
 
@@ -85,7 +85,7 @@ test "procedure call assumed-type helpers keep SHAPE rank one" {
         .decl_sources = &.{},
         .stmts = &.{},
     };
-    var ctx = context.Context.init(a, unit, &known_fn_specs, &known_sig, &known_host, &known_host_derived, &known_host_interfaces, &known_host_abstract, null, .{});
+    var ctx = context.Context.init(a, unit, &known_fn_specs, &known_sig, &known_host, &known_host_derived, &known_host_interfaces, &known_host_abstract, null, .{}, false);
     try ctx.initScopeTree();
     try resolve_symbols.initImplicitDefaults(&ctx);
 
@@ -138,4 +138,3 @@ test "procedure call assumed-type inference keeps assumed-size dummy rank" {
     try testing.expect(!sigs[0].requires_descriptor);
     try testing.expect(sigs[0].type_spec.assumed_type);
 }
-

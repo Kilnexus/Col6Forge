@@ -60,6 +60,8 @@ const emitComplexCsqrt = libm.emitComplexCsqrt;
 const emitIntrinsicAbs = numeric.emitIntrinsicAbs;
 const emitIntrinsicIabs = numeric.emitIntrinsicIabs;
 const emitIntrinsicInt = numeric.emitIntrinsicInt;
+const emitIntrinsicInt2 = numeric.emitIntrinsicInt2;
+const emitIntrinsicInt8 = numeric.emitIntrinsicInt8;
 const emitIntrinsicIdint = numeric.emitIntrinsicIdint;
 const emitIntrinsicMinMax = numeric.emitIntrinsicMinMax;
 const emitMinMaxNInt = numeric.emitMinMaxNInt;
@@ -77,9 +79,13 @@ const emitIntrinsicDpmpar = numeric.emitIntrinsicDpmpar;
 const emitIntrinsicEpsilon = numeric.emitIntrinsicEpsilon;
 const emitIntrinsicHuge = numeric.emitIntrinsicHuge;
 const emitIntrinsicAnint = numeric.emitIntrinsicAnint;
+const emitIntrinsicAint = numeric.emitIntrinsicAint;
+const emitIntrinsicCeiling = numeric.emitIntrinsicCeiling;
+const emitIntrinsicFloor = numeric.emitIntrinsicFloor;
 const emitIntrinsicNint = numeric.emitIntrinsicNint;
 const emitIntrinsicRemainder = numeric.emitIntrinsicRemainder;
 const emitIntrinsicBitBinary = numeric.emitIntrinsicBitBinary;
+const emitIntrinsicMerge = numeric.emitIntrinsicMerge;
 const emitIntrinsicIshft = numeric.emitIntrinsicIshft;
 const emitIntrinsicConjg = numeric.emitIntrinsicConjg;
 const emitIntrinsicAny = arrays.emitIntrinsicAny;
@@ -92,6 +98,7 @@ const emitIntrinsicRank = arrays.emitIntrinsicRank;
 const emitIntrinsicSize = arrays.emitIntrinsicSize;
 const emitIntrinsicUbound = arrays.emitIntrinsicUbound;
 const emitIntrinsicAllocated = arrays.emitIntrinsicAllocated;
+const emitIntrinsicAssociated = arrays.emitIntrinsicAssociated;
 const emitIntrinsicIsContiguous = arrays.emitIntrinsicIsContiguous;
 const emitIntrinsicInternalLiteralSubstring = arrays.emitIntrinsicInternalLiteralSubstring;
 const emitIntrinsicIndex = shared.emitIntrinsicIndex;
@@ -102,7 +109,11 @@ const IntrinsicTag = enum {
     abs,
     iabs,
     aint,
+    ceiling,
+    floor,
     int_,
+    int2,
+    int8,
     idint,
     dabs,
     dint,
@@ -149,6 +160,7 @@ const IntrinsicTag = enum {
     iand,
     ieor,
     ior,
+    merge_,
     ishft,
     maskl,
     maskr,
@@ -239,7 +251,11 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "abs", .abs },
     .{ "iabs", .iabs },
     .{ "aint", .aint },
+    .{ "ceiling", .ceiling },
+    .{ "floor", .floor },
     .{ "int", .int_ },
+    .{ "int2", .int2 },
+    .{ "int8", .int8 },
     .{ "ifix", .int_ },
     .{ "idint", .idint },
     .{ "dabs", .dabs },
@@ -272,6 +288,7 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "conjg", .conjg },
     .{ "dconjg", .dconjg },
     .{ "cmplx", .cmplx },
+    .{ "complex", .cmplx },
     .{ "dcmplx", .dcmplx },
     .{ "float", .float_ },
     .{ "real", .float_ },
@@ -290,6 +307,7 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "iand", .iand },
     .{ "ieor", .ieor },
     .{ "ior", .ior },
+    .{ "merge", .merge_ },
     .{ "ishft", .ishft },
     .{ "maskl", .maskl },
     .{ "maskr", .maskr },
@@ -396,8 +414,12 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .sqrt => return emitSqrt(ctx, builder, args),
         .abs => return emitIntrinsicAbs(ctx, builder, args),
         .iabs => return emitIntrinsicIabs(ctx, builder, args),
-        .aint => return emitIntrinsicUnaryFloat(ctx, builder, "trunc", args),
+        .aint => return emitIntrinsicAint(ctx, builder, args),
+        .ceiling => return emitIntrinsicCeiling(ctx, builder, args),
+        .floor => return emitIntrinsicFloor(ctx, builder, args),
         .int_ => return emitIntrinsicInt(ctx, builder, args),
+        .int2 => return emitIntrinsicInt2(ctx, builder, args),
+        .int8 => return emitIntrinsicInt8(ctx, builder, args),
         .idint => return emitIntrinsicIdint(ctx, builder, args),
         .dabs => return emitDoubleUnaryLibm(ctx, builder, "fabs", args),
         .dint => return emitDoubleTrunc(ctx, builder, args),
@@ -462,6 +484,7 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .iand => return emitIntrinsicBitBinary(ctx, builder, args, "and"),
         .ieor => return emitIntrinsicBitBinary(ctx, builder, args, "xor"),
         .ior => return emitIntrinsicBitBinary(ctx, builder, args, "or"),
+        .merge_ => return emitIntrinsicMerge(ctx, builder, args),
         .ishft => return emitIntrinsicIshft(ctx, builder, args),
         .maskl => return numeric.emitIntrinsicMask(ctx, builder, args, true),
         .maskr => return numeric.emitIntrinsicMask(ctx, builder, args, false),
@@ -522,7 +545,7 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .maxloc => return arrays.emitIntrinsicMinMaxLoc(ctx, builder, args, true),
         .internal_literal_substring => return emitIntrinsicInternalLiteralSubstring(ctx, builder, args),
         .allocated => return emitIntrinsicAllocated(args),
-        .associated => return emitIntrinsicAllocated(args),
+        .associated => return emitIntrinsicAssociated(ctx, builder, args),
         .extends_type_of => return emitDeclaredLogicalIntrinsicCall(ctx, builder, name, args),
         .present => return emitIntrinsicAllocated(args),
         .same_type_as => return emitDeclaredLogicalIntrinsicCall(ctx, builder, name, args),

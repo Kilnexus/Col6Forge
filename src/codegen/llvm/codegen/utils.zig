@@ -34,7 +34,9 @@ pub fn mangleProcedureUnitName(allocator: std.mem.Allocator, unit: ast.ProgramUn
             .module => "mod",
         };
         const owner_mangled = try lowerName(allocator, owner_name);
+        defer allocator.free(owner_mangled);
         const name_mangled = try lowerName(allocator, unit.name);
+        defer allocator.free(name_mangled);
         return std.fmt.allocPrint(allocator, "{s}_{s}__{s}_", .{ owner_prefix, owner_mangled, name_mangled });
     }
     return mangleName(allocator, unit.name);
@@ -223,14 +225,6 @@ test "mangleProcedureUnitName namespaces owned procedures and honors bind names"
     const empty_bind_name = try mangleProcedureUnitName(allocator, empty_bind_unit);
     defer allocator.free(empty_bind_name);
     try testing.expectEqualStrings("empty_", empty_bind_name);
-}
-
-pub fn formatInt(allocator: std.mem.Allocator, value: i64) []const u8 {
-    return std.fmt.allocPrint(allocator, "{d}", .{value}) catch "0";
-}
-
-pub fn formatReal(allocator: std.mem.Allocator, value: f64) []const u8 {
-    return std.fmt.allocPrint(allocator, "{d}", .{value}) catch "0.0";
 }
 
 pub fn formatFloatValue(allocator: std.mem.Allocator, value: f64, ty: IRType) []const u8 {

@@ -25,9 +25,20 @@ pub fn normalizePath(
     contents: []const u8,
     coarse_source_map: bool,
 ) ![]logical_line.LogicalLine {
+    return normalizePathWithOptions(form, allocator, source_path, contents, coarse_source_map, .{});
+}
+
+pub fn normalizePathWithOptions(
+    form: SourceForm,
+    allocator: std.mem.Allocator,
+    source_path: ?[]const u8,
+    contents: []const u8,
+    coarse_source_map: bool,
+    fixed_options: fixed_form.Options,
+) ![]logical_line.LogicalLine {
     return switch (resolve(form, source_path, contents)) {
         .auto => unreachable,
-        .fixed => fixed_form.normalizeFixedFormWithMapMode(allocator, contents, coarse_source_map),
+        .fixed => fixed_form.normalizeFixedFormWithOptions(allocator, contents, coarse_source_map, fixed_options),
         .free => free_form.normalizeFreeFormWithMapMode(allocator, contents, coarse_source_map),
     };
 }

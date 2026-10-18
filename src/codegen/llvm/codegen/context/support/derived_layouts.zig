@@ -59,6 +59,7 @@ pub fn buildSingleDerivedTypeLayout(self: anytype, derived: input.DerivedTypeDef
                 .dims = item.dims,
                 .pointer = type_decl.pointer,
                 .allocatable = type_decl.allocatable,
+                .default_initializer = item.init,
                 .offset = offset,
                 .elem_size = elem.element_size,
                 .size = total_size,

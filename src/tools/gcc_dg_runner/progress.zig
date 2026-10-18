@@ -123,4 +123,3 @@ fn formatDuration(buf: []u8, total_ms: u64) []const u8 {
     const hours = total_seconds / 3600;
     return std.fmt.bufPrint(buf, "{d:0>2}:{d:0>2}:{d:0>2}", .{ hours, minutes, seconds }) catch "00:00:00";
 }
-

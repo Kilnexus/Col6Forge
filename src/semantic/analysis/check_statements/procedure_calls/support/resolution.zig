@@ -67,7 +67,6 @@ fn isNullPointerIntrinsic(expr: *ast.Expr) bool {
     };
 }
 
-
 pub fn lookupProcedureDeclaratorSig(self: *context.Context, name: []const u8) ?context.Context.ProcedureSig {
     for (self.unit.decls) |decl| {
         if (decl != .procedure) continue;
@@ -206,7 +205,6 @@ fn shouldFallbackVisibleGenericToIntrinsicForExprActuals(
 ) !bool {
     const sig = visible_generic_sig orelse return false;
     if (!resolve_symbols.isIntrinsicName(name)) return false;
-    if (resolve_symbols.lookupKnownProcedureSig(self, name) == null) return false;
     return !(try exprActualsCouldMatchProcedureSig(self, sig, args, deps));
 }
 
@@ -219,7 +217,6 @@ fn shouldFallbackVisibleGenericToIntrinsicForCallActuals(
 ) !bool {
     const sig = visible_generic_sig orelse return false;
     if (!resolve_symbols.isIntrinsicName(name)) return false;
-    if (resolve_symbols.lookupKnownProcedureSig(self, name) == null) return false;
     return !(try callActualsCouldMatchProcedureSig(self, sig, args, deps));
 }
 

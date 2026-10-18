@@ -7,6 +7,22 @@ pub const CharacterLengthKind = enum {
     deferred,
 };
 
+pub const DerivedTypeParameterState = enum {
+    explicit,
+    defaulted,
+    assumed,
+    deferred,
+    omitted,
+};
+
+pub const DerivedTypeParameterValue = struct {
+    name: []const u8,
+    attribute: ast.DerivedTypeParameterAttr,
+    state: DerivedTypeParameterState,
+    value: ?i64 = null,
+    expr: ?*ast.Expr = null,
+};
+
 pub const TypeSpec = struct {
     declared_kind: ast.TypeKind,
     lowered_kind: ast.TypeKind,
@@ -14,6 +30,7 @@ pub const TypeSpec = struct {
     char_len_kind: CharacterLengthKind = .none,
     char_len: ?usize = null,
     derived_type_name: ?[]const u8 = null,
+    derived_type_parameters: []const DerivedTypeParameterValue = &.{},
     polymorphic: bool = false,
     assumed_type: bool = false,
 
@@ -25,6 +42,7 @@ pub const TypeSpec = struct {
             .char_len_kind = if (kind == .character) .constant else .none,
             .char_len = if (kind == .character) 1 else null,
             .derived_type_name = null,
+            .derived_type_parameters = &.{},
             .polymorphic = false,
         };
     }
@@ -44,6 +62,7 @@ pub const TypeSpec = struct {
         }
         if (lowered_kind != .derived) {
             spec.derived_type_name = null;
+            spec.derived_type_parameters = &.{};
             spec.polymorphic = false;
             spec.assumed_type = false;
         }
@@ -65,6 +84,19 @@ pub const TypeSpec = struct {
             return out;
         }
         out.polymorphic = polymorphic;
+        return out;
+    }
+
+    pub fn withDerivedTypeParameters(
+        self: TypeSpec,
+        parameters: []const DerivedTypeParameterValue,
+    ) TypeSpec {
+        var out = self;
+        if (out.lowered_kind != .derived) {
+            out.derived_type_parameters = &.{};
+            return out;
+        }
+        out.derived_type_parameters = parameters;
         return out;
     }
 

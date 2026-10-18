@@ -1,5 +1,23 @@
 const std = @import("std");
+const ast = @import("../../ast/nodes.zig");
 const context = @import("context.zig");
+
+pub fn priorParameterInitializer(self: *const context.Context, name: []const u8) ?*ast.Expr {
+    const limit = @min(self.current_decl_index orelse return null, self.unit.decls.len);
+    for (self.unit.decls[0..limit]) |decl| switch (decl) {
+        .parameter => |parameter_decl| for (parameter_decl.assigns) |assign| {
+            if (std.ascii.eqlIgnoreCase(assign.name, name)) return assign.value;
+        },
+        .type_decl => |type_decl| {
+            if (!type_decl.parameter) continue;
+            for (type_decl.items) |item| {
+                if (std.ascii.eqlIgnoreCase(item.name, name)) return item.init;
+            }
+        },
+        else => {},
+    };
+    return null;
+}
 
 pub fn declaresNameLaterInCurrentUnit(self: *const context.Context, name: []const u8) bool {
     const start_idx = if (self.current_decl_index) |idx| idx + 1 else 0;
@@ -29,8 +47,15 @@ pub fn declaresNameLaterInCurrentUnit(self: *const context.Context, name: []cons
 }
 
 pub fn implicitNoneActive(self: *const context.Context) bool {
+    return implicitNoneActiveBefore(self, self.unit.decls.len);
+}
+
+pub fn implicitNoneActiveBefore(self: *const context.Context, limit: usize) bool {
+    if (self.implicit_none) return true;
     var active = false;
-    for (self.unit.decls) |decl| {
+    var decl_idx: usize = 0;
+    while (decl_idx < limit and decl_idx < self.unit.decls.len) : (decl_idx += 1) {
+        const decl = self.unit.decls[decl_idx];
         if (decl != .implicit) continue;
         active = decl.implicit.rules.len == 0;
     }

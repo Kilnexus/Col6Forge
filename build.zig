@@ -49,10 +49,6 @@ pub fn build(b: *std.Build) void {
     ) orelse false;
     const driver_build_options = b.addOptions();
     driver_build_options.addOption([]const u8, "project_root", b.pathFromRoot("."));
-    const constraints_devtools = b.addModule("constraints_devtools", .{
-        .root_source_file = b.path("devtools/constraints/mod.zig"),
-        .target = target,
-    });
     // It's also possible to define more custom flags to toggle optional features
     // of this build script using `b.option()`. All defined flags (including
     // target and optimize options) will be listed when running `zig build --help`
@@ -280,76 +276,14 @@ pub fn build(b: *std.Build) void {
         }),
     });
 
-    const constraints_check = b.addExecutable(.{
-        .name = "constraints_check",
+    const constraints_cli = b.addExecutable(.{
+        .name = "constraints",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("devtools/constraints/constraints_check.zig"),
-            .target = target,
-            .optimize = tools_optimize,
-            .imports = &.{
-                .{ .name = "constraints_devtools", .module = constraints_devtools },
-            },
-        }),
-    });
-
-    const constraints_docgen = b.addExecutable(.{
-        .name = "constraints_docgen",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("devtools/constraints/constraints_docgen.zig"),
-            .target = target,
-            .optimize = tools_optimize,
-            .imports = &.{
-                .{ .name = "constraints_devtools", .module = constraints_devtools },
-            },
-        }),
-    });
-
-    const architecture_audit = b.addExecutable(.{
-        .name = "architecture_audit",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("devtools/constraints/architecture_audit.zig"),
+            .root_source_file = b.path("devtools/constraints/main.zig"),
             .target = target,
             .optimize = tools_optimize,
             .imports = &.{
                 .{ .name = "Col6Forge", .module = mod },
-                .{ .name = "constraints_devtools", .module = constraints_devtools },
-            },
-        }),
-    });
-
-    const duplicate_candidates = b.addExecutable(.{
-        .name = "duplicate_candidates",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("devtools/constraints/duplicate_candidates.zig"),
-            .target = target,
-            .optimize = tools_optimize,
-            .imports = &.{
-                .{ .name = "constraints_devtools", .module = constraints_devtools },
-            },
-        }),
-    });
-
-    const duplicate_baseline_write = b.addExecutable(.{
-        .name = "duplicate_baseline_write",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("devtools/constraints/duplicate_baseline_write.zig"),
-            .target = target,
-            .optimize = tools_optimize,
-            .imports = &.{
-                .{ .name = "Col6Forge", .module = mod },
-                .{ .name = "constraints_devtools", .module = constraints_devtools },
-            },
-        }),
-    });
-
-    const duplicate_check = b.addExecutable(.{
-        .name = "duplicate_check",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("devtools/constraints/duplicate_check.zig"),
-            .target = target,
-            .optimize = tools_optimize,
-            .imports = &.{
-                .{ .name = "constraints_devtools", .module = constraints_devtools },
             },
         }),
     });
@@ -367,7 +301,6 @@ pub fn build(b: *std.Build) void {
     b.addNamedLazyPath("col6forge_rt_src", b.path("src/runtime/col6forge_rt.zig"));
     b.addNamedLazyPath("col6forge_rt_dir", b.path("src/runtime"));
     b.addNamedLazyPath("col6forge_src_dir", b.path("src"));
-    b.addNamedLazyPath("constraints_devtools_dir", b.path("devtools/constraints"));
 
     const install_golden_runner = b.addInstallArtifact(golden_runner, .{});
     const install_diagnostic_golden_runner = b.addInstallArtifact(diagnostic_golden_runner, .{});
@@ -380,12 +313,7 @@ pub fn build(b: *std.Build) void {
     const install_perf_compare = b.addInstallArtifact(perf_compare, .{});
     const install_perf_dashboard = b.addInstallArtifact(perf_dashboard, .{});
     const install_error_catalog_docgen = b.addInstallArtifact(error_catalog_docgen, .{});
-    const install_constraints_check = b.addInstallArtifact(constraints_check, .{});
-    const install_constraints_docgen = b.addInstallArtifact(constraints_docgen, .{});
-    const install_architecture_audit = b.addInstallArtifact(architecture_audit, .{});
-    const install_duplicate_candidates = b.addInstallArtifact(duplicate_candidates, .{});
-    const install_duplicate_baseline_write = b.addInstallArtifact(duplicate_baseline_write, .{});
-    const install_duplicate_check = b.addInstallArtifact(duplicate_check, .{});
+    const install_constraints_cli = b.addInstallArtifact(constraints_cli, .{});
 
     const tools_step = b.step("tools", "Install all developer runner tools");
     tools_step.dependOn(&install_golden_runner.step);
@@ -399,12 +327,7 @@ pub fn build(b: *std.Build) void {
     tools_step.dependOn(&install_perf_compare.step);
     tools_step.dependOn(&install_perf_dashboard.step);
     tools_step.dependOn(&install_error_catalog_docgen.step);
-    tools_step.dependOn(&install_constraints_check.step);
-    tools_step.dependOn(&install_constraints_docgen.step);
-    tools_step.dependOn(&install_architecture_audit.step);
-    tools_step.dependOn(&install_duplicate_candidates.step);
-    tools_step.dependOn(&install_duplicate_baseline_write.step);
-    tools_step.dependOn(&install_duplicate_check.step);
+    tools_step.dependOn(&install_constraints_cli.step);
 
     // This creates a top level step. Top level steps have a name and can be
     // invoked by name when running `zig build` (e.g. `zig build run`).
@@ -443,35 +366,83 @@ pub fn build(b: *std.Build) void {
         run_cc.addArgs(args);
     }
 
-    // Creates an executable that will run `test` blocks from the provided module.
-    // Here `mod` needs to define a target, which is why earlier we made sure to
-    // set the releative field.
-    const mod_tests = b.addTest(.{
-        .root_module = mod,
+    const core_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/core_tests.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
     });
+    const run_core_tests = b.addRunArtifact(core_tests);
 
-    // A run step that will run the test executable.
-    const run_mod_tests = b.addRunArtifact(mod_tests);
-
-    // Creates an executable that will run `test` blocks from the executable's
-    // root module. Note that test executables only test one module at a time,
-    // hence why we have to create two separate ones.
+    // CLI entrypoint tests.
     const exe_tests = b.addTest(.{
         .root_module = exe.root_module,
     });
-
-    // A run step that will run the second test executable.
     const run_exe_tests = b.addRunArtifact(exe_tests);
 
-    // A top level step for running all tests. dependOn can be called multiple
-    // times and since the two run steps do not depend on one another, this will
-    // make the two of them run in parallel.
+    const cc_driver_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/driver/cc_tests.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "Col6Forge", .module = mod },
+            },
+        }),
+    });
+    cc_driver_tests.root_module.addOptions("build_options", driver_build_options);
+    const run_cc_driver_tests = b.addRunArtifact(cc_driver_tests);
+
+    const runtime_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/runtime/col6forge_rt.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+        }),
+    });
+    const run_runtime_tests = b.addRunArtifact(runtime_tests);
+
+    const tools_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/tools/tests.zig"),
+            .target = target,
+            .optimize = tools_optimize,
+            .imports = &.{
+                .{ .name = "Col6Forge", .module = mod },
+            },
+        }),
+    });
+    const run_tools_tests = b.addRunArtifact(tools_tests);
+
+    const devtools_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("devtools/constraints/tests.zig"),
+            .target = target,
+            .optimize = tools_optimize,
+            .imports = &.{
+                .{ .name = "Col6Forge", .module = mod },
+            },
+        }),
+    });
+    const run_devtools_tests = b.addRunArtifact(devtools_tests);
+
+    // Independent suites can run in parallel when the build has capacity.
     const test_step = b.step("test", "Run tests");
-    test_step.dependOn(&run_mod_tests.step);
+    test_step.dependOn(&run_core_tests.step);
     test_step.dependOn(&run_exe_tests.step);
+    test_step.dependOn(&run_cc_driver_tests.step);
+    test_step.dependOn(&run_runtime_tests.step);
+    test_step.dependOn(&run_tools_tests.step);
+    test_step.dependOn(&run_devtools_tests.step);
 
     const lexer_fuzz_tests = b.addTest(.{
-        .root_module = mod,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/lexer_fuzz_tests.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
         .filters = &.{"lexer fuzzes malformed fixed-form legacy code without crashing"},
     });
     const fuzz_step = b.step("fuzz", "Run lexer fuzz tests (COL6FORGE_LEX_FUZZ_ITERS controls intensity)");
@@ -482,8 +453,12 @@ pub fn build(b: *std.Build) void {
     const check_step = b.step("check", "Compile CLI and tests without running");
     check_step.dependOn(&exe.step);
     check_step.dependOn(&cc_exe.step);
-    check_step.dependOn(&mod_tests.step);
+    check_step.dependOn(&core_tests.step);
     check_step.dependOn(&exe_tests.step);
+    check_step.dependOn(&cc_driver_tests.step);
+    check_step.dependOn(&runtime_tests.step);
+    check_step.dependOn(&tools_tests.step);
+    check_step.dependOn(&devtools_tests.step);
 
     // Compile all developer runners without install/copy overhead.
     const tools_check_step = b.step("tools-check", "Compile developer runner tools without install");
@@ -498,20 +473,15 @@ pub fn build(b: *std.Build) void {
     tools_check_step.dependOn(&perf_compare.step);
     tools_check_step.dependOn(&perf_dashboard.step);
     tools_check_step.dependOn(&error_catalog_docgen.step);
-    tools_check_step.dependOn(&constraints_check.step);
-    tools_check_step.dependOn(&constraints_docgen.step);
-    tools_check_step.dependOn(&architecture_audit.step);
-    tools_check_step.dependOn(&duplicate_candidates.step);
-    tools_check_step.dependOn(&duplicate_baseline_write.step);
-    tools_check_step.dependOn(&duplicate_check.step);
+    tools_check_step.dependOn(&constraints_cli.step);
 
     const architecture_audit_step = b.step("architecture-audit", "Run architecture guardrail audit");
     const duplicate_candidates_step = b.step("constraints-duplicate-scan", "Report duplicate function-body clusters as advisory findings");
     const duplicate_baseline_step = b.step("constraints-duplicate-baseline", "Refresh the code-native duplicate cluster baseline");
     const duplicate_check_step = b.step("constraints-duplicate-check", "Fail when new duplicate function-body clusters enter the tree");
     const errors_docs_check_step = b.step("errors-docs-check", "Verify docs/errors.md matches the source error catalog");
-    const constraints_check_step = b.step("constraints-check", "Validate the code-native constraints registry");
-    const constraints_docs_check_step = b.step("constraints-docs-check", "Verify docs/constraints.md matches the code-native constraints registry");
+    const constraints_check_step = b.step("constraints-check", "Run the project contract checks");
+    const constraints_docs_check_step = b.step("constraints-docs-check", "Verify docs/constraints.md matches the project contracts");
     const run_errors_docs_check = b.addRunArtifact(error_catalog_docgen);
     run_errors_docs_check.addArg("--check");
     errors_docs_check_step.dependOn(&run_errors_docs_check.step);
@@ -521,40 +491,49 @@ pub fn build(b: *std.Build) void {
     run_errors_docs_write.addArg("--write");
     errors_docs_step.dependOn(&run_errors_docs_write.step);
 
-    const run_constraints_check = b.addRunArtifact(constraints_check);
+    const run_constraints_check = b.addRunArtifact(constraints_cli);
+    run_constraints_check.addArg("check");
     constraints_check_step.dependOn(&run_constraints_check.step);
+    architecture_audit_step.dependOn(&run_errors_docs_check.step);
+    architecture_audit_step.dependOn(&run_constraints_check.step);
 
-    const constraints_docs_step = b.step("constraints-docs", "Regenerate docs/constraints.md from the code-native constraints registry");
-    const run_constraints_docs_write = b.addRunArtifact(constraints_docgen);
+    const constraints_docs_step = b.step("constraints-docs", "Regenerate docs/constraints.md from the project contracts");
+    const run_constraints_docs_write = b.addRunArtifact(constraints_cli);
+    run_constraints_docs_write.addArg("docs");
     run_constraints_docs_write.addArg("--write");
     constraints_docs_step.dependOn(&run_constraints_docs_write.step);
 
-    const run_constraints_docs_check = b.addRunArtifact(constraints_docgen);
+    const run_constraints_docs_check = b.addRunArtifact(constraints_cli);
+    run_constraints_docs_check.addArg("docs");
     run_constraints_docs_check.addArg("--check");
     constraints_docs_check_step.dependOn(&run_constraints_docs_check.step);
 
-    const run_architecture_audit = b.addRunArtifact(architecture_audit);
-    architecture_audit_step.dependOn(&run_errors_docs_check.step);
-    architecture_audit_step.dependOn(&run_constraints_check.step);
-    architecture_audit_step.dependOn(&run_constraints_docs_check.step);
-    const run_duplicate_check = b.addRunArtifact(duplicate_check);
-    architecture_audit_step.dependOn(&run_duplicate_check.step);
-    architecture_audit_step.dependOn(&run_architecture_audit.step);
-
-    const run_duplicate_candidates = b.addRunArtifact(duplicate_candidates);
+    const run_duplicate_candidates = b.addRunArtifact(constraints_cli);
+    run_duplicate_candidates.addArg("duplicates");
     duplicate_candidates_step.dependOn(&run_duplicate_candidates.step);
     if (b.args) |args| {
         run_duplicate_candidates.addArgs(args);
     }
 
-    const run_duplicate_baseline = b.addRunArtifact(duplicate_baseline_write);
+    const run_duplicate_baseline = b.addRunArtifact(constraints_cli);
+    run_duplicate_baseline.addArg("baseline");
     run_duplicate_baseline.addArg("--write");
     duplicate_baseline_step.dependOn(&run_duplicate_baseline.step);
     if (b.args) |args| {
         run_duplicate_baseline.addArgs(args);
     }
 
+    const run_duplicate_check = b.addRunArtifact(constraints_cli);
+    run_duplicate_check.addArg("duplicates");
+    run_duplicate_check.addArg("--check");
     duplicate_check_step.dependOn(&run_duplicate_check.step);
+
+    const constraints_step = b.step("constraints", "Run the project contract CLI");
+    const run_constraints = b.addRunArtifact(constraints_cli);
+    constraints_step.dependOn(&run_constraints.step);
+    if (b.args) |args| {
+        run_constraints.addArgs(args);
+    }
 
     const golden_step = b.step("golden", "Run golden file tests");
     const run_golden = b.addRunArtifact(golden_runner);
@@ -581,8 +560,6 @@ pub fn build(b: *std.Build) void {
     const verify_step = b.step("verify", "Run NIST F78 verification tests");
     const verify_fcvs21_f95 = b.option(bool, "fcvs21_f95", "Verify with the Fortran 95 adapted NIST F78 suite (example: zig build verify -Dfcvs21_f95 -- --filter FM715)") orelse false;
     const verify_fcsv78 = b.option(bool, "fcsv78", "Verify with the original NIST F78 suite (example: zig build verify -Dfcsv78 -- --filter FM715)") orelse false;
-    const verify_fail_on_fallback = b.option(bool, "verify_fail_on_fallback", "Fail verification immediately when any fallback path is taken") orelse false;
-    const verify_max_fallbacks = b.option(usize, "verify_max_fallbacks", "Fail verification if total fallback count exceeds this budget");
     if (verify_fcvs21_f95 and verify_fcsv78) {
         @panic("choose at most one of -Dfcvs21_f95 or -Dfcsv78");
     }
@@ -594,32 +571,18 @@ pub fn build(b: *std.Build) void {
     } else if (verify_fcsv78) {
         run_verify.addArgs(&.{ "--tests-dir", "tests/NIST_F78_test_suite/FCSV78" });
     }
-    addFallbackGateArgs(run_verify, .{
-        .fail_on_fallback = verify_fail_on_fallback,
-        .max_fallbacks = verify_max_fallbacks,
-    });
     if (b.args) |args| {
         run_verify.addArgs(args);
     }
 
-    const verify_strict_step = b.step("verify-strict", "Run NIST F78 verification tests and fail on any fallback path");
-    const run_verify_strict = b.addRunArtifact(verify_runner);
-    propagateZigExe(run_verify_strict);
-    verify_strict_step.dependOn(&run_verify_strict.step);
-    if (verify_fcvs21_f95) {
-        run_verify_strict.addArgs(&.{ "--tests-dir", "tests/NIST_F78_test_suite/fcvs21_f95" });
-    } else if (verify_fcsv78) {
-        run_verify_strict.addArgs(&.{ "--tests-dir", "tests/NIST_F78_test_suite/FCSV78" });
-    }
-    addFallbackGateArgs(run_verify_strict, .{ .fail_on_fallback = true });
-    if (b.args) |args| {
-        run_verify_strict.addArgs(args);
-    }
-
     const gcc_dg_verify_step = b.step("gcc-dg-verify", "Run GCC gfortran.dg compile verification tests");
+    const gcc_dg_strict = b.option(bool, "gcc_dg_strict", "Fail gcc-dg verification on dg-warning mismatches (same as passing --strict-diagnostics)") orelse false;
     const run_gcc_dg_verify = b.addRunArtifact(gcc_dg_runner);
     propagateZigExe(run_gcc_dg_verify);
     gcc_dg_verify_step.dependOn(&run_gcc_dg_verify.step);
+    if (gcc_dg_strict) {
+        run_gcc_dg_verify.addArg("--strict-diagnostics");
+    }
     if (b.args) |args| {
         run_gcc_dg_verify.addArgs(args);
     }

@@ -102,6 +102,9 @@ pub fn cloneProcedureResultDecl(
                         .items = items,
                         .allocatable = dimension_decl.allocatable,
                         .pointer = dimension_decl.pointer,
+                        .target = dimension_decl.target,
+                        .asynchronous = dimension_decl.asynchronous,
+                        .volatile_attr = dimension_decl.volatile_attr,
                     } };
                 }
             },

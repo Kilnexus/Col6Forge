@@ -36,7 +36,7 @@ pub fn installFunctionLocals(
         if (options.uses_explicit_result_name and is_function_name_symbol) continue;
         if (sym.is_external) continue;
         if (sym.is_intrinsic) continue;
-        if (sym.kind == .parameter and !shouldMaterializeParameterArrayLocal(sym)) continue;
+        if (sym.kind == .parameter and !shouldMaterializeParameterArrayLocal(sym) and sym.loweredKind() != .derived) continue;
         if (sym.kind == .subroutine and !sym.is_pointer) continue;
         if (sym.kind == .function and !sym.is_pointer and !is_return_symbol and ctx.unit.kind != .function) continue;
         if (is_return_symbol and options.uses_hidden_result_ptr) continue;
@@ -76,9 +76,25 @@ pub fn installFunctionLocals(
             }
             continue;
         }
-        if (sym.loweredKind() == .derived and sym.dims.len == 0) {
+        if (sym.loweredKind() == .derived) {
             const type_name = sym.type_spec.derived_type_name orelse return error.UnknownSymbol;
             const layout = ctx.findDerivedTypeLayout(type_name) orelse return error.UnknownSymbol;
+            if (sym.dims.len != 0) {
+                const elem_count = ctx.arrayElemCountForSymbol(sym) catch |err| switch (err) {
+                    error.ArrayDimNotConstant => null,
+                    else => return err,
+                };
+                const object_name = try ctx.nextTemp();
+                if (elem_count) |count| {
+                    try builder.allocaArray(object_name, .i8, layout.size * count);
+                } else {
+                    const count = try emitDynamicElemCount(ctx, builder, sym);
+                    const total = try expression.emitMul(ctx, builder, count, constI64(ctx, @intCast(layout.size)));
+                    try builder.allocaArrayValue(object_name, .i8, total);
+                }
+                try ctx.locals.put(sym.name, .{ .name = object_name, .ty = .ptr, .is_ptr = true });
+                continue;
+            }
             const slot_name = try ctx.nextTemp();
             try builder.alloca(slot_name, .ptr);
             const object_name = try ctx.nextTemp();

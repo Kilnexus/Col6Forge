@@ -3,6 +3,7 @@ const ast = @import("../../../ast/nodes.zig");
 const common = @import("common.zig");
 const context = @import("../token_stream.zig");
 const declarators = @import("declarators.zig");
+const expr = @import("../expr.zig");
 
 const LineParser = common.LineParser;
 pub const ImplicitTypeSpec = common.ImplicitTypeSpec;
@@ -13,24 +14,24 @@ pub fn parseImplicitTypeKind(lp: *LineParser, arena: std.mem.Allocator) !Implici
     if (lp.isKeywordSplit("CHARACTER")) {
         _ = lp.consumeKeyword("CHARACTER");
         var parsed_len: ParsedCharacterLen = .{};
-        if (lp.consume(.star) or lp.peekIs(.l_paren)) parsed_len = try declarators.parseCharacterLenSpec(lp, arena);
+        if (lp.consume(.star) or implicitTypeHasSelector(lp.*)) parsed_len = try declarators.parseCharacterLenSpec(lp, arena);
         return .{ .type_kind = .character, .kind_selector = parsed_len.kind_selector, .char_len = parsed_len.expr };
     }
     if (lp.isKeywordSplit("INTEGER")) {
         _ = lp.consumeKeyword("INTEGER");
-        return .{ .type_kind = .integer, .kind_selector = try declarators.parseStarOnlyKindSelector(lp, arena), .char_len = null };
+        return .{ .type_kind = .integer, .kind_selector = try parseImplicitKindSelector(lp, arena), .char_len = null };
     }
     if (lp.isKeywordSplit("REAL")) {
         _ = lp.consumeKeyword("REAL");
-        return .{ .type_kind = .real, .kind_selector = try declarators.parseStarOnlyKindSelector(lp, arena), .char_len = null };
+        return .{ .type_kind = .real, .kind_selector = try parseImplicitKindSelector(lp, arena), .char_len = null };
     }
     if (lp.isKeywordSplit("COMPLEX")) {
         _ = lp.consumeKeyword("COMPLEX");
-        return .{ .type_kind = .complex, .kind_selector = try declarators.parseStarOnlyKindSelector(lp, arena), .char_len = null };
+        return .{ .type_kind = .complex, .kind_selector = try parseImplicitKindSelector(lp, arena), .char_len = null };
     }
     if (lp.isKeywordSplit("LOGICAL")) {
         _ = lp.consumeKeyword("LOGICAL");
-        return .{ .type_kind = .logical, .kind_selector = try declarators.parseStarOnlyKindSelector(lp, arena), .char_len = null };
+        return .{ .type_kind = .logical, .kind_selector = try parseImplicitKindSelector(lp, arena), .char_len = null };
     }
     if (isDoublePrecisionTypeStart(lp.*)) {
         _ = try consumeDoublePrecisionType(lp);
@@ -72,6 +73,23 @@ pub fn parseImplicitTypeKind(lp: *LineParser, arena: std.mem.Allocator) !Implici
     return error.UnknownType;
 }
 
+fn parseImplicitKindSelector(lp: *LineParser, arena: std.mem.Allocator) !?*ast.Expr {
+    if (!implicitTypeHasSelector(lp.*)) return null;
+    if (lp.peekIs(.star)) return declarators.parseStarOnlyKindSelector(lp, arena);
+
+    return declarators.parseKindSelectorExprInParens(lp, arena);
+}
+
+fn implicitTypeHasSelector(lp: LineParser) bool {
+    if (lp.peekIs(.star)) return true;
+    if (!lp.peekIs(.l_paren)) return false;
+
+    var after_selector = lp;
+    _ = after_selector.next();
+    declarators.consumeBalancedParens(&after_selector) catch return false;
+    return after_selector.peekIs(.l_paren);
+}
+
 pub fn parseProcedureInterface(lp: *LineParser, arena: std.mem.Allocator) !ast.ProcedureInterface {
     if (!lp.consume(.l_paren)) return .none;
     if (lp.consume(.r_paren)) return .none;
@@ -88,6 +106,8 @@ pub fn parseProcedureInterface(lp: *LineParser, arena: std.mem.Allocator) !ast.P
             .type_kind = parsed.type_kind,
             .kind_selector = parsed.kind_selector,
             .derived_type_name = parsed.derived_type_name,
+            .derived_type_actuals = parsed.derived_type_actuals,
+            .derived_type_actuals_present = parsed.derived_type_actuals_present,
             .polymorphic = parsed.polymorphic,
             .assumed_type = parsed.assumed_type,
         } };
@@ -149,9 +169,14 @@ pub fn parseTypeKind(lp: *LineParser, arena: std.mem.Allocator) !ParsedTypeSpec 
             return .{ .type_kind = .derived, .derived_type_name = null, .assumed_type = true };
         }
         const name = lp.readName(arena) orelse return error.MissingName;
-        if (lp.consume(.l_paren)) try declarators.consumeBalancedParens(lp);
+        const actuals = try parseDerivedTypeActuals(lp, arena);
         _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
-        return .{ .type_kind = .derived, .derived_type_name = name };
+        return .{
+            .type_kind = .derived,
+            .derived_type_name = name,
+            .derived_type_actuals = actuals.values,
+            .derived_type_actuals_present = actuals.present,
+        };
     }
     if (lp.consumeKeyword("CLASS")) {
         _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
@@ -160,11 +185,51 @@ pub fn parseTypeKind(lp: *LineParser, arena: std.mem.Allocator) !ParsedTypeSpec 
             return .{ .type_kind = .derived, .derived_type_name = null, .polymorphic = true };
         }
         const name = lp.readName(arena) orelse return error.MissingName;
-        if (lp.consume(.l_paren)) try declarators.consumeBalancedParens(lp);
+        const actuals = try parseDerivedTypeActuals(lp, arena);
         _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
-        return .{ .type_kind = .derived, .derived_type_name = name, .polymorphic = true };
+        return .{
+            .type_kind = .derived,
+            .derived_type_name = name,
+            .derived_type_actuals = actuals.values,
+            .derived_type_actuals_present = actuals.present,
+            .polymorphic = true,
+        };
     }
     return error.UnknownType;
+}
+
+const ParsedDerivedTypeActuals = struct {
+    values: []const ast.DerivedTypeParameterActual = &.{},
+    present: bool = false,
+};
+
+fn parseDerivedTypeActuals(lp: *LineParser, arena: std.mem.Allocator) !ParsedDerivedTypeActuals {
+    if (!lp.consume(.l_paren)) return .{};
+
+    var actuals = std.array_list.Managed(ast.DerivedTypeParameterActual).init(arena);
+    while (!lp.peekIs(.r_paren)) {
+        var keyword: ?[]const u8 = null;
+        if (lp.peek()) |tok| {
+            if (tok.kind == .identifier and lp.index + 1 < lp.tokens.len and lp.tokens[lp.index + 1].kind == .equals) {
+                keyword = lp.readName(arena) orelse return error.MissingName;
+                _ = lp.expect(.equals) orelse return error.UnexpectedToken;
+            }
+        }
+
+        if (lp.consume(.star)) {
+            try actuals.append(.{ .keyword = keyword, .kind = .assumed });
+        } else if (lp.consume(.colon)) {
+            try actuals.append(.{ .keyword = keyword, .kind = .deferred });
+        } else {
+            try actuals.append(.{
+                .keyword = keyword,
+                .value = try expr.parseExpr(lp, arena, 0),
+            });
+        }
+        if (!lp.peekIs(.r_paren)) _ = lp.expect(.comma) orelse return error.UnexpectedToken;
+    }
+    _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+    return .{ .values = try actuals.toOwnedSlice(), .present = true };
 }
 
 pub fn parseDeclTypeKind(lp: *LineParser, arena: std.mem.Allocator) !ParsedTypeSpec {

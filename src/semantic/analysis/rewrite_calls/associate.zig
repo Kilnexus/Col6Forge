@@ -6,11 +6,12 @@ const AssociateAlias = struct {
     selector: *ast.Expr,
 };
 
-pub fn lowerAssociateBlocks(ctx: *context.Context) !void {
+pub fn lowerAssociateBlocks(ctx: *context.Context) !bool {
     const lowered = try lowerAssociateStmtList(ctx, ctx.unit.stmts, &.{});
     if (lowered.changed) {
         ctx.replaceUnitStmts(lowered.stmts);
     }
+    return lowered.changed;
 }
 
 const RewriteResult = struct {
@@ -30,6 +31,13 @@ fn lowerAssociateStmtList(
     for (stmts) |stmt| {
         switch (stmt.node) {
             .associate_block => |assoc| {
+                // SELECT RANK dispatch is resolved at run time and cannot be
+                // rewritten into straight-line code; keep the construct intact
+                // so lowering reports it instead of silently dropping it.
+                if (assoc.select_rank != null) {
+                    try out.append(stmt);
+                    continue;
+                }
                 var nested_aliases = std.array_list.Managed(AssociateAlias).init(ctx.arena);
                 defer nested_aliases.deinit();
                 try nested_aliases.appendSlice(aliases);
@@ -44,13 +52,12 @@ fn lowerAssociateStmtList(
                 changed = true;
                 if (lowered_body.changed) changed = true;
             },
-            .select_type_block => |select_type| {
-                for (select_type.clauses) |clause| {
-                    const lowered_body = try lowerAssociateStmtList(ctx, clause.stmts, aliases);
-                    try out.appendSlice(lowered_body.stmts);
-                    changed = true;
-                    if (lowered_body.changed) changed = true;
-                }
+            .select_type_block => {
+                // SELECT TYPE requires run-time type identity, which the
+                // lowering pipeline does not provide; never splice every
+                // clause body together. Keep the construct for codegen to
+                // reject with an explicit diagnostic.
+                try out.append(stmt);
             },
             .orphan_select_type_clause => {
                 try out.append(stmt);

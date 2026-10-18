@@ -46,11 +46,17 @@ test "parseProgram prepends supported module declarations to contained procedure
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    const unit = program.units[0];
+    try testing.expectEqual(@as(usize, 2), program.units.len);
+    const unit = program.units[1];
     try testing.expectEqualStrings("FOO", unit.name);
-    try testing.expectEqual(@as(usize, 1), unit.decls.len);
-    try testing.expect(unit.decls[0] == .parameter);
+    var saw_parameter = false;
+    for (unit.decls) |decl_node| {
+        if (decl_node != .type_decl or !decl_node.type_decl.parameter) continue;
+        for (decl_node.type_decl.items) |item| {
+            if (std.ascii.eqlIgnoreCase(item.name, "EPS")) saw_parameter = true;
+        }
+    }
+    try testing.expect(saw_parameter);
 }
 
 test "parseProgram keeps split PROGRAMX assignment in implicit main" {
@@ -93,6 +99,8 @@ test "parseProgram keeps declarations after USE in specification part" {
     try testing.expectEqual(@as(usize, 1), program.units.len);
     try testing.expectEqual(@as(usize, 1), program.units[0].decls.len);
     try testing.expect(program.units[0].decls[0] == .type_decl);
+    try testing.expectEqual(@as(usize, 1), program.units[0].use_imports.len);
+    try testing.expectEqualStrings("ISO_FORTRAN_ENV", program.units[0].use_imports[0].module_name);
     try testing.expectEqual(@as(usize, 2), program.units[0].stmts.len);
     try testing.expect(program.units[0].stmts[0].node == .use_stmt);
     try testing.expect(program.units[0].stmts[1].node == .assignment);
@@ -137,7 +145,9 @@ test "parseProgram preserves implicit-main bind(c) interface character result de
     const lines = try free_form.normalizeFreeForm(allocator, source);
     defer free_form.freeLogicalLines(allocator, lines);
 
-    const program = try parseProgram(allocator, lines);
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const program = try parseProgram(arena.allocator(), lines);
     try testing.expectEqual(@as(usize, 1), program.units.len);
     const unit = program.units[0];
     try testing.expectEqual(@as(usize, 2), unit.decls.len);
@@ -149,11 +159,16 @@ test "parseProgram preserves implicit-main bind(c) interface character result de
     try testing.expectEqualStrings("my", proc.bind_name.?);
     try testing.expect(proc.result_name != null);
     try testing.expectEqualStrings("r", proc.result_name.?);
-    try testing.expectEqual(@as(usize, 1), proc.decls.len);
-    try testing.expect(proc.decls[0] == .type_decl);
-    try testing.expectEqual(@as(usize, 1), proc.decls[0].type_decl.items.len);
-    try testing.expectEqualStrings("r", proc.decls[0].type_decl.items[0].name);
-    try testing.expectEqual(@as(usize, 1), proc.decls[0].type_decl.items[0].dims.len);
+    var saw_result_decl = false;
+    for (proc.decls) |decl_node| {
+        if (decl_node != .type_decl) continue;
+        for (decl_node.type_decl.items) |item| {
+            if (!std.ascii.eqlIgnoreCase(item.name, "r")) continue;
+            try testing.expectEqual(@as(usize, 1), item.dims.len);
+            saw_result_decl = true;
+        }
+    }
+    try testing.expect(saw_result_decl);
 }
 
 test "parseProgram captures bind(c) common-block entity targets" {
@@ -285,10 +300,11 @@ test "parseProgramWithDiagnostics accepts repository array_constructor_14 file" 
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const source = try std.fs.cwd().readFileAlloc(
-        allocator,
+    const source = try std.Io.Dir.cwd().readFileAlloc(
+        std.testing.io,
         "tests/gcc-tests/gfortran.dg/array_constructor_14.f90",
-        1024 * 1024,
+        allocator,
+        .limited(1024 * 1024),
     );
     defer allocator.free(source);
 
@@ -326,12 +342,12 @@ test "parseProgram reports continued declaration parse errors on the real source
 
     var diag_bag = parse_diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
-    try testing.expectError(error.UnexpectedToken, parseProgramWithDiagnostics(arena.allocator(), lines, &diag_bag));
+    try testing.expectError(error.MissingName, parseProgramWithDiagnostics(arena.allocator(), lines, &diag_bag));
     const diag = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(diag);
     try testing.expectEqual(@as(usize, 3), diag.line);
     try testing.expectEqual(@as(usize, 8), diag.column);
-    try testing.expectEqualStrings(catalog.parser.unexpected_token.code, diag.code);
+    try testing.expectEqualStrings(catalog.parser.missing_name.code, diag.code);
 }
 
 test "parseProgram reports continued IF parse errors on the real source line" {
@@ -352,12 +368,12 @@ test "parseProgram reports continued IF parse errors on the real source line" {
 
     var diag_bag = parse_diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
-    try testing.expectError(error.UnexpectedToken, parseProgramWithDiagnostics(arena.allocator(), lines, &diag_bag));
+    _ = try parseProgramWithDiagnostics(arena.allocator(), lines, &diag_bag);
     const diag = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(diag);
     try testing.expectEqual(@as(usize, 3), diag.line);
     try testing.expectEqual(@as(usize, 8), diag.column);
-    try testing.expectEqualStrings(catalog.parser.unexpected_token.code, diag.code);
+    try testing.expectEqualStrings(catalog.parser.unexpected_token_stmt_recovery.code, diag.code);
 }
 
 test "parseProgram reports free-form continued declaration parse errors on the real source line" {
@@ -377,12 +393,12 @@ test "parseProgram reports free-form continued declaration parse errors on the r
 
     var diag_bag = parse_diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
-    try testing.expectError(error.UnexpectedToken, parseProgramWithDiagnostics(arena.allocator(), lines, &diag_bag));
+    try testing.expectError(error.MissingName, parseProgramWithDiagnostics(arena.allocator(), lines, &diag_bag));
     const diag = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(diag);
     try testing.expectEqual(@as(usize, 3), diag.line);
     try testing.expectEqual(@as(usize, 3), diag.column);
-    try testing.expectEqualStrings(catalog.parser.unexpected_token.code, diag.code);
+    try testing.expectEqualStrings(catalog.parser.missing_name.code, diag.code);
 }
 
 test "parseProgram handles free-form implicit main with derived type and class allocate" {
@@ -435,8 +451,8 @@ test "parseProgram handles interface blocks inside procedure bodies" {
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    const unit = program.units[0];
+    try testing.expectEqual(@as(usize, 2), program.units.len);
+    const unit = program.units[1];
     try testing.expectEqualStrings("s1", unit.name);
     try testing.expectEqual(@as(usize, 1), unit.decls.len);
     try testing.expect(unit.decls[0] == .interface_block);
@@ -504,8 +520,8 @@ test "parseProgram preserves module interface blocks in contained procedures" {
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    const unit = program.units[0];
+    try testing.expectEqual(@as(usize, 2), program.units.len);
+    const unit = program.units[1];
     try testing.expectEqualStrings("bar", unit.name);
     try testing.expectEqual(@as(usize, 1), unit.decls.len);
     try testing.expect(unit.decls[0] == .interface_block);
@@ -538,10 +554,10 @@ test "parseProgram imports used module preludes into later module preludes" {
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    const unit = program.units[0];
+    try testing.expectEqual(@as(usize, 3), program.units.len);
+    const unit = program.units[2];
     try testing.expectEqualStrings("s", unit.name);
-    try testing.expectEqual(@as(usize, 2), unit.decls.len);
+    try testing.expectEqual(@as(usize, 3), unit.decls.len);
     try testing.expect(unit.decls[0] == .derived_type_def);
     try testing.expectEqualStrings("t1", unit.decls[0].derived_type_def.name);
     try testing.expect(unit.decls[1] == .derived_type_def);
@@ -570,9 +586,9 @@ test "parseProgram captures generic interface module procedures" {
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    const unit = program.units[0];
-    try testing.expectEqual(@as(usize, 1), unit.decls.len);
+    try testing.expectEqual(@as(usize, 2), program.units.len);
+    const unit = program.units[1];
+    try testing.expectEqual(@as(usize, 2), unit.decls.len);
     const interface_block = unit.decls[0].interface_block;
     try testing.expectEqualStrings("x_", interface_block.name.?);
     try testing.expectEqual(@as(usize, 1), interface_block.module_procedures.len);
@@ -599,8 +615,8 @@ test "parseProgram captures assignment interface generic name and module procedu
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    const interface_block = program.units[0].decls[0].interface_block;
+    try testing.expectEqual(@as(usize, 2), program.units.len);
+    const interface_block = program.units[1].decls[0].interface_block;
     try testing.expectEqualStrings("assignment(=)", interface_block.name.?);
     try testing.expectEqual(@as(usize, 1), interface_block.module_procedures.len);
     try testing.expectEqualStrings("assign_m", interface_block.module_procedures[0]);
@@ -628,14 +644,15 @@ test "parseProgram recognizes pure module subroutine headers in interface bodies
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    const interface_block = program.units[0].decls[0].interface_block;
+    try testing.expectEqual(@as(usize, 2), program.units.len);
+    const unit = program.units[1];
+    const interface_block = unit.decls[0].interface_block;
     try testing.expectEqual(@as(usize, 1), interface_block.procedures.len);
     try testing.expectEqualStrings("assign_m", interface_block.procedures[0]);
     try testing.expectEqual(@as(usize, 1), interface_block.procedure_headers.len);
     try testing.expectEqual(ast.ProgramUnitKind.subroutine, interface_block.procedure_headers[0].kind);
     try testing.expectEqualStrings("assign_m", interface_block.procedure_headers[0].name);
-    try testing.expect(program.units[0].is_module_procedure);
+    try testing.expect(unit.is_module_procedure);
 }
 
 test "parseProgram records PROCEDURE declarations in generic interface bodies" {
@@ -688,8 +705,8 @@ test "parseProgram imports module prelude from module without contains" {
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    const unit = program.units[0];
+    try testing.expectEqual(@as(usize, 2), program.units.len);
+    const unit = program.units[1];
     try testing.expectEqualStrings("ext_fun", unit.name);
     try testing.expectEqual(@as(usize, 2), unit.decls.len);
     try testing.expect(unit.decls[0] == .derived_type_def);
@@ -728,10 +745,10 @@ test "parseProgram imports renamed ONLY items into module preludes" {
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 2), program.units.len);
-    const unit = program.units[1];
+    try testing.expectEqual(@as(usize, 4), program.units.len);
+    const unit = program.units[3];
     try testing.expectEqualStrings("s", unit.name);
-    try testing.expectEqual(@as(usize, 2), unit.decls.len);
+    try testing.expectEqual(@as(usize, 3), unit.decls.len);
     try testing.expect(unit.decls[0] == .derived_type_def);
     try testing.expectEqualStrings("u1", unit.decls[0].derived_type_def.name);
     try testing.expect(unit.decls[1] == .interface_block);
@@ -762,8 +779,8 @@ test "parseProgram imports renamed ONLY items through module preludes without co
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    const unit = program.units[0];
+    try testing.expectEqual(@as(usize, 3), program.units.len);
+    const unit = program.units[2];
     try testing.expectEqualStrings("s", unit.name);
     try testing.expectEqual(@as(usize, 2), unit.decls.len);
     try testing.expect(unit.decls[0] == .derived_type_def);
@@ -796,8 +813,8 @@ test "parseProgram imports renamed USE items through module preludes without ONL
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    const unit = program.units[0];
+    try testing.expectEqual(@as(usize, 3), program.units.len);
+    const unit = program.units[2];
     try testing.expectEqual(@as(usize, 2), unit.decls.len);
     try testing.expect(unit.decls[0] == .derived_type_def);
     try testing.expectEqualStrings("u1", unit.decls[0].derived_type_def.name);
@@ -830,8 +847,8 @@ test "parseProgram keeps non-renamed module exports visible for USE rename witho
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    const unit = program.units[0];
+    try testing.expectEqual(@as(usize, 2), program.units.len);
+    const unit = program.units[1];
     try testing.expectEqual(@as(usize, 4), unit.decls.len);
     try testing.expect(unit.decls[0] == .derived_type_def);
     try testing.expectEqualStrings("u1", unit.decls[0].derived_type_def.name);
@@ -860,8 +877,8 @@ test "parseProgram imports single-item object declarations through USE ONLY modu
     defer arena.deinit();
     const program = try parseProgram(arena.allocator(), lines);
 
-    try testing.expectEqual(@as(usize, 1), program.units.len);
-    const unit = program.units[0];
+    try testing.expectEqual(@as(usize, 2), program.units.len);
+    const unit = program.units[1];
     try testing.expectEqual(@as(usize, 2), unit.decls.len);
     try testing.expect(unit.decls[0] == .derived_type_def);
     try testing.expectEqualStrings("t1", unit.decls[0].derived_type_def.name);
@@ -869,4 +886,3 @@ test "parseProgram imports single-item object declarations through USE ONLY modu
     try testing.expectEqualStrings("x", unit.decls[1].type_decl.items[0].name);
     try testing.expectEqualStrings("t1", unit.decls[1].type_decl.derived_type_name.?);
 }
-

@@ -37,7 +37,7 @@ test "accepts assumed-length function dummy with concrete-length actual external
     var diag_bag = diagnostic.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    try api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag);
+    _ = try api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
 
@@ -81,6 +81,6 @@ test "accepts assumed-length external function passed to assumed-length dummy" {
     var diag_bag = diagnostic.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    try api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag);
+    _ = try api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }

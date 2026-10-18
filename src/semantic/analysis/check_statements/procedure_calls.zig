@@ -16,6 +16,7 @@ pub const validateProcedurePointerAssignmentValue = support.validateProcedurePoi
 pub const checkStructureConstructorProcedureComponentActual = support.checkStructureConstructorProcedureComponentActual;
 pub const countCallAltReturnArgs = support.countCallAltReturnArgs;
 pub const checkKnownProcedureCallArity = support.checkKnownProcedureCallArity;
+pub const rejectImpureIntrinsicCall = support.rejectImpureIntrinsicCall;
 pub const emitNamedProcedureDiagnostic = support.emitNamedProcedureDiagnostic;
 pub const emitAmbiguousReferenceDiagnostic = support.emitAmbiguousReferenceDiagnostic;
 pub const emitAmbiguousVisibleGenericDiagnostic = support.emitAmbiguousVisibleGenericDiagnostic;
@@ -31,10 +32,12 @@ pub const appendPreludeSpecificInterfaceSources = support.appendPreludeSpecificI
 pub const currentUnitConflictsWithPreludeProcedure = support.currentUnitConflictsWithPreludeProcedure;
 pub const isCurrentUnitAmbiguousResultRef = support.isCurrentUnitAmbiguousResultRef;
 pub const hasAmbiguousVisibleGenericInterface = support.hasAmbiguousVisibleGenericInterface;
+pub const checkCallReference = support.checkCallReference;
 pub const rejectDefinitelyNoncontiguousPointerAssociation = support.rejectDefinitelyNoncontiguousPointerAssociation;
 pub const procedureActualExprRank = support.procedureActualExprRank;
 pub const sequenceAssociationAvailableElements = support.sequenceAssociationAvailableElements;
 pub const procedurePointerExprSig = support.procedurePointerExprSig;
+pub const identifierIsProcedureDesignatorForDataActual = support.identifierIsProcedureDesignatorForDataActual;
 
 test {
     _ = @import("procedure_calls/tests.zig");

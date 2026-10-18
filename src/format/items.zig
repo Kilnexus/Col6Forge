@@ -150,9 +150,11 @@ test "flattenWithReversionAnchor expands repeats and inserts anchor once" {
     const allocator = testing.allocator;
 
     const child = try allocator.alloc(ast.FormatItem, 1);
+    defer allocator.free(child);
     child[0] = .{ .int = .{ .width = 5, .min_digits = 0 } };
 
     const root = try allocator.alloc(ast.FormatItem, 2);
+    defer allocator.free(root);
     root[0] = .{ .repeat_group = .{ .count = 3, .items = child } };
     root[1] = .{ .reversion_offset = 0 };
 
@@ -171,9 +173,11 @@ test "flattenWithReversionAnchor keeps flat-coordinate anchor for repeated group
     const allocator = testing.allocator;
 
     const repeated = try allocator.alloc(ast.FormatItem, 1);
+    defer allocator.free(repeated);
     repeated[0] = .{ .int = .{ .width = 5, .min_digits = 0 } };
 
     const root = try allocator.alloc(ast.FormatItem, 3);
+    defer allocator.free(root);
     root[0] = .{ .spaces = 1 };
     root[1] = .{ .repeat_group = .{ .count = 3, .items = repeated } };
     root[2] = .{ .reversion_offset = 1 };
@@ -194,9 +198,11 @@ test "flattenWithReversionAnchor fails early on excessive expanded repeat size" 
     const allocator = testing.allocator;
 
     const repeated = try allocator.alloc(ast.FormatItem, 1);
+    defer allocator.free(repeated);
     repeated[0] = .{ .int = .{ .width = 5, .min_digits = 0 } };
 
     const root = try allocator.alloc(ast.FormatItem, 1);
+    defer allocator.free(root);
     root[0] = .{ .repeat_group = .{ .count = 4, .items = repeated } };
 
     try testing.expectError(error.FormatExpansionTooLarge, flattenWithReversionAnchor(allocator, root, 3));
@@ -207,10 +213,12 @@ test "flattenWithReversionAnchor rejects nested reversion offset" {
     const allocator = testing.allocator;
 
     const nested = try allocator.alloc(ast.FormatItem, 2);
+    defer allocator.free(nested);
     nested[0] = .{ .int = .{ .width = 5, .min_digits = 0 } };
     nested[1] = .{ .reversion_offset = 0 };
 
     const root = try allocator.alloc(ast.FormatItem, 1);
+    defer allocator.free(root);
     root[0] = .{ .repeat_group = .{ .count = 2, .items = nested } };
 
     try testing.expectError(error.UnexpectedToken, flattenWithReversionAnchor(allocator, root, max_flat_items));
@@ -221,6 +229,7 @@ test "flattenWithReversionAnchor supports anchor at expanded stream end" {
     const allocator = testing.allocator;
 
     const root = try allocator.alloc(ast.FormatItem, 2);
+    defer allocator.free(root);
     root[0] = .{ .int = .{ .width = 3, .min_digits = 0 } };
     root[1] = .{ .reversion_offset = 1 };
 
@@ -252,9 +261,11 @@ test "ensureFlatWithReversionAnchor flattens repeat groups" {
     const allocator = testing.allocator;
 
     const child = try allocator.alloc(ast.FormatItem, 1);
+    defer allocator.free(child);
     child[0] = .{ .int = .{ .width = 5, .min_digits = 0 } };
 
     const root = try allocator.alloc(ast.FormatItem, 2);
+    defer allocator.free(root);
     root[0] = .{ .repeat_group = .{ .count = 2, .items = child } };
     root[1] = .{ .reversion_offset = 0 };
 

@@ -11,6 +11,9 @@ const decl_initializers = @import("../resolve_decls_initializers.zig");
 const helpers = @import("helpers.zig");
 const binding_diagnostics = @import("bindings/diagnostics.zig");
 const binding_validation = @import("bindings/validation.zig");
+const derived_type_parameters = @import("../derived_type_parameters.zig");
+const component_character_lengths = @import("component_character_lengths.zig");
+const finalizers = @import("finalizers.zig");
 
 const resolvedDeclTypeSpec = helpers.resolvedDeclTypeSpec;
 const setAttributeConflictDiagnostic = helpers.setAttributeConflictDiagnostic;
@@ -36,6 +39,14 @@ pub fn lowerCommonName(self: *context.Context, name: []const u8, buf: *[64]u8) !
 }
 pub fn validateDerivedTypeDef(self: *context.Context, derived: ast.DerivedTypeDef) !void {
     var first_error: ?anyerror = null;
+
+    if (finalizers.validate(self, derived)) |err| first_error = err;
+    if (component_character_lengths.validate(self, derived)) |err| first_error = err;
+
+    if (derived_type_parameters.validateDefinition(self, derived)) |err| {
+        if (!self.usesExplicitDiagnosticBag()) return err;
+        first_error = err;
+    }
 
     if (derivedTypeNameIsIntrinsicType(derived.name)) {
         setAttributeConflictDiagnostic(self, "cannot be the same as an intrinsic type");
@@ -174,6 +185,11 @@ fn validateDerivedParent(self: *context.Context, derived: ast.DerivedTypeDef) ?a
 }
 
 fn derivedTypeIsDeclaredLater(self: *context.Context, current_source: ?ast.DeclSource, name: []const u8) bool {
+    if (current_source) |source| {
+        if (source.owner_name) |owner_name| {
+            if (!std.ascii.eqlIgnoreCase(owner_name, self.unit.name)) return false;
+        }
+    }
     if (self.current_decl_index) |current_idx| {
         var decl_idx = current_idx + 1;
         while (decl_idx < self.unit.decls.len) : (decl_idx += 1) {
@@ -240,7 +256,7 @@ fn validateDerivedPointerComponentInitializers(self: *context.Context, derived: 
             continue;
         };
         for (type_decl.items) |item| {
-            decl_initializers.validateDataPointerInitializer(self, type_decl, spec, item) catch |err| {
+            decl_initializers.validateDataPointerInitializer(self, type_decl, spec, item, null) catch |err| {
                 if (!self.usesExplicitDiagnosticBag()) return err;
                 if (first_error == null) first_error = err;
                 continue;
@@ -422,12 +438,16 @@ fn validateDerivedDuplicateComponents(self: *context.Context, derived: ast.Deriv
             self.current_decl_source orelse ast.DeclSource{};
         for (type_decl.items) |item| {
             var key_buf: [64]u8 = undefined;
-            const key = lowerCommonName(self, item.name, &key_buf) catch item.name;
+            const key = lowerCommonName(self, item.name, &key_buf) catch |err| return err;
             if (seen.contains(key)) {
                 setSourceDiagnostic(self, source, "already declared at");
                 return error.DuplicateDeclaration;
             }
-            seen.put(if (key.len <= key_buf.len) self.arena.dupe(u8, key) catch key else key, source) catch {};
+            const owned_key = if (key.len <= key_buf.len)
+                self.arena.dupe(u8, key) catch |err| return err
+            else
+                key;
+            seen.put(owned_key, source) catch |err| return err;
         }
     }
     return null;

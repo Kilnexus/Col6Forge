@@ -27,6 +27,7 @@ pub fn validateProgram(
     program: ast.Program,
     diag_bag: *diagnostic.Bag,
 ) !void {
+    try validateModuleAccess(program, diag_bag);
     var entities = std.array_list.Managed(GlobalEntity).init(arena);
     defer entities.deinit();
 
@@ -64,6 +65,56 @@ pub fn validateProgram(
         emitFailedModuleUseDiagnostics(diag_bag, program, &failed_modules);
     }
     if (saw_conflict) return error.DuplicateDeclaration;
+}
+
+fn validateModuleAccess(program: ast.Program, diag_bag: *diagnostic.Bag) !void {
+    for (program.units) |unit| {
+        if (unit.kind != .module) continue;
+        const access = unit.module_access;
+        for (access.public_names, 0..) |name, idx| {
+            if (containsName(access.public_names[0..idx], name) or containsName(access.private_names, name)) {
+                emitModuleAccessDiagnostic(diag_bag, unit, "accessibility has already been specified");
+                return error.DuplicateDeclaration;
+            }
+            if (isUsedModuleName(unit, name)) {
+                emitModuleAccessDiagnostic(diag_bag, unit, "accessibility attribute applied to a module name");
+                return error.DuplicateDeclaration;
+            }
+        }
+        for (access.private_names, 0..) |name, idx| {
+            if (containsName(access.private_names[0..idx], name)) {
+                emitModuleAccessDiagnostic(diag_bag, unit, "accessibility has already been specified");
+                return error.DuplicateDeclaration;
+            }
+            if (isUsedModuleName(unit, name)) {
+                emitModuleAccessDiagnostic(diag_bag, unit, "accessibility attribute applied to a module name");
+                return error.DuplicateDeclaration;
+            }
+        }
+    }
+}
+
+fn containsName(names: []const []const u8, target: []const u8) bool {
+    for (names) |name| if (std.ascii.eqlIgnoreCase(name, target)) return true;
+    return false;
+}
+
+fn isUsedModuleName(unit: ast.ProgramUnit, target: []const u8) bool {
+    for (unit.use_imports) |use_stmt| {
+        if (std.ascii.eqlIgnoreCase(use_stmt.module_name, target)) return true;
+    }
+    return false;
+}
+
+fn emitModuleAccessDiagnostic(diag_bag: *diagnostic.Bag, unit: ast.ProgramUnit, message: []const u8) void {
+    const source = unit.source;
+    diag_bag.set(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.duplicate_declaration.code,
+        message,
+        source.text,
+    );
 }
 
 fn emitFailedModuleUseDiagnostics(

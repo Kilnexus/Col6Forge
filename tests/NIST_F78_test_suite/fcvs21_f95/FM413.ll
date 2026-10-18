@@ -5006,215 +5006,217 @@ do_prelude46:
   br i1 %t3701, label %do_trip_range49, label %do_trip_zero_step50
 do_trip_zero_step50:
   %t3702 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
-  call void @col6forge_report_runtime_check_failure(ptr %t3702)
+  call void @col6forge_set_runtime_source_context(ptr %t3702, i32 686, i32 7)
+  %t3703 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
+  call void @col6forge_report_runtime_check_failure(ptr %t3703)
   call void @llvm.trap()
   unreachable
 do_trip_range49:
   br i1 %t3700, label %do_trip_calc47, label %do_trip_empty48
 do_trip_calc47:
-  %t3703 = sub i32 100, 1
-  %t3704 = add i32 %t3703, 1
-  %t3705 = sdiv i32 %t3704, 1
-  %t3706 = sext i32 %t3705 to i64
+  %t3704 = sub i32 100, 1
+  %t3705 = add i32 %t3704, 1
+  %t3706 = sdiv i32 %t3705, 1
+  %t3707 = sext i32 %t3706 to i64
   br label %do_trip_done51
 do_trip_empty48:
   br label %do_trip_done51
 do_trip_done51:
-  %t3707 = phi i64 [ %t3706, %do_trip_calc47 ], [ 0, %do_trip_empty48 ]
+  %t3708 = phi i64 [ %t3707, %do_trip_calc47 ], [ 0, %do_trip_empty48 ]
   br label %do_test52
 do_test52:
-  %t3708 = phi i64 [ 0, %do_trip_done51 ], [ %t3709, %do_inc53 ]
-  %t3710 = icmp slt i64 %t3708, %t3707
-  br i1 %t3710, label %bb320, label %bb324
+  %t3709 = phi i64 [ 0, %do_trip_done51 ], [ %t3710, %do_inc53 ]
+  %t3711 = icmp slt i64 %t3709, %t3708
+  br i1 %t3711, label %bb320, label %bb324
 bb320:
-  %t3711 = load i32, ptr %t70
-  %t3712 = add i32 %t3711, 2
-  store i32 %t3712, ptr %t70
-  %t3713 = load i32, ptr %t62
-  %t3714 = add i32 %t3713, 2
-  store i32 %t3714, ptr %t62
-  %t3715 = load i32, ptr %t57
-  %t3716 = load i32, ptr %t70
-  %t3717 = load i32, ptr %t58
-  %t3718 = load i32, ptr %t59
-  %t3719 = load i32, ptr %t60
-  %t3720 = load i32, ptr %t61
-  %t3721 = load i32, ptr %t62
-  %t3722 = load i32, ptr %t63
-  %t3723 = load i32, ptr %t35
-  %t3724 = load i32, ptr %t36
-  %t3725 = load i32, ptr %t37
-  %t3726 = load i32, ptr %t38
-  %t3727 = load i32, ptr %t39
-  %t3728 = load i32, ptr %t40
-  %t3729 = load i32, ptr %t41
-  %t3730 = load i32, ptr %t42
-  %t3731 = alloca ptr, i32 14
-  %t3732 = getelementptr ptr, ptr %t3731, i32 0
-  store ptr %t58, ptr %t3732
-  %t3733 = getelementptr ptr, ptr %t3731, i32 1
-  store ptr %t59, ptr %t3733
-  %t3734 = getelementptr ptr, ptr %t3731, i32 2
-  store ptr %t60, ptr %t3734
-  %t3735 = getelementptr ptr, ptr %t3731, i32 3
-  store ptr %t61, ptr %t3735
-  %t3736 = getelementptr ptr, ptr %t3731, i32 4
-  store ptr %t62, ptr %t3736
-  %t3737 = getelementptr ptr, ptr %t3731, i32 5
-  store ptr %t63, ptr %t3737
-  %t3738 = getelementptr ptr, ptr %t3731, i32 6
-  store ptr %t35, ptr %t3738
-  %t3739 = getelementptr ptr, ptr %t3731, i32 7
-  store ptr %t36, ptr %t3739
-  %t3740 = getelementptr ptr, ptr %t3731, i32 8
-  store ptr %t37, ptr %t3740
-  %t3741 = getelementptr ptr, ptr %t3731, i32 9
-  store ptr %t38, ptr %t3741
-  %t3742 = getelementptr ptr, ptr %t3731, i32 10
-  store ptr %t39, ptr %t3742
-  %t3743 = getelementptr ptr, ptr %t3731, i32 11
-  store ptr %t40, ptr %t3743
-  %t3744 = getelementptr ptr, ptr %t3731, i32 12
-  store ptr %t41, ptr %t3744
-  %t3745 = getelementptr ptr, ptr %t3731, i32 13
-  store ptr %t42, ptr %t3745
-  %t3746 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
-  %t3747 = alloca i32, i32 14
-  %t3748 = getelementptr i32, ptr %t3747, i32 0
-  store i32 0, ptr %t3748
-  %t3749 = getelementptr i32, ptr %t3747, i32 1
+  %t3712 = load i32, ptr %t70
+  %t3713 = add i32 %t3712, 2
+  store i32 %t3713, ptr %t70
+  %t3714 = load i32, ptr %t62
+  %t3715 = add i32 %t3714, 2
+  store i32 %t3715, ptr %t62
+  %t3716 = load i32, ptr %t57
+  %t3717 = load i32, ptr %t70
+  %t3718 = load i32, ptr %t58
+  %t3719 = load i32, ptr %t59
+  %t3720 = load i32, ptr %t60
+  %t3721 = load i32, ptr %t61
+  %t3722 = load i32, ptr %t62
+  %t3723 = load i32, ptr %t63
+  %t3724 = load i32, ptr %t35
+  %t3725 = load i32, ptr %t36
+  %t3726 = load i32, ptr %t37
+  %t3727 = load i32, ptr %t38
+  %t3728 = load i32, ptr %t39
+  %t3729 = load i32, ptr %t40
+  %t3730 = load i32, ptr %t41
+  %t3731 = load i32, ptr %t42
+  %t3732 = alloca ptr, i32 14
+  %t3733 = getelementptr ptr, ptr %t3732, i32 0
+  store ptr %t58, ptr %t3733
+  %t3734 = getelementptr ptr, ptr %t3732, i32 1
+  store ptr %t59, ptr %t3734
+  %t3735 = getelementptr ptr, ptr %t3732, i32 2
+  store ptr %t60, ptr %t3735
+  %t3736 = getelementptr ptr, ptr %t3732, i32 3
+  store ptr %t61, ptr %t3736
+  %t3737 = getelementptr ptr, ptr %t3732, i32 4
+  store ptr %t62, ptr %t3737
+  %t3738 = getelementptr ptr, ptr %t3732, i32 5
+  store ptr %t63, ptr %t3738
+  %t3739 = getelementptr ptr, ptr %t3732, i32 6
+  store ptr %t35, ptr %t3739
+  %t3740 = getelementptr ptr, ptr %t3732, i32 7
+  store ptr %t36, ptr %t3740
+  %t3741 = getelementptr ptr, ptr %t3732, i32 8
+  store ptr %t37, ptr %t3741
+  %t3742 = getelementptr ptr, ptr %t3732, i32 9
+  store ptr %t38, ptr %t3742
+  %t3743 = getelementptr ptr, ptr %t3732, i32 10
+  store ptr %t39, ptr %t3743
+  %t3744 = getelementptr ptr, ptr %t3732, i32 11
+  store ptr %t40, ptr %t3744
+  %t3745 = getelementptr ptr, ptr %t3732, i32 12
+  store ptr %t41, ptr %t3745
+  %t3746 = getelementptr ptr, ptr %t3732, i32 13
+  store ptr %t42, ptr %t3746
+  %t3747 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
+  %t3748 = alloca i32, i32 14
+  %t3749 = getelementptr i32, ptr %t3748, i32 0
   store i32 0, ptr %t3749
-  %t3750 = getelementptr i32, ptr %t3747, i32 2
+  %t3750 = getelementptr i32, ptr %t3748, i32 1
   store i32 0, ptr %t3750
-  %t3751 = getelementptr i32, ptr %t3747, i32 3
+  %t3751 = getelementptr i32, ptr %t3748, i32 2
   store i32 0, ptr %t3751
-  %t3752 = getelementptr i32, ptr %t3747, i32 4
+  %t3752 = getelementptr i32, ptr %t3748, i32 3
   store i32 0, ptr %t3752
-  %t3753 = getelementptr i32, ptr %t3747, i32 5
+  %t3753 = getelementptr i32, ptr %t3748, i32 4
   store i32 0, ptr %t3753
-  %t3754 = getelementptr i32, ptr %t3747, i32 6
+  %t3754 = getelementptr i32, ptr %t3748, i32 5
   store i32 0, ptr %t3754
-  %t3755 = getelementptr i32, ptr %t3747, i32 7
+  %t3755 = getelementptr i32, ptr %t3748, i32 6
   store i32 0, ptr %t3755
-  %t3756 = getelementptr i32, ptr %t3747, i32 8
+  %t3756 = getelementptr i32, ptr %t3748, i32 7
   store i32 0, ptr %t3756
-  %t3757 = getelementptr i32, ptr %t3747, i32 9
+  %t3757 = getelementptr i32, ptr %t3748, i32 8
   store i32 0, ptr %t3757
-  %t3758 = getelementptr i32, ptr %t3747, i32 10
+  %t3758 = getelementptr i32, ptr %t3748, i32 9
   store i32 0, ptr %t3758
-  %t3759 = getelementptr i32, ptr %t3747, i32 11
+  %t3759 = getelementptr i32, ptr %t3748, i32 10
   store i32 0, ptr %t3759
-  %t3760 = getelementptr i32, ptr %t3747, i32 12
+  %t3760 = getelementptr i32, ptr %t3748, i32 11
   store i32 0, ptr %t3760
-  %t3761 = getelementptr i32, ptr %t3747, i32 13
+  %t3761 = getelementptr i32, ptr %t3748, i32 12
   store i32 0, ptr %t3761
-  call void @col6forge_write_direct_typed(i32 %t3715, i32 %t3716, ptr %t3731, ptr %t3746, ptr %t3747, i32 14)
+  %t3762 = getelementptr i32, ptr %t3748, i32 13
+  store i32 0, ptr %t3762
+  call void @col6forge_write_direct_typed(i32 %t3716, i32 %t3717, ptr %t3732, ptr %t3747, ptr %t3748, i32 14)
   br label %L4132
 L4132:
   br label %do_inc53
 do_inc53:
-  %t3762 = load i32, ptr %t69
-  %t3763 = add i32 %t3762, 1
-  store i32 %t3763, ptr %t69
-  %t3709 = add i64 %t3708, 1
+  %t3763 = load i32, ptr %t69
+  %t3764 = add i32 %t3763, 1
+  store i32 %t3764, ptr %t69
+  %t3710 = add i64 %t3709, 1
   br label %do_test52
 bb324:
   store i32 100, ptr %t65
-  %t3764 = load i32, ptr %t70
-  %t3765 = sub i32 %t3764, 113
-  store i32 %t3765, ptr %t66
+  %t3765 = load i32, ptr %t70
+  %t3766 = sub i32 %t3765, 113
+  store i32 %t3766, ptr %t66
   br label %L40160
 L40160:
-  %t3766 = load i32, ptr %t66
-  %t3767 = sub i32 %t3766, 100
-  %t3768 = icmp slt i32 %t3767, 0
-  br i1 %t3768, label %L20160, label %arith_if_zero54
+  %t3767 = load i32, ptr %t66
+  %t3768 = sub i32 %t3767, 100
+  %t3769 = icmp slt i32 %t3768, 0
+  br i1 %t3769, label %L20160, label %arith_if_zero54
 arith_if_zero54:
-  %t3769 = icmp eq i32 %t3767, 0
-  br i1 %t3769, label %L10160, label %L20160
+  %t3770 = icmp eq i32 %t3768, 0
+  br i1 %t3770, label %L10160, label %L20160
 L30160:
-  %t3770 = load i32, ptr %t55
-  %t3771 = add i32 %t3770, 1
-  store i32 %t3771, ptr %t55
+  %t3771 = load i32, ptr %t55
+  %t3772 = add i32 %t3771, 1
+  store i32 %t3772, ptr %t55
   br label %bb328
 bb328:
-  %t3772 = load i32, ptr %t52
-  %t3773 = load i32, ptr %t64
-  %t3774 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t3775 = alloca i32, i32 1
-  %t3776 = getelementptr i32, ptr %t3775, i32 0
-  store i32 %t3773, ptr %t3776
-  %t3777 = alloca ptr, i32 1
-  %t3778 = getelementptr ptr, ptr %t3777, i32 0
-  store ptr %t3776, ptr %t3778
-  %t3779 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t3772, ptr %t3774, ptr %t3777, ptr %t3779, i32 1, i32 0)
+  %t3773 = load i32, ptr %t52
+  %t3774 = load i32, ptr %t64
+  %t3775 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t3776 = alloca i32, i32 1
+  %t3777 = getelementptr i32, ptr %t3776, i32 0
+  store i32 %t3774, ptr %t3777
+  %t3778 = alloca ptr, i32 1
+  %t3779 = getelementptr ptr, ptr %t3778, i32 0
+  store ptr %t3777, ptr %t3779
+  %t3780 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t3773, ptr %t3775, ptr %t3778, ptr %t3780, i32 1, i32 0)
   br label %bb329
 bb329:
-  %t3780 = load i32, ptr %t56
-  %t3781 = icmp slt i32 %t3780, 0
-  br i1 %t3781, label %L10160, label %arith_if_zero55
+  %t3781 = load i32, ptr %t56
+  %t3782 = icmp slt i32 %t3781, 0
+  br i1 %t3782, label %L10160, label %arith_if_zero55
 arith_if_zero55:
-  %t3782 = icmp eq i32 %t3780, 0
-  br i1 %t3782, label %L171, label %L20160
+  %t3783 = icmp eq i32 %t3781, 0
+  br i1 %t3783, label %L171, label %L20160
 L10160:
-  %t3783 = load i32, ptr %t53
-  %t3784 = add i32 %t3783, 1
-  store i32 %t3784, ptr %t53
+  %t3784 = load i32, ptr %t53
+  %t3785 = add i32 %t3784, 1
+  store i32 %t3785, ptr %t53
   br label %bb331
 bb331:
-  %t3785 = load i32, ptr %t52
-  %t3786 = load i32, ptr %t64
-  %t3787 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t3788 = alloca i32, i32 1
-  %t3789 = getelementptr i32, ptr %t3788, i32 0
-  store i32 %t3786, ptr %t3789
-  %t3790 = alloca ptr, i32 1
-  %t3791 = getelementptr ptr, ptr %t3790, i32 0
-  store ptr %t3789, ptr %t3791
-  %t3792 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t3785, ptr %t3787, ptr %t3790, ptr %t3792, i32 1, i32 0)
+  %t3786 = load i32, ptr %t52
+  %t3787 = load i32, ptr %t64
+  %t3788 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t3789 = alloca i32, i32 1
+  %t3790 = getelementptr i32, ptr %t3789, i32 0
+  store i32 %t3787, ptr %t3790
+  %t3791 = alloca ptr, i32 1
+  %t3792 = getelementptr ptr, ptr %t3791, i32 0
+  store ptr %t3790, ptr %t3792
+  %t3793 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t3786, ptr %t3788, ptr %t3791, ptr %t3793, i32 1, i32 0)
   br label %bb332
 bb332:
   br label %L171
 L20160:
-  %t3793 = load i32, ptr %t54
-  %t3794 = add i32 %t3793, 1
-  store i32 %t3794, ptr %t54
+  %t3794 = load i32, ptr %t54
+  %t3795 = add i32 %t3794, 1
+  store i32 %t3795, ptr %t54
   br label %bb334
 bb334:
-  %t3795 = load i32, ptr %t52
-  %t3796 = load i32, ptr %t64
-  %t3797 = load i32, ptr %t66
-  %t3798 = load i32, ptr %t65
-  %t3799 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t3800 = alloca i32, i32 3
-  %t3801 = getelementptr i32, ptr %t3800, i32 0
-  store i32 %t3796, ptr %t3801
-  %t3802 = getelementptr i32, ptr %t3800, i32 1
+  %t3796 = load i32, ptr %t52
+  %t3797 = load i32, ptr %t64
+  %t3798 = load i32, ptr %t66
+  %t3799 = load i32, ptr %t65
+  %t3800 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t3801 = alloca i32, i32 3
+  %t3802 = getelementptr i32, ptr %t3801, i32 0
   store i32 %t3797, ptr %t3802
-  %t3803 = getelementptr i32, ptr %t3800, i32 2
+  %t3803 = getelementptr i32, ptr %t3801, i32 1
   store i32 %t3798, ptr %t3803
-  %t3804 = alloca ptr, i32 3
-  %t3805 = getelementptr ptr, ptr %t3804, i32 0
-  store ptr %t3801, ptr %t3805
-  %t3806 = getelementptr ptr, ptr %t3804, i32 1
+  %t3804 = getelementptr i32, ptr %t3801, i32 2
+  store i32 %t3799, ptr %t3804
+  %t3805 = alloca ptr, i32 3
+  %t3806 = getelementptr ptr, ptr %t3805, i32 0
   store ptr %t3802, ptr %t3806
-  %t3807 = getelementptr ptr, ptr %t3804, i32 2
+  %t3807 = getelementptr ptr, ptr %t3805, i32 1
   store ptr %t3803, ptr %t3807
-  %t3808 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t3795, ptr %t3799, ptr %t3804, ptr %t3808, i32 3, i32 0)
+  %t3808 = getelementptr ptr, ptr %t3805, i32 2
+  store ptr %t3804, ptr %t3808
+  %t3809 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t3796, ptr %t3800, ptr %t3805, ptr %t3809, i32 3, i32 0)
   br label %L171
 L171:
   br label %bb336
 bb336:
   store i32 17, ptr %t64
-  %t3809 = load i32, ptr %t56
-  %t3810 = icmp slt i32 %t3809, 0
-  br i1 %t3810, label %L30170, label %arith_if_zero56
+  %t3810 = load i32, ptr %t56
+  %t3811 = icmp slt i32 %t3810, 0
+  br i1 %t3811, label %L30170, label %arith_if_zero56
 arith_if_zero56:
-  %t3811 = icmp eq i32 %t3809, 0
-  br i1 %t3811, label %L170, label %L30170
+  %t3812 = icmp eq i32 %t3810, 0
+  br i1 %t3812, label %L170, label %L30170
 L170:
   br label %bb339
 bb339:
@@ -5224,222 +5226,224 @@ bb339:
   br label %do_prelude57
 do_prelude57:
   store i32 1, ptr %t69
-  %t3812 = icmp sle i32 1, 100
-  %t3813 = icmp ne i32 1, 0
-  br i1 %t3813, label %do_trip_range60, label %do_trip_zero_step61
+  %t3813 = icmp sle i32 1, 100
+  %t3814 = icmp ne i32 1, 0
+  br i1 %t3814, label %do_trip_range60, label %do_trip_zero_step61
 do_trip_zero_step61:
-  %t3814 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
-  call void @col6forge_report_runtime_check_failure(ptr %t3814)
+  %t3815 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t3815, i32 720, i32 7)
+  %t3816 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
+  call void @col6forge_report_runtime_check_failure(ptr %t3816)
   call void @llvm.trap()
   unreachable
 do_trip_range60:
-  br i1 %t3812, label %do_trip_calc58, label %do_trip_empty59
+  br i1 %t3813, label %do_trip_calc58, label %do_trip_empty59
 do_trip_calc58:
-  %t3815 = sub i32 100, 1
-  %t3816 = add i32 %t3815, 1
-  %t3817 = sdiv i32 %t3816, 1
-  %t3818 = sext i32 %t3817 to i64
+  %t3817 = sub i32 100, 1
+  %t3818 = add i32 %t3817, 1
+  %t3819 = sdiv i32 %t3818, 1
+  %t3820 = sext i32 %t3819 to i64
   br label %do_trip_done62
 do_trip_empty59:
   br label %do_trip_done62
 do_trip_done62:
-  %t3819 = phi i64 [ %t3818, %do_trip_calc58 ], [ 0, %do_trip_empty59 ]
+  %t3821 = phi i64 [ %t3820, %do_trip_calc58 ], [ 0, %do_trip_empty59 ]
   br label %do_test63
 do_test63:
-  %t3820 = phi i64 [ 0, %do_trip_done62 ], [ %t3821, %do_inc64 ]
-  %t3822 = icmp slt i64 %t3820, %t3819
-  br i1 %t3822, label %bb343, label %bb348
+  %t3822 = phi i64 [ 0, %do_trip_done62 ], [ %t3823, %do_inc64 ]
+  %t3824 = icmp slt i64 %t3822, %t3821
+  br i1 %t3824, label %bb343, label %bb348
 bb343:
-  %t3823 = load i32, ptr %t70
-  %t3824 = sub i32 %t3823, 2
-  store i32 %t3824, ptr %t70
-  %t3825 = load i32, ptr %t62
+  %t3825 = load i32, ptr %t70
   %t3826 = sub i32 %t3825, 2
-  store i32 %t3826, ptr %t62
-  %t3827 = load i32, ptr %t57
-  %t3828 = load i32, ptr %t70
-  %t3829 = load i32, ptr %t58
-  %t3830 = load i32, ptr %t59
-  %t3831 = load i32, ptr %t60
-  %t3832 = load i32, ptr %t61
-  %t3833 = load i32, ptr %t62
-  %t3834 = load i32, ptr %t63
-  %t3835 = load i32, ptr %t35
-  %t3836 = load i32, ptr %t36
-  %t3837 = load i32, ptr %t37
-  %t3838 = load i32, ptr %t38
-  %t3839 = load i32, ptr %t39
-  %t3840 = load i32, ptr %t40
-  %t3841 = load i32, ptr %t41
-  %t3842 = load i32, ptr %t42
-  %t3843 = alloca ptr, i32 14
-  %t3844 = getelementptr ptr, ptr %t3843, i32 0
-  store ptr %t58, ptr %t3844
-  %t3845 = getelementptr ptr, ptr %t3843, i32 1
-  store ptr %t59, ptr %t3845
-  %t3846 = getelementptr ptr, ptr %t3843, i32 2
-  store ptr %t60, ptr %t3846
-  %t3847 = getelementptr ptr, ptr %t3843, i32 3
-  store ptr %t61, ptr %t3847
-  %t3848 = getelementptr ptr, ptr %t3843, i32 4
-  store ptr %t62, ptr %t3848
-  %t3849 = getelementptr ptr, ptr %t3843, i32 5
-  store ptr %t63, ptr %t3849
-  %t3850 = getelementptr ptr, ptr %t3843, i32 6
-  store ptr %t35, ptr %t3850
-  %t3851 = getelementptr ptr, ptr %t3843, i32 7
-  store ptr %t36, ptr %t3851
-  %t3852 = getelementptr ptr, ptr %t3843, i32 8
-  store ptr %t37, ptr %t3852
-  %t3853 = getelementptr ptr, ptr %t3843, i32 9
-  store ptr %t38, ptr %t3853
-  %t3854 = getelementptr ptr, ptr %t3843, i32 10
-  store ptr %t39, ptr %t3854
-  %t3855 = getelementptr ptr, ptr %t3843, i32 11
-  store ptr %t40, ptr %t3855
-  %t3856 = getelementptr ptr, ptr %t3843, i32 12
-  store ptr %t41, ptr %t3856
-  %t3857 = getelementptr ptr, ptr %t3843, i32 13
-  store ptr %t42, ptr %t3857
-  %t3858 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
-  %t3859 = alloca i32, i32 14
-  %t3860 = getelementptr i32, ptr %t3859, i32 0
-  store i32 0, ptr %t3860
-  %t3861 = getelementptr i32, ptr %t3859, i32 1
-  store i32 0, ptr %t3861
-  %t3862 = getelementptr i32, ptr %t3859, i32 2
+  store i32 %t3826, ptr %t70
+  %t3827 = load i32, ptr %t62
+  %t3828 = sub i32 %t3827, 2
+  store i32 %t3828, ptr %t62
+  %t3829 = load i32, ptr %t57
+  %t3830 = load i32, ptr %t70
+  %t3831 = load i32, ptr %t58
+  %t3832 = load i32, ptr %t59
+  %t3833 = load i32, ptr %t60
+  %t3834 = load i32, ptr %t61
+  %t3835 = load i32, ptr %t62
+  %t3836 = load i32, ptr %t63
+  %t3837 = load i32, ptr %t35
+  %t3838 = load i32, ptr %t36
+  %t3839 = load i32, ptr %t37
+  %t3840 = load i32, ptr %t38
+  %t3841 = load i32, ptr %t39
+  %t3842 = load i32, ptr %t40
+  %t3843 = load i32, ptr %t41
+  %t3844 = load i32, ptr %t42
+  %t3845 = alloca ptr, i32 14
+  %t3846 = getelementptr ptr, ptr %t3845, i32 0
+  store ptr %t58, ptr %t3846
+  %t3847 = getelementptr ptr, ptr %t3845, i32 1
+  store ptr %t59, ptr %t3847
+  %t3848 = getelementptr ptr, ptr %t3845, i32 2
+  store ptr %t60, ptr %t3848
+  %t3849 = getelementptr ptr, ptr %t3845, i32 3
+  store ptr %t61, ptr %t3849
+  %t3850 = getelementptr ptr, ptr %t3845, i32 4
+  store ptr %t62, ptr %t3850
+  %t3851 = getelementptr ptr, ptr %t3845, i32 5
+  store ptr %t63, ptr %t3851
+  %t3852 = getelementptr ptr, ptr %t3845, i32 6
+  store ptr %t35, ptr %t3852
+  %t3853 = getelementptr ptr, ptr %t3845, i32 7
+  store ptr %t36, ptr %t3853
+  %t3854 = getelementptr ptr, ptr %t3845, i32 8
+  store ptr %t37, ptr %t3854
+  %t3855 = getelementptr ptr, ptr %t3845, i32 9
+  store ptr %t38, ptr %t3855
+  %t3856 = getelementptr ptr, ptr %t3845, i32 10
+  store ptr %t39, ptr %t3856
+  %t3857 = getelementptr ptr, ptr %t3845, i32 11
+  store ptr %t40, ptr %t3857
+  %t3858 = getelementptr ptr, ptr %t3845, i32 12
+  store ptr %t41, ptr %t3858
+  %t3859 = getelementptr ptr, ptr %t3845, i32 13
+  store ptr %t42, ptr %t3859
+  %t3860 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
+  %t3861 = alloca i32, i32 14
+  %t3862 = getelementptr i32, ptr %t3861, i32 0
   store i32 0, ptr %t3862
-  %t3863 = getelementptr i32, ptr %t3859, i32 3
+  %t3863 = getelementptr i32, ptr %t3861, i32 1
   store i32 0, ptr %t3863
-  %t3864 = getelementptr i32, ptr %t3859, i32 4
+  %t3864 = getelementptr i32, ptr %t3861, i32 2
   store i32 0, ptr %t3864
-  %t3865 = getelementptr i32, ptr %t3859, i32 5
+  %t3865 = getelementptr i32, ptr %t3861, i32 3
   store i32 0, ptr %t3865
-  %t3866 = getelementptr i32, ptr %t3859, i32 6
+  %t3866 = getelementptr i32, ptr %t3861, i32 4
   store i32 0, ptr %t3866
-  %t3867 = getelementptr i32, ptr %t3859, i32 7
+  %t3867 = getelementptr i32, ptr %t3861, i32 5
   store i32 0, ptr %t3867
-  %t3868 = getelementptr i32, ptr %t3859, i32 8
+  %t3868 = getelementptr i32, ptr %t3861, i32 6
   store i32 0, ptr %t3868
-  %t3869 = getelementptr i32, ptr %t3859, i32 9
+  %t3869 = getelementptr i32, ptr %t3861, i32 7
   store i32 0, ptr %t3869
-  %t3870 = getelementptr i32, ptr %t3859, i32 10
+  %t3870 = getelementptr i32, ptr %t3861, i32 8
   store i32 0, ptr %t3870
-  %t3871 = getelementptr i32, ptr %t3859, i32 11
+  %t3871 = getelementptr i32, ptr %t3861, i32 9
   store i32 0, ptr %t3871
-  %t3872 = getelementptr i32, ptr %t3859, i32 12
+  %t3872 = getelementptr i32, ptr %t3861, i32 10
   store i32 0, ptr %t3872
-  %t3873 = getelementptr i32, ptr %t3859, i32 13
+  %t3873 = getelementptr i32, ptr %t3861, i32 11
   store i32 0, ptr %t3873
-  call void @col6forge_write_direct_typed(i32 %t3827, i32 %t3828, ptr %t3843, ptr %t3858, ptr %t3859, i32 14)
+  %t3874 = getelementptr i32, ptr %t3861, i32 12
+  store i32 0, ptr %t3874
+  %t3875 = getelementptr i32, ptr %t3861, i32 13
+  store i32 0, ptr %t3875
+  call void @col6forge_write_direct_typed(i32 %t3829, i32 %t3830, ptr %t3845, ptr %t3860, ptr %t3861, i32 14)
   br label %bb346
 bb346:
-  %t3874 = load i32, ptr %t66
-  %t3875 = add i32 %t3874, 1
-  store i32 %t3875, ptr %t66
+  %t3876 = load i32, ptr %t66
+  %t3877 = add i32 %t3876, 1
+  store i32 %t3877, ptr %t66
   br label %L4133
 L4133:
   br label %do_inc64
 do_inc64:
-  %t3876 = load i32, ptr %t69
-  %t3877 = add i32 %t3876, 1
-  store i32 %t3877, ptr %t69
-  %t3821 = add i64 %t3820, 1
+  %t3878 = load i32, ptr %t69
+  %t3879 = add i32 %t3878, 1
+  store i32 %t3879, ptr %t69
+  %t3823 = add i64 %t3822, 1
   br label %do_test63
 bb348:
   store i32 100, ptr %t65
   br label %L40170
 L40170:
-  %t3878 = load i32, ptr %t66
-  %t3879 = sub i32 %t3878, 100
-  %t3880 = icmp slt i32 %t3879, 0
-  br i1 %t3880, label %L20170, label %arith_if_zero65
+  %t3880 = load i32, ptr %t66
+  %t3881 = sub i32 %t3880, 100
+  %t3882 = icmp slt i32 %t3881, 0
+  br i1 %t3882, label %L20170, label %arith_if_zero65
 arith_if_zero65:
-  %t3881 = icmp eq i32 %t3879, 0
-  br i1 %t3881, label %L10170, label %L20170
+  %t3883 = icmp eq i32 %t3881, 0
+  br i1 %t3883, label %L10170, label %L20170
 L30170:
-  %t3882 = load i32, ptr %t55
-  %t3883 = add i32 %t3882, 1
-  store i32 %t3883, ptr %t55
+  %t3884 = load i32, ptr %t55
+  %t3885 = add i32 %t3884, 1
+  store i32 %t3885, ptr %t55
   br label %bb351
 bb351:
-  %t3884 = load i32, ptr %t52
-  %t3885 = load i32, ptr %t64
-  %t3886 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t3887 = alloca i32, i32 1
-  %t3888 = getelementptr i32, ptr %t3887, i32 0
-  store i32 %t3885, ptr %t3888
-  %t3889 = alloca ptr, i32 1
-  %t3890 = getelementptr ptr, ptr %t3889, i32 0
-  store ptr %t3888, ptr %t3890
-  %t3891 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t3884, ptr %t3886, ptr %t3889, ptr %t3891, i32 1, i32 0)
+  %t3886 = load i32, ptr %t52
+  %t3887 = load i32, ptr %t64
+  %t3888 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t3889 = alloca i32, i32 1
+  %t3890 = getelementptr i32, ptr %t3889, i32 0
+  store i32 %t3887, ptr %t3890
+  %t3891 = alloca ptr, i32 1
+  %t3892 = getelementptr ptr, ptr %t3891, i32 0
+  store ptr %t3890, ptr %t3892
+  %t3893 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t3886, ptr %t3888, ptr %t3891, ptr %t3893, i32 1, i32 0)
   br label %bb352
 bb352:
-  %t3892 = load i32, ptr %t56
-  %t3893 = icmp slt i32 %t3892, 0
-  br i1 %t3893, label %L10170, label %arith_if_zero66
+  %t3894 = load i32, ptr %t56
+  %t3895 = icmp slt i32 %t3894, 0
+  br i1 %t3895, label %L10170, label %arith_if_zero66
 arith_if_zero66:
-  %t3894 = icmp eq i32 %t3892, 0
-  br i1 %t3894, label %L181, label %L20170
+  %t3896 = icmp eq i32 %t3894, 0
+  br i1 %t3896, label %L181, label %L20170
 L10170:
-  %t3895 = load i32, ptr %t53
-  %t3896 = add i32 %t3895, 1
-  store i32 %t3896, ptr %t53
+  %t3897 = load i32, ptr %t53
+  %t3898 = add i32 %t3897, 1
+  store i32 %t3898, ptr %t53
   br label %bb354
 bb354:
-  %t3897 = load i32, ptr %t52
-  %t3898 = load i32, ptr %t64
-  %t3899 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t3900 = alloca i32, i32 1
-  %t3901 = getelementptr i32, ptr %t3900, i32 0
-  store i32 %t3898, ptr %t3901
-  %t3902 = alloca ptr, i32 1
-  %t3903 = getelementptr ptr, ptr %t3902, i32 0
-  store ptr %t3901, ptr %t3903
-  %t3904 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t3897, ptr %t3899, ptr %t3902, ptr %t3904, i32 1, i32 0)
+  %t3899 = load i32, ptr %t52
+  %t3900 = load i32, ptr %t64
+  %t3901 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t3902 = alloca i32, i32 1
+  %t3903 = getelementptr i32, ptr %t3902, i32 0
+  store i32 %t3900, ptr %t3903
+  %t3904 = alloca ptr, i32 1
+  %t3905 = getelementptr ptr, ptr %t3904, i32 0
+  store ptr %t3903, ptr %t3905
+  %t3906 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t3899, ptr %t3901, ptr %t3904, ptr %t3906, i32 1, i32 0)
   br label %bb355
 bb355:
   br label %L181
 L20170:
-  %t3905 = load i32, ptr %t54
-  %t3906 = add i32 %t3905, 1
-  store i32 %t3906, ptr %t54
+  %t3907 = load i32, ptr %t54
+  %t3908 = add i32 %t3907, 1
+  store i32 %t3908, ptr %t54
   br label %bb357
 bb357:
-  %t3907 = load i32, ptr %t52
-  %t3908 = load i32, ptr %t64
-  %t3909 = load i32, ptr %t66
-  %t3910 = load i32, ptr %t65
-  %t3911 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t3912 = alloca i32, i32 3
-  %t3913 = getelementptr i32, ptr %t3912, i32 0
-  store i32 %t3908, ptr %t3913
-  %t3914 = getelementptr i32, ptr %t3912, i32 1
-  store i32 %t3909, ptr %t3914
-  %t3915 = getelementptr i32, ptr %t3912, i32 2
+  %t3909 = load i32, ptr %t52
+  %t3910 = load i32, ptr %t64
+  %t3911 = load i32, ptr %t66
+  %t3912 = load i32, ptr %t65
+  %t3913 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t3914 = alloca i32, i32 3
+  %t3915 = getelementptr i32, ptr %t3914, i32 0
   store i32 %t3910, ptr %t3915
-  %t3916 = alloca ptr, i32 3
-  %t3917 = getelementptr ptr, ptr %t3916, i32 0
-  store ptr %t3913, ptr %t3917
-  %t3918 = getelementptr ptr, ptr %t3916, i32 1
-  store ptr %t3914, ptr %t3918
-  %t3919 = getelementptr ptr, ptr %t3916, i32 2
+  %t3916 = getelementptr i32, ptr %t3914, i32 1
+  store i32 %t3911, ptr %t3916
+  %t3917 = getelementptr i32, ptr %t3914, i32 2
+  store i32 %t3912, ptr %t3917
+  %t3918 = alloca ptr, i32 3
+  %t3919 = getelementptr ptr, ptr %t3918, i32 0
   store ptr %t3915, ptr %t3919
-  %t3920 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t3907, ptr %t3911, ptr %t3916, ptr %t3920, i32 3, i32 0)
+  %t3920 = getelementptr ptr, ptr %t3918, i32 1
+  store ptr %t3916, ptr %t3920
+  %t3921 = getelementptr ptr, ptr %t3918, i32 2
+  store ptr %t3917, ptr %t3921
+  %t3922 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t3909, ptr %t3913, ptr %t3918, ptr %t3922, i32 3, i32 0)
   br label %L181
 L181:
   br label %bb359
 bb359:
   store i32 18, ptr %t64
-  %t3921 = load i32, ptr %t56
-  %t3922 = icmp slt i32 %t3921, 0
-  br i1 %t3922, label %L30180, label %arith_if_zero67
+  %t3923 = load i32, ptr %t56
+  %t3924 = icmp slt i32 %t3923, 0
+  br i1 %t3924, label %L30180, label %arith_if_zero67
 arith_if_zero67:
-  %t3923 = icmp eq i32 %t3921, 0
-  br i1 %t3923, label %L180, label %L30180
+  %t3925 = icmp eq i32 %t3923, 0
+  br i1 %t3925, label %L180, label %L30180
 L180:
   br label %bb362
 bb362:
@@ -5447,190 +5451,190 @@ bb362:
   store i32 0, ptr %t72
   store i32 30, ptr %t65
   store i32 1, ptr %t66
-  %t3924 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t3924, i32 764, i32 7)
-  %t3925 = load i32, ptr %t57
-  %t3926 = alloca ptr, i32 14
-  %t3927 = getelementptr ptr, ptr %t3926, i32 0
-  store ptr %t58, ptr %t3927
-  %t3928 = getelementptr ptr, ptr %t3926, i32 1
-  store ptr %t59, ptr %t3928
-  %t3929 = getelementptr ptr, ptr %t3926, i32 2
-  store ptr %t60, ptr %t3929
-  %t3930 = getelementptr ptr, ptr %t3926, i32 3
-  store ptr %t61, ptr %t3930
-  %t3931 = getelementptr ptr, ptr %t3926, i32 4
-  store ptr %t62, ptr %t3931
-  %t3932 = getelementptr ptr, ptr %t3926, i32 5
-  store ptr %t63, ptr %t3932
-  %t3933 = getelementptr ptr, ptr %t3926, i32 6
-  store ptr %t73, ptr %t3933
-  %t3934 = getelementptr ptr, ptr %t3926, i32 7
-  store ptr %t71, ptr %t3934
-  %t3935 = getelementptr ptr, ptr %t3926, i32 8
-  store ptr %t74, ptr %t3935
-  %t3936 = getelementptr ptr, ptr %t3926, i32 9
-  store ptr %t75, ptr %t3936
-  %t3937 = getelementptr ptr, ptr %t3926, i32 10
-  store ptr %t76, ptr %t3937
-  %t3938 = getelementptr ptr, ptr %t3926, i32 11
-  store ptr %t77, ptr %t3938
-  %t3939 = getelementptr ptr, ptr %t3926, i32 12
-  store ptr %t78, ptr %t3939
-  %t3940 = getelementptr ptr, ptr %t3926, i32 13
-  store ptr %t72, ptr %t3940
-  %t3941 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
-  %t3942 = alloca i32, i32 14
-  %t3943 = getelementptr i32, ptr %t3942, i32 0
-  store i32 0, ptr %t3943
-  %t3944 = getelementptr i32, ptr %t3942, i32 1
-  store i32 0, ptr %t3944
-  %t3945 = getelementptr i32, ptr %t3942, i32 2
+  %t3926 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t3926, i32 764, i32 7)
+  %t3927 = load i32, ptr %t57
+  %t3928 = alloca ptr, i32 14
+  %t3929 = getelementptr ptr, ptr %t3928, i32 0
+  store ptr %t58, ptr %t3929
+  %t3930 = getelementptr ptr, ptr %t3928, i32 1
+  store ptr %t59, ptr %t3930
+  %t3931 = getelementptr ptr, ptr %t3928, i32 2
+  store ptr %t60, ptr %t3931
+  %t3932 = getelementptr ptr, ptr %t3928, i32 3
+  store ptr %t61, ptr %t3932
+  %t3933 = getelementptr ptr, ptr %t3928, i32 4
+  store ptr %t62, ptr %t3933
+  %t3934 = getelementptr ptr, ptr %t3928, i32 5
+  store ptr %t63, ptr %t3934
+  %t3935 = getelementptr ptr, ptr %t3928, i32 6
+  store ptr %t73, ptr %t3935
+  %t3936 = getelementptr ptr, ptr %t3928, i32 7
+  store ptr %t71, ptr %t3936
+  %t3937 = getelementptr ptr, ptr %t3928, i32 8
+  store ptr %t74, ptr %t3937
+  %t3938 = getelementptr ptr, ptr %t3928, i32 9
+  store ptr %t75, ptr %t3938
+  %t3939 = getelementptr ptr, ptr %t3928, i32 10
+  store ptr %t76, ptr %t3939
+  %t3940 = getelementptr ptr, ptr %t3928, i32 11
+  store ptr %t77, ptr %t3940
+  %t3941 = getelementptr ptr, ptr %t3928, i32 12
+  store ptr %t78, ptr %t3941
+  %t3942 = getelementptr ptr, ptr %t3928, i32 13
+  store ptr %t72, ptr %t3942
+  %t3943 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
+  %t3944 = alloca i32, i32 14
+  %t3945 = getelementptr i32, ptr %t3944, i32 0
   store i32 0, ptr %t3945
-  %t3946 = getelementptr i32, ptr %t3942, i32 3
+  %t3946 = getelementptr i32, ptr %t3944, i32 1
   store i32 0, ptr %t3946
-  %t3947 = getelementptr i32, ptr %t3942, i32 4
+  %t3947 = getelementptr i32, ptr %t3944, i32 2
   store i32 0, ptr %t3947
-  %t3948 = getelementptr i32, ptr %t3942, i32 5
+  %t3948 = getelementptr i32, ptr %t3944, i32 3
   store i32 0, ptr %t3948
-  %t3949 = getelementptr i32, ptr %t3942, i32 6
+  %t3949 = getelementptr i32, ptr %t3944, i32 4
   store i32 0, ptr %t3949
-  %t3950 = getelementptr i32, ptr %t3942, i32 7
+  %t3950 = getelementptr i32, ptr %t3944, i32 5
   store i32 0, ptr %t3950
-  %t3951 = getelementptr i32, ptr %t3942, i32 8
+  %t3951 = getelementptr i32, ptr %t3944, i32 6
   store i32 0, ptr %t3951
-  %t3952 = getelementptr i32, ptr %t3942, i32 9
+  %t3952 = getelementptr i32, ptr %t3944, i32 7
   store i32 0, ptr %t3952
-  %t3953 = getelementptr i32, ptr %t3942, i32 10
+  %t3953 = getelementptr i32, ptr %t3944, i32 8
   store i32 0, ptr %t3953
-  %t3954 = getelementptr i32, ptr %t3942, i32 11
+  %t3954 = getelementptr i32, ptr %t3944, i32 9
   store i32 0, ptr %t3954
-  %t3955 = getelementptr i32, ptr %t3942, i32 12
+  %t3955 = getelementptr i32, ptr %t3944, i32 10
   store i32 0, ptr %t3955
-  %t3956 = getelementptr i32, ptr %t3942, i32 13
+  %t3956 = getelementptr i32, ptr %t3944, i32 11
   store i32 0, ptr %t3956
-  call i32 @col6forge_read_direct_typed(i32 %t3925, i32 01, ptr %t3926, ptr %t3941, ptr %t3942, i32 14)
+  %t3957 = getelementptr i32, ptr %t3944, i32 12
+  store i32 0, ptr %t3957
+  %t3958 = getelementptr i32, ptr %t3944, i32 13
+  store i32 0, ptr %t3958
+  call i32 @col6forge_read_direct_typed(i32 %t3927, i32 01, ptr %t3928, ptr %t3943, ptr %t3944, i32 14)
   call void @col6forge_clear_runtime_source_context()
   br label %bb367
 bb367:
-  %t3957 = load i32, ptr %t62
-  %t3958 = icmp eq i32 %t3957, 01
-  br i1 %t3958, label %if_then68, label %bb368
+  %t3959 = load i32, ptr %t62
+  %t3960 = icmp eq i32 %t3959, 01
+  br i1 %t3960, label %if_then68, label %bb368
 if_then68:
-  %t3959 = load i32, ptr %t66
-  %t3960 = mul i32 %t3959, 2
-  store i32 %t3960, ptr %t66
+  %t3961 = load i32, ptr %t66
+  %t3962 = mul i32 %t3961, 2
+  store i32 %t3962, ptr %t66
   br label %bb368
 bb368:
-  %t3961 = load i32, ptr %t71
-  %t3962 = sub i32 0, 11
-  %t3963 = icmp eq i32 %t3961, %t3962
-  br i1 %t3963, label %if_then69, label %bb369
+  %t3963 = load i32, ptr %t71
+  %t3964 = sub i32 0, 11
+  %t3965 = icmp eq i32 %t3963, %t3964
+  br i1 %t3965, label %if_then69, label %bb369
 if_then69:
-  %t3964 = load i32, ptr %t66
-  %t3965 = mul i32 %t3964, 3
-  store i32 %t3965, ptr %t66
+  %t3966 = load i32, ptr %t66
+  %t3967 = mul i32 %t3966, 3
+  store i32 %t3967, ptr %t66
   br label %bb369
 bb369:
-  %t3966 = load i32, ptr %t72
-  %t3967 = icmp eq i32 %t3966, 32767
-  br i1 %t3967, label %if_then70, label %L40180
+  %t3968 = load i32, ptr %t72
+  %t3969 = icmp eq i32 %t3968, 32767
+  br i1 %t3969, label %if_then70, label %L40180
 if_then70:
-  %t3968 = load i32, ptr %t66
-  %t3969 = mul i32 %t3968, 5
-  store i32 %t3969, ptr %t66
+  %t3970 = load i32, ptr %t66
+  %t3971 = mul i32 %t3970, 5
+  store i32 %t3971, ptr %t66
   br label %L40180
 L40180:
-  %t3970 = load i32, ptr %t66
-  %t3971 = sub i32 %t3970, 30
-  %t3972 = icmp slt i32 %t3971, 0
-  br i1 %t3972, label %L20180, label %arith_if_zero71
+  %t3972 = load i32, ptr %t66
+  %t3973 = sub i32 %t3972, 30
+  %t3974 = icmp slt i32 %t3973, 0
+  br i1 %t3974, label %L20180, label %arith_if_zero71
 arith_if_zero71:
-  %t3973 = icmp eq i32 %t3971, 0
-  br i1 %t3973, label %L10180, label %L20180
+  %t3975 = icmp eq i32 %t3973, 0
+  br i1 %t3975, label %L10180, label %L20180
 L30180:
-  %t3974 = load i32, ptr %t55
-  %t3975 = add i32 %t3974, 1
-  store i32 %t3975, ptr %t55
+  %t3976 = load i32, ptr %t55
+  %t3977 = add i32 %t3976, 1
+  store i32 %t3977, ptr %t55
   br label %bb372
 bb372:
-  %t3976 = load i32, ptr %t52
-  %t3977 = load i32, ptr %t64
-  %t3978 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t3979 = alloca i32, i32 1
-  %t3980 = getelementptr i32, ptr %t3979, i32 0
-  store i32 %t3977, ptr %t3980
-  %t3981 = alloca ptr, i32 1
-  %t3982 = getelementptr ptr, ptr %t3981, i32 0
-  store ptr %t3980, ptr %t3982
-  %t3983 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t3976, ptr %t3978, ptr %t3981, ptr %t3983, i32 1, i32 0)
+  %t3978 = load i32, ptr %t52
+  %t3979 = load i32, ptr %t64
+  %t3980 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t3981 = alloca i32, i32 1
+  %t3982 = getelementptr i32, ptr %t3981, i32 0
+  store i32 %t3979, ptr %t3982
+  %t3983 = alloca ptr, i32 1
+  %t3984 = getelementptr ptr, ptr %t3983, i32 0
+  store ptr %t3982, ptr %t3984
+  %t3985 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t3978, ptr %t3980, ptr %t3983, ptr %t3985, i32 1, i32 0)
   br label %bb373
 bb373:
-  %t3984 = load i32, ptr %t56
-  %t3985 = icmp slt i32 %t3984, 0
-  br i1 %t3985, label %L10180, label %arith_if_zero72
+  %t3986 = load i32, ptr %t56
+  %t3987 = icmp slt i32 %t3986, 0
+  br i1 %t3987, label %L10180, label %arith_if_zero72
 arith_if_zero72:
-  %t3986 = icmp eq i32 %t3984, 0
-  br i1 %t3986, label %L191, label %L20180
+  %t3988 = icmp eq i32 %t3986, 0
+  br i1 %t3988, label %L191, label %L20180
 L10180:
-  %t3987 = load i32, ptr %t53
-  %t3988 = add i32 %t3987, 1
-  store i32 %t3988, ptr %t53
+  %t3989 = load i32, ptr %t53
+  %t3990 = add i32 %t3989, 1
+  store i32 %t3990, ptr %t53
   br label %bb375
 bb375:
-  %t3989 = load i32, ptr %t52
-  %t3990 = load i32, ptr %t64
-  %t3991 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t3992 = alloca i32, i32 1
-  %t3993 = getelementptr i32, ptr %t3992, i32 0
-  store i32 %t3990, ptr %t3993
-  %t3994 = alloca ptr, i32 1
-  %t3995 = getelementptr ptr, ptr %t3994, i32 0
-  store ptr %t3993, ptr %t3995
-  %t3996 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t3989, ptr %t3991, ptr %t3994, ptr %t3996, i32 1, i32 0)
+  %t3991 = load i32, ptr %t52
+  %t3992 = load i32, ptr %t64
+  %t3993 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t3994 = alloca i32, i32 1
+  %t3995 = getelementptr i32, ptr %t3994, i32 0
+  store i32 %t3992, ptr %t3995
+  %t3996 = alloca ptr, i32 1
+  %t3997 = getelementptr ptr, ptr %t3996, i32 0
+  store ptr %t3995, ptr %t3997
+  %t3998 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t3991, ptr %t3993, ptr %t3996, ptr %t3998, i32 1, i32 0)
   br label %bb376
 bb376:
   br label %L191
 L20180:
-  %t3997 = load i32, ptr %t54
-  %t3998 = add i32 %t3997, 1
-  store i32 %t3998, ptr %t54
+  %t3999 = load i32, ptr %t54
+  %t4000 = add i32 %t3999, 1
+  store i32 %t4000, ptr %t54
   br label %bb378
 bb378:
-  %t3999 = load i32, ptr %t52
-  %t4000 = load i32, ptr %t64
-  %t4001 = load i32, ptr %t66
-  %t4002 = load i32, ptr %t65
-  %t4003 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t4004 = alloca i32, i32 3
-  %t4005 = getelementptr i32, ptr %t4004, i32 0
-  store i32 %t4000, ptr %t4005
-  %t4006 = getelementptr i32, ptr %t4004, i32 1
-  store i32 %t4001, ptr %t4006
-  %t4007 = getelementptr i32, ptr %t4004, i32 2
+  %t4001 = load i32, ptr %t52
+  %t4002 = load i32, ptr %t64
+  %t4003 = load i32, ptr %t66
+  %t4004 = load i32, ptr %t65
+  %t4005 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t4006 = alloca i32, i32 3
+  %t4007 = getelementptr i32, ptr %t4006, i32 0
   store i32 %t4002, ptr %t4007
-  %t4008 = alloca ptr, i32 3
-  %t4009 = getelementptr ptr, ptr %t4008, i32 0
-  store ptr %t4005, ptr %t4009
-  %t4010 = getelementptr ptr, ptr %t4008, i32 1
-  store ptr %t4006, ptr %t4010
-  %t4011 = getelementptr ptr, ptr %t4008, i32 2
+  %t4008 = getelementptr i32, ptr %t4006, i32 1
+  store i32 %t4003, ptr %t4008
+  %t4009 = getelementptr i32, ptr %t4006, i32 2
+  store i32 %t4004, ptr %t4009
+  %t4010 = alloca ptr, i32 3
+  %t4011 = getelementptr ptr, ptr %t4010, i32 0
   store ptr %t4007, ptr %t4011
-  %t4012 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t3999, ptr %t4003, ptr %t4008, ptr %t4012, i32 3, i32 0)
+  %t4012 = getelementptr ptr, ptr %t4010, i32 1
+  store ptr %t4008, ptr %t4012
+  %t4013 = getelementptr ptr, ptr %t4010, i32 2
+  store ptr %t4009, ptr %t4013
+  %t4014 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4001, ptr %t4005, ptr %t4010, ptr %t4014, i32 3, i32 0)
   br label %L191
 L191:
   br label %bb380
 bb380:
   store i32 19, ptr %t64
-  %t4013 = load i32, ptr %t56
-  %t4014 = icmp slt i32 %t4013, 0
-  br i1 %t4014, label %L30190, label %arith_if_zero73
+  %t4015 = load i32, ptr %t56
+  %t4016 = icmp slt i32 %t4015, 0
+  br i1 %t4016, label %L30190, label %arith_if_zero73
 arith_if_zero73:
-  %t4015 = icmp eq i32 %t4013, 0
-  br i1 %t4015, label %L190, label %L30190
+  %t4017 = icmp eq i32 %t4015, 0
+  br i1 %t4017, label %L190, label %L30190
 L190:
   br label %bb383
 bb383:
@@ -5638,3473 +5642,3473 @@ bb383:
   store float 0.0, ptr %t80
   store i32 30, ptr %t65
   store i32 1, ptr %t66
-  %t4016 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t4016, i32 794, i32 7)
-  %t4017 = load i32, ptr %t57
-  %t4018 = alloca ptr, i32 14
-  %t4019 = getelementptr ptr, ptr %t4018, i32 0
-  store ptr %t58, ptr %t4019
-  %t4020 = getelementptr ptr, ptr %t4018, i32 1
-  store ptr %t59, ptr %t4020
-  %t4021 = getelementptr ptr, ptr %t4018, i32 2
-  store ptr %t60, ptr %t4021
-  %t4022 = getelementptr ptr, ptr %t4018, i32 3
-  store ptr %t61, ptr %t4022
-  %t4023 = getelementptr ptr, ptr %t4018, i32 4
-  store ptr %t62, ptr %t4023
-  %t4024 = getelementptr ptr, ptr %t4018, i32 5
-  store ptr %t63, ptr %t4024
-  %t4025 = getelementptr ptr, ptr %t4018, i32 6
-  store ptr %t81, ptr %t4025
-  %t4026 = getelementptr ptr, ptr %t4018, i32 7
-  store ptr %t79, ptr %t4026
-  %t4027 = getelementptr ptr, ptr %t4018, i32 8
-  store ptr %t80, ptr %t4027
-  %t4028 = getelementptr ptr, ptr %t4018, i32 9
-  store ptr %t82, ptr %t4028
-  %t4029 = getelementptr ptr, ptr %t4018, i32 10
-  store ptr %t83, ptr %t4029
-  %t4030 = getelementptr ptr, ptr %t4018, i32 11
-  store ptr %t84, ptr %t4030
-  %t4031 = getelementptr ptr, ptr %t4018, i32 12
-  store ptr %t85, ptr %t4031
-  %t4032 = getelementptr ptr, ptr %t4018, i32 13
-  store ptr %t86, ptr %t4032
-  %t4033 = getelementptr [15 x i8], ptr @str16, i32 0, i32 0
-  %t4034 = alloca i32, i32 14
-  %t4035 = getelementptr i32, ptr %t4034, i32 0
-  store i32 0, ptr %t4035
-  %t4036 = getelementptr i32, ptr %t4034, i32 1
-  store i32 0, ptr %t4036
-  %t4037 = getelementptr i32, ptr %t4034, i32 2
+  %t4018 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t4018, i32 794, i32 7)
+  %t4019 = load i32, ptr %t57
+  %t4020 = alloca ptr, i32 14
+  %t4021 = getelementptr ptr, ptr %t4020, i32 0
+  store ptr %t58, ptr %t4021
+  %t4022 = getelementptr ptr, ptr %t4020, i32 1
+  store ptr %t59, ptr %t4022
+  %t4023 = getelementptr ptr, ptr %t4020, i32 2
+  store ptr %t60, ptr %t4023
+  %t4024 = getelementptr ptr, ptr %t4020, i32 3
+  store ptr %t61, ptr %t4024
+  %t4025 = getelementptr ptr, ptr %t4020, i32 4
+  store ptr %t62, ptr %t4025
+  %t4026 = getelementptr ptr, ptr %t4020, i32 5
+  store ptr %t63, ptr %t4026
+  %t4027 = getelementptr ptr, ptr %t4020, i32 6
+  store ptr %t81, ptr %t4027
+  %t4028 = getelementptr ptr, ptr %t4020, i32 7
+  store ptr %t79, ptr %t4028
+  %t4029 = getelementptr ptr, ptr %t4020, i32 8
+  store ptr %t80, ptr %t4029
+  %t4030 = getelementptr ptr, ptr %t4020, i32 9
+  store ptr %t82, ptr %t4030
+  %t4031 = getelementptr ptr, ptr %t4020, i32 10
+  store ptr %t83, ptr %t4031
+  %t4032 = getelementptr ptr, ptr %t4020, i32 11
+  store ptr %t84, ptr %t4032
+  %t4033 = getelementptr ptr, ptr %t4020, i32 12
+  store ptr %t85, ptr %t4033
+  %t4034 = getelementptr ptr, ptr %t4020, i32 13
+  store ptr %t86, ptr %t4034
+  %t4035 = getelementptr [15 x i8], ptr @str16, i32 0, i32 0
+  %t4036 = alloca i32, i32 14
+  %t4037 = getelementptr i32, ptr %t4036, i32 0
   store i32 0, ptr %t4037
-  %t4038 = getelementptr i32, ptr %t4034, i32 3
+  %t4038 = getelementptr i32, ptr %t4036, i32 1
   store i32 0, ptr %t4038
-  %t4039 = getelementptr i32, ptr %t4034, i32 4
+  %t4039 = getelementptr i32, ptr %t4036, i32 2
   store i32 0, ptr %t4039
-  %t4040 = getelementptr i32, ptr %t4034, i32 5
+  %t4040 = getelementptr i32, ptr %t4036, i32 3
   store i32 0, ptr %t4040
-  %t4041 = getelementptr i32, ptr %t4034, i32 6
+  %t4041 = getelementptr i32, ptr %t4036, i32 4
   store i32 0, ptr %t4041
-  %t4042 = getelementptr i32, ptr %t4034, i32 7
+  %t4042 = getelementptr i32, ptr %t4036, i32 5
   store i32 0, ptr %t4042
-  %t4043 = getelementptr i32, ptr %t4034, i32 8
+  %t4043 = getelementptr i32, ptr %t4036, i32 6
   store i32 0, ptr %t4043
-  %t4044 = getelementptr i32, ptr %t4034, i32 9
+  %t4044 = getelementptr i32, ptr %t4036, i32 7
   store i32 0, ptr %t4044
-  %t4045 = getelementptr i32, ptr %t4034, i32 10
+  %t4045 = getelementptr i32, ptr %t4036, i32 8
   store i32 0, ptr %t4045
-  %t4046 = getelementptr i32, ptr %t4034, i32 11
+  %t4046 = getelementptr i32, ptr %t4036, i32 9
   store i32 0, ptr %t4046
-  %t4047 = getelementptr i32, ptr %t4034, i32 12
+  %t4047 = getelementptr i32, ptr %t4036, i32 10
   store i32 0, ptr %t4047
-  %t4048 = getelementptr i32, ptr %t4034, i32 13
+  %t4048 = getelementptr i32, ptr %t4036, i32 11
   store i32 0, ptr %t4048
-  call i32 @col6forge_read_direct_typed(i32 %t4017, i32 02, ptr %t4018, ptr %t4033, ptr %t4034, i32 14)
+  %t4049 = getelementptr i32, ptr %t4036, i32 12
+  store i32 0, ptr %t4049
+  %t4050 = getelementptr i32, ptr %t4036, i32 13
+  store i32 0, ptr %t4050
+  call i32 @col6forge_read_direct_typed(i32 %t4019, i32 02, ptr %t4020, ptr %t4035, ptr %t4036, i32 14)
   call void @col6forge_clear_runtime_source_context()
   br label %bb388
 bb388:
-  %t4049 = load i32, ptr %t62
-  %t4050 = icmp eq i32 %t4049, 02
-  br i1 %t4050, label %if_then74, label %bb389
+  %t4051 = load i32, ptr %t62
+  %t4052 = icmp eq i32 %t4051, 02
+  br i1 %t4052, label %if_then74, label %bb389
 if_then74:
-  %t4051 = load i32, ptr %t66
-  %t4052 = mul i32 %t4051, 2
-  store i32 %t4052, ptr %t66
+  %t4053 = load i32, ptr %t66
+  %t4054 = mul i32 %t4053, 2
+  store i32 %t4054, ptr %t66
   br label %bb389
 bb389:
-  %t4053 = load float, ptr %t79
-  %t4054 = fsub float 0.0, 1.1e1
-  %t4055 = fcmp oeq float %t4053, %t4054
-  br i1 %t4055, label %if_then75, label %bb390
+  %t4055 = load float, ptr %t79
+  %t4056 = fsub float 0.0, 1.1e1
+  %t4057 = fcmp oeq float %t4055, %t4056
+  br i1 %t4057, label %if_then75, label %bb390
 if_then75:
-  %t4056 = load i32, ptr %t66
-  %t4057 = mul i32 %t4056, 3
-  store i32 %t4057, ptr %t66
+  %t4058 = load i32, ptr %t66
+  %t4059 = mul i32 %t4058, 3
+  store i32 %t4059, ptr %t66
   br label %bb390
 bb390:
-  %t4058 = load float, ptr %t80
-  %t4059 = fcmp oeq float %t4058, 7.769999980926514e0
-  br i1 %t4059, label %if_then76, label %L40190
+  %t4060 = load float, ptr %t80
+  %t4061 = fcmp oeq float %t4060, 7.769999980926514e0
+  br i1 %t4061, label %if_then76, label %L40190
 if_then76:
-  %t4060 = load i32, ptr %t66
-  %t4061 = mul i32 %t4060, 5
-  store i32 %t4061, ptr %t66
+  %t4062 = load i32, ptr %t66
+  %t4063 = mul i32 %t4062, 5
+  store i32 %t4063, ptr %t66
   br label %L40190
 L40190:
-  %t4062 = load i32, ptr %t66
-  %t4063 = sub i32 %t4062, 30
-  %t4064 = icmp slt i32 %t4063, 0
-  br i1 %t4064, label %L20190, label %arith_if_zero77
+  %t4064 = load i32, ptr %t66
+  %t4065 = sub i32 %t4064, 30
+  %t4066 = icmp slt i32 %t4065, 0
+  br i1 %t4066, label %L20190, label %arith_if_zero77
 arith_if_zero77:
-  %t4065 = icmp eq i32 %t4063, 0
-  br i1 %t4065, label %L10190, label %L20190
+  %t4067 = icmp eq i32 %t4065, 0
+  br i1 %t4067, label %L10190, label %L20190
 L30190:
-  %t4066 = load i32, ptr %t55
-  %t4067 = add i32 %t4066, 1
-  store i32 %t4067, ptr %t55
+  %t4068 = load i32, ptr %t55
+  %t4069 = add i32 %t4068, 1
+  store i32 %t4069, ptr %t55
   br label %bb393
 bb393:
-  %t4068 = load i32, ptr %t52
-  %t4069 = load i32, ptr %t64
-  %t4070 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t4071 = alloca i32, i32 1
-  %t4072 = getelementptr i32, ptr %t4071, i32 0
-  store i32 %t4069, ptr %t4072
-  %t4073 = alloca ptr, i32 1
-  %t4074 = getelementptr ptr, ptr %t4073, i32 0
-  store ptr %t4072, ptr %t4074
-  %t4075 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4068, ptr %t4070, ptr %t4073, ptr %t4075, i32 1, i32 0)
+  %t4070 = load i32, ptr %t52
+  %t4071 = load i32, ptr %t64
+  %t4072 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t4073 = alloca i32, i32 1
+  %t4074 = getelementptr i32, ptr %t4073, i32 0
+  store i32 %t4071, ptr %t4074
+  %t4075 = alloca ptr, i32 1
+  %t4076 = getelementptr ptr, ptr %t4075, i32 0
+  store ptr %t4074, ptr %t4076
+  %t4077 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4070, ptr %t4072, ptr %t4075, ptr %t4077, i32 1, i32 0)
   br label %bb394
 bb394:
-  %t4076 = load i32, ptr %t56
-  %t4077 = icmp slt i32 %t4076, 0
-  br i1 %t4077, label %L10190, label %arith_if_zero78
+  %t4078 = load i32, ptr %t56
+  %t4079 = icmp slt i32 %t4078, 0
+  br i1 %t4079, label %L10190, label %arith_if_zero78
 arith_if_zero78:
-  %t4078 = icmp eq i32 %t4076, 0
-  br i1 %t4078, label %L201, label %L20190
+  %t4080 = icmp eq i32 %t4078, 0
+  br i1 %t4080, label %L201, label %L20190
 L10190:
-  %t4079 = load i32, ptr %t53
-  %t4080 = add i32 %t4079, 1
-  store i32 %t4080, ptr %t53
+  %t4081 = load i32, ptr %t53
+  %t4082 = add i32 %t4081, 1
+  store i32 %t4082, ptr %t53
   br label %bb396
 bb396:
-  %t4081 = load i32, ptr %t52
-  %t4082 = load i32, ptr %t64
-  %t4083 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t4084 = alloca i32, i32 1
-  %t4085 = getelementptr i32, ptr %t4084, i32 0
-  store i32 %t4082, ptr %t4085
-  %t4086 = alloca ptr, i32 1
-  %t4087 = getelementptr ptr, ptr %t4086, i32 0
-  store ptr %t4085, ptr %t4087
-  %t4088 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4081, ptr %t4083, ptr %t4086, ptr %t4088, i32 1, i32 0)
+  %t4083 = load i32, ptr %t52
+  %t4084 = load i32, ptr %t64
+  %t4085 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t4086 = alloca i32, i32 1
+  %t4087 = getelementptr i32, ptr %t4086, i32 0
+  store i32 %t4084, ptr %t4087
+  %t4088 = alloca ptr, i32 1
+  %t4089 = getelementptr ptr, ptr %t4088, i32 0
+  store ptr %t4087, ptr %t4089
+  %t4090 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4083, ptr %t4085, ptr %t4088, ptr %t4090, i32 1, i32 0)
   br label %bb397
 bb397:
   br label %L201
 L20190:
-  %t4089 = load i32, ptr %t54
-  %t4090 = add i32 %t4089, 1
-  store i32 %t4090, ptr %t54
+  %t4091 = load i32, ptr %t54
+  %t4092 = add i32 %t4091, 1
+  store i32 %t4092, ptr %t54
   br label %bb399
 bb399:
-  %t4091 = load i32, ptr %t52
-  %t4092 = load i32, ptr %t64
-  %t4093 = load i32, ptr %t66
-  %t4094 = load i32, ptr %t65
-  %t4095 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t4096 = alloca i32, i32 3
-  %t4097 = getelementptr i32, ptr %t4096, i32 0
-  store i32 %t4092, ptr %t4097
-  %t4098 = getelementptr i32, ptr %t4096, i32 1
-  store i32 %t4093, ptr %t4098
-  %t4099 = getelementptr i32, ptr %t4096, i32 2
+  %t4093 = load i32, ptr %t52
+  %t4094 = load i32, ptr %t64
+  %t4095 = load i32, ptr %t66
+  %t4096 = load i32, ptr %t65
+  %t4097 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t4098 = alloca i32, i32 3
+  %t4099 = getelementptr i32, ptr %t4098, i32 0
   store i32 %t4094, ptr %t4099
-  %t4100 = alloca ptr, i32 3
-  %t4101 = getelementptr ptr, ptr %t4100, i32 0
-  store ptr %t4097, ptr %t4101
-  %t4102 = getelementptr ptr, ptr %t4100, i32 1
-  store ptr %t4098, ptr %t4102
-  %t4103 = getelementptr ptr, ptr %t4100, i32 2
+  %t4100 = getelementptr i32, ptr %t4098, i32 1
+  store i32 %t4095, ptr %t4100
+  %t4101 = getelementptr i32, ptr %t4098, i32 2
+  store i32 %t4096, ptr %t4101
+  %t4102 = alloca ptr, i32 3
+  %t4103 = getelementptr ptr, ptr %t4102, i32 0
   store ptr %t4099, ptr %t4103
-  %t4104 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4091, ptr %t4095, ptr %t4100, ptr %t4104, i32 3, i32 0)
+  %t4104 = getelementptr ptr, ptr %t4102, i32 1
+  store ptr %t4100, ptr %t4104
+  %t4105 = getelementptr ptr, ptr %t4102, i32 2
+  store ptr %t4101, ptr %t4105
+  %t4106 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4093, ptr %t4097, ptr %t4102, ptr %t4106, i32 3, i32 0)
   br label %L201
 L201:
   br label %bb401
 bb401:
   store i32 20, ptr %t64
-  %t4105 = load i32, ptr %t56
-  %t4106 = icmp slt i32 %t4105, 0
-  br i1 %t4106, label %L30200, label %arith_if_zero79
+  %t4107 = load i32, ptr %t56
+  %t4108 = icmp slt i32 %t4107, 0
+  br i1 %t4108, label %L30200, label %arith_if_zero79
 arith_if_zero79:
-  %t4107 = icmp eq i32 %t4105, 0
-  br i1 %t4107, label %L200, label %L30200
+  %t4109 = icmp eq i32 %t4107, 0
+  br i1 %t4109, label %L200, label %L30200
 L200:
   br label %bb404
 bb404:
-  %t4108 = zext i1 0 to i32
-  store i32 %t4108, ptr %t5
-  %t4109 = zext i1 1 to i32
-  store i32 %t4109, ptr %t19
+  %t4110 = zext i1 0 to i32
+  store i32 %t4110, ptr %t5
+  %t4111 = zext i1 1 to i32
+  store i32 %t4111, ptr %t19
   store i32 30, ptr %t65
   store i32 1, ptr %t66
-  %t4110 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t4110, i32 824, i32 7)
-  %t4111 = load i32, ptr %t57
-  %t4112 = alloca ptr, i32 14
-  %t4113 = getelementptr ptr, ptr %t4112, i32 0
-  store ptr %t58, ptr %t4113
-  %t4114 = getelementptr ptr, ptr %t4112, i32 1
-  store ptr %t59, ptr %t4114
-  %t4115 = getelementptr ptr, ptr %t4112, i32 2
-  store ptr %t60, ptr %t4115
-  %t4116 = getelementptr ptr, ptr %t4112, i32 3
-  store ptr %t61, ptr %t4116
-  %t4117 = getelementptr ptr, ptr %t4112, i32 4
-  store ptr %t62, ptr %t4117
-  %t4118 = getelementptr ptr, ptr %t4112, i32 5
-  store ptr %t63, ptr %t4118
-  %t4119 = getelementptr ptr, ptr %t4112, i32 6
-  store ptr %t5, ptr %t4119
-  %t4120 = getelementptr ptr, ptr %t4112, i32 7
-  store ptr %t6, ptr %t4120
-  %t4121 = getelementptr ptr, ptr %t4112, i32 8
-  store ptr %t12, ptr %t4121
-  %t4122 = getelementptr ptr, ptr %t4112, i32 9
-  store ptr %t13, ptr %t4122
-  %t4123 = getelementptr ptr, ptr %t4112, i32 10
-  store ptr %t18, ptr %t4123
-  %t4124 = getelementptr ptr, ptr %t4112, i32 11
-  store ptr %t19, ptr %t4124
-  %t4125 = getelementptr ptr, ptr %t4112, i32 12
-  store ptr %t20, ptr %t4125
-  %t4126 = getelementptr ptr, ptr %t4112, i32 13
-  store ptr %t21, ptr %t4126
-  %t4127 = getelementptr [15 x i8], ptr @str17, i32 0, i32 0
-  %t4128 = alloca i32, i32 14
-  %t4129 = getelementptr i32, ptr %t4128, i32 0
-  store i32 0, ptr %t4129
-  %t4130 = getelementptr i32, ptr %t4128, i32 1
-  store i32 0, ptr %t4130
-  %t4131 = getelementptr i32, ptr %t4128, i32 2
+  %t4112 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t4112, i32 824, i32 7)
+  %t4113 = load i32, ptr %t57
+  %t4114 = alloca ptr, i32 14
+  %t4115 = getelementptr ptr, ptr %t4114, i32 0
+  store ptr %t58, ptr %t4115
+  %t4116 = getelementptr ptr, ptr %t4114, i32 1
+  store ptr %t59, ptr %t4116
+  %t4117 = getelementptr ptr, ptr %t4114, i32 2
+  store ptr %t60, ptr %t4117
+  %t4118 = getelementptr ptr, ptr %t4114, i32 3
+  store ptr %t61, ptr %t4118
+  %t4119 = getelementptr ptr, ptr %t4114, i32 4
+  store ptr %t62, ptr %t4119
+  %t4120 = getelementptr ptr, ptr %t4114, i32 5
+  store ptr %t63, ptr %t4120
+  %t4121 = getelementptr ptr, ptr %t4114, i32 6
+  store ptr %t5, ptr %t4121
+  %t4122 = getelementptr ptr, ptr %t4114, i32 7
+  store ptr %t6, ptr %t4122
+  %t4123 = getelementptr ptr, ptr %t4114, i32 8
+  store ptr %t12, ptr %t4123
+  %t4124 = getelementptr ptr, ptr %t4114, i32 9
+  store ptr %t13, ptr %t4124
+  %t4125 = getelementptr ptr, ptr %t4114, i32 10
+  store ptr %t18, ptr %t4125
+  %t4126 = getelementptr ptr, ptr %t4114, i32 11
+  store ptr %t19, ptr %t4126
+  %t4127 = getelementptr ptr, ptr %t4114, i32 12
+  store ptr %t20, ptr %t4127
+  %t4128 = getelementptr ptr, ptr %t4114, i32 13
+  store ptr %t21, ptr %t4128
+  %t4129 = getelementptr [15 x i8], ptr @str17, i32 0, i32 0
+  %t4130 = alloca i32, i32 14
+  %t4131 = getelementptr i32, ptr %t4130, i32 0
   store i32 0, ptr %t4131
-  %t4132 = getelementptr i32, ptr %t4128, i32 3
+  %t4132 = getelementptr i32, ptr %t4130, i32 1
   store i32 0, ptr %t4132
-  %t4133 = getelementptr i32, ptr %t4128, i32 4
+  %t4133 = getelementptr i32, ptr %t4130, i32 2
   store i32 0, ptr %t4133
-  %t4134 = getelementptr i32, ptr %t4128, i32 5
+  %t4134 = getelementptr i32, ptr %t4130, i32 3
   store i32 0, ptr %t4134
-  %t4135 = getelementptr i32, ptr %t4128, i32 6
+  %t4135 = getelementptr i32, ptr %t4130, i32 4
   store i32 0, ptr %t4135
-  %t4136 = getelementptr i32, ptr %t4128, i32 7
+  %t4136 = getelementptr i32, ptr %t4130, i32 5
   store i32 0, ptr %t4136
-  %t4137 = getelementptr i32, ptr %t4128, i32 8
+  %t4137 = getelementptr i32, ptr %t4130, i32 6
   store i32 0, ptr %t4137
-  %t4138 = getelementptr i32, ptr %t4128, i32 9
+  %t4138 = getelementptr i32, ptr %t4130, i32 7
   store i32 0, ptr %t4138
-  %t4139 = getelementptr i32, ptr %t4128, i32 10
+  %t4139 = getelementptr i32, ptr %t4130, i32 8
   store i32 0, ptr %t4139
-  %t4140 = getelementptr i32, ptr %t4128, i32 11
+  %t4140 = getelementptr i32, ptr %t4130, i32 9
   store i32 0, ptr %t4140
-  %t4141 = getelementptr i32, ptr %t4128, i32 12
+  %t4141 = getelementptr i32, ptr %t4130, i32 10
   store i32 0, ptr %t4141
-  %t4142 = getelementptr i32, ptr %t4128, i32 13
+  %t4142 = getelementptr i32, ptr %t4130, i32 11
   store i32 0, ptr %t4142
-  call i32 @col6forge_read_direct_typed(i32 %t4111, i32 03, ptr %t4112, ptr %t4127, ptr %t4128, i32 14)
+  %t4143 = getelementptr i32, ptr %t4130, i32 12
+  store i32 0, ptr %t4143
+  %t4144 = getelementptr i32, ptr %t4130, i32 13
+  store i32 0, ptr %t4144
+  call i32 @col6forge_read_direct_typed(i32 %t4113, i32 03, ptr %t4114, ptr %t4129, ptr %t4130, i32 14)
   call void @col6forge_clear_runtime_source_context()
   br label %bb409
 bb409:
-  %t4143 = load i32, ptr %t62
-  %t4144 = icmp eq i32 %t4143, 03
-  br i1 %t4144, label %if_then80, label %bb410
+  %t4145 = load i32, ptr %t62
+  %t4146 = icmp eq i32 %t4145, 03
+  br i1 %t4146, label %if_then80, label %bb410
 if_then80:
-  %t4145 = load i32, ptr %t66
-  %t4146 = mul i32 %t4145, 2
-  store i32 %t4146, ptr %t66
+  %t4147 = load i32, ptr %t66
+  %t4148 = mul i32 %t4147, 2
+  store i32 %t4148, ptr %t66
   br label %bb410
 bb410:
-  %t4147 = load i32, ptr %t19
-  %t4148 = trunc i32 %t4147 to i1
-  %t4149 = xor i1 %t4148, true
-  br i1 %t4149, label %if_then81, label %bb411
+  %t4149 = load i32, ptr %t19
+  %t4150 = trunc i32 %t4149 to i1
+  %t4151 = xor i1 %t4150, true
+  br i1 %t4151, label %if_then81, label %bb411
 if_then81:
-  %t4150 = load i32, ptr %t66
-  %t4151 = mul i32 %t4150, 3
-  store i32 %t4151, ptr %t66
+  %t4152 = load i32, ptr %t66
+  %t4153 = mul i32 %t4152, 3
+  store i32 %t4153, ptr %t66
   br label %bb411
 bb411:
-  %t4152 = load i32, ptr %t5
-  %t4153 = trunc i32 %t4152 to i1
-  br i1 %t4153, label %if_then82, label %L40200
+  %t4154 = load i32, ptr %t5
+  %t4155 = trunc i32 %t4154 to i1
+  br i1 %t4155, label %if_then82, label %L40200
 if_then82:
-  %t4154 = load i32, ptr %t66
-  %t4155 = mul i32 %t4154, 5
-  store i32 %t4155, ptr %t66
+  %t4156 = load i32, ptr %t66
+  %t4157 = mul i32 %t4156, 5
+  store i32 %t4157, ptr %t66
   br label %L40200
 L40200:
-  %t4156 = load i32, ptr %t66
-  %t4157 = sub i32 %t4156, 30
-  %t4158 = icmp slt i32 %t4157, 0
-  br i1 %t4158, label %L20200, label %arith_if_zero83
+  %t4158 = load i32, ptr %t66
+  %t4159 = sub i32 %t4158, 30
+  %t4160 = icmp slt i32 %t4159, 0
+  br i1 %t4160, label %L20200, label %arith_if_zero83
 arith_if_zero83:
-  %t4159 = icmp eq i32 %t4157, 0
-  br i1 %t4159, label %L10200, label %L20200
+  %t4161 = icmp eq i32 %t4159, 0
+  br i1 %t4161, label %L10200, label %L20200
 L30200:
-  %t4160 = load i32, ptr %t55
-  %t4161 = add i32 %t4160, 1
-  store i32 %t4161, ptr %t55
+  %t4162 = load i32, ptr %t55
+  %t4163 = add i32 %t4162, 1
+  store i32 %t4163, ptr %t55
   br label %bb414
 bb414:
-  %t4162 = load i32, ptr %t52
-  %t4163 = load i32, ptr %t64
-  %t4164 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t4165 = alloca i32, i32 1
-  %t4166 = getelementptr i32, ptr %t4165, i32 0
-  store i32 %t4163, ptr %t4166
-  %t4167 = alloca ptr, i32 1
-  %t4168 = getelementptr ptr, ptr %t4167, i32 0
-  store ptr %t4166, ptr %t4168
-  %t4169 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4162, ptr %t4164, ptr %t4167, ptr %t4169, i32 1, i32 0)
+  %t4164 = load i32, ptr %t52
+  %t4165 = load i32, ptr %t64
+  %t4166 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t4167 = alloca i32, i32 1
+  %t4168 = getelementptr i32, ptr %t4167, i32 0
+  store i32 %t4165, ptr %t4168
+  %t4169 = alloca ptr, i32 1
+  %t4170 = getelementptr ptr, ptr %t4169, i32 0
+  store ptr %t4168, ptr %t4170
+  %t4171 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4164, ptr %t4166, ptr %t4169, ptr %t4171, i32 1, i32 0)
   br label %bb415
 bb415:
-  %t4170 = load i32, ptr %t56
-  %t4171 = icmp slt i32 %t4170, 0
-  br i1 %t4171, label %L10200, label %arith_if_zero84
+  %t4172 = load i32, ptr %t56
+  %t4173 = icmp slt i32 %t4172, 0
+  br i1 %t4173, label %L10200, label %arith_if_zero84
 arith_if_zero84:
-  %t4172 = icmp eq i32 %t4170, 0
-  br i1 %t4172, label %L211, label %L20200
+  %t4174 = icmp eq i32 %t4172, 0
+  br i1 %t4174, label %L211, label %L20200
 L10200:
-  %t4173 = load i32, ptr %t53
-  %t4174 = add i32 %t4173, 1
-  store i32 %t4174, ptr %t53
+  %t4175 = load i32, ptr %t53
+  %t4176 = add i32 %t4175, 1
+  store i32 %t4176, ptr %t53
   br label %bb417
 bb417:
-  %t4175 = load i32, ptr %t52
-  %t4176 = load i32, ptr %t64
-  %t4177 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t4178 = alloca i32, i32 1
-  %t4179 = getelementptr i32, ptr %t4178, i32 0
-  store i32 %t4176, ptr %t4179
-  %t4180 = alloca ptr, i32 1
-  %t4181 = getelementptr ptr, ptr %t4180, i32 0
-  store ptr %t4179, ptr %t4181
-  %t4182 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4175, ptr %t4177, ptr %t4180, ptr %t4182, i32 1, i32 0)
+  %t4177 = load i32, ptr %t52
+  %t4178 = load i32, ptr %t64
+  %t4179 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t4180 = alloca i32, i32 1
+  %t4181 = getelementptr i32, ptr %t4180, i32 0
+  store i32 %t4178, ptr %t4181
+  %t4182 = alloca ptr, i32 1
+  %t4183 = getelementptr ptr, ptr %t4182, i32 0
+  store ptr %t4181, ptr %t4183
+  %t4184 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4177, ptr %t4179, ptr %t4182, ptr %t4184, i32 1, i32 0)
   br label %bb418
 bb418:
   br label %L211
 L20200:
-  %t4183 = load i32, ptr %t54
-  %t4184 = add i32 %t4183, 1
-  store i32 %t4184, ptr %t54
+  %t4185 = load i32, ptr %t54
+  %t4186 = add i32 %t4185, 1
+  store i32 %t4186, ptr %t54
   br label %bb420
 bb420:
-  %t4185 = load i32, ptr %t52
-  %t4186 = load i32, ptr %t64
-  %t4187 = load i32, ptr %t66
-  %t4188 = load i32, ptr %t65
-  %t4189 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t4190 = alloca i32, i32 3
-  %t4191 = getelementptr i32, ptr %t4190, i32 0
-  store i32 %t4186, ptr %t4191
-  %t4192 = getelementptr i32, ptr %t4190, i32 1
-  store i32 %t4187, ptr %t4192
-  %t4193 = getelementptr i32, ptr %t4190, i32 2
+  %t4187 = load i32, ptr %t52
+  %t4188 = load i32, ptr %t64
+  %t4189 = load i32, ptr %t66
+  %t4190 = load i32, ptr %t65
+  %t4191 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t4192 = alloca i32, i32 3
+  %t4193 = getelementptr i32, ptr %t4192, i32 0
   store i32 %t4188, ptr %t4193
-  %t4194 = alloca ptr, i32 3
-  %t4195 = getelementptr ptr, ptr %t4194, i32 0
-  store ptr %t4191, ptr %t4195
-  %t4196 = getelementptr ptr, ptr %t4194, i32 1
-  store ptr %t4192, ptr %t4196
-  %t4197 = getelementptr ptr, ptr %t4194, i32 2
+  %t4194 = getelementptr i32, ptr %t4192, i32 1
+  store i32 %t4189, ptr %t4194
+  %t4195 = getelementptr i32, ptr %t4192, i32 2
+  store i32 %t4190, ptr %t4195
+  %t4196 = alloca ptr, i32 3
+  %t4197 = getelementptr ptr, ptr %t4196, i32 0
   store ptr %t4193, ptr %t4197
-  %t4198 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4185, ptr %t4189, ptr %t4194, ptr %t4198, i32 3, i32 0)
+  %t4198 = getelementptr ptr, ptr %t4196, i32 1
+  store ptr %t4194, ptr %t4198
+  %t4199 = getelementptr ptr, ptr %t4196, i32 2
+  store ptr %t4195, ptr %t4199
+  %t4200 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4187, ptr %t4191, ptr %t4196, ptr %t4200, i32 3, i32 0)
   br label %L211
 L211:
   br label %bb422
 bb422:
   store i32 21, ptr %t64
-  %t4199 = load i32, ptr %t56
-  %t4200 = icmp slt i32 %t4199, 0
-  br i1 %t4200, label %L30210, label %arith_if_zero85
+  %t4201 = load i32, ptr %t56
+  %t4202 = icmp slt i32 %t4201, 0
+  br i1 %t4202, label %L30210, label %arith_if_zero85
 arith_if_zero85:
-  %t4201 = icmp eq i32 %t4199, 0
-  br i1 %t4201, label %L210, label %L30210
+  %t4203 = icmp eq i32 %t4201, 0
+  br i1 %t4203, label %L210, label %L30210
 L210:
   br label %bb425
 bb425:
-  %t4202 = sext i32 2 to i64
-  %t4203 = sub i64 %t4202, 1
-  %t4204 = mul i64 %t4203, 1
-  %t4205 = add i64 0, %t4204
-  %t4206 = getelementptr i32, ptr %t26, i64 %t4205
-  store i32 0, ptr %t4206
-  %t4207 = sext i32 8 to i64
-  %t4208 = sub i64 %t4207, 1
-  %t4209 = mul i64 %t4208, 1
-  %t4210 = add i64 0, %t4209
-  %t4211 = getelementptr i32, ptr %t26, i64 %t4210
-  store i32 0, ptr %t4211
+  %t4204 = sext i32 2 to i64
+  %t4205 = sub i64 %t4204, 1
+  %t4206 = mul i64 %t4205, 1
+  %t4207 = add i64 0, %t4206
+  %t4208 = getelementptr i32, ptr %t26, i64 %t4207
+  store i32 0, ptr %t4208
+  %t4209 = sext i32 8 to i64
+  %t4210 = sub i64 %t4209, 1
+  %t4211 = mul i64 %t4210, 1
+  %t4212 = add i64 0, %t4211
+  %t4213 = getelementptr i32, ptr %t26, i64 %t4212
+  store i32 0, ptr %t4213
   store i32 30, ptr %t65
   store i32 1, ptr %t66
-  %t4212 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t4212, i32 855, i32 7)
-  %t4213 = load i32, ptr %t57
-  %t4214 = sext i32 1 to i64
-  %t4215 = sub i64 %t4214, 1
-  %t4216 = mul i64 %t4215, 1
-  %t4217 = add i64 0, %t4216
-  %t4218 = getelementptr i32, ptr %t26, i64 %t4217
-  %t4219 = sext i32 2 to i64
-  %t4220 = sub i64 %t4219, 1
-  %t4221 = mul i64 %t4220, 1
-  %t4222 = add i64 0, %t4221
-  %t4223 = getelementptr i32, ptr %t26, i64 %t4222
-  %t4224 = sext i32 1 to i64
-  %t4225 = sub i64 %t4224, 1
-  %t4226 = mul i64 %t4225, 1
-  %t4227 = add i64 0, %t4226
-  %t4228 = sext i32 2 to i64
-  %t4229 = sub i64 %t4228, 1
+  %t4214 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t4214, i32 855, i32 7)
+  %t4215 = load i32, ptr %t57
+  %t4216 = sext i32 1 to i64
+  %t4217 = sub i64 %t4216, 1
+  %t4218 = mul i64 %t4217, 1
+  %t4219 = add i64 0, %t4218
+  %t4220 = getelementptr i32, ptr %t26, i64 %t4219
+  %t4221 = sext i32 2 to i64
+  %t4222 = sub i64 %t4221, 1
+  %t4223 = mul i64 %t4222, 1
+  %t4224 = add i64 0, %t4223
+  %t4225 = getelementptr i32, ptr %t26, i64 %t4224
+  %t4226 = sext i32 1 to i64
+  %t4227 = sub i64 %t4226, 1
+  %t4228 = mul i64 %t4227, 1
+  %t4229 = add i64 0, %t4228
   %t4230 = sext i32 2 to i64
-  %t4231 = mul i64 1, %t4230
-  %t4232 = mul i64 %t4229, %t4231
-  %t4233 = add i64 %t4227, %t4232
-  %t4234 = getelementptr i32, ptr %t27, i64 %t4233
-  %t4235 = sext i32 2 to i64
-  %t4236 = sub i64 %t4235, 1
-  %t4237 = mul i64 %t4236, 1
-  %t4238 = add i64 0, %t4237
-  %t4239 = sext i32 2 to i64
-  %t4240 = sub i64 %t4239, 1
+  %t4231 = sub i64 %t4230, 1
+  %t4232 = sext i32 2 to i64
+  %t4233 = mul i64 1, %t4232
+  %t4234 = mul i64 %t4231, %t4233
+  %t4235 = add i64 %t4229, %t4234
+  %t4236 = getelementptr i32, ptr %t27, i64 %t4235
+  %t4237 = sext i32 2 to i64
+  %t4238 = sub i64 %t4237, 1
+  %t4239 = mul i64 %t4238, 1
+  %t4240 = add i64 0, %t4239
   %t4241 = sext i32 2 to i64
-  %t4242 = mul i64 1, %t4241
-  %t4243 = mul i64 %t4240, %t4242
-  %t4244 = add i64 %t4238, %t4243
-  %t4245 = getelementptr i32, ptr %t27, i64 %t4244
-  %t4246 = sext i32 1 to i64
-  %t4247 = sub i64 %t4246, 1
-  %t4248 = mul i64 %t4247, 1
-  %t4249 = add i64 0, %t4248
-  %t4250 = sext i32 1 to i64
-  %t4251 = sub i64 %t4250, 1
-  %t4252 = sext i32 2 to i64
-  %t4253 = mul i64 1, %t4252
-  %t4254 = mul i64 %t4251, %t4253
-  %t4255 = add i64 %t4249, %t4254
-  %t4256 = sext i32 2 to i64
-  %t4257 = sub i64 %t4256, 1
+  %t4242 = sub i64 %t4241, 1
+  %t4243 = sext i32 2 to i64
+  %t4244 = mul i64 1, %t4243
+  %t4245 = mul i64 %t4242, %t4244
+  %t4246 = add i64 %t4240, %t4245
+  %t4247 = getelementptr i32, ptr %t27, i64 %t4246
+  %t4248 = sext i32 1 to i64
+  %t4249 = sub i64 %t4248, 1
+  %t4250 = mul i64 %t4249, 1
+  %t4251 = add i64 0, %t4250
+  %t4252 = sext i32 1 to i64
+  %t4253 = sub i64 %t4252, 1
+  %t4254 = sext i32 2 to i64
+  %t4255 = mul i64 1, %t4254
+  %t4256 = mul i64 %t4253, %t4255
+  %t4257 = add i64 %t4251, %t4256
   %t4258 = sext i32 2 to i64
-  %t4259 = mul i64 1, %t4258
+  %t4259 = sub i64 %t4258, 1
   %t4260 = sext i32 2 to i64
-  %t4261 = mul i64 %t4259, %t4260
-  %t4262 = mul i64 %t4257, %t4261
-  %t4263 = add i64 %t4255, %t4262
-  %t4264 = getelementptr i32, ptr %t28, i64 %t4263
-  %t4265 = sext i32 2 to i64
-  %t4266 = sub i64 %t4265, 1
-  %t4267 = mul i64 %t4266, 1
-  %t4268 = add i64 0, %t4267
-  %t4269 = sext i32 1 to i64
-  %t4270 = sub i64 %t4269, 1
-  %t4271 = sext i32 2 to i64
-  %t4272 = mul i64 1, %t4271
-  %t4273 = mul i64 %t4270, %t4272
-  %t4274 = add i64 %t4268, %t4273
-  %t4275 = sext i32 2 to i64
-  %t4276 = sub i64 %t4275, 1
+  %t4261 = mul i64 1, %t4260
+  %t4262 = sext i32 2 to i64
+  %t4263 = mul i64 %t4261, %t4262
+  %t4264 = mul i64 %t4259, %t4263
+  %t4265 = add i64 %t4257, %t4264
+  %t4266 = getelementptr i32, ptr %t28, i64 %t4265
+  %t4267 = sext i32 2 to i64
+  %t4268 = sub i64 %t4267, 1
+  %t4269 = mul i64 %t4268, 1
+  %t4270 = add i64 0, %t4269
+  %t4271 = sext i32 1 to i64
+  %t4272 = sub i64 %t4271, 1
+  %t4273 = sext i32 2 to i64
+  %t4274 = mul i64 1, %t4273
+  %t4275 = mul i64 %t4272, %t4274
+  %t4276 = add i64 %t4270, %t4275
   %t4277 = sext i32 2 to i64
-  %t4278 = mul i64 1, %t4277
+  %t4278 = sub i64 %t4277, 1
   %t4279 = sext i32 2 to i64
-  %t4280 = mul i64 %t4278, %t4279
-  %t4281 = mul i64 %t4276, %t4280
-  %t4282 = add i64 %t4274, %t4281
-  %t4283 = getelementptr i32, ptr %t28, i64 %t4282
-  %t4284 = sext i32 7 to i64
-  %t4285 = sub i64 %t4284, 1
-  %t4286 = mul i64 %t4285, 1
-  %t4287 = add i64 0, %t4286
-  %t4288 = getelementptr i32, ptr %t26, i64 %t4287
-  %t4289 = sext i32 8 to i64
-  %t4290 = sub i64 %t4289, 1
-  %t4291 = mul i64 %t4290, 1
-  %t4292 = add i64 0, %t4291
-  %t4293 = getelementptr i32, ptr %t26, i64 %t4292
-  %t4294 = alloca ptr, i32 14
-  %t4295 = getelementptr ptr, ptr %t4294, i32 0
-  store ptr %t58, ptr %t4295
-  %t4296 = getelementptr ptr, ptr %t4294, i32 1
-  store ptr %t59, ptr %t4296
-  %t4297 = getelementptr ptr, ptr %t4294, i32 2
-  store ptr %t60, ptr %t4297
-  %t4298 = getelementptr ptr, ptr %t4294, i32 3
-  store ptr %t61, ptr %t4298
-  %t4299 = getelementptr ptr, ptr %t4294, i32 4
-  store ptr %t62, ptr %t4299
-  %t4300 = getelementptr ptr, ptr %t4294, i32 5
-  store ptr %t63, ptr %t4300
-  %t4301 = getelementptr ptr, ptr %t4294, i32 6
-  store ptr %t4218, ptr %t4301
-  %t4302 = getelementptr ptr, ptr %t4294, i32 7
-  store ptr %t4223, ptr %t4302
-  %t4303 = getelementptr ptr, ptr %t4294, i32 8
-  store ptr %t4234, ptr %t4303
-  %t4304 = getelementptr ptr, ptr %t4294, i32 9
-  store ptr %t4245, ptr %t4304
-  %t4305 = getelementptr ptr, ptr %t4294, i32 10
-  store ptr %t4264, ptr %t4305
-  %t4306 = getelementptr ptr, ptr %t4294, i32 11
-  store ptr %t4283, ptr %t4306
-  %t4307 = getelementptr ptr, ptr %t4294, i32 12
-  store ptr %t4288, ptr %t4307
-  %t4308 = getelementptr ptr, ptr %t4294, i32 13
-  store ptr %t4293, ptr %t4308
-  %t4309 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
-  %t4310 = alloca i32, i32 14
-  %t4311 = getelementptr i32, ptr %t4310, i32 0
-  store i32 0, ptr %t4311
-  %t4312 = getelementptr i32, ptr %t4310, i32 1
-  store i32 0, ptr %t4312
-  %t4313 = getelementptr i32, ptr %t4310, i32 2
+  %t4280 = mul i64 1, %t4279
+  %t4281 = sext i32 2 to i64
+  %t4282 = mul i64 %t4280, %t4281
+  %t4283 = mul i64 %t4278, %t4282
+  %t4284 = add i64 %t4276, %t4283
+  %t4285 = getelementptr i32, ptr %t28, i64 %t4284
+  %t4286 = sext i32 7 to i64
+  %t4287 = sub i64 %t4286, 1
+  %t4288 = mul i64 %t4287, 1
+  %t4289 = add i64 0, %t4288
+  %t4290 = getelementptr i32, ptr %t26, i64 %t4289
+  %t4291 = sext i32 8 to i64
+  %t4292 = sub i64 %t4291, 1
+  %t4293 = mul i64 %t4292, 1
+  %t4294 = add i64 0, %t4293
+  %t4295 = getelementptr i32, ptr %t26, i64 %t4294
+  %t4296 = alloca ptr, i32 14
+  %t4297 = getelementptr ptr, ptr %t4296, i32 0
+  store ptr %t58, ptr %t4297
+  %t4298 = getelementptr ptr, ptr %t4296, i32 1
+  store ptr %t59, ptr %t4298
+  %t4299 = getelementptr ptr, ptr %t4296, i32 2
+  store ptr %t60, ptr %t4299
+  %t4300 = getelementptr ptr, ptr %t4296, i32 3
+  store ptr %t61, ptr %t4300
+  %t4301 = getelementptr ptr, ptr %t4296, i32 4
+  store ptr %t62, ptr %t4301
+  %t4302 = getelementptr ptr, ptr %t4296, i32 5
+  store ptr %t63, ptr %t4302
+  %t4303 = getelementptr ptr, ptr %t4296, i32 6
+  store ptr %t4220, ptr %t4303
+  %t4304 = getelementptr ptr, ptr %t4296, i32 7
+  store ptr %t4225, ptr %t4304
+  %t4305 = getelementptr ptr, ptr %t4296, i32 8
+  store ptr %t4236, ptr %t4305
+  %t4306 = getelementptr ptr, ptr %t4296, i32 9
+  store ptr %t4247, ptr %t4306
+  %t4307 = getelementptr ptr, ptr %t4296, i32 10
+  store ptr %t4266, ptr %t4307
+  %t4308 = getelementptr ptr, ptr %t4296, i32 11
+  store ptr %t4285, ptr %t4308
+  %t4309 = getelementptr ptr, ptr %t4296, i32 12
+  store ptr %t4290, ptr %t4309
+  %t4310 = getelementptr ptr, ptr %t4296, i32 13
+  store ptr %t4295, ptr %t4310
+  %t4311 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
+  %t4312 = alloca i32, i32 14
+  %t4313 = getelementptr i32, ptr %t4312, i32 0
   store i32 0, ptr %t4313
-  %t4314 = getelementptr i32, ptr %t4310, i32 3
+  %t4314 = getelementptr i32, ptr %t4312, i32 1
   store i32 0, ptr %t4314
-  %t4315 = getelementptr i32, ptr %t4310, i32 4
+  %t4315 = getelementptr i32, ptr %t4312, i32 2
   store i32 0, ptr %t4315
-  %t4316 = getelementptr i32, ptr %t4310, i32 5
+  %t4316 = getelementptr i32, ptr %t4312, i32 3
   store i32 0, ptr %t4316
-  %t4317 = getelementptr i32, ptr %t4310, i32 6
+  %t4317 = getelementptr i32, ptr %t4312, i32 4
   store i32 0, ptr %t4317
-  %t4318 = getelementptr i32, ptr %t4310, i32 7
+  %t4318 = getelementptr i32, ptr %t4312, i32 5
   store i32 0, ptr %t4318
-  %t4319 = getelementptr i32, ptr %t4310, i32 8
+  %t4319 = getelementptr i32, ptr %t4312, i32 6
   store i32 0, ptr %t4319
-  %t4320 = getelementptr i32, ptr %t4310, i32 9
+  %t4320 = getelementptr i32, ptr %t4312, i32 7
   store i32 0, ptr %t4320
-  %t4321 = getelementptr i32, ptr %t4310, i32 10
+  %t4321 = getelementptr i32, ptr %t4312, i32 8
   store i32 0, ptr %t4321
-  %t4322 = getelementptr i32, ptr %t4310, i32 11
+  %t4322 = getelementptr i32, ptr %t4312, i32 9
   store i32 0, ptr %t4322
-  %t4323 = getelementptr i32, ptr %t4310, i32 12
+  %t4323 = getelementptr i32, ptr %t4312, i32 10
   store i32 0, ptr %t4323
-  %t4324 = getelementptr i32, ptr %t4310, i32 13
+  %t4324 = getelementptr i32, ptr %t4312, i32 11
   store i32 0, ptr %t4324
-  call i32 @col6forge_read_direct_typed(i32 %t4213, i32 04, ptr %t4294, ptr %t4309, ptr %t4310, i32 14)
+  %t4325 = getelementptr i32, ptr %t4312, i32 12
+  store i32 0, ptr %t4325
+  %t4326 = getelementptr i32, ptr %t4312, i32 13
+  store i32 0, ptr %t4326
+  call i32 @col6forge_read_direct_typed(i32 %t4215, i32 04, ptr %t4296, ptr %t4311, ptr %t4312, i32 14)
   call void @col6forge_clear_runtime_source_context()
   br label %bb430
 bb430:
-  %t4325 = load i32, ptr %t62
-  %t4326 = icmp eq i32 %t4325, 04
-  br i1 %t4326, label %if_then86, label %bb431
+  %t4327 = load i32, ptr %t62
+  %t4328 = icmp eq i32 %t4327, 04
+  br i1 %t4328, label %if_then86, label %bb431
 if_then86:
-  %t4327 = load i32, ptr %t66
-  %t4328 = mul i32 %t4327, 2
-  store i32 %t4328, ptr %t66
+  %t4329 = load i32, ptr %t66
+  %t4330 = mul i32 %t4329, 2
+  store i32 %t4330, ptr %t66
   br label %bb431
 bb431:
-  %t4329 = sext i32 2 to i64
-  %t4330 = sub i64 %t4329, 1
-  %t4331 = mul i64 %t4330, 1
-  %t4332 = add i64 0, %t4331
-  %t4333 = getelementptr i32, ptr %t26, i64 %t4332
-  %t4334 = load i32, ptr %t4333
-  %t4335 = sub i32 0, 11
-  %t4336 = icmp eq i32 %t4334, %t4335
-  br i1 %t4336, label %if_then87, label %bb432
+  %t4331 = sext i32 2 to i64
+  %t4332 = sub i64 %t4331, 1
+  %t4333 = mul i64 %t4332, 1
+  %t4334 = add i64 0, %t4333
+  %t4335 = getelementptr i32, ptr %t26, i64 %t4334
+  %t4336 = load i32, ptr %t4335
+  %t4337 = sub i32 0, 11
+  %t4338 = icmp eq i32 %t4336, %t4337
+  br i1 %t4338, label %if_then87, label %bb432
 if_then87:
-  %t4337 = load i32, ptr %t66
-  %t4338 = mul i32 %t4337, 3
-  store i32 %t4338, ptr %t66
+  %t4339 = load i32, ptr %t66
+  %t4340 = mul i32 %t4339, 3
+  store i32 %t4340, ptr %t66
   br label %bb432
 bb432:
-  %t4339 = sext i32 8 to i64
-  %t4340 = sub i64 %t4339, 1
-  %t4341 = mul i64 %t4340, 1
-  %t4342 = add i64 0, %t4341
-  %t4343 = getelementptr i32, ptr %t26, i64 %t4342
-  %t4344 = load i32, ptr %t4343
-  %t4345 = icmp eq i32 %t4344, 32767
-  br i1 %t4345, label %if_then88, label %L40210
+  %t4341 = sext i32 8 to i64
+  %t4342 = sub i64 %t4341, 1
+  %t4343 = mul i64 %t4342, 1
+  %t4344 = add i64 0, %t4343
+  %t4345 = getelementptr i32, ptr %t26, i64 %t4344
+  %t4346 = load i32, ptr %t4345
+  %t4347 = icmp eq i32 %t4346, 32767
+  br i1 %t4347, label %if_then88, label %L40210
 if_then88:
-  %t4346 = load i32, ptr %t66
-  %t4347 = mul i32 %t4346, 5
-  store i32 %t4347, ptr %t66
+  %t4348 = load i32, ptr %t66
+  %t4349 = mul i32 %t4348, 5
+  store i32 %t4349, ptr %t66
   br label %L40210
 L40210:
-  %t4348 = load i32, ptr %t66
-  %t4349 = sub i32 %t4348, 30
-  %t4350 = icmp slt i32 %t4349, 0
-  br i1 %t4350, label %L20210, label %arith_if_zero89
+  %t4350 = load i32, ptr %t66
+  %t4351 = sub i32 %t4350, 30
+  %t4352 = icmp slt i32 %t4351, 0
+  br i1 %t4352, label %L20210, label %arith_if_zero89
 arith_if_zero89:
-  %t4351 = icmp eq i32 %t4349, 0
-  br i1 %t4351, label %L10210, label %L20210
+  %t4353 = icmp eq i32 %t4351, 0
+  br i1 %t4353, label %L10210, label %L20210
 L30210:
-  %t4352 = load i32, ptr %t55
-  %t4353 = add i32 %t4352, 1
-  store i32 %t4353, ptr %t55
+  %t4354 = load i32, ptr %t55
+  %t4355 = add i32 %t4354, 1
+  store i32 %t4355, ptr %t55
   br label %bb435
 bb435:
-  %t4354 = load i32, ptr %t52
-  %t4355 = load i32, ptr %t64
-  %t4356 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t4357 = alloca i32, i32 1
-  %t4358 = getelementptr i32, ptr %t4357, i32 0
-  store i32 %t4355, ptr %t4358
-  %t4359 = alloca ptr, i32 1
-  %t4360 = getelementptr ptr, ptr %t4359, i32 0
-  store ptr %t4358, ptr %t4360
-  %t4361 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4354, ptr %t4356, ptr %t4359, ptr %t4361, i32 1, i32 0)
+  %t4356 = load i32, ptr %t52
+  %t4357 = load i32, ptr %t64
+  %t4358 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t4359 = alloca i32, i32 1
+  %t4360 = getelementptr i32, ptr %t4359, i32 0
+  store i32 %t4357, ptr %t4360
+  %t4361 = alloca ptr, i32 1
+  %t4362 = getelementptr ptr, ptr %t4361, i32 0
+  store ptr %t4360, ptr %t4362
+  %t4363 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4356, ptr %t4358, ptr %t4361, ptr %t4363, i32 1, i32 0)
   br label %bb436
 bb436:
-  %t4362 = load i32, ptr %t56
-  %t4363 = icmp slt i32 %t4362, 0
-  br i1 %t4363, label %L10210, label %arith_if_zero90
+  %t4364 = load i32, ptr %t56
+  %t4365 = icmp slt i32 %t4364, 0
+  br i1 %t4365, label %L10210, label %arith_if_zero90
 arith_if_zero90:
-  %t4364 = icmp eq i32 %t4362, 0
-  br i1 %t4364, label %L221, label %L20210
+  %t4366 = icmp eq i32 %t4364, 0
+  br i1 %t4366, label %L221, label %L20210
 L10210:
-  %t4365 = load i32, ptr %t53
-  %t4366 = add i32 %t4365, 1
-  store i32 %t4366, ptr %t53
+  %t4367 = load i32, ptr %t53
+  %t4368 = add i32 %t4367, 1
+  store i32 %t4368, ptr %t53
   br label %bb438
 bb438:
-  %t4367 = load i32, ptr %t52
-  %t4368 = load i32, ptr %t64
-  %t4369 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t4370 = alloca i32, i32 1
-  %t4371 = getelementptr i32, ptr %t4370, i32 0
-  store i32 %t4368, ptr %t4371
-  %t4372 = alloca ptr, i32 1
-  %t4373 = getelementptr ptr, ptr %t4372, i32 0
-  store ptr %t4371, ptr %t4373
-  %t4374 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4367, ptr %t4369, ptr %t4372, ptr %t4374, i32 1, i32 0)
+  %t4369 = load i32, ptr %t52
+  %t4370 = load i32, ptr %t64
+  %t4371 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t4372 = alloca i32, i32 1
+  %t4373 = getelementptr i32, ptr %t4372, i32 0
+  store i32 %t4370, ptr %t4373
+  %t4374 = alloca ptr, i32 1
+  %t4375 = getelementptr ptr, ptr %t4374, i32 0
+  store ptr %t4373, ptr %t4375
+  %t4376 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4369, ptr %t4371, ptr %t4374, ptr %t4376, i32 1, i32 0)
   br label %bb439
 bb439:
   br label %L221
 L20210:
-  %t4375 = load i32, ptr %t54
-  %t4376 = add i32 %t4375, 1
-  store i32 %t4376, ptr %t54
+  %t4377 = load i32, ptr %t54
+  %t4378 = add i32 %t4377, 1
+  store i32 %t4378, ptr %t54
   br label %bb441
 bb441:
-  %t4377 = load i32, ptr %t52
-  %t4378 = load i32, ptr %t64
-  %t4379 = load i32, ptr %t66
-  %t4380 = load i32, ptr %t65
-  %t4381 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t4382 = alloca i32, i32 3
-  %t4383 = getelementptr i32, ptr %t4382, i32 0
-  store i32 %t4378, ptr %t4383
-  %t4384 = getelementptr i32, ptr %t4382, i32 1
-  store i32 %t4379, ptr %t4384
-  %t4385 = getelementptr i32, ptr %t4382, i32 2
+  %t4379 = load i32, ptr %t52
+  %t4380 = load i32, ptr %t64
+  %t4381 = load i32, ptr %t66
+  %t4382 = load i32, ptr %t65
+  %t4383 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t4384 = alloca i32, i32 3
+  %t4385 = getelementptr i32, ptr %t4384, i32 0
   store i32 %t4380, ptr %t4385
-  %t4386 = alloca ptr, i32 3
-  %t4387 = getelementptr ptr, ptr %t4386, i32 0
-  store ptr %t4383, ptr %t4387
-  %t4388 = getelementptr ptr, ptr %t4386, i32 1
-  store ptr %t4384, ptr %t4388
-  %t4389 = getelementptr ptr, ptr %t4386, i32 2
+  %t4386 = getelementptr i32, ptr %t4384, i32 1
+  store i32 %t4381, ptr %t4386
+  %t4387 = getelementptr i32, ptr %t4384, i32 2
+  store i32 %t4382, ptr %t4387
+  %t4388 = alloca ptr, i32 3
+  %t4389 = getelementptr ptr, ptr %t4388, i32 0
   store ptr %t4385, ptr %t4389
-  %t4390 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4377, ptr %t4381, ptr %t4386, ptr %t4390, i32 3, i32 0)
+  %t4390 = getelementptr ptr, ptr %t4388, i32 1
+  store ptr %t4386, ptr %t4390
+  %t4391 = getelementptr ptr, ptr %t4388, i32 2
+  store ptr %t4387, ptr %t4391
+  %t4392 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4379, ptr %t4383, ptr %t4388, ptr %t4392, i32 3, i32 0)
   br label %L221
 L221:
   br label %bb443
 bb443:
   store i32 22, ptr %t64
-  %t4391 = load i32, ptr %t56
-  %t4392 = icmp slt i32 %t4391, 0
-  br i1 %t4392, label %L30220, label %arith_if_zero91
+  %t4393 = load i32, ptr %t56
+  %t4394 = icmp slt i32 %t4393, 0
+  br i1 %t4394, label %L30220, label %arith_if_zero91
 arith_if_zero91:
-  %t4393 = icmp eq i32 %t4391, 0
-  br i1 %t4393, label %L220, label %L30220
+  %t4395 = icmp eq i32 %t4393, 0
+  br i1 %t4395, label %L220, label %L30220
 L220:
   br label %bb446
 bb446:
-  %t4394 = sext i32 2 to i64
-  %t4395 = sub i64 %t4394, 1
-  %t4396 = mul i64 %t4395, 1
-  %t4397 = add i64 0, %t4396
-  %t4398 = sext i32 2 to i64
-  %t4399 = sub i64 %t4398, 1
+  %t4396 = sext i32 2 to i64
+  %t4397 = sub i64 %t4396, 1
+  %t4398 = mul i64 %t4397, 1
+  %t4399 = add i64 0, %t4398
   %t4400 = sext i32 2 to i64
-  %t4401 = mul i64 1, %t4400
-  %t4402 = mul i64 %t4399, %t4401
-  %t4403 = add i64 %t4397, %t4402
-  %t4404 = getelementptr float, ptr %t33, i64 %t4403
-  store float 0.0, ptr %t4404
-  %t4405 = sext i32 1 to i64
-  %t4406 = sub i64 %t4405, 1
-  %t4407 = mul i64 %t4406, 1
-  %t4408 = add i64 0, %t4407
-  %t4409 = sext i32 1 to i64
-  %t4410 = sub i64 %t4409, 1
-  %t4411 = sext i32 2 to i64
-  %t4412 = mul i64 1, %t4411
-  %t4413 = mul i64 %t4410, %t4412
-  %t4414 = add i64 %t4408, %t4413
-  %t4415 = sext i32 2 to i64
-  %t4416 = sub i64 %t4415, 1
+  %t4401 = sub i64 %t4400, 1
+  %t4402 = sext i32 2 to i64
+  %t4403 = mul i64 1, %t4402
+  %t4404 = mul i64 %t4401, %t4403
+  %t4405 = add i64 %t4399, %t4404
+  %t4406 = getelementptr float, ptr %t33, i64 %t4405
+  store float 0.0, ptr %t4406
+  %t4407 = sext i32 1 to i64
+  %t4408 = sub i64 %t4407, 1
+  %t4409 = mul i64 %t4408, 1
+  %t4410 = add i64 0, %t4409
+  %t4411 = sext i32 1 to i64
+  %t4412 = sub i64 %t4411, 1
+  %t4413 = sext i32 2 to i64
+  %t4414 = mul i64 1, %t4413
+  %t4415 = mul i64 %t4412, %t4414
+  %t4416 = add i64 %t4410, %t4415
   %t4417 = sext i32 2 to i64
-  %t4418 = mul i64 1, %t4417
+  %t4418 = sub i64 %t4417, 1
   %t4419 = sext i32 2 to i64
-  %t4420 = mul i64 %t4418, %t4419
-  %t4421 = mul i64 %t4416, %t4420
-  %t4422 = add i64 %t4414, %t4421
-  %t4423 = getelementptr float, ptr %t34, i64 %t4422
-  store float 0.0, ptr %t4423
+  %t4420 = mul i64 1, %t4419
+  %t4421 = sext i32 2 to i64
+  %t4422 = mul i64 %t4420, %t4421
+  %t4423 = mul i64 %t4418, %t4422
+  %t4424 = add i64 %t4416, %t4423
+  %t4425 = getelementptr float, ptr %t34, i64 %t4424
+  store float 0.0, ptr %t4425
   store i32 30, ptr %t65
   store i32 1, ptr %t66
-  %t4424 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t4424, i32 891, i32 7)
-  %t4425 = load i32, ptr %t57
-  %t4426 = sext i32 1 to i64
-  %t4427 = sub i64 %t4426, 1
-  %t4428 = mul i64 %t4427, 1
-  %t4429 = add i64 0, %t4428
-  %t4430 = getelementptr float, ptr %t32, i64 %t4429
-  %t4431 = sext i32 2 to i64
-  %t4432 = sub i64 %t4431, 1
-  %t4433 = mul i64 %t4432, 1
-  %t4434 = add i64 0, %t4433
-  %t4435 = getelementptr float, ptr %t32, i64 %t4434
-  %t4436 = sext i32 1 to i64
-  %t4437 = sub i64 %t4436, 1
-  %t4438 = mul i64 %t4437, 1
-  %t4439 = add i64 0, %t4438
-  %t4440 = sext i32 2 to i64
-  %t4441 = sub i64 %t4440, 1
+  %t4426 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t4426, i32 891, i32 7)
+  %t4427 = load i32, ptr %t57
+  %t4428 = sext i32 1 to i64
+  %t4429 = sub i64 %t4428, 1
+  %t4430 = mul i64 %t4429, 1
+  %t4431 = add i64 0, %t4430
+  %t4432 = getelementptr float, ptr %t32, i64 %t4431
+  %t4433 = sext i32 2 to i64
+  %t4434 = sub i64 %t4433, 1
+  %t4435 = mul i64 %t4434, 1
+  %t4436 = add i64 0, %t4435
+  %t4437 = getelementptr float, ptr %t32, i64 %t4436
+  %t4438 = sext i32 1 to i64
+  %t4439 = sub i64 %t4438, 1
+  %t4440 = mul i64 %t4439, 1
+  %t4441 = add i64 0, %t4440
   %t4442 = sext i32 2 to i64
-  %t4443 = mul i64 1, %t4442
-  %t4444 = mul i64 %t4441, %t4443
-  %t4445 = add i64 %t4439, %t4444
-  %t4446 = getelementptr float, ptr %t33, i64 %t4445
-  %t4447 = sext i32 2 to i64
-  %t4448 = sub i64 %t4447, 1
-  %t4449 = mul i64 %t4448, 1
-  %t4450 = add i64 0, %t4449
-  %t4451 = sext i32 2 to i64
-  %t4452 = sub i64 %t4451, 1
+  %t4443 = sub i64 %t4442, 1
+  %t4444 = sext i32 2 to i64
+  %t4445 = mul i64 1, %t4444
+  %t4446 = mul i64 %t4443, %t4445
+  %t4447 = add i64 %t4441, %t4446
+  %t4448 = getelementptr float, ptr %t33, i64 %t4447
+  %t4449 = sext i32 2 to i64
+  %t4450 = sub i64 %t4449, 1
+  %t4451 = mul i64 %t4450, 1
+  %t4452 = add i64 0, %t4451
   %t4453 = sext i32 2 to i64
-  %t4454 = mul i64 1, %t4453
-  %t4455 = mul i64 %t4452, %t4454
-  %t4456 = add i64 %t4450, %t4455
-  %t4457 = getelementptr float, ptr %t33, i64 %t4456
-  %t4458 = sext i32 1 to i64
-  %t4459 = sub i64 %t4458, 1
-  %t4460 = mul i64 %t4459, 1
-  %t4461 = add i64 0, %t4460
-  %t4462 = sext i32 1 to i64
-  %t4463 = sub i64 %t4462, 1
-  %t4464 = sext i32 2 to i64
-  %t4465 = mul i64 1, %t4464
-  %t4466 = mul i64 %t4463, %t4465
-  %t4467 = add i64 %t4461, %t4466
-  %t4468 = sext i32 2 to i64
-  %t4469 = sub i64 %t4468, 1
+  %t4454 = sub i64 %t4453, 1
+  %t4455 = sext i32 2 to i64
+  %t4456 = mul i64 1, %t4455
+  %t4457 = mul i64 %t4454, %t4456
+  %t4458 = add i64 %t4452, %t4457
+  %t4459 = getelementptr float, ptr %t33, i64 %t4458
+  %t4460 = sext i32 1 to i64
+  %t4461 = sub i64 %t4460, 1
+  %t4462 = mul i64 %t4461, 1
+  %t4463 = add i64 0, %t4462
+  %t4464 = sext i32 1 to i64
+  %t4465 = sub i64 %t4464, 1
+  %t4466 = sext i32 2 to i64
+  %t4467 = mul i64 1, %t4466
+  %t4468 = mul i64 %t4465, %t4467
+  %t4469 = add i64 %t4463, %t4468
   %t4470 = sext i32 2 to i64
-  %t4471 = mul i64 1, %t4470
+  %t4471 = sub i64 %t4470, 1
   %t4472 = sext i32 2 to i64
-  %t4473 = mul i64 %t4471, %t4472
-  %t4474 = mul i64 %t4469, %t4473
-  %t4475 = add i64 %t4467, %t4474
-  %t4476 = getelementptr float, ptr %t34, i64 %t4475
-  %t4477 = sext i32 2 to i64
-  %t4478 = sub i64 %t4477, 1
-  %t4479 = mul i64 %t4478, 1
-  %t4480 = add i64 0, %t4479
-  %t4481 = sext i32 1 to i64
-  %t4482 = sub i64 %t4481, 1
-  %t4483 = sext i32 2 to i64
-  %t4484 = mul i64 1, %t4483
-  %t4485 = mul i64 %t4482, %t4484
-  %t4486 = add i64 %t4480, %t4485
-  %t4487 = sext i32 2 to i64
-  %t4488 = sub i64 %t4487, 1
+  %t4473 = mul i64 1, %t4472
+  %t4474 = sext i32 2 to i64
+  %t4475 = mul i64 %t4473, %t4474
+  %t4476 = mul i64 %t4471, %t4475
+  %t4477 = add i64 %t4469, %t4476
+  %t4478 = getelementptr float, ptr %t34, i64 %t4477
+  %t4479 = sext i32 2 to i64
+  %t4480 = sub i64 %t4479, 1
+  %t4481 = mul i64 %t4480, 1
+  %t4482 = add i64 0, %t4481
+  %t4483 = sext i32 1 to i64
+  %t4484 = sub i64 %t4483, 1
+  %t4485 = sext i32 2 to i64
+  %t4486 = mul i64 1, %t4485
+  %t4487 = mul i64 %t4484, %t4486
+  %t4488 = add i64 %t4482, %t4487
   %t4489 = sext i32 2 to i64
-  %t4490 = mul i64 1, %t4489
+  %t4490 = sub i64 %t4489, 1
   %t4491 = sext i32 2 to i64
-  %t4492 = mul i64 %t4490, %t4491
-  %t4493 = mul i64 %t4488, %t4492
-  %t4494 = add i64 %t4486, %t4493
-  %t4495 = getelementptr float, ptr %t34, i64 %t4494
-  %t4496 = sext i32 7 to i64
-  %t4497 = sub i64 %t4496, 1
-  %t4498 = mul i64 %t4497, 1
-  %t4499 = add i64 0, %t4498
-  %t4500 = getelementptr float, ptr %t32, i64 %t4499
-  %t4501 = sext i32 8 to i64
-  %t4502 = sub i64 %t4501, 1
-  %t4503 = mul i64 %t4502, 1
-  %t4504 = add i64 0, %t4503
-  %t4505 = getelementptr float, ptr %t32, i64 %t4504
-  %t4506 = alloca ptr, i32 14
-  %t4507 = getelementptr ptr, ptr %t4506, i32 0
-  store ptr %t58, ptr %t4507
-  %t4508 = getelementptr ptr, ptr %t4506, i32 1
-  store ptr %t59, ptr %t4508
-  %t4509 = getelementptr ptr, ptr %t4506, i32 2
-  store ptr %t60, ptr %t4509
-  %t4510 = getelementptr ptr, ptr %t4506, i32 3
-  store ptr %t61, ptr %t4510
-  %t4511 = getelementptr ptr, ptr %t4506, i32 4
-  store ptr %t62, ptr %t4511
-  %t4512 = getelementptr ptr, ptr %t4506, i32 5
-  store ptr %t63, ptr %t4512
-  %t4513 = getelementptr ptr, ptr %t4506, i32 6
-  store ptr %t4430, ptr %t4513
-  %t4514 = getelementptr ptr, ptr %t4506, i32 7
-  store ptr %t4435, ptr %t4514
-  %t4515 = getelementptr ptr, ptr %t4506, i32 8
-  store ptr %t4446, ptr %t4515
-  %t4516 = getelementptr ptr, ptr %t4506, i32 9
-  store ptr %t4457, ptr %t4516
-  %t4517 = getelementptr ptr, ptr %t4506, i32 10
-  store ptr %t4476, ptr %t4517
-  %t4518 = getelementptr ptr, ptr %t4506, i32 11
-  store ptr %t4495, ptr %t4518
-  %t4519 = getelementptr ptr, ptr %t4506, i32 12
-  store ptr %t4500, ptr %t4519
-  %t4520 = getelementptr ptr, ptr %t4506, i32 13
-  store ptr %t4505, ptr %t4520
-  %t4521 = getelementptr [15 x i8], ptr @str16, i32 0, i32 0
-  %t4522 = alloca i32, i32 14
-  %t4523 = getelementptr i32, ptr %t4522, i32 0
-  store i32 0, ptr %t4523
-  %t4524 = getelementptr i32, ptr %t4522, i32 1
-  store i32 0, ptr %t4524
-  %t4525 = getelementptr i32, ptr %t4522, i32 2
+  %t4492 = mul i64 1, %t4491
+  %t4493 = sext i32 2 to i64
+  %t4494 = mul i64 %t4492, %t4493
+  %t4495 = mul i64 %t4490, %t4494
+  %t4496 = add i64 %t4488, %t4495
+  %t4497 = getelementptr float, ptr %t34, i64 %t4496
+  %t4498 = sext i32 7 to i64
+  %t4499 = sub i64 %t4498, 1
+  %t4500 = mul i64 %t4499, 1
+  %t4501 = add i64 0, %t4500
+  %t4502 = getelementptr float, ptr %t32, i64 %t4501
+  %t4503 = sext i32 8 to i64
+  %t4504 = sub i64 %t4503, 1
+  %t4505 = mul i64 %t4504, 1
+  %t4506 = add i64 0, %t4505
+  %t4507 = getelementptr float, ptr %t32, i64 %t4506
+  %t4508 = alloca ptr, i32 14
+  %t4509 = getelementptr ptr, ptr %t4508, i32 0
+  store ptr %t58, ptr %t4509
+  %t4510 = getelementptr ptr, ptr %t4508, i32 1
+  store ptr %t59, ptr %t4510
+  %t4511 = getelementptr ptr, ptr %t4508, i32 2
+  store ptr %t60, ptr %t4511
+  %t4512 = getelementptr ptr, ptr %t4508, i32 3
+  store ptr %t61, ptr %t4512
+  %t4513 = getelementptr ptr, ptr %t4508, i32 4
+  store ptr %t62, ptr %t4513
+  %t4514 = getelementptr ptr, ptr %t4508, i32 5
+  store ptr %t63, ptr %t4514
+  %t4515 = getelementptr ptr, ptr %t4508, i32 6
+  store ptr %t4432, ptr %t4515
+  %t4516 = getelementptr ptr, ptr %t4508, i32 7
+  store ptr %t4437, ptr %t4516
+  %t4517 = getelementptr ptr, ptr %t4508, i32 8
+  store ptr %t4448, ptr %t4517
+  %t4518 = getelementptr ptr, ptr %t4508, i32 9
+  store ptr %t4459, ptr %t4518
+  %t4519 = getelementptr ptr, ptr %t4508, i32 10
+  store ptr %t4478, ptr %t4519
+  %t4520 = getelementptr ptr, ptr %t4508, i32 11
+  store ptr %t4497, ptr %t4520
+  %t4521 = getelementptr ptr, ptr %t4508, i32 12
+  store ptr %t4502, ptr %t4521
+  %t4522 = getelementptr ptr, ptr %t4508, i32 13
+  store ptr %t4507, ptr %t4522
+  %t4523 = getelementptr [15 x i8], ptr @str16, i32 0, i32 0
+  %t4524 = alloca i32, i32 14
+  %t4525 = getelementptr i32, ptr %t4524, i32 0
   store i32 0, ptr %t4525
-  %t4526 = getelementptr i32, ptr %t4522, i32 3
+  %t4526 = getelementptr i32, ptr %t4524, i32 1
   store i32 0, ptr %t4526
-  %t4527 = getelementptr i32, ptr %t4522, i32 4
+  %t4527 = getelementptr i32, ptr %t4524, i32 2
   store i32 0, ptr %t4527
-  %t4528 = getelementptr i32, ptr %t4522, i32 5
+  %t4528 = getelementptr i32, ptr %t4524, i32 3
   store i32 0, ptr %t4528
-  %t4529 = getelementptr i32, ptr %t4522, i32 6
+  %t4529 = getelementptr i32, ptr %t4524, i32 4
   store i32 0, ptr %t4529
-  %t4530 = getelementptr i32, ptr %t4522, i32 7
+  %t4530 = getelementptr i32, ptr %t4524, i32 5
   store i32 0, ptr %t4530
-  %t4531 = getelementptr i32, ptr %t4522, i32 8
+  %t4531 = getelementptr i32, ptr %t4524, i32 6
   store i32 0, ptr %t4531
-  %t4532 = getelementptr i32, ptr %t4522, i32 9
+  %t4532 = getelementptr i32, ptr %t4524, i32 7
   store i32 0, ptr %t4532
-  %t4533 = getelementptr i32, ptr %t4522, i32 10
+  %t4533 = getelementptr i32, ptr %t4524, i32 8
   store i32 0, ptr %t4533
-  %t4534 = getelementptr i32, ptr %t4522, i32 11
+  %t4534 = getelementptr i32, ptr %t4524, i32 9
   store i32 0, ptr %t4534
-  %t4535 = getelementptr i32, ptr %t4522, i32 12
+  %t4535 = getelementptr i32, ptr %t4524, i32 10
   store i32 0, ptr %t4535
-  %t4536 = getelementptr i32, ptr %t4522, i32 13
+  %t4536 = getelementptr i32, ptr %t4524, i32 11
   store i32 0, ptr %t4536
-  call i32 @col6forge_read_direct_typed(i32 %t4425, i32 05, ptr %t4506, ptr %t4521, ptr %t4522, i32 14)
+  %t4537 = getelementptr i32, ptr %t4524, i32 12
+  store i32 0, ptr %t4537
+  %t4538 = getelementptr i32, ptr %t4524, i32 13
+  store i32 0, ptr %t4538
+  call i32 @col6forge_read_direct_typed(i32 %t4427, i32 05, ptr %t4508, ptr %t4523, ptr %t4524, i32 14)
   call void @col6forge_clear_runtime_source_context()
   br label %bb451
 bb451:
-  %t4537 = load i32, ptr %t62
-  %t4538 = icmp eq i32 %t4537, 05
-  br i1 %t4538, label %if_then92, label %bb452
+  %t4539 = load i32, ptr %t62
+  %t4540 = icmp eq i32 %t4539, 05
+  br i1 %t4540, label %if_then92, label %bb452
 if_then92:
-  %t4539 = load i32, ptr %t66
-  %t4540 = mul i32 %t4539, 2
-  store i32 %t4540, ptr %t66
+  %t4541 = load i32, ptr %t66
+  %t4542 = mul i32 %t4541, 2
+  store i32 %t4542, ptr %t66
   br label %bb452
 bb452:
-  %t4541 = sext i32 2 to i64
-  %t4542 = sub i64 %t4541, 1
-  %t4543 = mul i64 %t4542, 1
-  %t4544 = add i64 0, %t4543
-  %t4545 = sext i32 2 to i64
-  %t4546 = sub i64 %t4545, 1
+  %t4543 = sext i32 2 to i64
+  %t4544 = sub i64 %t4543, 1
+  %t4545 = mul i64 %t4544, 1
+  %t4546 = add i64 0, %t4545
   %t4547 = sext i32 2 to i64
-  %t4548 = mul i64 1, %t4547
-  %t4549 = mul i64 %t4546, %t4548
-  %t4550 = add i64 %t4544, %t4549
-  %t4551 = getelementptr float, ptr %t33, i64 %t4550
-  %t4552 = load float, ptr %t4551
-  %t4553 = fsub float 0.0, 7.769999980926514e0
-  %t4554 = fcmp oeq float %t4552, %t4553
-  br i1 %t4554, label %if_then93, label %bb453
+  %t4548 = sub i64 %t4547, 1
+  %t4549 = sext i32 2 to i64
+  %t4550 = mul i64 1, %t4549
+  %t4551 = mul i64 %t4548, %t4550
+  %t4552 = add i64 %t4546, %t4551
+  %t4553 = getelementptr float, ptr %t33, i64 %t4552
+  %t4554 = load float, ptr %t4553
+  %t4555 = fsub float 0.0, 7.769999980926514e0
+  %t4556 = fcmp oeq float %t4554, %t4555
+  br i1 %t4556, label %if_then93, label %bb453
 if_then93:
-  %t4555 = load i32, ptr %t66
-  %t4556 = mul i32 %t4555, 3
-  store i32 %t4556, ptr %t66
+  %t4557 = load i32, ptr %t66
+  %t4558 = mul i32 %t4557, 3
+  store i32 %t4558, ptr %t66
   br label %bb453
 bb453:
-  %t4557 = sext i32 1 to i64
-  %t4558 = sub i64 %t4557, 1
-  %t4559 = mul i64 %t4558, 1
-  %t4560 = add i64 0, %t4559
-  %t4561 = sext i32 1 to i64
-  %t4562 = sub i64 %t4561, 1
-  %t4563 = sext i32 2 to i64
-  %t4564 = mul i64 1, %t4563
-  %t4565 = mul i64 %t4562, %t4564
-  %t4566 = add i64 %t4560, %t4565
-  %t4567 = sext i32 2 to i64
-  %t4568 = sub i64 %t4567, 1
+  %t4559 = sext i32 1 to i64
+  %t4560 = sub i64 %t4559, 1
+  %t4561 = mul i64 %t4560, 1
+  %t4562 = add i64 0, %t4561
+  %t4563 = sext i32 1 to i64
+  %t4564 = sub i64 %t4563, 1
+  %t4565 = sext i32 2 to i64
+  %t4566 = mul i64 1, %t4565
+  %t4567 = mul i64 %t4564, %t4566
+  %t4568 = add i64 %t4562, %t4567
   %t4569 = sext i32 2 to i64
-  %t4570 = mul i64 1, %t4569
+  %t4570 = sub i64 %t4569, 1
   %t4571 = sext i32 2 to i64
-  %t4572 = mul i64 %t4570, %t4571
-  %t4573 = mul i64 %t4568, %t4572
-  %t4574 = add i64 %t4566, %t4573
-  %t4575 = getelementptr float, ptr %t34, i64 %t4574
-  %t4576 = load float, ptr %t4575
-  %t4577 = fcmp oeq float %t4576, 5.120000243186951e-1
-  br i1 %t4577, label %if_then94, label %L40220
+  %t4572 = mul i64 1, %t4571
+  %t4573 = sext i32 2 to i64
+  %t4574 = mul i64 %t4572, %t4573
+  %t4575 = mul i64 %t4570, %t4574
+  %t4576 = add i64 %t4568, %t4575
+  %t4577 = getelementptr float, ptr %t34, i64 %t4576
+  %t4578 = load float, ptr %t4577
+  %t4579 = fcmp oeq float %t4578, 5.120000243186951e-1
+  br i1 %t4579, label %if_then94, label %L40220
 if_then94:
-  %t4578 = load i32, ptr %t66
-  %t4579 = mul i32 %t4578, 5
-  store i32 %t4579, ptr %t66
+  %t4580 = load i32, ptr %t66
+  %t4581 = mul i32 %t4580, 5
+  store i32 %t4581, ptr %t66
   br label %L40220
 L40220:
-  %t4580 = load i32, ptr %t66
-  %t4581 = sub i32 %t4580, 30
-  %t4582 = icmp slt i32 %t4581, 0
-  br i1 %t4582, label %L20220, label %arith_if_zero95
+  %t4582 = load i32, ptr %t66
+  %t4583 = sub i32 %t4582, 30
+  %t4584 = icmp slt i32 %t4583, 0
+  br i1 %t4584, label %L20220, label %arith_if_zero95
 arith_if_zero95:
-  %t4583 = icmp eq i32 %t4581, 0
-  br i1 %t4583, label %L10220, label %L20220
+  %t4585 = icmp eq i32 %t4583, 0
+  br i1 %t4585, label %L10220, label %L20220
 L30220:
-  %t4584 = load i32, ptr %t55
-  %t4585 = add i32 %t4584, 1
-  store i32 %t4585, ptr %t55
+  %t4586 = load i32, ptr %t55
+  %t4587 = add i32 %t4586, 1
+  store i32 %t4587, ptr %t55
   br label %bb456
 bb456:
-  %t4586 = load i32, ptr %t52
-  %t4587 = load i32, ptr %t64
-  %t4588 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t4589 = alloca i32, i32 1
-  %t4590 = getelementptr i32, ptr %t4589, i32 0
-  store i32 %t4587, ptr %t4590
-  %t4591 = alloca ptr, i32 1
-  %t4592 = getelementptr ptr, ptr %t4591, i32 0
-  store ptr %t4590, ptr %t4592
-  %t4593 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4586, ptr %t4588, ptr %t4591, ptr %t4593, i32 1, i32 0)
+  %t4588 = load i32, ptr %t52
+  %t4589 = load i32, ptr %t64
+  %t4590 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t4591 = alloca i32, i32 1
+  %t4592 = getelementptr i32, ptr %t4591, i32 0
+  store i32 %t4589, ptr %t4592
+  %t4593 = alloca ptr, i32 1
+  %t4594 = getelementptr ptr, ptr %t4593, i32 0
+  store ptr %t4592, ptr %t4594
+  %t4595 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4588, ptr %t4590, ptr %t4593, ptr %t4595, i32 1, i32 0)
   br label %bb457
 bb457:
-  %t4594 = load i32, ptr %t56
-  %t4595 = icmp slt i32 %t4594, 0
-  br i1 %t4595, label %L10220, label %arith_if_zero96
+  %t4596 = load i32, ptr %t56
+  %t4597 = icmp slt i32 %t4596, 0
+  br i1 %t4597, label %L10220, label %arith_if_zero96
 arith_if_zero96:
-  %t4596 = icmp eq i32 %t4594, 0
-  br i1 %t4596, label %L231, label %L20220
+  %t4598 = icmp eq i32 %t4596, 0
+  br i1 %t4598, label %L231, label %L20220
 L10220:
-  %t4597 = load i32, ptr %t53
-  %t4598 = add i32 %t4597, 1
-  store i32 %t4598, ptr %t53
+  %t4599 = load i32, ptr %t53
+  %t4600 = add i32 %t4599, 1
+  store i32 %t4600, ptr %t53
   br label %bb459
 bb459:
-  %t4599 = load i32, ptr %t52
-  %t4600 = load i32, ptr %t64
-  %t4601 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t4602 = alloca i32, i32 1
-  %t4603 = getelementptr i32, ptr %t4602, i32 0
-  store i32 %t4600, ptr %t4603
-  %t4604 = alloca ptr, i32 1
-  %t4605 = getelementptr ptr, ptr %t4604, i32 0
-  store ptr %t4603, ptr %t4605
-  %t4606 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4599, ptr %t4601, ptr %t4604, ptr %t4606, i32 1, i32 0)
+  %t4601 = load i32, ptr %t52
+  %t4602 = load i32, ptr %t64
+  %t4603 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t4604 = alloca i32, i32 1
+  %t4605 = getelementptr i32, ptr %t4604, i32 0
+  store i32 %t4602, ptr %t4605
+  %t4606 = alloca ptr, i32 1
+  %t4607 = getelementptr ptr, ptr %t4606, i32 0
+  store ptr %t4605, ptr %t4607
+  %t4608 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4601, ptr %t4603, ptr %t4606, ptr %t4608, i32 1, i32 0)
   br label %bb460
 bb460:
   br label %L231
 L20220:
-  %t4607 = load i32, ptr %t54
-  %t4608 = add i32 %t4607, 1
-  store i32 %t4608, ptr %t54
+  %t4609 = load i32, ptr %t54
+  %t4610 = add i32 %t4609, 1
+  store i32 %t4610, ptr %t54
   br label %bb462
 bb462:
-  %t4609 = load i32, ptr %t52
-  %t4610 = load i32, ptr %t64
-  %t4611 = load i32, ptr %t66
-  %t4612 = load i32, ptr %t65
-  %t4613 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t4614 = alloca i32, i32 3
-  %t4615 = getelementptr i32, ptr %t4614, i32 0
-  store i32 %t4610, ptr %t4615
-  %t4616 = getelementptr i32, ptr %t4614, i32 1
-  store i32 %t4611, ptr %t4616
-  %t4617 = getelementptr i32, ptr %t4614, i32 2
+  %t4611 = load i32, ptr %t52
+  %t4612 = load i32, ptr %t64
+  %t4613 = load i32, ptr %t66
+  %t4614 = load i32, ptr %t65
+  %t4615 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t4616 = alloca i32, i32 3
+  %t4617 = getelementptr i32, ptr %t4616, i32 0
   store i32 %t4612, ptr %t4617
-  %t4618 = alloca ptr, i32 3
-  %t4619 = getelementptr ptr, ptr %t4618, i32 0
-  store ptr %t4615, ptr %t4619
-  %t4620 = getelementptr ptr, ptr %t4618, i32 1
-  store ptr %t4616, ptr %t4620
-  %t4621 = getelementptr ptr, ptr %t4618, i32 2
+  %t4618 = getelementptr i32, ptr %t4616, i32 1
+  store i32 %t4613, ptr %t4618
+  %t4619 = getelementptr i32, ptr %t4616, i32 2
+  store i32 %t4614, ptr %t4619
+  %t4620 = alloca ptr, i32 3
+  %t4621 = getelementptr ptr, ptr %t4620, i32 0
   store ptr %t4617, ptr %t4621
-  %t4622 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4609, ptr %t4613, ptr %t4618, ptr %t4622, i32 3, i32 0)
+  %t4622 = getelementptr ptr, ptr %t4620, i32 1
+  store ptr %t4618, ptr %t4622
+  %t4623 = getelementptr ptr, ptr %t4620, i32 2
+  store ptr %t4619, ptr %t4623
+  %t4624 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4611, ptr %t4615, ptr %t4620, ptr %t4624, i32 3, i32 0)
   br label %L231
 L231:
   br label %bb464
 bb464:
   store i32 23, ptr %t64
-  %t4623 = load i32, ptr %t56
-  %t4624 = icmp slt i32 %t4623, 0
-  br i1 %t4624, label %L30230, label %arith_if_zero97
+  %t4625 = load i32, ptr %t56
+  %t4626 = icmp slt i32 %t4625, 0
+  br i1 %t4626, label %L30230, label %arith_if_zero97
 arith_if_zero97:
-  %t4625 = icmp eq i32 %t4623, 0
-  br i1 %t4625, label %L230, label %L30230
+  %t4627 = icmp eq i32 %t4625, 0
+  br i1 %t4627, label %L230, label %L30230
 L230:
   br label %bb467
 bb467:
-  %t4626 = sext i32 1 to i64
-  %t4627 = sub i64 %t4626, 1
-  %t4628 = mul i64 %t4627, 1
-  %t4629 = add i64 0, %t4628
-  %t4630 = getelementptr i32, ptr %t7, i64 %t4629
-  %t4631 = zext i1 0 to i32
-  store i32 %t4631, ptr %t4630
-  %t4632 = sext i32 2 to i64
-  %t4633 = sub i64 %t4632, 1
-  %t4634 = mul i64 %t4633, 1
-  %t4635 = add i64 0, %t4634
-  %t4636 = sext i32 1 to i64
-  %t4637 = sub i64 %t4636, 1
-  %t4638 = sext i32 2 to i64
-  %t4639 = mul i64 1, %t4638
-  %t4640 = mul i64 %t4637, %t4639
-  %t4641 = add i64 %t4635, %t4640
-  %t4642 = sext i32 2 to i64
-  %t4643 = sub i64 %t4642, 1
+  %t4628 = sext i32 1 to i64
+  %t4629 = sub i64 %t4628, 1
+  %t4630 = mul i64 %t4629, 1
+  %t4631 = add i64 0, %t4630
+  %t4632 = getelementptr i32, ptr %t7, i64 %t4631
+  %t4633 = zext i1 0 to i32
+  store i32 %t4633, ptr %t4632
+  %t4634 = sext i32 2 to i64
+  %t4635 = sub i64 %t4634, 1
+  %t4636 = mul i64 %t4635, 1
+  %t4637 = add i64 0, %t4636
+  %t4638 = sext i32 1 to i64
+  %t4639 = sub i64 %t4638, 1
+  %t4640 = sext i32 2 to i64
+  %t4641 = mul i64 1, %t4640
+  %t4642 = mul i64 %t4639, %t4641
+  %t4643 = add i64 %t4637, %t4642
   %t4644 = sext i32 2 to i64
-  %t4645 = mul i64 1, %t4644
+  %t4645 = sub i64 %t4644, 1
   %t4646 = sext i32 2 to i64
-  %t4647 = mul i64 %t4645, %t4646
-  %t4648 = mul i64 %t4643, %t4647
-  %t4649 = add i64 %t4641, %t4648
-  %t4650 = getelementptr i32, ptr %t9, i64 %t4649
-  %t4651 = zext i1 1 to i32
-  store i32 %t4651, ptr %t4650
+  %t4647 = mul i64 1, %t4646
+  %t4648 = sext i32 2 to i64
+  %t4649 = mul i64 %t4647, %t4648
+  %t4650 = mul i64 %t4645, %t4649
+  %t4651 = add i64 %t4643, %t4650
+  %t4652 = getelementptr i32, ptr %t9, i64 %t4651
+  %t4653 = zext i1 1 to i32
+  store i32 %t4653, ptr %t4652
   store i32 30, ptr %t65
   store i32 1, ptr %t66
-  %t4652 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t4652, i32 927, i32 7)
-  %t4653 = load i32, ptr %t57
-  %t4654 = sext i32 1 to i64
-  %t4655 = sub i64 %t4654, 1
-  %t4656 = mul i64 %t4655, 1
-  %t4657 = add i64 0, %t4656
-  %t4658 = getelementptr i32, ptr %t7, i64 %t4657
-  %t4659 = sext i32 2 to i64
-  %t4660 = sub i64 %t4659, 1
-  %t4661 = mul i64 %t4660, 1
-  %t4662 = add i64 0, %t4661
-  %t4663 = getelementptr i32, ptr %t7, i64 %t4662
-  %t4664 = sext i32 1 to i64
-  %t4665 = sub i64 %t4664, 1
-  %t4666 = mul i64 %t4665, 1
-  %t4667 = add i64 0, %t4666
-  %t4668 = sext i32 2 to i64
-  %t4669 = sub i64 %t4668, 1
+  %t4654 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t4654, i32 927, i32 7)
+  %t4655 = load i32, ptr %t57
+  %t4656 = sext i32 1 to i64
+  %t4657 = sub i64 %t4656, 1
+  %t4658 = mul i64 %t4657, 1
+  %t4659 = add i64 0, %t4658
+  %t4660 = getelementptr i32, ptr %t7, i64 %t4659
+  %t4661 = sext i32 2 to i64
+  %t4662 = sub i64 %t4661, 1
+  %t4663 = mul i64 %t4662, 1
+  %t4664 = add i64 0, %t4663
+  %t4665 = getelementptr i32, ptr %t7, i64 %t4664
+  %t4666 = sext i32 1 to i64
+  %t4667 = sub i64 %t4666, 1
+  %t4668 = mul i64 %t4667, 1
+  %t4669 = add i64 0, %t4668
   %t4670 = sext i32 2 to i64
-  %t4671 = mul i64 1, %t4670
-  %t4672 = mul i64 %t4669, %t4671
-  %t4673 = add i64 %t4667, %t4672
-  %t4674 = getelementptr i32, ptr %t8, i64 %t4673
-  %t4675 = sext i32 2 to i64
-  %t4676 = sub i64 %t4675, 1
-  %t4677 = mul i64 %t4676, 1
-  %t4678 = add i64 0, %t4677
-  %t4679 = sext i32 2 to i64
-  %t4680 = sub i64 %t4679, 1
+  %t4671 = sub i64 %t4670, 1
+  %t4672 = sext i32 2 to i64
+  %t4673 = mul i64 1, %t4672
+  %t4674 = mul i64 %t4671, %t4673
+  %t4675 = add i64 %t4669, %t4674
+  %t4676 = getelementptr i32, ptr %t8, i64 %t4675
+  %t4677 = sext i32 2 to i64
+  %t4678 = sub i64 %t4677, 1
+  %t4679 = mul i64 %t4678, 1
+  %t4680 = add i64 0, %t4679
   %t4681 = sext i32 2 to i64
-  %t4682 = mul i64 1, %t4681
-  %t4683 = mul i64 %t4680, %t4682
-  %t4684 = add i64 %t4678, %t4683
-  %t4685 = getelementptr i32, ptr %t8, i64 %t4684
-  %t4686 = sext i32 1 to i64
-  %t4687 = sub i64 %t4686, 1
-  %t4688 = mul i64 %t4687, 1
-  %t4689 = add i64 0, %t4688
-  %t4690 = sext i32 1 to i64
-  %t4691 = sub i64 %t4690, 1
-  %t4692 = sext i32 2 to i64
-  %t4693 = mul i64 1, %t4692
-  %t4694 = mul i64 %t4691, %t4693
-  %t4695 = add i64 %t4689, %t4694
-  %t4696 = sext i32 2 to i64
-  %t4697 = sub i64 %t4696, 1
+  %t4682 = sub i64 %t4681, 1
+  %t4683 = sext i32 2 to i64
+  %t4684 = mul i64 1, %t4683
+  %t4685 = mul i64 %t4682, %t4684
+  %t4686 = add i64 %t4680, %t4685
+  %t4687 = getelementptr i32, ptr %t8, i64 %t4686
+  %t4688 = sext i32 1 to i64
+  %t4689 = sub i64 %t4688, 1
+  %t4690 = mul i64 %t4689, 1
+  %t4691 = add i64 0, %t4690
+  %t4692 = sext i32 1 to i64
+  %t4693 = sub i64 %t4692, 1
+  %t4694 = sext i32 2 to i64
+  %t4695 = mul i64 1, %t4694
+  %t4696 = mul i64 %t4693, %t4695
+  %t4697 = add i64 %t4691, %t4696
   %t4698 = sext i32 2 to i64
-  %t4699 = mul i64 1, %t4698
+  %t4699 = sub i64 %t4698, 1
   %t4700 = sext i32 2 to i64
-  %t4701 = mul i64 %t4699, %t4700
-  %t4702 = mul i64 %t4697, %t4701
-  %t4703 = add i64 %t4695, %t4702
-  %t4704 = getelementptr i32, ptr %t9, i64 %t4703
-  %t4705 = sext i32 2 to i64
-  %t4706 = sub i64 %t4705, 1
-  %t4707 = mul i64 %t4706, 1
-  %t4708 = add i64 0, %t4707
-  %t4709 = sext i32 1 to i64
-  %t4710 = sub i64 %t4709, 1
-  %t4711 = sext i32 2 to i64
-  %t4712 = mul i64 1, %t4711
-  %t4713 = mul i64 %t4710, %t4712
-  %t4714 = add i64 %t4708, %t4713
-  %t4715 = sext i32 2 to i64
-  %t4716 = sub i64 %t4715, 1
+  %t4701 = mul i64 1, %t4700
+  %t4702 = sext i32 2 to i64
+  %t4703 = mul i64 %t4701, %t4702
+  %t4704 = mul i64 %t4699, %t4703
+  %t4705 = add i64 %t4697, %t4704
+  %t4706 = getelementptr i32, ptr %t9, i64 %t4705
+  %t4707 = sext i32 2 to i64
+  %t4708 = sub i64 %t4707, 1
+  %t4709 = mul i64 %t4708, 1
+  %t4710 = add i64 0, %t4709
+  %t4711 = sext i32 1 to i64
+  %t4712 = sub i64 %t4711, 1
+  %t4713 = sext i32 2 to i64
+  %t4714 = mul i64 1, %t4713
+  %t4715 = mul i64 %t4712, %t4714
+  %t4716 = add i64 %t4710, %t4715
   %t4717 = sext i32 2 to i64
-  %t4718 = mul i64 1, %t4717
+  %t4718 = sub i64 %t4717, 1
   %t4719 = sext i32 2 to i64
-  %t4720 = mul i64 %t4718, %t4719
-  %t4721 = mul i64 %t4716, %t4720
-  %t4722 = add i64 %t4714, %t4721
-  %t4723 = getelementptr i32, ptr %t9, i64 %t4722
-  %t4724 = sext i32 7 to i64
-  %t4725 = sub i64 %t4724, 1
-  %t4726 = mul i64 %t4725, 1
-  %t4727 = add i64 0, %t4726
-  %t4728 = getelementptr i32, ptr %t7, i64 %t4727
-  %t4729 = sext i32 8 to i64
-  %t4730 = sub i64 %t4729, 1
-  %t4731 = mul i64 %t4730, 1
-  %t4732 = add i64 0, %t4731
-  %t4733 = getelementptr i32, ptr %t7, i64 %t4732
-  %t4734 = alloca ptr, i32 14
-  %t4735 = getelementptr ptr, ptr %t4734, i32 0
-  store ptr %t58, ptr %t4735
-  %t4736 = getelementptr ptr, ptr %t4734, i32 1
-  store ptr %t59, ptr %t4736
-  %t4737 = getelementptr ptr, ptr %t4734, i32 2
-  store ptr %t60, ptr %t4737
-  %t4738 = getelementptr ptr, ptr %t4734, i32 3
-  store ptr %t61, ptr %t4738
-  %t4739 = getelementptr ptr, ptr %t4734, i32 4
-  store ptr %t62, ptr %t4739
-  %t4740 = getelementptr ptr, ptr %t4734, i32 5
-  store ptr %t63, ptr %t4740
-  %t4741 = getelementptr ptr, ptr %t4734, i32 6
-  store ptr %t4658, ptr %t4741
-  %t4742 = getelementptr ptr, ptr %t4734, i32 7
-  store ptr %t4663, ptr %t4742
-  %t4743 = getelementptr ptr, ptr %t4734, i32 8
-  store ptr %t4674, ptr %t4743
-  %t4744 = getelementptr ptr, ptr %t4734, i32 9
-  store ptr %t4685, ptr %t4744
-  %t4745 = getelementptr ptr, ptr %t4734, i32 10
-  store ptr %t4704, ptr %t4745
-  %t4746 = getelementptr ptr, ptr %t4734, i32 11
-  store ptr %t4723, ptr %t4746
-  %t4747 = getelementptr ptr, ptr %t4734, i32 12
-  store ptr %t4728, ptr %t4747
-  %t4748 = getelementptr ptr, ptr %t4734, i32 13
-  store ptr %t4733, ptr %t4748
-  %t4749 = getelementptr [15 x i8], ptr @str17, i32 0, i32 0
-  %t4750 = alloca i32, i32 14
-  %t4751 = getelementptr i32, ptr %t4750, i32 0
-  store i32 0, ptr %t4751
-  %t4752 = getelementptr i32, ptr %t4750, i32 1
-  store i32 0, ptr %t4752
-  %t4753 = getelementptr i32, ptr %t4750, i32 2
+  %t4720 = mul i64 1, %t4719
+  %t4721 = sext i32 2 to i64
+  %t4722 = mul i64 %t4720, %t4721
+  %t4723 = mul i64 %t4718, %t4722
+  %t4724 = add i64 %t4716, %t4723
+  %t4725 = getelementptr i32, ptr %t9, i64 %t4724
+  %t4726 = sext i32 7 to i64
+  %t4727 = sub i64 %t4726, 1
+  %t4728 = mul i64 %t4727, 1
+  %t4729 = add i64 0, %t4728
+  %t4730 = getelementptr i32, ptr %t7, i64 %t4729
+  %t4731 = sext i32 8 to i64
+  %t4732 = sub i64 %t4731, 1
+  %t4733 = mul i64 %t4732, 1
+  %t4734 = add i64 0, %t4733
+  %t4735 = getelementptr i32, ptr %t7, i64 %t4734
+  %t4736 = alloca ptr, i32 14
+  %t4737 = getelementptr ptr, ptr %t4736, i32 0
+  store ptr %t58, ptr %t4737
+  %t4738 = getelementptr ptr, ptr %t4736, i32 1
+  store ptr %t59, ptr %t4738
+  %t4739 = getelementptr ptr, ptr %t4736, i32 2
+  store ptr %t60, ptr %t4739
+  %t4740 = getelementptr ptr, ptr %t4736, i32 3
+  store ptr %t61, ptr %t4740
+  %t4741 = getelementptr ptr, ptr %t4736, i32 4
+  store ptr %t62, ptr %t4741
+  %t4742 = getelementptr ptr, ptr %t4736, i32 5
+  store ptr %t63, ptr %t4742
+  %t4743 = getelementptr ptr, ptr %t4736, i32 6
+  store ptr %t4660, ptr %t4743
+  %t4744 = getelementptr ptr, ptr %t4736, i32 7
+  store ptr %t4665, ptr %t4744
+  %t4745 = getelementptr ptr, ptr %t4736, i32 8
+  store ptr %t4676, ptr %t4745
+  %t4746 = getelementptr ptr, ptr %t4736, i32 9
+  store ptr %t4687, ptr %t4746
+  %t4747 = getelementptr ptr, ptr %t4736, i32 10
+  store ptr %t4706, ptr %t4747
+  %t4748 = getelementptr ptr, ptr %t4736, i32 11
+  store ptr %t4725, ptr %t4748
+  %t4749 = getelementptr ptr, ptr %t4736, i32 12
+  store ptr %t4730, ptr %t4749
+  %t4750 = getelementptr ptr, ptr %t4736, i32 13
+  store ptr %t4735, ptr %t4750
+  %t4751 = getelementptr [15 x i8], ptr @str17, i32 0, i32 0
+  %t4752 = alloca i32, i32 14
+  %t4753 = getelementptr i32, ptr %t4752, i32 0
   store i32 0, ptr %t4753
-  %t4754 = getelementptr i32, ptr %t4750, i32 3
+  %t4754 = getelementptr i32, ptr %t4752, i32 1
   store i32 0, ptr %t4754
-  %t4755 = getelementptr i32, ptr %t4750, i32 4
+  %t4755 = getelementptr i32, ptr %t4752, i32 2
   store i32 0, ptr %t4755
-  %t4756 = getelementptr i32, ptr %t4750, i32 5
+  %t4756 = getelementptr i32, ptr %t4752, i32 3
   store i32 0, ptr %t4756
-  %t4757 = getelementptr i32, ptr %t4750, i32 6
+  %t4757 = getelementptr i32, ptr %t4752, i32 4
   store i32 0, ptr %t4757
-  %t4758 = getelementptr i32, ptr %t4750, i32 7
+  %t4758 = getelementptr i32, ptr %t4752, i32 5
   store i32 0, ptr %t4758
-  %t4759 = getelementptr i32, ptr %t4750, i32 8
+  %t4759 = getelementptr i32, ptr %t4752, i32 6
   store i32 0, ptr %t4759
-  %t4760 = getelementptr i32, ptr %t4750, i32 9
+  %t4760 = getelementptr i32, ptr %t4752, i32 7
   store i32 0, ptr %t4760
-  %t4761 = getelementptr i32, ptr %t4750, i32 10
+  %t4761 = getelementptr i32, ptr %t4752, i32 8
   store i32 0, ptr %t4761
-  %t4762 = getelementptr i32, ptr %t4750, i32 11
+  %t4762 = getelementptr i32, ptr %t4752, i32 9
   store i32 0, ptr %t4762
-  %t4763 = getelementptr i32, ptr %t4750, i32 12
+  %t4763 = getelementptr i32, ptr %t4752, i32 10
   store i32 0, ptr %t4763
-  %t4764 = getelementptr i32, ptr %t4750, i32 13
+  %t4764 = getelementptr i32, ptr %t4752, i32 11
   store i32 0, ptr %t4764
-  call i32 @col6forge_read_direct_typed(i32 %t4653, i32 06, ptr %t4734, ptr %t4749, ptr %t4750, i32 14)
+  %t4765 = getelementptr i32, ptr %t4752, i32 12
+  store i32 0, ptr %t4765
+  %t4766 = getelementptr i32, ptr %t4752, i32 13
+  store i32 0, ptr %t4766
+  call i32 @col6forge_read_direct_typed(i32 %t4655, i32 06, ptr %t4736, ptr %t4751, ptr %t4752, i32 14)
   call void @col6forge_clear_runtime_source_context()
   br label %bb472
 bb472:
-  %t4765 = load i32, ptr %t62
-  %t4766 = icmp eq i32 %t4765, 06
-  br i1 %t4766, label %if_then98, label %bb473
+  %t4767 = load i32, ptr %t62
+  %t4768 = icmp eq i32 %t4767, 06
+  br i1 %t4768, label %if_then98, label %bb473
 if_then98:
-  %t4767 = load i32, ptr %t66
-  %t4768 = mul i32 %t4767, 2
-  store i32 %t4768, ptr %t66
+  %t4769 = load i32, ptr %t66
+  %t4770 = mul i32 %t4769, 2
+  store i32 %t4770, ptr %t66
   br label %bb473
 bb473:
-  %t4769 = sext i32 1 to i64
-  %t4770 = sub i64 %t4769, 1
-  %t4771 = mul i64 %t4770, 1
-  %t4772 = add i64 0, %t4771
-  %t4773 = getelementptr i32, ptr %t7, i64 %t4772
-  %t4774 = load i32, ptr %t4773
-  %t4775 = trunc i32 %t4774 to i1
-  br i1 %t4775, label %if_then99, label %bb474
+  %t4771 = sext i32 1 to i64
+  %t4772 = sub i64 %t4771, 1
+  %t4773 = mul i64 %t4772, 1
+  %t4774 = add i64 0, %t4773
+  %t4775 = getelementptr i32, ptr %t7, i64 %t4774
+  %t4776 = load i32, ptr %t4775
+  %t4777 = trunc i32 %t4776 to i1
+  br i1 %t4777, label %if_then99, label %bb474
 if_then99:
-  %t4776 = load i32, ptr %t66
-  %t4777 = mul i32 %t4776, 3
-  store i32 %t4777, ptr %t66
+  %t4778 = load i32, ptr %t66
+  %t4779 = mul i32 %t4778, 3
+  store i32 %t4779, ptr %t66
   br label %bb474
 bb474:
-  %t4778 = sext i32 2 to i64
-  %t4779 = sub i64 %t4778, 1
-  %t4780 = mul i64 %t4779, 1
-  %t4781 = add i64 0, %t4780
-  %t4782 = sext i32 1 to i64
-  %t4783 = sub i64 %t4782, 1
-  %t4784 = sext i32 2 to i64
-  %t4785 = mul i64 1, %t4784
-  %t4786 = mul i64 %t4783, %t4785
-  %t4787 = add i64 %t4781, %t4786
-  %t4788 = sext i32 2 to i64
-  %t4789 = sub i64 %t4788, 1
+  %t4780 = sext i32 2 to i64
+  %t4781 = sub i64 %t4780, 1
+  %t4782 = mul i64 %t4781, 1
+  %t4783 = add i64 0, %t4782
+  %t4784 = sext i32 1 to i64
+  %t4785 = sub i64 %t4784, 1
+  %t4786 = sext i32 2 to i64
+  %t4787 = mul i64 1, %t4786
+  %t4788 = mul i64 %t4785, %t4787
+  %t4789 = add i64 %t4783, %t4788
   %t4790 = sext i32 2 to i64
-  %t4791 = mul i64 1, %t4790
+  %t4791 = sub i64 %t4790, 1
   %t4792 = sext i32 2 to i64
-  %t4793 = mul i64 %t4791, %t4792
-  %t4794 = mul i64 %t4789, %t4793
-  %t4795 = add i64 %t4787, %t4794
-  %t4796 = getelementptr i32, ptr %t9, i64 %t4795
-  %t4797 = load i32, ptr %t4796
-  %t4798 = trunc i32 %t4797 to i1
-  %t4799 = xor i1 %t4798, true
-  br i1 %t4799, label %if_then100, label %L40230
+  %t4793 = mul i64 1, %t4792
+  %t4794 = sext i32 2 to i64
+  %t4795 = mul i64 %t4793, %t4794
+  %t4796 = mul i64 %t4791, %t4795
+  %t4797 = add i64 %t4789, %t4796
+  %t4798 = getelementptr i32, ptr %t9, i64 %t4797
+  %t4799 = load i32, ptr %t4798
+  %t4800 = trunc i32 %t4799 to i1
+  %t4801 = xor i1 %t4800, true
+  br i1 %t4801, label %if_then100, label %L40230
 if_then100:
-  %t4800 = load i32, ptr %t66
-  %t4801 = mul i32 %t4800, 5
-  store i32 %t4801, ptr %t66
+  %t4802 = load i32, ptr %t66
+  %t4803 = mul i32 %t4802, 5
+  store i32 %t4803, ptr %t66
   br label %L40230
 L40230:
-  %t4802 = load i32, ptr %t66
-  %t4803 = sub i32 %t4802, 30
-  %t4804 = icmp slt i32 %t4803, 0
-  br i1 %t4804, label %L20230, label %arith_if_zero101
+  %t4804 = load i32, ptr %t66
+  %t4805 = sub i32 %t4804, 30
+  %t4806 = icmp slt i32 %t4805, 0
+  br i1 %t4806, label %L20230, label %arith_if_zero101
 arith_if_zero101:
-  %t4805 = icmp eq i32 %t4803, 0
-  br i1 %t4805, label %L10230, label %L20230
+  %t4807 = icmp eq i32 %t4805, 0
+  br i1 %t4807, label %L10230, label %L20230
 L30230:
-  %t4806 = load i32, ptr %t55
-  %t4807 = add i32 %t4806, 1
-  store i32 %t4807, ptr %t55
+  %t4808 = load i32, ptr %t55
+  %t4809 = add i32 %t4808, 1
+  store i32 %t4809, ptr %t55
   br label %bb477
 bb477:
-  %t4808 = load i32, ptr %t52
-  %t4809 = load i32, ptr %t64
-  %t4810 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t4811 = alloca i32, i32 1
-  %t4812 = getelementptr i32, ptr %t4811, i32 0
-  store i32 %t4809, ptr %t4812
-  %t4813 = alloca ptr, i32 1
-  %t4814 = getelementptr ptr, ptr %t4813, i32 0
-  store ptr %t4812, ptr %t4814
-  %t4815 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4808, ptr %t4810, ptr %t4813, ptr %t4815, i32 1, i32 0)
+  %t4810 = load i32, ptr %t52
+  %t4811 = load i32, ptr %t64
+  %t4812 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t4813 = alloca i32, i32 1
+  %t4814 = getelementptr i32, ptr %t4813, i32 0
+  store i32 %t4811, ptr %t4814
+  %t4815 = alloca ptr, i32 1
+  %t4816 = getelementptr ptr, ptr %t4815, i32 0
+  store ptr %t4814, ptr %t4816
+  %t4817 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4810, ptr %t4812, ptr %t4815, ptr %t4817, i32 1, i32 0)
   br label %bb478
 bb478:
-  %t4816 = load i32, ptr %t56
-  %t4817 = icmp slt i32 %t4816, 0
-  br i1 %t4817, label %L10230, label %arith_if_zero102
+  %t4818 = load i32, ptr %t56
+  %t4819 = icmp slt i32 %t4818, 0
+  br i1 %t4819, label %L10230, label %arith_if_zero102
 arith_if_zero102:
-  %t4818 = icmp eq i32 %t4816, 0
-  br i1 %t4818, label %L241, label %L20230
+  %t4820 = icmp eq i32 %t4818, 0
+  br i1 %t4820, label %L241, label %L20230
 L10230:
-  %t4819 = load i32, ptr %t53
-  %t4820 = add i32 %t4819, 1
-  store i32 %t4820, ptr %t53
+  %t4821 = load i32, ptr %t53
+  %t4822 = add i32 %t4821, 1
+  store i32 %t4822, ptr %t53
   br label %bb480
 bb480:
-  %t4821 = load i32, ptr %t52
-  %t4822 = load i32, ptr %t64
-  %t4823 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t4824 = alloca i32, i32 1
-  %t4825 = getelementptr i32, ptr %t4824, i32 0
-  store i32 %t4822, ptr %t4825
-  %t4826 = alloca ptr, i32 1
-  %t4827 = getelementptr ptr, ptr %t4826, i32 0
-  store ptr %t4825, ptr %t4827
-  %t4828 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4821, ptr %t4823, ptr %t4826, ptr %t4828, i32 1, i32 0)
+  %t4823 = load i32, ptr %t52
+  %t4824 = load i32, ptr %t64
+  %t4825 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t4826 = alloca i32, i32 1
+  %t4827 = getelementptr i32, ptr %t4826, i32 0
+  store i32 %t4824, ptr %t4827
+  %t4828 = alloca ptr, i32 1
+  %t4829 = getelementptr ptr, ptr %t4828, i32 0
+  store ptr %t4827, ptr %t4829
+  %t4830 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4823, ptr %t4825, ptr %t4828, ptr %t4830, i32 1, i32 0)
   br label %bb481
 bb481:
   br label %L241
 L20230:
-  %t4829 = load i32, ptr %t54
-  %t4830 = add i32 %t4829, 1
-  store i32 %t4830, ptr %t54
+  %t4831 = load i32, ptr %t54
+  %t4832 = add i32 %t4831, 1
+  store i32 %t4832, ptr %t54
   br label %bb483
 bb483:
-  %t4831 = load i32, ptr %t52
-  %t4832 = load i32, ptr %t64
-  %t4833 = load i32, ptr %t66
-  %t4834 = load i32, ptr %t65
-  %t4835 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t4836 = alloca i32, i32 3
-  %t4837 = getelementptr i32, ptr %t4836, i32 0
-  store i32 %t4832, ptr %t4837
-  %t4838 = getelementptr i32, ptr %t4836, i32 1
-  store i32 %t4833, ptr %t4838
-  %t4839 = getelementptr i32, ptr %t4836, i32 2
+  %t4833 = load i32, ptr %t52
+  %t4834 = load i32, ptr %t64
+  %t4835 = load i32, ptr %t66
+  %t4836 = load i32, ptr %t65
+  %t4837 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t4838 = alloca i32, i32 3
+  %t4839 = getelementptr i32, ptr %t4838, i32 0
   store i32 %t4834, ptr %t4839
-  %t4840 = alloca ptr, i32 3
-  %t4841 = getelementptr ptr, ptr %t4840, i32 0
-  store ptr %t4837, ptr %t4841
-  %t4842 = getelementptr ptr, ptr %t4840, i32 1
-  store ptr %t4838, ptr %t4842
-  %t4843 = getelementptr ptr, ptr %t4840, i32 2
+  %t4840 = getelementptr i32, ptr %t4838, i32 1
+  store i32 %t4835, ptr %t4840
+  %t4841 = getelementptr i32, ptr %t4838, i32 2
+  store i32 %t4836, ptr %t4841
+  %t4842 = alloca ptr, i32 3
+  %t4843 = getelementptr ptr, ptr %t4842, i32 0
   store ptr %t4839, ptr %t4843
-  %t4844 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4831, ptr %t4835, ptr %t4840, ptr %t4844, i32 3, i32 0)
+  %t4844 = getelementptr ptr, ptr %t4842, i32 1
+  store ptr %t4840, ptr %t4844
+  %t4845 = getelementptr ptr, ptr %t4842, i32 2
+  store ptr %t4841, ptr %t4845
+  %t4846 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4833, ptr %t4837, ptr %t4842, ptr %t4846, i32 3, i32 0)
   br label %L241
 L241:
   br label %bb485
 bb485:
   store i32 24, ptr %t64
-  %t4845 = load i32, ptr %t56
-  %t4846 = icmp slt i32 %t4845, 0
-  br i1 %t4846, label %L30240, label %arith_if_zero103
+  %t4847 = load i32, ptr %t56
+  %t4848 = icmp slt i32 %t4847, 0
+  br i1 %t4848, label %L30240, label %arith_if_zero103
 arith_if_zero103:
-  %t4847 = icmp eq i32 %t4845, 0
-  br i1 %t4847, label %L240, label %L30240
+  %t4849 = icmp eq i32 %t4847, 0
+  br i1 %t4849, label %L240, label %L30240
 L240:
   br label %bb488
 bb488:
-  %t4848 = sext i32 2 to i64
-  %t4849 = sub i64 %t4848, 1
-  %t4850 = mul i64 %t4849, 1
-  %t4851 = add i64 0, %t4850
-  %t4852 = sext i32 1 to i64
-  %t4853 = sub i64 %t4852, 1
-  %t4854 = sext i32 2 to i64
-  %t4855 = mul i64 1, %t4854
-  %t4856 = mul i64 %t4853, %t4855
-  %t4857 = add i64 %t4851, %t4856
-  %t4858 = sext i32 1 to i64
-  %t4859 = sub i64 %t4858, 1
-  %t4860 = sext i32 2 to i64
-  %t4861 = mul i64 1, %t4860
+  %t4850 = sext i32 2 to i64
+  %t4851 = sub i64 %t4850, 1
+  %t4852 = mul i64 %t4851, 1
+  %t4853 = add i64 0, %t4852
+  %t4854 = sext i32 1 to i64
+  %t4855 = sub i64 %t4854, 1
+  %t4856 = sext i32 2 to i64
+  %t4857 = mul i64 1, %t4856
+  %t4858 = mul i64 %t4855, %t4857
+  %t4859 = add i64 %t4853, %t4858
+  %t4860 = sext i32 1 to i64
+  %t4861 = sub i64 %t4860, 1
   %t4862 = sext i32 2 to i64
-  %t4863 = mul i64 %t4861, %t4862
-  %t4864 = mul i64 %t4859, %t4863
-  %t4865 = add i64 %t4857, %t4864
-  %t4866 = getelementptr i32, ptr %t28, i64 %t4865
-  store i32 0, ptr %t4866
-  %t4867 = sext i32 2 to i64
-  %t4868 = sub i64 %t4867, 1
-  %t4869 = mul i64 %t4868, 1
-  %t4870 = add i64 0, %t4869
-  %t4871 = sext i32 2 to i64
-  %t4872 = sub i64 %t4871, 1
+  %t4863 = mul i64 1, %t4862
+  %t4864 = sext i32 2 to i64
+  %t4865 = mul i64 %t4863, %t4864
+  %t4866 = mul i64 %t4861, %t4865
+  %t4867 = add i64 %t4859, %t4866
+  %t4868 = getelementptr i32, ptr %t28, i64 %t4867
+  store i32 0, ptr %t4868
+  %t4869 = sext i32 2 to i64
+  %t4870 = sub i64 %t4869, 1
+  %t4871 = mul i64 %t4870, 1
+  %t4872 = add i64 0, %t4871
   %t4873 = sext i32 2 to i64
-  %t4874 = mul i64 1, %t4873
-  %t4875 = mul i64 %t4872, %t4874
-  %t4876 = add i64 %t4870, %t4875
-  %t4877 = sext i32 2 to i64
-  %t4878 = sub i64 %t4877, 1
+  %t4874 = sub i64 %t4873, 1
+  %t4875 = sext i32 2 to i64
+  %t4876 = mul i64 1, %t4875
+  %t4877 = mul i64 %t4874, %t4876
+  %t4878 = add i64 %t4872, %t4877
   %t4879 = sext i32 2 to i64
-  %t4880 = mul i64 1, %t4879
+  %t4880 = sub i64 %t4879, 1
   %t4881 = sext i32 2 to i64
-  %t4882 = mul i64 %t4880, %t4881
-  %t4883 = mul i64 %t4878, %t4882
-  %t4884 = add i64 %t4876, %t4883
-  %t4885 = getelementptr i32, ptr %t28, i64 %t4884
-  store i32 0, ptr %t4885
+  %t4882 = mul i64 1, %t4881
+  %t4883 = sext i32 2 to i64
+  %t4884 = mul i64 %t4882, %t4883
+  %t4885 = mul i64 %t4880, %t4884
+  %t4886 = add i64 %t4878, %t4885
+  %t4887 = getelementptr i32, ptr %t28, i64 %t4886
+  store i32 0, ptr %t4887
   store i32 30, ptr %t65
   store i32 1, ptr %t66
-  %t4886 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t4886, i32 958, i32 7)
-  %t4887 = load i32, ptr %t57
-  %t4888 = add i32 4, 4
-  %t4889 = add i32 %t4888, 4
-  %t4890 = add i32 %t4889, 4
+  %t4888 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t4888, i32 958, i32 7)
+  %t4889 = load i32, ptr %t57
+  %t4890 = add i32 4, 4
   %t4891 = add i32 %t4890, 4
   %t4892 = add i32 %t4891, 4
-  %t4893 = mul i32 8, 4
-  %t4894 = add i32 %t4892, %t4893
-  %t4895 = call ptr @col6forge_direct_read_stream_begin(i32 %t4887, i32 07, i32 %t4894)
-  %t4896 = alloca ptr, i32 6
-  %t4897 = getelementptr ptr, ptr %t4896, i32 0
-  store ptr %t58, ptr %t4897
-  %t4898 = getelementptr ptr, ptr %t4896, i32 1
-  store ptr %t59, ptr %t4898
-  %t4899 = getelementptr ptr, ptr %t4896, i32 2
-  store ptr %t60, ptr %t4899
-  %t4900 = getelementptr ptr, ptr %t4896, i32 3
-  store ptr %t61, ptr %t4900
-  %t4901 = getelementptr ptr, ptr %t4896, i32 4
-  store ptr %t62, ptr %t4901
-  %t4902 = getelementptr ptr, ptr %t4896, i32 5
-  store ptr %t63, ptr %t4902
-  %t4903 = getelementptr [7 x i8], ptr @str18, i32 0, i32 0
-  %t4904 = alloca i32, i32 6
-  %t4905 = getelementptr i32, ptr %t4904, i32 0
-  store i32 0, ptr %t4905
-  %t4906 = getelementptr i32, ptr %t4904, i32 1
-  store i32 0, ptr %t4906
-  %t4907 = getelementptr i32, ptr %t4904, i32 2
+  %t4893 = add i32 %t4892, 4
+  %t4894 = add i32 %t4893, 4
+  %t4895 = mul i32 8, 4
+  %t4896 = add i32 %t4894, %t4895
+  %t4897 = call ptr @col6forge_direct_read_stream_begin(i32 %t4889, i32 07, i32 %t4896)
+  %t4898 = alloca ptr, i32 6
+  %t4899 = getelementptr ptr, ptr %t4898, i32 0
+  store ptr %t58, ptr %t4899
+  %t4900 = getelementptr ptr, ptr %t4898, i32 1
+  store ptr %t59, ptr %t4900
+  %t4901 = getelementptr ptr, ptr %t4898, i32 2
+  store ptr %t60, ptr %t4901
+  %t4902 = getelementptr ptr, ptr %t4898, i32 3
+  store ptr %t61, ptr %t4902
+  %t4903 = getelementptr ptr, ptr %t4898, i32 4
+  store ptr %t62, ptr %t4903
+  %t4904 = getelementptr ptr, ptr %t4898, i32 5
+  store ptr %t63, ptr %t4904
+  %t4905 = getelementptr [7 x i8], ptr @str18, i32 0, i32 0
+  %t4906 = alloca i32, i32 6
+  %t4907 = getelementptr i32, ptr %t4906, i32 0
   store i32 0, ptr %t4907
-  %t4908 = getelementptr i32, ptr %t4904, i32 3
+  %t4908 = getelementptr i32, ptr %t4906, i32 1
   store i32 0, ptr %t4908
-  %t4909 = getelementptr i32, ptr %t4904, i32 4
+  %t4909 = getelementptr i32, ptr %t4906, i32 2
   store i32 0, ptr %t4909
-  %t4910 = getelementptr i32, ptr %t4904, i32 5
+  %t4910 = getelementptr i32, ptr %t4906, i32 3
   store i32 0, ptr %t4910
-  call i32 @col6forge_read_direct_stream_typed(ptr %t4895, ptr %t4896, ptr %t4903, ptr %t4904, i32 6)
-  call i32 @col6forge_read_direct_stream_n(ptr %t4895, i32 105, i32 0, i32 8, i32 1, ptr %t28)
-  call i32 @col6forge_direct_read_stream_finish(ptr %t4895)
+  %t4911 = getelementptr i32, ptr %t4906, i32 4
+  store i32 0, ptr %t4911
+  %t4912 = getelementptr i32, ptr %t4906, i32 5
+  store i32 0, ptr %t4912
+  call i32 @col6forge_read_direct_stream_typed(ptr %t4897, ptr %t4898, ptr %t4905, ptr %t4906, i32 6)
+  call i32 @col6forge_read_direct_stream_n(ptr %t4897, i32 105, i32 0, i32 8, i32 1, ptr %t28)
+  call i32 @col6forge_direct_read_stream_finish(ptr %t4897)
   call void @col6forge_clear_runtime_source_context()
   br label %bb493
 bb493:
-  %t4911 = load i32, ptr %t62
-  %t4912 = icmp eq i32 %t4911, 07
-  br i1 %t4912, label %if_then104, label %bb494
+  %t4913 = load i32, ptr %t62
+  %t4914 = icmp eq i32 %t4913, 07
+  br i1 %t4914, label %if_then104, label %bb494
 if_then104:
-  %t4913 = load i32, ptr %t66
-  %t4914 = mul i32 %t4913, 2
-  store i32 %t4914, ptr %t66
+  %t4915 = load i32, ptr %t66
+  %t4916 = mul i32 %t4915, 2
+  store i32 %t4916, ptr %t66
   br label %bb494
 bb494:
-  %t4915 = sext i32 2 to i64
-  %t4916 = sub i64 %t4915, 1
-  %t4917 = mul i64 %t4916, 1
-  %t4918 = add i64 0, %t4917
-  %t4919 = sext i32 1 to i64
-  %t4920 = sub i64 %t4919, 1
-  %t4921 = sext i32 2 to i64
-  %t4922 = mul i64 1, %t4921
-  %t4923 = mul i64 %t4920, %t4922
-  %t4924 = add i64 %t4918, %t4923
-  %t4925 = sext i32 1 to i64
-  %t4926 = sub i64 %t4925, 1
-  %t4927 = sext i32 2 to i64
-  %t4928 = mul i64 1, %t4927
+  %t4917 = sext i32 2 to i64
+  %t4918 = sub i64 %t4917, 1
+  %t4919 = mul i64 %t4918, 1
+  %t4920 = add i64 0, %t4919
+  %t4921 = sext i32 1 to i64
+  %t4922 = sub i64 %t4921, 1
+  %t4923 = sext i32 2 to i64
+  %t4924 = mul i64 1, %t4923
+  %t4925 = mul i64 %t4922, %t4924
+  %t4926 = add i64 %t4920, %t4925
+  %t4927 = sext i32 1 to i64
+  %t4928 = sub i64 %t4927, 1
   %t4929 = sext i32 2 to i64
-  %t4930 = mul i64 %t4928, %t4929
-  %t4931 = mul i64 %t4926, %t4930
-  %t4932 = add i64 %t4924, %t4931
-  %t4933 = getelementptr i32, ptr %t28, i64 %t4932
-  %t4934 = load i32, ptr %t4933
-  %t4935 = sub i32 0, 11
-  %t4936 = icmp eq i32 %t4934, %t4935
-  br i1 %t4936, label %if_then105, label %bb495
+  %t4930 = mul i64 1, %t4929
+  %t4931 = sext i32 2 to i64
+  %t4932 = mul i64 %t4930, %t4931
+  %t4933 = mul i64 %t4928, %t4932
+  %t4934 = add i64 %t4926, %t4933
+  %t4935 = getelementptr i32, ptr %t28, i64 %t4934
+  %t4936 = load i32, ptr %t4935
+  %t4937 = sub i32 0, 11
+  %t4938 = icmp eq i32 %t4936, %t4937
+  br i1 %t4938, label %if_then105, label %bb495
 if_then105:
-  %t4937 = load i32, ptr %t66
-  %t4938 = mul i32 %t4937, 3
-  store i32 %t4938, ptr %t66
+  %t4939 = load i32, ptr %t66
+  %t4940 = mul i32 %t4939, 3
+  store i32 %t4940, ptr %t66
   br label %bb495
 bb495:
-  %t4939 = sext i32 2 to i64
-  %t4940 = sub i64 %t4939, 1
-  %t4941 = mul i64 %t4940, 1
-  %t4942 = add i64 0, %t4941
-  %t4943 = sext i32 2 to i64
-  %t4944 = sub i64 %t4943, 1
+  %t4941 = sext i32 2 to i64
+  %t4942 = sub i64 %t4941, 1
+  %t4943 = mul i64 %t4942, 1
+  %t4944 = add i64 0, %t4943
   %t4945 = sext i32 2 to i64
-  %t4946 = mul i64 1, %t4945
-  %t4947 = mul i64 %t4944, %t4946
-  %t4948 = add i64 %t4942, %t4947
-  %t4949 = sext i32 2 to i64
-  %t4950 = sub i64 %t4949, 1
+  %t4946 = sub i64 %t4945, 1
+  %t4947 = sext i32 2 to i64
+  %t4948 = mul i64 1, %t4947
+  %t4949 = mul i64 %t4946, %t4948
+  %t4950 = add i64 %t4944, %t4949
   %t4951 = sext i32 2 to i64
-  %t4952 = mul i64 1, %t4951
+  %t4952 = sub i64 %t4951, 1
   %t4953 = sext i32 2 to i64
-  %t4954 = mul i64 %t4952, %t4953
-  %t4955 = mul i64 %t4950, %t4954
-  %t4956 = add i64 %t4948, %t4955
-  %t4957 = getelementptr i32, ptr %t28, i64 %t4956
-  %t4958 = load i32, ptr %t4957
-  %t4959 = icmp eq i32 %t4958, 32767
-  br i1 %t4959, label %if_then106, label %L40240
+  %t4954 = mul i64 1, %t4953
+  %t4955 = sext i32 2 to i64
+  %t4956 = mul i64 %t4954, %t4955
+  %t4957 = mul i64 %t4952, %t4956
+  %t4958 = add i64 %t4950, %t4957
+  %t4959 = getelementptr i32, ptr %t28, i64 %t4958
+  %t4960 = load i32, ptr %t4959
+  %t4961 = icmp eq i32 %t4960, 32767
+  br i1 %t4961, label %if_then106, label %L40240
 if_then106:
-  %t4960 = load i32, ptr %t66
-  %t4961 = mul i32 %t4960, 5
-  store i32 %t4961, ptr %t66
+  %t4962 = load i32, ptr %t66
+  %t4963 = mul i32 %t4962, 5
+  store i32 %t4963, ptr %t66
   br label %L40240
 L40240:
-  %t4962 = load i32, ptr %t66
-  %t4963 = sub i32 %t4962, 30
-  %t4964 = icmp slt i32 %t4963, 0
-  br i1 %t4964, label %L20240, label %arith_if_zero107
+  %t4964 = load i32, ptr %t66
+  %t4965 = sub i32 %t4964, 30
+  %t4966 = icmp slt i32 %t4965, 0
+  br i1 %t4966, label %L20240, label %arith_if_zero107
 arith_if_zero107:
-  %t4965 = icmp eq i32 %t4963, 0
-  br i1 %t4965, label %L10240, label %L20240
+  %t4967 = icmp eq i32 %t4965, 0
+  br i1 %t4967, label %L10240, label %L20240
 L30240:
-  %t4966 = load i32, ptr %t55
-  %t4967 = add i32 %t4966, 1
-  store i32 %t4967, ptr %t55
+  %t4968 = load i32, ptr %t55
+  %t4969 = add i32 %t4968, 1
+  store i32 %t4969, ptr %t55
   br label %bb498
 bb498:
-  %t4968 = load i32, ptr %t52
-  %t4969 = load i32, ptr %t64
-  %t4970 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t4971 = alloca i32, i32 1
-  %t4972 = getelementptr i32, ptr %t4971, i32 0
-  store i32 %t4969, ptr %t4972
-  %t4973 = alloca ptr, i32 1
-  %t4974 = getelementptr ptr, ptr %t4973, i32 0
-  store ptr %t4972, ptr %t4974
-  %t4975 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4968, ptr %t4970, ptr %t4973, ptr %t4975, i32 1, i32 0)
+  %t4970 = load i32, ptr %t52
+  %t4971 = load i32, ptr %t64
+  %t4972 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t4973 = alloca i32, i32 1
+  %t4974 = getelementptr i32, ptr %t4973, i32 0
+  store i32 %t4971, ptr %t4974
+  %t4975 = alloca ptr, i32 1
+  %t4976 = getelementptr ptr, ptr %t4975, i32 0
+  store ptr %t4974, ptr %t4976
+  %t4977 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4970, ptr %t4972, ptr %t4975, ptr %t4977, i32 1, i32 0)
   br label %bb499
 bb499:
-  %t4976 = load i32, ptr %t56
-  %t4977 = icmp slt i32 %t4976, 0
-  br i1 %t4977, label %L10240, label %arith_if_zero108
+  %t4978 = load i32, ptr %t56
+  %t4979 = icmp slt i32 %t4978, 0
+  br i1 %t4979, label %L10240, label %arith_if_zero108
 arith_if_zero108:
-  %t4978 = icmp eq i32 %t4976, 0
-  br i1 %t4978, label %L251, label %L20240
+  %t4980 = icmp eq i32 %t4978, 0
+  br i1 %t4980, label %L251, label %L20240
 L10240:
-  %t4979 = load i32, ptr %t53
-  %t4980 = add i32 %t4979, 1
-  store i32 %t4980, ptr %t53
+  %t4981 = load i32, ptr %t53
+  %t4982 = add i32 %t4981, 1
+  store i32 %t4982, ptr %t53
   br label %bb501
 bb501:
-  %t4981 = load i32, ptr %t52
-  %t4982 = load i32, ptr %t64
-  %t4983 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t4984 = alloca i32, i32 1
-  %t4985 = getelementptr i32, ptr %t4984, i32 0
-  store i32 %t4982, ptr %t4985
-  %t4986 = alloca ptr, i32 1
-  %t4987 = getelementptr ptr, ptr %t4986, i32 0
-  store ptr %t4985, ptr %t4987
-  %t4988 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4981, ptr %t4983, ptr %t4986, ptr %t4988, i32 1, i32 0)
+  %t4983 = load i32, ptr %t52
+  %t4984 = load i32, ptr %t64
+  %t4985 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t4986 = alloca i32, i32 1
+  %t4987 = getelementptr i32, ptr %t4986, i32 0
+  store i32 %t4984, ptr %t4987
+  %t4988 = alloca ptr, i32 1
+  %t4989 = getelementptr ptr, ptr %t4988, i32 0
+  store ptr %t4987, ptr %t4989
+  %t4990 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4983, ptr %t4985, ptr %t4988, ptr %t4990, i32 1, i32 0)
   br label %bb502
 bb502:
   br label %L251
 L20240:
-  %t4989 = load i32, ptr %t54
-  %t4990 = add i32 %t4989, 1
-  store i32 %t4990, ptr %t54
+  %t4991 = load i32, ptr %t54
+  %t4992 = add i32 %t4991, 1
+  store i32 %t4992, ptr %t54
   br label %bb504
 bb504:
-  %t4991 = load i32, ptr %t52
-  %t4992 = load i32, ptr %t64
-  %t4993 = load i32, ptr %t66
-  %t4994 = load i32, ptr %t65
-  %t4995 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t4996 = alloca i32, i32 3
-  %t4997 = getelementptr i32, ptr %t4996, i32 0
-  store i32 %t4992, ptr %t4997
-  %t4998 = getelementptr i32, ptr %t4996, i32 1
-  store i32 %t4993, ptr %t4998
-  %t4999 = getelementptr i32, ptr %t4996, i32 2
+  %t4993 = load i32, ptr %t52
+  %t4994 = load i32, ptr %t64
+  %t4995 = load i32, ptr %t66
+  %t4996 = load i32, ptr %t65
+  %t4997 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t4998 = alloca i32, i32 3
+  %t4999 = getelementptr i32, ptr %t4998, i32 0
   store i32 %t4994, ptr %t4999
-  %t5000 = alloca ptr, i32 3
-  %t5001 = getelementptr ptr, ptr %t5000, i32 0
-  store ptr %t4997, ptr %t5001
-  %t5002 = getelementptr ptr, ptr %t5000, i32 1
-  store ptr %t4998, ptr %t5002
-  %t5003 = getelementptr ptr, ptr %t5000, i32 2
+  %t5000 = getelementptr i32, ptr %t4998, i32 1
+  store i32 %t4995, ptr %t5000
+  %t5001 = getelementptr i32, ptr %t4998, i32 2
+  store i32 %t4996, ptr %t5001
+  %t5002 = alloca ptr, i32 3
+  %t5003 = getelementptr ptr, ptr %t5002, i32 0
   store ptr %t4999, ptr %t5003
-  %t5004 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t4991, ptr %t4995, ptr %t5000, ptr %t5004, i32 3, i32 0)
+  %t5004 = getelementptr ptr, ptr %t5002, i32 1
+  store ptr %t5000, ptr %t5004
+  %t5005 = getelementptr ptr, ptr %t5002, i32 2
+  store ptr %t5001, ptr %t5005
+  %t5006 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t4993, ptr %t4997, ptr %t5002, ptr %t5006, i32 3, i32 0)
   br label %L251
 L251:
   br label %bb506
 bb506:
   store i32 25, ptr %t64
-  %t5005 = load i32, ptr %t56
-  %t5006 = icmp slt i32 %t5005, 0
-  br i1 %t5006, label %L30250, label %arith_if_zero109
+  %t5007 = load i32, ptr %t56
+  %t5008 = icmp slt i32 %t5007, 0
+  br i1 %t5008, label %L30250, label %arith_if_zero109
 arith_if_zero109:
-  %t5007 = icmp eq i32 %t5005, 0
-  br i1 %t5007, label %L250, label %L30250
+  %t5009 = icmp eq i32 %t5007, 0
+  br i1 %t5009, label %L250, label %L30250
 L250:
   br label %bb509
 bb509:
-  %t5008 = sext i32 2 to i64
-  %t5009 = sub i64 %t5008, 1
-  %t5010 = mul i64 %t5009, 1
-  %t5011 = add i64 0, %t5010
-  %t5012 = sext i32 1 to i64
-  %t5013 = sub i64 %t5012, 1
-  %t5014 = sext i32 2 to i64
-  %t5015 = mul i64 1, %t5014
-  %t5016 = mul i64 %t5013, %t5015
-  %t5017 = add i64 %t5011, %t5016
-  %t5018 = sext i32 1 to i64
-  %t5019 = sub i64 %t5018, 1
-  %t5020 = sext i32 2 to i64
-  %t5021 = mul i64 1, %t5020
+  %t5010 = sext i32 2 to i64
+  %t5011 = sub i64 %t5010, 1
+  %t5012 = mul i64 %t5011, 1
+  %t5013 = add i64 0, %t5012
+  %t5014 = sext i32 1 to i64
+  %t5015 = sub i64 %t5014, 1
+  %t5016 = sext i32 2 to i64
+  %t5017 = mul i64 1, %t5016
+  %t5018 = mul i64 %t5015, %t5017
+  %t5019 = add i64 %t5013, %t5018
+  %t5020 = sext i32 1 to i64
+  %t5021 = sub i64 %t5020, 1
   %t5022 = sext i32 2 to i64
-  %t5023 = mul i64 %t5021, %t5022
-  %t5024 = mul i64 %t5019, %t5023
-  %t5025 = add i64 %t5017, %t5024
-  %t5026 = getelementptr float, ptr %t34, i64 %t5025
-  store float 0.0, ptr %t5026
-  %t5027 = sext i32 2 to i64
-  %t5028 = sub i64 %t5027, 1
-  %t5029 = mul i64 %t5028, 1
-  %t5030 = add i64 0, %t5029
-  %t5031 = sext i32 2 to i64
-  %t5032 = sub i64 %t5031, 1
+  %t5023 = mul i64 1, %t5022
+  %t5024 = sext i32 2 to i64
+  %t5025 = mul i64 %t5023, %t5024
+  %t5026 = mul i64 %t5021, %t5025
+  %t5027 = add i64 %t5019, %t5026
+  %t5028 = getelementptr float, ptr %t34, i64 %t5027
+  store float 0.0, ptr %t5028
+  %t5029 = sext i32 2 to i64
+  %t5030 = sub i64 %t5029, 1
+  %t5031 = mul i64 %t5030, 1
+  %t5032 = add i64 0, %t5031
   %t5033 = sext i32 2 to i64
-  %t5034 = mul i64 1, %t5033
-  %t5035 = mul i64 %t5032, %t5034
-  %t5036 = add i64 %t5030, %t5035
-  %t5037 = sext i32 2 to i64
-  %t5038 = sub i64 %t5037, 1
+  %t5034 = sub i64 %t5033, 1
+  %t5035 = sext i32 2 to i64
+  %t5036 = mul i64 1, %t5035
+  %t5037 = mul i64 %t5034, %t5036
+  %t5038 = add i64 %t5032, %t5037
   %t5039 = sext i32 2 to i64
-  %t5040 = mul i64 1, %t5039
+  %t5040 = sub i64 %t5039, 1
   %t5041 = sext i32 2 to i64
-  %t5042 = mul i64 %t5040, %t5041
-  %t5043 = mul i64 %t5038, %t5042
-  %t5044 = add i64 %t5036, %t5043
-  %t5045 = getelementptr float, ptr %t34, i64 %t5044
-  store float 0.0, ptr %t5045
+  %t5042 = mul i64 1, %t5041
+  %t5043 = sext i32 2 to i64
+  %t5044 = mul i64 %t5042, %t5043
+  %t5045 = mul i64 %t5040, %t5044
+  %t5046 = add i64 %t5038, %t5045
+  %t5047 = getelementptr float, ptr %t34, i64 %t5046
+  store float 0.0, ptr %t5047
   store i32 30, ptr %t65
   store i32 1, ptr %t66
-  %t5046 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t5046, i32 992, i32 7)
-  %t5047 = load i32, ptr %t57
-  %t5048 = add i32 4, 4
-  %t5049 = add i32 %t5048, 4
-  %t5050 = add i32 %t5049, 4
+  %t5048 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t5048, i32 992, i32 7)
+  %t5049 = load i32, ptr %t57
+  %t5050 = add i32 4, 4
   %t5051 = add i32 %t5050, 4
   %t5052 = add i32 %t5051, 4
-  %t5053 = mul i32 8, 4
-  %t5054 = add i32 %t5052, %t5053
-  %t5055 = call ptr @col6forge_direct_read_stream_begin(i32 %t5047, i32 08, i32 %t5054)
-  %t5056 = alloca ptr, i32 6
-  %t5057 = getelementptr ptr, ptr %t5056, i32 0
-  store ptr %t58, ptr %t5057
-  %t5058 = getelementptr ptr, ptr %t5056, i32 1
-  store ptr %t59, ptr %t5058
-  %t5059 = getelementptr ptr, ptr %t5056, i32 2
-  store ptr %t60, ptr %t5059
-  %t5060 = getelementptr ptr, ptr %t5056, i32 3
-  store ptr %t61, ptr %t5060
-  %t5061 = getelementptr ptr, ptr %t5056, i32 4
-  store ptr %t62, ptr %t5061
-  %t5062 = getelementptr ptr, ptr %t5056, i32 5
-  store ptr %t63, ptr %t5062
-  %t5063 = getelementptr [7 x i8], ptr @str18, i32 0, i32 0
-  %t5064 = alloca i32, i32 6
-  %t5065 = getelementptr i32, ptr %t5064, i32 0
-  store i32 0, ptr %t5065
-  %t5066 = getelementptr i32, ptr %t5064, i32 1
-  store i32 0, ptr %t5066
-  %t5067 = getelementptr i32, ptr %t5064, i32 2
+  %t5053 = add i32 %t5052, 4
+  %t5054 = add i32 %t5053, 4
+  %t5055 = mul i32 8, 4
+  %t5056 = add i32 %t5054, %t5055
+  %t5057 = call ptr @col6forge_direct_read_stream_begin(i32 %t5049, i32 08, i32 %t5056)
+  %t5058 = alloca ptr, i32 6
+  %t5059 = getelementptr ptr, ptr %t5058, i32 0
+  store ptr %t58, ptr %t5059
+  %t5060 = getelementptr ptr, ptr %t5058, i32 1
+  store ptr %t59, ptr %t5060
+  %t5061 = getelementptr ptr, ptr %t5058, i32 2
+  store ptr %t60, ptr %t5061
+  %t5062 = getelementptr ptr, ptr %t5058, i32 3
+  store ptr %t61, ptr %t5062
+  %t5063 = getelementptr ptr, ptr %t5058, i32 4
+  store ptr %t62, ptr %t5063
+  %t5064 = getelementptr ptr, ptr %t5058, i32 5
+  store ptr %t63, ptr %t5064
+  %t5065 = getelementptr [7 x i8], ptr @str18, i32 0, i32 0
+  %t5066 = alloca i32, i32 6
+  %t5067 = getelementptr i32, ptr %t5066, i32 0
   store i32 0, ptr %t5067
-  %t5068 = getelementptr i32, ptr %t5064, i32 3
+  %t5068 = getelementptr i32, ptr %t5066, i32 1
   store i32 0, ptr %t5068
-  %t5069 = getelementptr i32, ptr %t5064, i32 4
+  %t5069 = getelementptr i32, ptr %t5066, i32 2
   store i32 0, ptr %t5069
-  %t5070 = getelementptr i32, ptr %t5064, i32 5
+  %t5070 = getelementptr i32, ptr %t5066, i32 3
   store i32 0, ptr %t5070
-  call i32 @col6forge_read_direct_stream_typed(ptr %t5055, ptr %t5056, ptr %t5063, ptr %t5064, i32 6)
-  call i32 @col6forge_read_direct_stream_n(ptr %t5055, i32 102, i32 0, i32 8, i32 1, ptr %t34)
-  call i32 @col6forge_direct_read_stream_finish(ptr %t5055)
+  %t5071 = getelementptr i32, ptr %t5066, i32 4
+  store i32 0, ptr %t5071
+  %t5072 = getelementptr i32, ptr %t5066, i32 5
+  store i32 0, ptr %t5072
+  call i32 @col6forge_read_direct_stream_typed(ptr %t5057, ptr %t5058, ptr %t5065, ptr %t5066, i32 6)
+  call i32 @col6forge_read_direct_stream_n(ptr %t5057, i32 102, i32 0, i32 8, i32 1, ptr %t34)
+  call i32 @col6forge_direct_read_stream_finish(ptr %t5057)
   call void @col6forge_clear_runtime_source_context()
   br label %bb514
 bb514:
-  %t5071 = load i32, ptr %t62
-  %t5072 = icmp eq i32 %t5071, 08
-  br i1 %t5072, label %if_then110, label %bb515
+  %t5073 = load i32, ptr %t62
+  %t5074 = icmp eq i32 %t5073, 08
+  br i1 %t5074, label %if_then110, label %bb515
 if_then110:
-  %t5073 = load i32, ptr %t66
-  %t5074 = mul i32 %t5073, 2
-  store i32 %t5074, ptr %t66
+  %t5075 = load i32, ptr %t66
+  %t5076 = mul i32 %t5075, 2
+  store i32 %t5076, ptr %t66
   br label %bb515
 bb515:
-  %t5075 = sext i32 2 to i64
-  %t5076 = sub i64 %t5075, 1
-  %t5077 = mul i64 %t5076, 1
-  %t5078 = add i64 0, %t5077
-  %t5079 = sext i32 1 to i64
-  %t5080 = sub i64 %t5079, 1
-  %t5081 = sext i32 2 to i64
-  %t5082 = mul i64 1, %t5081
-  %t5083 = mul i64 %t5080, %t5082
-  %t5084 = add i64 %t5078, %t5083
-  %t5085 = sext i32 1 to i64
-  %t5086 = sub i64 %t5085, 1
-  %t5087 = sext i32 2 to i64
-  %t5088 = mul i64 1, %t5087
+  %t5077 = sext i32 2 to i64
+  %t5078 = sub i64 %t5077, 1
+  %t5079 = mul i64 %t5078, 1
+  %t5080 = add i64 0, %t5079
+  %t5081 = sext i32 1 to i64
+  %t5082 = sub i64 %t5081, 1
+  %t5083 = sext i32 2 to i64
+  %t5084 = mul i64 1, %t5083
+  %t5085 = mul i64 %t5082, %t5084
+  %t5086 = add i64 %t5080, %t5085
+  %t5087 = sext i32 1 to i64
+  %t5088 = sub i64 %t5087, 1
   %t5089 = sext i32 2 to i64
-  %t5090 = mul i64 %t5088, %t5089
-  %t5091 = mul i64 %t5086, %t5090
-  %t5092 = add i64 %t5084, %t5091
-  %t5093 = getelementptr float, ptr %t34, i64 %t5092
-  %t5094 = load float, ptr %t5093
-  %t5095 = fsub float 0.0, 1.1e1
-  %t5096 = fcmp oeq float %t5094, %t5095
-  br i1 %t5096, label %if_then111, label %bb516
+  %t5090 = mul i64 1, %t5089
+  %t5091 = sext i32 2 to i64
+  %t5092 = mul i64 %t5090, %t5091
+  %t5093 = mul i64 %t5088, %t5092
+  %t5094 = add i64 %t5086, %t5093
+  %t5095 = getelementptr float, ptr %t34, i64 %t5094
+  %t5096 = load float, ptr %t5095
+  %t5097 = fsub float 0.0, 1.1e1
+  %t5098 = fcmp oeq float %t5096, %t5097
+  br i1 %t5098, label %if_then111, label %bb516
 if_then111:
-  %t5097 = load i32, ptr %t66
-  %t5098 = mul i32 %t5097, 3
-  store i32 %t5098, ptr %t66
+  %t5099 = load i32, ptr %t66
+  %t5100 = mul i32 %t5099, 3
+  store i32 %t5100, ptr %t66
   br label %bb516
 bb516:
-  %t5099 = sext i32 2 to i64
-  %t5100 = sub i64 %t5099, 1
-  %t5101 = mul i64 %t5100, 1
-  %t5102 = add i64 0, %t5101
-  %t5103 = sext i32 2 to i64
-  %t5104 = sub i64 %t5103, 1
+  %t5101 = sext i32 2 to i64
+  %t5102 = sub i64 %t5101, 1
+  %t5103 = mul i64 %t5102, 1
+  %t5104 = add i64 0, %t5103
   %t5105 = sext i32 2 to i64
-  %t5106 = mul i64 1, %t5105
-  %t5107 = mul i64 %t5104, %t5106
-  %t5108 = add i64 %t5102, %t5107
-  %t5109 = sext i32 2 to i64
-  %t5110 = sub i64 %t5109, 1
+  %t5106 = sub i64 %t5105, 1
+  %t5107 = sext i32 2 to i64
+  %t5108 = mul i64 1, %t5107
+  %t5109 = mul i64 %t5106, %t5108
+  %t5110 = add i64 %t5104, %t5109
   %t5111 = sext i32 2 to i64
-  %t5112 = mul i64 1, %t5111
+  %t5112 = sub i64 %t5111, 1
   %t5113 = sext i32 2 to i64
-  %t5114 = mul i64 %t5112, %t5113
-  %t5115 = mul i64 %t5110, %t5114
-  %t5116 = add i64 %t5108, %t5115
-  %t5117 = getelementptr float, ptr %t34, i64 %t5116
-  %t5118 = load float, ptr %t5117
-  %t5119 = fcmp oeq float %t5118, 3.2767e4
-  br i1 %t5119, label %if_then112, label %L40250
+  %t5114 = mul i64 1, %t5113
+  %t5115 = sext i32 2 to i64
+  %t5116 = mul i64 %t5114, %t5115
+  %t5117 = mul i64 %t5112, %t5116
+  %t5118 = add i64 %t5110, %t5117
+  %t5119 = getelementptr float, ptr %t34, i64 %t5118
+  %t5120 = load float, ptr %t5119
+  %t5121 = fcmp oeq float %t5120, 3.2767e4
+  br i1 %t5121, label %if_then112, label %L40250
 if_then112:
-  %t5120 = load i32, ptr %t66
-  %t5121 = mul i32 %t5120, 5
-  store i32 %t5121, ptr %t66
+  %t5122 = load i32, ptr %t66
+  %t5123 = mul i32 %t5122, 5
+  store i32 %t5123, ptr %t66
   br label %L40250
 L40250:
-  %t5122 = load i32, ptr %t66
-  %t5123 = sub i32 %t5122, 30
-  %t5124 = icmp slt i32 %t5123, 0
-  br i1 %t5124, label %L20250, label %arith_if_zero113
+  %t5124 = load i32, ptr %t66
+  %t5125 = sub i32 %t5124, 30
+  %t5126 = icmp slt i32 %t5125, 0
+  br i1 %t5126, label %L20250, label %arith_if_zero113
 arith_if_zero113:
-  %t5125 = icmp eq i32 %t5123, 0
-  br i1 %t5125, label %L10250, label %L20250
+  %t5127 = icmp eq i32 %t5125, 0
+  br i1 %t5127, label %L10250, label %L20250
 L30250:
-  %t5126 = load i32, ptr %t55
-  %t5127 = add i32 %t5126, 1
-  store i32 %t5127, ptr %t55
+  %t5128 = load i32, ptr %t55
+  %t5129 = add i32 %t5128, 1
+  store i32 %t5129, ptr %t55
   br label %bb519
 bb519:
-  %t5128 = load i32, ptr %t52
-  %t5129 = load i32, ptr %t64
-  %t5130 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t5131 = alloca i32, i32 1
-  %t5132 = getelementptr i32, ptr %t5131, i32 0
-  store i32 %t5129, ptr %t5132
-  %t5133 = alloca ptr, i32 1
-  %t5134 = getelementptr ptr, ptr %t5133, i32 0
-  store ptr %t5132, ptr %t5134
-  %t5135 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t5128, ptr %t5130, ptr %t5133, ptr %t5135, i32 1, i32 0)
+  %t5130 = load i32, ptr %t52
+  %t5131 = load i32, ptr %t64
+  %t5132 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t5133 = alloca i32, i32 1
+  %t5134 = getelementptr i32, ptr %t5133, i32 0
+  store i32 %t5131, ptr %t5134
+  %t5135 = alloca ptr, i32 1
+  %t5136 = getelementptr ptr, ptr %t5135, i32 0
+  store ptr %t5134, ptr %t5136
+  %t5137 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t5130, ptr %t5132, ptr %t5135, ptr %t5137, i32 1, i32 0)
   br label %bb520
 bb520:
-  %t5136 = load i32, ptr %t56
-  %t5137 = icmp slt i32 %t5136, 0
-  br i1 %t5137, label %L10250, label %arith_if_zero114
+  %t5138 = load i32, ptr %t56
+  %t5139 = icmp slt i32 %t5138, 0
+  br i1 %t5139, label %L10250, label %arith_if_zero114
 arith_if_zero114:
-  %t5138 = icmp eq i32 %t5136, 0
-  br i1 %t5138, label %L261, label %L20250
+  %t5140 = icmp eq i32 %t5138, 0
+  br i1 %t5140, label %L261, label %L20250
 L10250:
-  %t5139 = load i32, ptr %t53
-  %t5140 = add i32 %t5139, 1
-  store i32 %t5140, ptr %t53
+  %t5141 = load i32, ptr %t53
+  %t5142 = add i32 %t5141, 1
+  store i32 %t5142, ptr %t53
   br label %bb522
 bb522:
-  %t5141 = load i32, ptr %t52
-  %t5142 = load i32, ptr %t64
-  %t5143 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t5144 = alloca i32, i32 1
-  %t5145 = getelementptr i32, ptr %t5144, i32 0
-  store i32 %t5142, ptr %t5145
-  %t5146 = alloca ptr, i32 1
-  %t5147 = getelementptr ptr, ptr %t5146, i32 0
-  store ptr %t5145, ptr %t5147
-  %t5148 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t5141, ptr %t5143, ptr %t5146, ptr %t5148, i32 1, i32 0)
+  %t5143 = load i32, ptr %t52
+  %t5144 = load i32, ptr %t64
+  %t5145 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t5146 = alloca i32, i32 1
+  %t5147 = getelementptr i32, ptr %t5146, i32 0
+  store i32 %t5144, ptr %t5147
+  %t5148 = alloca ptr, i32 1
+  %t5149 = getelementptr ptr, ptr %t5148, i32 0
+  store ptr %t5147, ptr %t5149
+  %t5150 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t5143, ptr %t5145, ptr %t5148, ptr %t5150, i32 1, i32 0)
   br label %bb523
 bb523:
   br label %L261
 L20250:
-  %t5149 = load i32, ptr %t54
-  %t5150 = add i32 %t5149, 1
-  store i32 %t5150, ptr %t54
+  %t5151 = load i32, ptr %t54
+  %t5152 = add i32 %t5151, 1
+  store i32 %t5152, ptr %t54
   br label %bb525
 bb525:
-  %t5151 = load i32, ptr %t52
-  %t5152 = load i32, ptr %t64
-  %t5153 = load i32, ptr %t66
-  %t5154 = load i32, ptr %t65
-  %t5155 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t5156 = alloca i32, i32 3
-  %t5157 = getelementptr i32, ptr %t5156, i32 0
-  store i32 %t5152, ptr %t5157
-  %t5158 = getelementptr i32, ptr %t5156, i32 1
-  store i32 %t5153, ptr %t5158
-  %t5159 = getelementptr i32, ptr %t5156, i32 2
+  %t5153 = load i32, ptr %t52
+  %t5154 = load i32, ptr %t64
+  %t5155 = load i32, ptr %t66
+  %t5156 = load i32, ptr %t65
+  %t5157 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t5158 = alloca i32, i32 3
+  %t5159 = getelementptr i32, ptr %t5158, i32 0
   store i32 %t5154, ptr %t5159
-  %t5160 = alloca ptr, i32 3
-  %t5161 = getelementptr ptr, ptr %t5160, i32 0
-  store ptr %t5157, ptr %t5161
-  %t5162 = getelementptr ptr, ptr %t5160, i32 1
-  store ptr %t5158, ptr %t5162
-  %t5163 = getelementptr ptr, ptr %t5160, i32 2
+  %t5160 = getelementptr i32, ptr %t5158, i32 1
+  store i32 %t5155, ptr %t5160
+  %t5161 = getelementptr i32, ptr %t5158, i32 2
+  store i32 %t5156, ptr %t5161
+  %t5162 = alloca ptr, i32 3
+  %t5163 = getelementptr ptr, ptr %t5162, i32 0
   store ptr %t5159, ptr %t5163
-  %t5164 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t5151, ptr %t5155, ptr %t5160, ptr %t5164, i32 3, i32 0)
+  %t5164 = getelementptr ptr, ptr %t5162, i32 1
+  store ptr %t5160, ptr %t5164
+  %t5165 = getelementptr ptr, ptr %t5162, i32 2
+  store ptr %t5161, ptr %t5165
+  %t5166 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t5153, ptr %t5157, ptr %t5162, ptr %t5166, i32 3, i32 0)
   br label %L261
 L261:
   br label %bb527
 bb527:
   store i32 26, ptr %t64
-  %t5165 = load i32, ptr %t56
-  %t5166 = icmp slt i32 %t5165, 0
-  br i1 %t5166, label %L30260, label %arith_if_zero115
+  %t5167 = load i32, ptr %t56
+  %t5168 = icmp slt i32 %t5167, 0
+  br i1 %t5168, label %L30260, label %arith_if_zero115
 arith_if_zero115:
-  %t5167 = icmp eq i32 %t5165, 0
-  br i1 %t5167, label %L260, label %L30260
+  %t5169 = icmp eq i32 %t5167, 0
+  br i1 %t5169, label %L260, label %L30260
 L260:
   br label %bb530
 bb530:
-  %t5168 = sext i32 1 to i64
-  %t5169 = sub i64 %t5168, 1
-  %t5170 = mul i64 %t5169, 1
-  %t5171 = add i64 0, %t5170
-  %t5172 = sext i32 1 to i64
-  %t5173 = sub i64 %t5172, 1
-  %t5174 = sext i32 2 to i64
-  %t5175 = mul i64 1, %t5174
-  %t5176 = mul i64 %t5173, %t5175
-  %t5177 = add i64 %t5171, %t5176
-  %t5178 = sext i32 1 to i64
-  %t5179 = sub i64 %t5178, 1
-  %t5180 = sext i32 2 to i64
-  %t5181 = mul i64 1, %t5180
+  %t5170 = sext i32 1 to i64
+  %t5171 = sub i64 %t5170, 1
+  %t5172 = mul i64 %t5171, 1
+  %t5173 = add i64 0, %t5172
+  %t5174 = sext i32 1 to i64
+  %t5175 = sub i64 %t5174, 1
+  %t5176 = sext i32 2 to i64
+  %t5177 = mul i64 1, %t5176
+  %t5178 = mul i64 %t5175, %t5177
+  %t5179 = add i64 %t5173, %t5178
+  %t5180 = sext i32 1 to i64
+  %t5181 = sub i64 %t5180, 1
   %t5182 = sext i32 2 to i64
-  %t5183 = mul i64 %t5181, %t5182
-  %t5184 = mul i64 %t5179, %t5183
-  %t5185 = add i64 %t5177, %t5184
-  %t5186 = getelementptr i32, ptr %t9, i64 %t5185
-  %t5187 = zext i1 0 to i32
-  store i32 %t5187, ptr %t5186
-  %t5188 = sext i32 2 to i64
-  %t5189 = sub i64 %t5188, 1
-  %t5190 = mul i64 %t5189, 1
-  %t5191 = add i64 0, %t5190
-  %t5192 = sext i32 2 to i64
-  %t5193 = sub i64 %t5192, 1
+  %t5183 = mul i64 1, %t5182
+  %t5184 = sext i32 2 to i64
+  %t5185 = mul i64 %t5183, %t5184
+  %t5186 = mul i64 %t5181, %t5185
+  %t5187 = add i64 %t5179, %t5186
+  %t5188 = getelementptr i32, ptr %t9, i64 %t5187
+  %t5189 = zext i1 0 to i32
+  store i32 %t5189, ptr %t5188
+  %t5190 = sext i32 2 to i64
+  %t5191 = sub i64 %t5190, 1
+  %t5192 = mul i64 %t5191, 1
+  %t5193 = add i64 0, %t5192
   %t5194 = sext i32 2 to i64
-  %t5195 = mul i64 1, %t5194
-  %t5196 = mul i64 %t5193, %t5195
-  %t5197 = add i64 %t5191, %t5196
-  %t5198 = sext i32 2 to i64
-  %t5199 = sub i64 %t5198, 1
+  %t5195 = sub i64 %t5194, 1
+  %t5196 = sext i32 2 to i64
+  %t5197 = mul i64 1, %t5196
+  %t5198 = mul i64 %t5195, %t5197
+  %t5199 = add i64 %t5193, %t5198
   %t5200 = sext i32 2 to i64
-  %t5201 = mul i64 1, %t5200
+  %t5201 = sub i64 %t5200, 1
   %t5202 = sext i32 2 to i64
-  %t5203 = mul i64 %t5201, %t5202
-  %t5204 = mul i64 %t5199, %t5203
-  %t5205 = add i64 %t5197, %t5204
-  %t5206 = getelementptr i32, ptr %t9, i64 %t5205
-  %t5207 = zext i1 1 to i32
-  store i32 %t5207, ptr %t5206
+  %t5203 = mul i64 1, %t5202
+  %t5204 = sext i32 2 to i64
+  %t5205 = mul i64 %t5203, %t5204
+  %t5206 = mul i64 %t5201, %t5205
+  %t5207 = add i64 %t5199, %t5206
+  %t5208 = getelementptr i32, ptr %t9, i64 %t5207
+  %t5209 = zext i1 1 to i32
+  store i32 %t5209, ptr %t5208
   store i32 30, ptr %t65
   store i32 1, ptr %t66
-  %t5208 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t5208, i32 1026, i32 7)
-  %t5209 = load i32, ptr %t57
-  %t5210 = add i32 4, 4
-  %t5211 = add i32 %t5210, 4
-  %t5212 = add i32 %t5211, 4
+  %t5210 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t5210, i32 1026, i32 7)
+  %t5211 = load i32, ptr %t57
+  %t5212 = add i32 4, 4
   %t5213 = add i32 %t5212, 4
   %t5214 = add i32 %t5213, 4
-  %t5215 = mul i32 8, 4
-  %t5216 = add i32 %t5214, %t5215
-  %t5217 = call ptr @col6forge_direct_read_stream_begin(i32 %t5209, i32 09, i32 %t5216)
-  %t5218 = alloca ptr, i32 6
-  %t5219 = getelementptr ptr, ptr %t5218, i32 0
-  store ptr %t58, ptr %t5219
-  %t5220 = getelementptr ptr, ptr %t5218, i32 1
-  store ptr %t59, ptr %t5220
-  %t5221 = getelementptr ptr, ptr %t5218, i32 2
-  store ptr %t60, ptr %t5221
-  %t5222 = getelementptr ptr, ptr %t5218, i32 3
-  store ptr %t61, ptr %t5222
-  %t5223 = getelementptr ptr, ptr %t5218, i32 4
-  store ptr %t62, ptr %t5223
-  %t5224 = getelementptr ptr, ptr %t5218, i32 5
-  store ptr %t63, ptr %t5224
-  %t5225 = getelementptr [7 x i8], ptr @str18, i32 0, i32 0
-  %t5226 = alloca i32, i32 6
-  %t5227 = getelementptr i32, ptr %t5226, i32 0
-  store i32 0, ptr %t5227
-  %t5228 = getelementptr i32, ptr %t5226, i32 1
-  store i32 0, ptr %t5228
-  %t5229 = getelementptr i32, ptr %t5226, i32 2
+  %t5215 = add i32 %t5214, 4
+  %t5216 = add i32 %t5215, 4
+  %t5217 = mul i32 8, 4
+  %t5218 = add i32 %t5216, %t5217
+  %t5219 = call ptr @col6forge_direct_read_stream_begin(i32 %t5211, i32 09, i32 %t5218)
+  %t5220 = alloca ptr, i32 6
+  %t5221 = getelementptr ptr, ptr %t5220, i32 0
+  store ptr %t58, ptr %t5221
+  %t5222 = getelementptr ptr, ptr %t5220, i32 1
+  store ptr %t59, ptr %t5222
+  %t5223 = getelementptr ptr, ptr %t5220, i32 2
+  store ptr %t60, ptr %t5223
+  %t5224 = getelementptr ptr, ptr %t5220, i32 3
+  store ptr %t61, ptr %t5224
+  %t5225 = getelementptr ptr, ptr %t5220, i32 4
+  store ptr %t62, ptr %t5225
+  %t5226 = getelementptr ptr, ptr %t5220, i32 5
+  store ptr %t63, ptr %t5226
+  %t5227 = getelementptr [7 x i8], ptr @str18, i32 0, i32 0
+  %t5228 = alloca i32, i32 6
+  %t5229 = getelementptr i32, ptr %t5228, i32 0
   store i32 0, ptr %t5229
-  %t5230 = getelementptr i32, ptr %t5226, i32 3
+  %t5230 = getelementptr i32, ptr %t5228, i32 1
   store i32 0, ptr %t5230
-  %t5231 = getelementptr i32, ptr %t5226, i32 4
+  %t5231 = getelementptr i32, ptr %t5228, i32 2
   store i32 0, ptr %t5231
-  %t5232 = getelementptr i32, ptr %t5226, i32 5
+  %t5232 = getelementptr i32, ptr %t5228, i32 3
   store i32 0, ptr %t5232
-  call i32 @col6forge_read_direct_stream_typed(ptr %t5217, ptr %t5218, ptr %t5225, ptr %t5226, i32 6)
-  call i32 @col6forge_read_direct_stream_n(ptr %t5217, i32 108, i32 0, i32 8, i32 1, ptr %t9)
-  call i32 @col6forge_direct_read_stream_finish(ptr %t5217)
+  %t5233 = getelementptr i32, ptr %t5228, i32 4
+  store i32 0, ptr %t5233
+  %t5234 = getelementptr i32, ptr %t5228, i32 5
+  store i32 0, ptr %t5234
+  call i32 @col6forge_read_direct_stream_typed(ptr %t5219, ptr %t5220, ptr %t5227, ptr %t5228, i32 6)
+  call i32 @col6forge_read_direct_stream_n(ptr %t5219, i32 108, i32 0, i32 8, i32 1, ptr %t9)
+  call i32 @col6forge_direct_read_stream_finish(ptr %t5219)
   call void @col6forge_clear_runtime_source_context()
   br label %bb535
 bb535:
-  %t5233 = load i32, ptr %t62
-  %t5234 = icmp eq i32 %t5233, 09
-  br i1 %t5234, label %if_then116, label %bb536
+  %t5235 = load i32, ptr %t62
+  %t5236 = icmp eq i32 %t5235, 09
+  br i1 %t5236, label %if_then116, label %bb536
 if_then116:
-  %t5235 = load i32, ptr %t66
-  %t5236 = mul i32 %t5235, 2
-  store i32 %t5236, ptr %t66
+  %t5237 = load i32, ptr %t66
+  %t5238 = mul i32 %t5237, 2
+  store i32 %t5238, ptr %t66
   br label %bb536
 bb536:
-  %t5237 = sext i32 1 to i64
-  %t5238 = sub i64 %t5237, 1
-  %t5239 = mul i64 %t5238, 1
-  %t5240 = add i64 0, %t5239
-  %t5241 = sext i32 1 to i64
-  %t5242 = sub i64 %t5241, 1
-  %t5243 = sext i32 2 to i64
-  %t5244 = mul i64 1, %t5243
-  %t5245 = mul i64 %t5242, %t5244
-  %t5246 = add i64 %t5240, %t5245
-  %t5247 = sext i32 1 to i64
-  %t5248 = sub i64 %t5247, 1
-  %t5249 = sext i32 2 to i64
-  %t5250 = mul i64 1, %t5249
+  %t5239 = sext i32 1 to i64
+  %t5240 = sub i64 %t5239, 1
+  %t5241 = mul i64 %t5240, 1
+  %t5242 = add i64 0, %t5241
+  %t5243 = sext i32 1 to i64
+  %t5244 = sub i64 %t5243, 1
+  %t5245 = sext i32 2 to i64
+  %t5246 = mul i64 1, %t5245
+  %t5247 = mul i64 %t5244, %t5246
+  %t5248 = add i64 %t5242, %t5247
+  %t5249 = sext i32 1 to i64
+  %t5250 = sub i64 %t5249, 1
   %t5251 = sext i32 2 to i64
-  %t5252 = mul i64 %t5250, %t5251
-  %t5253 = mul i64 %t5248, %t5252
-  %t5254 = add i64 %t5246, %t5253
-  %t5255 = getelementptr i32, ptr %t9, i64 %t5254
-  %t5256 = load i32, ptr %t5255
-  %t5257 = trunc i32 %t5256 to i1
-  br i1 %t5257, label %if_then117, label %bb537
+  %t5252 = mul i64 1, %t5251
+  %t5253 = sext i32 2 to i64
+  %t5254 = mul i64 %t5252, %t5253
+  %t5255 = mul i64 %t5250, %t5254
+  %t5256 = add i64 %t5248, %t5255
+  %t5257 = getelementptr i32, ptr %t9, i64 %t5256
+  %t5258 = load i32, ptr %t5257
+  %t5259 = trunc i32 %t5258 to i1
+  br i1 %t5259, label %if_then117, label %bb537
 if_then117:
-  %t5258 = load i32, ptr %t66
-  %t5259 = mul i32 %t5258, 3
-  store i32 %t5259, ptr %t66
+  %t5260 = load i32, ptr %t66
+  %t5261 = mul i32 %t5260, 3
+  store i32 %t5261, ptr %t66
   br label %bb537
 bb537:
-  %t5260 = sext i32 2 to i64
-  %t5261 = sub i64 %t5260, 1
-  %t5262 = mul i64 %t5261, 1
-  %t5263 = add i64 0, %t5262
-  %t5264 = sext i32 2 to i64
-  %t5265 = sub i64 %t5264, 1
+  %t5262 = sext i32 2 to i64
+  %t5263 = sub i64 %t5262, 1
+  %t5264 = mul i64 %t5263, 1
+  %t5265 = add i64 0, %t5264
   %t5266 = sext i32 2 to i64
-  %t5267 = mul i64 1, %t5266
-  %t5268 = mul i64 %t5265, %t5267
-  %t5269 = add i64 %t5263, %t5268
-  %t5270 = sext i32 2 to i64
-  %t5271 = sub i64 %t5270, 1
+  %t5267 = sub i64 %t5266, 1
+  %t5268 = sext i32 2 to i64
+  %t5269 = mul i64 1, %t5268
+  %t5270 = mul i64 %t5267, %t5269
+  %t5271 = add i64 %t5265, %t5270
   %t5272 = sext i32 2 to i64
-  %t5273 = mul i64 1, %t5272
+  %t5273 = sub i64 %t5272, 1
   %t5274 = sext i32 2 to i64
-  %t5275 = mul i64 %t5273, %t5274
-  %t5276 = mul i64 %t5271, %t5275
-  %t5277 = add i64 %t5269, %t5276
-  %t5278 = getelementptr i32, ptr %t9, i64 %t5277
-  %t5279 = load i32, ptr %t5278
-  %t5280 = trunc i32 %t5279 to i1
-  %t5281 = xor i1 %t5280, true
-  br i1 %t5281, label %if_then118, label %L40260
+  %t5275 = mul i64 1, %t5274
+  %t5276 = sext i32 2 to i64
+  %t5277 = mul i64 %t5275, %t5276
+  %t5278 = mul i64 %t5273, %t5277
+  %t5279 = add i64 %t5271, %t5278
+  %t5280 = getelementptr i32, ptr %t9, i64 %t5279
+  %t5281 = load i32, ptr %t5280
+  %t5282 = trunc i32 %t5281 to i1
+  %t5283 = xor i1 %t5282, true
+  br i1 %t5283, label %if_then118, label %L40260
 if_then118:
-  %t5282 = load i32, ptr %t66
-  %t5283 = mul i32 %t5282, 5
-  store i32 %t5283, ptr %t66
+  %t5284 = load i32, ptr %t66
+  %t5285 = mul i32 %t5284, 5
+  store i32 %t5285, ptr %t66
   br label %L40260
 L40260:
-  %t5284 = load i32, ptr %t66
-  %t5285 = sub i32 %t5284, 30
-  %t5286 = icmp slt i32 %t5285, 0
-  br i1 %t5286, label %L20260, label %arith_if_zero119
+  %t5286 = load i32, ptr %t66
+  %t5287 = sub i32 %t5286, 30
+  %t5288 = icmp slt i32 %t5287, 0
+  br i1 %t5288, label %L20260, label %arith_if_zero119
 arith_if_zero119:
-  %t5287 = icmp eq i32 %t5285, 0
-  br i1 %t5287, label %L10260, label %L20260
+  %t5289 = icmp eq i32 %t5287, 0
+  br i1 %t5289, label %L10260, label %L20260
 L30260:
-  %t5288 = load i32, ptr %t55
-  %t5289 = add i32 %t5288, 1
-  store i32 %t5289, ptr %t55
+  %t5290 = load i32, ptr %t55
+  %t5291 = add i32 %t5290, 1
+  store i32 %t5291, ptr %t55
   br label %bb540
 bb540:
-  %t5290 = load i32, ptr %t52
-  %t5291 = load i32, ptr %t64
-  %t5292 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t5293 = alloca i32, i32 1
-  %t5294 = getelementptr i32, ptr %t5293, i32 0
-  store i32 %t5291, ptr %t5294
-  %t5295 = alloca ptr, i32 1
-  %t5296 = getelementptr ptr, ptr %t5295, i32 0
-  store ptr %t5294, ptr %t5296
-  %t5297 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t5290, ptr %t5292, ptr %t5295, ptr %t5297, i32 1, i32 0)
+  %t5292 = load i32, ptr %t52
+  %t5293 = load i32, ptr %t64
+  %t5294 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t5295 = alloca i32, i32 1
+  %t5296 = getelementptr i32, ptr %t5295, i32 0
+  store i32 %t5293, ptr %t5296
+  %t5297 = alloca ptr, i32 1
+  %t5298 = getelementptr ptr, ptr %t5297, i32 0
+  store ptr %t5296, ptr %t5298
+  %t5299 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t5292, ptr %t5294, ptr %t5297, ptr %t5299, i32 1, i32 0)
   br label %bb541
 bb541:
-  %t5298 = load i32, ptr %t56
-  %t5299 = icmp slt i32 %t5298, 0
-  br i1 %t5299, label %L10260, label %arith_if_zero120
+  %t5300 = load i32, ptr %t56
+  %t5301 = icmp slt i32 %t5300, 0
+  br i1 %t5301, label %L10260, label %arith_if_zero120
 arith_if_zero120:
-  %t5300 = icmp eq i32 %t5298, 0
-  br i1 %t5300, label %L271, label %L20260
+  %t5302 = icmp eq i32 %t5300, 0
+  br i1 %t5302, label %L271, label %L20260
 L10260:
-  %t5301 = load i32, ptr %t53
-  %t5302 = add i32 %t5301, 1
-  store i32 %t5302, ptr %t53
+  %t5303 = load i32, ptr %t53
+  %t5304 = add i32 %t5303, 1
+  store i32 %t5304, ptr %t53
   br label %bb543
 bb543:
-  %t5303 = load i32, ptr %t52
-  %t5304 = load i32, ptr %t64
-  %t5305 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t5306 = alloca i32, i32 1
-  %t5307 = getelementptr i32, ptr %t5306, i32 0
-  store i32 %t5304, ptr %t5307
-  %t5308 = alloca ptr, i32 1
-  %t5309 = getelementptr ptr, ptr %t5308, i32 0
-  store ptr %t5307, ptr %t5309
-  %t5310 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t5303, ptr %t5305, ptr %t5308, ptr %t5310, i32 1, i32 0)
+  %t5305 = load i32, ptr %t52
+  %t5306 = load i32, ptr %t64
+  %t5307 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t5308 = alloca i32, i32 1
+  %t5309 = getelementptr i32, ptr %t5308, i32 0
+  store i32 %t5306, ptr %t5309
+  %t5310 = alloca ptr, i32 1
+  %t5311 = getelementptr ptr, ptr %t5310, i32 0
+  store ptr %t5309, ptr %t5311
+  %t5312 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t5305, ptr %t5307, ptr %t5310, ptr %t5312, i32 1, i32 0)
   br label %bb544
 bb544:
   br label %L271
 L20260:
-  %t5311 = load i32, ptr %t54
-  %t5312 = add i32 %t5311, 1
-  store i32 %t5312, ptr %t54
+  %t5313 = load i32, ptr %t54
+  %t5314 = add i32 %t5313, 1
+  store i32 %t5314, ptr %t54
   br label %bb546
 bb546:
-  %t5313 = load i32, ptr %t52
-  %t5314 = load i32, ptr %t64
-  %t5315 = load i32, ptr %t66
-  %t5316 = load i32, ptr %t65
-  %t5317 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t5318 = alloca i32, i32 3
-  %t5319 = getelementptr i32, ptr %t5318, i32 0
-  store i32 %t5314, ptr %t5319
-  %t5320 = getelementptr i32, ptr %t5318, i32 1
-  store i32 %t5315, ptr %t5320
-  %t5321 = getelementptr i32, ptr %t5318, i32 2
+  %t5315 = load i32, ptr %t52
+  %t5316 = load i32, ptr %t64
+  %t5317 = load i32, ptr %t66
+  %t5318 = load i32, ptr %t65
+  %t5319 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t5320 = alloca i32, i32 3
+  %t5321 = getelementptr i32, ptr %t5320, i32 0
   store i32 %t5316, ptr %t5321
-  %t5322 = alloca ptr, i32 3
-  %t5323 = getelementptr ptr, ptr %t5322, i32 0
-  store ptr %t5319, ptr %t5323
-  %t5324 = getelementptr ptr, ptr %t5322, i32 1
-  store ptr %t5320, ptr %t5324
-  %t5325 = getelementptr ptr, ptr %t5322, i32 2
+  %t5322 = getelementptr i32, ptr %t5320, i32 1
+  store i32 %t5317, ptr %t5322
+  %t5323 = getelementptr i32, ptr %t5320, i32 2
+  store i32 %t5318, ptr %t5323
+  %t5324 = alloca ptr, i32 3
+  %t5325 = getelementptr ptr, ptr %t5324, i32 0
   store ptr %t5321, ptr %t5325
-  %t5326 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t5313, ptr %t5317, ptr %t5322, ptr %t5326, i32 3, i32 0)
+  %t5326 = getelementptr ptr, ptr %t5324, i32 1
+  store ptr %t5322, ptr %t5326
+  %t5327 = getelementptr ptr, ptr %t5324, i32 2
+  store ptr %t5323, ptr %t5327
+  %t5328 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t5315, ptr %t5319, ptr %t5324, ptr %t5328, i32 3, i32 0)
   br label %L271
 L271:
   br label %bb548
 bb548:
   store i32 27, ptr %t64
-  %t5327 = load i32, ptr %t56
-  %t5328 = icmp slt i32 %t5327, 0
-  br i1 %t5328, label %L30270, label %arith_if_zero121
+  %t5329 = load i32, ptr %t56
+  %t5330 = icmp slt i32 %t5329, 0
+  br i1 %t5330, label %L30270, label %arith_if_zero121
 arith_if_zero121:
-  %t5329 = icmp eq i32 %t5327, 0
-  br i1 %t5329, label %L270, label %L30270
+  %t5331 = icmp eq i32 %t5329, 0
+  br i1 %t5331, label %L270, label %L30270
 L270:
   br label %bb551
 bb551:
-  %t5330 = sext i32 2 to i64
-  %t5331 = sub i64 %t5330, 1
-  %t5332 = mul i64 %t5331, 1
-  %t5333 = add i64 0, %t5332
-  %t5334 = sext i32 1 to i64
-  %t5335 = sub i64 %t5334, 1
-  %t5336 = sext i32 2 to i64
-  %t5337 = mul i64 1, %t5336
-  %t5338 = mul i64 %t5335, %t5337
-  %t5339 = add i64 %t5333, %t5338
-  %t5340 = sext i32 1 to i64
-  %t5341 = sub i64 %t5340, 1
-  %t5342 = sext i32 2 to i64
-  %t5343 = mul i64 1, %t5342
+  %t5332 = sext i32 2 to i64
+  %t5333 = sub i64 %t5332, 1
+  %t5334 = mul i64 %t5333, 1
+  %t5335 = add i64 0, %t5334
+  %t5336 = sext i32 1 to i64
+  %t5337 = sub i64 %t5336, 1
+  %t5338 = sext i32 2 to i64
+  %t5339 = mul i64 1, %t5338
+  %t5340 = mul i64 %t5337, %t5339
+  %t5341 = add i64 %t5335, %t5340
+  %t5342 = sext i32 1 to i64
+  %t5343 = sub i64 %t5342, 1
   %t5344 = sext i32 2 to i64
-  %t5345 = mul i64 %t5343, %t5344
-  %t5346 = mul i64 %t5341, %t5345
-  %t5347 = add i64 %t5339, %t5346
-  %t5348 = getelementptr i32, ptr %t28, i64 %t5347
-  store i32 0, ptr %t5348
-  %t5349 = sext i32 2 to i64
-  %t5350 = sub i64 %t5349, 1
-  %t5351 = mul i64 %t5350, 1
-  %t5352 = add i64 0, %t5351
-  %t5353 = sext i32 2 to i64
-  %t5354 = sub i64 %t5353, 1
+  %t5345 = mul i64 1, %t5344
+  %t5346 = sext i32 2 to i64
+  %t5347 = mul i64 %t5345, %t5346
+  %t5348 = mul i64 %t5343, %t5347
+  %t5349 = add i64 %t5341, %t5348
+  %t5350 = getelementptr i32, ptr %t28, i64 %t5349
+  store i32 0, ptr %t5350
+  %t5351 = sext i32 2 to i64
+  %t5352 = sub i64 %t5351, 1
+  %t5353 = mul i64 %t5352, 1
+  %t5354 = add i64 0, %t5353
   %t5355 = sext i32 2 to i64
-  %t5356 = mul i64 1, %t5355
-  %t5357 = mul i64 %t5354, %t5356
-  %t5358 = add i64 %t5352, %t5357
-  %t5359 = sext i32 1 to i64
-  %t5360 = sub i64 %t5359, 1
-  %t5361 = sext i32 2 to i64
-  %t5362 = mul i64 1, %t5361
+  %t5356 = sub i64 %t5355, 1
+  %t5357 = sext i32 2 to i64
+  %t5358 = mul i64 1, %t5357
+  %t5359 = mul i64 %t5356, %t5358
+  %t5360 = add i64 %t5354, %t5359
+  %t5361 = sext i32 1 to i64
+  %t5362 = sub i64 %t5361, 1
   %t5363 = sext i32 2 to i64
-  %t5364 = mul i64 %t5362, %t5363
-  %t5365 = mul i64 %t5360, %t5364
-  %t5366 = add i64 %t5358, %t5365
-  %t5367 = getelementptr i32, ptr %t28, i64 %t5366
-  store i32 0, ptr %t5367
+  %t5364 = mul i64 1, %t5363
+  %t5365 = sext i32 2 to i64
+  %t5366 = mul i64 %t5364, %t5365
+  %t5367 = mul i64 %t5362, %t5366
+  %t5368 = add i64 %t5360, %t5367
+  %t5369 = getelementptr i32, ptr %t28, i64 %t5368
+  store i32 0, ptr %t5369
   store i32 30, ptr %t65
   store i32 1, ptr %t66
-  %t5368 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t5368, i32 1066, i32 7)
-  %t5369 = load i32, ptr %t57
-  %t5370 = add i32 4, 4
-  %t5371 = add i32 %t5370, 4
-  %t5372 = add i32 %t5371, 4
+  %t5370 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t5370, i32 1066, i32 7)
+  %t5371 = load i32, ptr %t57
+  %t5372 = add i32 4, 4
   %t5373 = add i32 %t5372, 4
   %t5374 = add i32 %t5373, 4
-  %t5375 = add i32 4, 4
+  %t5375 = add i32 %t5374, 4
   %t5376 = add i32 %t5375, 4
-  %t5377 = add i32 %t5376, 4
+  %t5377 = add i32 4, 4
   %t5378 = add i32 %t5377, 4
   %t5379 = add i32 %t5378, 4
   %t5380 = add i32 %t5379, 4
   %t5381 = add i32 %t5380, 4
-  %t5382 = add i32 %t5374, %t5381
-  %t5383 = call ptr @col6forge_direct_read_stream_begin(i32 %t5369, i32 10, i32 %t5382)
-  %t5384 = sext i32 1 to i64
-  %t5385 = sub i64 %t5384, 1
-  %t5386 = mul i64 %t5385, 1
-  %t5387 = add i64 0, %t5386
-  %t5388 = sext i32 1 to i64
-  %t5389 = sub i64 %t5388, 1
-  %t5390 = sext i32 2 to i64
-  %t5391 = mul i64 1, %t5390
-  %t5392 = mul i64 %t5389, %t5391
-  %t5393 = add i64 %t5387, %t5392
-  %t5394 = sext i32 1 to i64
-  %t5395 = sub i64 %t5394, 1
-  %t5396 = sext i32 2 to i64
-  %t5397 = mul i64 1, %t5396
+  %t5382 = add i32 %t5381, 4
+  %t5383 = add i32 %t5382, 4
+  %t5384 = add i32 %t5376, %t5383
+  %t5385 = call ptr @col6forge_direct_read_stream_begin(i32 %t5371, i32 10, i32 %t5384)
+  %t5386 = sext i32 1 to i64
+  %t5387 = sub i64 %t5386, 1
+  %t5388 = mul i64 %t5387, 1
+  %t5389 = add i64 0, %t5388
+  %t5390 = sext i32 1 to i64
+  %t5391 = sub i64 %t5390, 1
+  %t5392 = sext i32 2 to i64
+  %t5393 = mul i64 1, %t5392
+  %t5394 = mul i64 %t5391, %t5393
+  %t5395 = add i64 %t5389, %t5394
+  %t5396 = sext i32 1 to i64
+  %t5397 = sub i64 %t5396, 1
   %t5398 = sext i32 2 to i64
-  %t5399 = mul i64 %t5397, %t5398
-  %t5400 = mul i64 %t5395, %t5399
-  %t5401 = add i64 %t5393, %t5400
-  %t5402 = getelementptr i32, ptr %t28, i64 %t5401
-  %t5403 = sext i32 1 to i64
-  %t5404 = sub i64 %t5403, 1
-  %t5405 = mul i64 %t5404, 1
-  %t5406 = add i64 0, %t5405
-  %t5407 = sext i32 2 to i64
-  %t5408 = sub i64 %t5407, 1
+  %t5399 = mul i64 1, %t5398
+  %t5400 = sext i32 2 to i64
+  %t5401 = mul i64 %t5399, %t5400
+  %t5402 = mul i64 %t5397, %t5401
+  %t5403 = add i64 %t5395, %t5402
+  %t5404 = getelementptr i32, ptr %t28, i64 %t5403
+  %t5405 = sext i32 1 to i64
+  %t5406 = sub i64 %t5405, 1
+  %t5407 = mul i64 %t5406, 1
+  %t5408 = add i64 0, %t5407
   %t5409 = sext i32 2 to i64
-  %t5410 = mul i64 1, %t5409
-  %t5411 = mul i64 %t5408, %t5410
-  %t5412 = add i64 %t5406, %t5411
-  %t5413 = sext i32 1 to i64
-  %t5414 = sub i64 %t5413, 1
-  %t5415 = sext i32 2 to i64
-  %t5416 = mul i64 1, %t5415
+  %t5410 = sub i64 %t5409, 1
+  %t5411 = sext i32 2 to i64
+  %t5412 = mul i64 1, %t5411
+  %t5413 = mul i64 %t5410, %t5412
+  %t5414 = add i64 %t5408, %t5413
+  %t5415 = sext i32 1 to i64
+  %t5416 = sub i64 %t5415, 1
   %t5417 = sext i32 2 to i64
-  %t5418 = mul i64 %t5416, %t5417
-  %t5419 = mul i64 %t5414, %t5418
-  %t5420 = add i64 %t5412, %t5419
-  %t5421 = getelementptr i32, ptr %t28, i64 %t5420
-  %t5422 = sext i32 2 to i64
-  %t5423 = sub i64 %t5422, 1
-  %t5424 = mul i64 %t5423, 1
-  %t5425 = add i64 0, %t5424
-  %t5426 = sext i32 1 to i64
-  %t5427 = sub i64 %t5426, 1
-  %t5428 = sext i32 2 to i64
-  %t5429 = mul i64 1, %t5428
-  %t5430 = mul i64 %t5427, %t5429
-  %t5431 = add i64 %t5425, %t5430
-  %t5432 = sext i32 1 to i64
-  %t5433 = sub i64 %t5432, 1
-  %t5434 = sext i32 2 to i64
-  %t5435 = mul i64 1, %t5434
+  %t5418 = mul i64 1, %t5417
+  %t5419 = sext i32 2 to i64
+  %t5420 = mul i64 %t5418, %t5419
+  %t5421 = mul i64 %t5416, %t5420
+  %t5422 = add i64 %t5414, %t5421
+  %t5423 = getelementptr i32, ptr %t28, i64 %t5422
+  %t5424 = sext i32 2 to i64
+  %t5425 = sub i64 %t5424, 1
+  %t5426 = mul i64 %t5425, 1
+  %t5427 = add i64 0, %t5426
+  %t5428 = sext i32 1 to i64
+  %t5429 = sub i64 %t5428, 1
+  %t5430 = sext i32 2 to i64
+  %t5431 = mul i64 1, %t5430
+  %t5432 = mul i64 %t5429, %t5431
+  %t5433 = add i64 %t5427, %t5432
+  %t5434 = sext i32 1 to i64
+  %t5435 = sub i64 %t5434, 1
   %t5436 = sext i32 2 to i64
-  %t5437 = mul i64 %t5435, %t5436
-  %t5438 = mul i64 %t5433, %t5437
-  %t5439 = add i64 %t5431, %t5438
-  %t5440 = getelementptr i32, ptr %t28, i64 %t5439
-  %t5441 = sext i32 2 to i64
-  %t5442 = sub i64 %t5441, 1
-  %t5443 = mul i64 %t5442, 1
-  %t5444 = add i64 0, %t5443
-  %t5445 = sext i32 2 to i64
-  %t5446 = sub i64 %t5445, 1
+  %t5437 = mul i64 1, %t5436
+  %t5438 = sext i32 2 to i64
+  %t5439 = mul i64 %t5437, %t5438
+  %t5440 = mul i64 %t5435, %t5439
+  %t5441 = add i64 %t5433, %t5440
+  %t5442 = getelementptr i32, ptr %t28, i64 %t5441
+  %t5443 = sext i32 2 to i64
+  %t5444 = sub i64 %t5443, 1
+  %t5445 = mul i64 %t5444, 1
+  %t5446 = add i64 0, %t5445
   %t5447 = sext i32 2 to i64
-  %t5448 = mul i64 1, %t5447
-  %t5449 = mul i64 %t5446, %t5448
-  %t5450 = add i64 %t5444, %t5449
-  %t5451 = sext i32 1 to i64
-  %t5452 = sub i64 %t5451, 1
-  %t5453 = sext i32 2 to i64
-  %t5454 = mul i64 1, %t5453
+  %t5448 = sub i64 %t5447, 1
+  %t5449 = sext i32 2 to i64
+  %t5450 = mul i64 1, %t5449
+  %t5451 = mul i64 %t5448, %t5450
+  %t5452 = add i64 %t5446, %t5451
+  %t5453 = sext i32 1 to i64
+  %t5454 = sub i64 %t5453, 1
   %t5455 = sext i32 2 to i64
-  %t5456 = mul i64 %t5454, %t5455
-  %t5457 = mul i64 %t5452, %t5456
-  %t5458 = add i64 %t5450, %t5457
-  %t5459 = getelementptr i32, ptr %t28, i64 %t5458
-  %t5460 = sext i32 1 to i64
-  %t5461 = sub i64 %t5460, 1
-  %t5462 = mul i64 %t5461, 1
-  %t5463 = add i64 0, %t5462
-  %t5464 = sext i32 1 to i64
-  %t5465 = sub i64 %t5464, 1
-  %t5466 = sext i32 2 to i64
-  %t5467 = mul i64 1, %t5466
-  %t5468 = mul i64 %t5465, %t5467
-  %t5469 = add i64 %t5463, %t5468
-  %t5470 = sext i32 2 to i64
-  %t5471 = sub i64 %t5470, 1
+  %t5456 = mul i64 1, %t5455
+  %t5457 = sext i32 2 to i64
+  %t5458 = mul i64 %t5456, %t5457
+  %t5459 = mul i64 %t5454, %t5458
+  %t5460 = add i64 %t5452, %t5459
+  %t5461 = getelementptr i32, ptr %t28, i64 %t5460
+  %t5462 = sext i32 1 to i64
+  %t5463 = sub i64 %t5462, 1
+  %t5464 = mul i64 %t5463, 1
+  %t5465 = add i64 0, %t5464
+  %t5466 = sext i32 1 to i64
+  %t5467 = sub i64 %t5466, 1
+  %t5468 = sext i32 2 to i64
+  %t5469 = mul i64 1, %t5468
+  %t5470 = mul i64 %t5467, %t5469
+  %t5471 = add i64 %t5465, %t5470
   %t5472 = sext i32 2 to i64
-  %t5473 = mul i64 1, %t5472
+  %t5473 = sub i64 %t5472, 1
   %t5474 = sext i32 2 to i64
-  %t5475 = mul i64 %t5473, %t5474
-  %t5476 = mul i64 %t5471, %t5475
-  %t5477 = add i64 %t5469, %t5476
-  %t5478 = getelementptr i32, ptr %t28, i64 %t5477
-  %t5479 = sext i32 1 to i64
-  %t5480 = sub i64 %t5479, 1
-  %t5481 = mul i64 %t5480, 1
-  %t5482 = add i64 0, %t5481
-  %t5483 = sext i32 2 to i64
-  %t5484 = sub i64 %t5483, 1
+  %t5475 = mul i64 1, %t5474
+  %t5476 = sext i32 2 to i64
+  %t5477 = mul i64 %t5475, %t5476
+  %t5478 = mul i64 %t5473, %t5477
+  %t5479 = add i64 %t5471, %t5478
+  %t5480 = getelementptr i32, ptr %t28, i64 %t5479
+  %t5481 = sext i32 1 to i64
+  %t5482 = sub i64 %t5481, 1
+  %t5483 = mul i64 %t5482, 1
+  %t5484 = add i64 0, %t5483
   %t5485 = sext i32 2 to i64
-  %t5486 = mul i64 1, %t5485
-  %t5487 = mul i64 %t5484, %t5486
-  %t5488 = add i64 %t5482, %t5487
-  %t5489 = sext i32 2 to i64
-  %t5490 = sub i64 %t5489, 1
+  %t5486 = sub i64 %t5485, 1
+  %t5487 = sext i32 2 to i64
+  %t5488 = mul i64 1, %t5487
+  %t5489 = mul i64 %t5486, %t5488
+  %t5490 = add i64 %t5484, %t5489
   %t5491 = sext i32 2 to i64
-  %t5492 = mul i64 1, %t5491
+  %t5492 = sub i64 %t5491, 1
   %t5493 = sext i32 2 to i64
-  %t5494 = mul i64 %t5492, %t5493
-  %t5495 = mul i64 %t5490, %t5494
-  %t5496 = add i64 %t5488, %t5495
-  %t5497 = getelementptr i32, ptr %t28, i64 %t5496
-  %t5498 = sext i32 2 to i64
-  %t5499 = sub i64 %t5498, 1
-  %t5500 = mul i64 %t5499, 1
-  %t5501 = add i64 0, %t5500
-  %t5502 = sext i32 1 to i64
-  %t5503 = sub i64 %t5502, 1
-  %t5504 = sext i32 2 to i64
-  %t5505 = mul i64 1, %t5504
-  %t5506 = mul i64 %t5503, %t5505
-  %t5507 = add i64 %t5501, %t5506
-  %t5508 = sext i32 2 to i64
-  %t5509 = sub i64 %t5508, 1
+  %t5494 = mul i64 1, %t5493
+  %t5495 = sext i32 2 to i64
+  %t5496 = mul i64 %t5494, %t5495
+  %t5497 = mul i64 %t5492, %t5496
+  %t5498 = add i64 %t5490, %t5497
+  %t5499 = getelementptr i32, ptr %t28, i64 %t5498
+  %t5500 = sext i32 2 to i64
+  %t5501 = sub i64 %t5500, 1
+  %t5502 = mul i64 %t5501, 1
+  %t5503 = add i64 0, %t5502
+  %t5504 = sext i32 1 to i64
+  %t5505 = sub i64 %t5504, 1
+  %t5506 = sext i32 2 to i64
+  %t5507 = mul i64 1, %t5506
+  %t5508 = mul i64 %t5505, %t5507
+  %t5509 = add i64 %t5503, %t5508
   %t5510 = sext i32 2 to i64
-  %t5511 = mul i64 1, %t5510
+  %t5511 = sub i64 %t5510, 1
   %t5512 = sext i32 2 to i64
-  %t5513 = mul i64 %t5511, %t5512
-  %t5514 = mul i64 %t5509, %t5513
-  %t5515 = add i64 %t5507, %t5514
-  %t5516 = getelementptr i32, ptr %t28, i64 %t5515
-  %t5517 = sext i32 2 to i64
-  %t5518 = sub i64 %t5517, 1
-  %t5519 = mul i64 %t5518, 1
-  %t5520 = add i64 0, %t5519
-  %t5521 = sext i32 2 to i64
-  %t5522 = sub i64 %t5521, 1
+  %t5513 = mul i64 1, %t5512
+  %t5514 = sext i32 2 to i64
+  %t5515 = mul i64 %t5513, %t5514
+  %t5516 = mul i64 %t5511, %t5515
+  %t5517 = add i64 %t5509, %t5516
+  %t5518 = getelementptr i32, ptr %t28, i64 %t5517
+  %t5519 = sext i32 2 to i64
+  %t5520 = sub i64 %t5519, 1
+  %t5521 = mul i64 %t5520, 1
+  %t5522 = add i64 0, %t5521
   %t5523 = sext i32 2 to i64
-  %t5524 = mul i64 1, %t5523
-  %t5525 = mul i64 %t5522, %t5524
-  %t5526 = add i64 %t5520, %t5525
-  %t5527 = sext i32 2 to i64
-  %t5528 = sub i64 %t5527, 1
+  %t5524 = sub i64 %t5523, 1
+  %t5525 = sext i32 2 to i64
+  %t5526 = mul i64 1, %t5525
+  %t5527 = mul i64 %t5524, %t5526
+  %t5528 = add i64 %t5522, %t5527
   %t5529 = sext i32 2 to i64
-  %t5530 = mul i64 1, %t5529
+  %t5530 = sub i64 %t5529, 1
   %t5531 = sext i32 2 to i64
-  %t5532 = mul i64 %t5530, %t5531
-  %t5533 = mul i64 %t5528, %t5532
-  %t5534 = add i64 %t5526, %t5533
-  %t5535 = getelementptr i32, ptr %t28, i64 %t5534
-  %t5536 = alloca ptr, i32 14
-  %t5537 = getelementptr ptr, ptr %t5536, i32 0
-  store ptr %t58, ptr %t5537
-  %t5538 = getelementptr ptr, ptr %t5536, i32 1
-  store ptr %t59, ptr %t5538
-  %t5539 = getelementptr ptr, ptr %t5536, i32 2
-  store ptr %t60, ptr %t5539
-  %t5540 = getelementptr ptr, ptr %t5536, i32 3
-  store ptr %t61, ptr %t5540
-  %t5541 = getelementptr ptr, ptr %t5536, i32 4
-  store ptr %t62, ptr %t5541
-  %t5542 = getelementptr ptr, ptr %t5536, i32 5
-  store ptr %t63, ptr %t5542
-  %t5543 = getelementptr ptr, ptr %t5536, i32 6
-  store ptr %t5402, ptr %t5543
-  %t5544 = getelementptr ptr, ptr %t5536, i32 7
-  store ptr %t5421, ptr %t5544
-  %t5545 = getelementptr ptr, ptr %t5536, i32 8
-  store ptr %t5440, ptr %t5545
-  %t5546 = getelementptr ptr, ptr %t5536, i32 9
-  store ptr %t5459, ptr %t5546
-  %t5547 = getelementptr ptr, ptr %t5536, i32 10
-  store ptr %t5478, ptr %t5547
-  %t5548 = getelementptr ptr, ptr %t5536, i32 11
-  store ptr %t5497, ptr %t5548
-  %t5549 = getelementptr ptr, ptr %t5536, i32 12
-  store ptr %t5516, ptr %t5549
-  %t5550 = getelementptr ptr, ptr %t5536, i32 13
-  store ptr %t5535, ptr %t5550
-  %t5551 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
-  %t5552 = alloca i32, i32 14
-  %t5553 = getelementptr i32, ptr %t5552, i32 0
-  store i32 0, ptr %t5553
-  %t5554 = getelementptr i32, ptr %t5552, i32 1
-  store i32 0, ptr %t5554
-  %t5555 = getelementptr i32, ptr %t5552, i32 2
+  %t5532 = mul i64 1, %t5531
+  %t5533 = sext i32 2 to i64
+  %t5534 = mul i64 %t5532, %t5533
+  %t5535 = mul i64 %t5530, %t5534
+  %t5536 = add i64 %t5528, %t5535
+  %t5537 = getelementptr i32, ptr %t28, i64 %t5536
+  %t5538 = alloca ptr, i32 14
+  %t5539 = getelementptr ptr, ptr %t5538, i32 0
+  store ptr %t58, ptr %t5539
+  %t5540 = getelementptr ptr, ptr %t5538, i32 1
+  store ptr %t59, ptr %t5540
+  %t5541 = getelementptr ptr, ptr %t5538, i32 2
+  store ptr %t60, ptr %t5541
+  %t5542 = getelementptr ptr, ptr %t5538, i32 3
+  store ptr %t61, ptr %t5542
+  %t5543 = getelementptr ptr, ptr %t5538, i32 4
+  store ptr %t62, ptr %t5543
+  %t5544 = getelementptr ptr, ptr %t5538, i32 5
+  store ptr %t63, ptr %t5544
+  %t5545 = getelementptr ptr, ptr %t5538, i32 6
+  store ptr %t5404, ptr %t5545
+  %t5546 = getelementptr ptr, ptr %t5538, i32 7
+  store ptr %t5423, ptr %t5546
+  %t5547 = getelementptr ptr, ptr %t5538, i32 8
+  store ptr %t5442, ptr %t5547
+  %t5548 = getelementptr ptr, ptr %t5538, i32 9
+  store ptr %t5461, ptr %t5548
+  %t5549 = getelementptr ptr, ptr %t5538, i32 10
+  store ptr %t5480, ptr %t5549
+  %t5550 = getelementptr ptr, ptr %t5538, i32 11
+  store ptr %t5499, ptr %t5550
+  %t5551 = getelementptr ptr, ptr %t5538, i32 12
+  store ptr %t5518, ptr %t5551
+  %t5552 = getelementptr ptr, ptr %t5538, i32 13
+  store ptr %t5537, ptr %t5552
+  %t5553 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
+  %t5554 = alloca i32, i32 14
+  %t5555 = getelementptr i32, ptr %t5554, i32 0
   store i32 0, ptr %t5555
-  %t5556 = getelementptr i32, ptr %t5552, i32 3
+  %t5556 = getelementptr i32, ptr %t5554, i32 1
   store i32 0, ptr %t5556
-  %t5557 = getelementptr i32, ptr %t5552, i32 4
+  %t5557 = getelementptr i32, ptr %t5554, i32 2
   store i32 0, ptr %t5557
-  %t5558 = getelementptr i32, ptr %t5552, i32 5
+  %t5558 = getelementptr i32, ptr %t5554, i32 3
   store i32 0, ptr %t5558
-  %t5559 = getelementptr i32, ptr %t5552, i32 6
+  %t5559 = getelementptr i32, ptr %t5554, i32 4
   store i32 0, ptr %t5559
-  %t5560 = getelementptr i32, ptr %t5552, i32 7
+  %t5560 = getelementptr i32, ptr %t5554, i32 5
   store i32 0, ptr %t5560
-  %t5561 = getelementptr i32, ptr %t5552, i32 8
+  %t5561 = getelementptr i32, ptr %t5554, i32 6
   store i32 0, ptr %t5561
-  %t5562 = getelementptr i32, ptr %t5552, i32 9
+  %t5562 = getelementptr i32, ptr %t5554, i32 7
   store i32 0, ptr %t5562
-  %t5563 = getelementptr i32, ptr %t5552, i32 10
+  %t5563 = getelementptr i32, ptr %t5554, i32 8
   store i32 0, ptr %t5563
-  %t5564 = getelementptr i32, ptr %t5552, i32 11
+  %t5564 = getelementptr i32, ptr %t5554, i32 9
   store i32 0, ptr %t5564
-  %t5565 = getelementptr i32, ptr %t5552, i32 12
+  %t5565 = getelementptr i32, ptr %t5554, i32 10
   store i32 0, ptr %t5565
-  %t5566 = getelementptr i32, ptr %t5552, i32 13
+  %t5566 = getelementptr i32, ptr %t5554, i32 11
   store i32 0, ptr %t5566
-  call i32 @col6forge_read_direct_stream_typed(ptr %t5383, ptr %t5536, ptr %t5551, ptr %t5552, i32 14)
-  call i32 @col6forge_direct_read_stream_finish(ptr %t5383)
+  %t5567 = getelementptr i32, ptr %t5554, i32 12
+  store i32 0, ptr %t5567
+  %t5568 = getelementptr i32, ptr %t5554, i32 13
+  store i32 0, ptr %t5568
+  call i32 @col6forge_read_direct_stream_typed(ptr %t5385, ptr %t5538, ptr %t5553, ptr %t5554, i32 14)
+  call i32 @col6forge_direct_read_stream_finish(ptr %t5385)
   call void @col6forge_clear_runtime_source_context()
   br label %bb556
 bb556:
-  %t5567 = load i32, ptr %t62
-  %t5568 = icmp eq i32 %t5567, 10
-  br i1 %t5568, label %if_then122, label %bb557
+  %t5569 = load i32, ptr %t62
+  %t5570 = icmp eq i32 %t5569, 10
+  br i1 %t5570, label %if_then122, label %bb557
 if_then122:
-  %t5569 = load i32, ptr %t66
-  %t5570 = mul i32 %t5569, 2
-  store i32 %t5570, ptr %t66
+  %t5571 = load i32, ptr %t66
+  %t5572 = mul i32 %t5571, 2
+  store i32 %t5572, ptr %t66
   br label %bb557
 bb557:
-  %t5571 = sext i32 2 to i64
-  %t5572 = sub i64 %t5571, 1
-  %t5573 = mul i64 %t5572, 1
-  %t5574 = add i64 0, %t5573
-  %t5575 = sext i32 1 to i64
-  %t5576 = sub i64 %t5575, 1
-  %t5577 = sext i32 2 to i64
-  %t5578 = mul i64 1, %t5577
-  %t5579 = mul i64 %t5576, %t5578
-  %t5580 = add i64 %t5574, %t5579
-  %t5581 = sext i32 1 to i64
-  %t5582 = sub i64 %t5581, 1
-  %t5583 = sext i32 2 to i64
-  %t5584 = mul i64 1, %t5583
+  %t5573 = sext i32 2 to i64
+  %t5574 = sub i64 %t5573, 1
+  %t5575 = mul i64 %t5574, 1
+  %t5576 = add i64 0, %t5575
+  %t5577 = sext i32 1 to i64
+  %t5578 = sub i64 %t5577, 1
+  %t5579 = sext i32 2 to i64
+  %t5580 = mul i64 1, %t5579
+  %t5581 = mul i64 %t5578, %t5580
+  %t5582 = add i64 %t5576, %t5581
+  %t5583 = sext i32 1 to i64
+  %t5584 = sub i64 %t5583, 1
   %t5585 = sext i32 2 to i64
-  %t5586 = mul i64 %t5584, %t5585
-  %t5587 = mul i64 %t5582, %t5586
-  %t5588 = add i64 %t5580, %t5587
-  %t5589 = getelementptr i32, ptr %t28, i64 %t5588
-  %t5590 = load i32, ptr %t5589
-  %t5591 = icmp eq i32 %t5590, 777
-  br i1 %t5591, label %if_then123, label %bb558
+  %t5586 = mul i64 1, %t5585
+  %t5587 = sext i32 2 to i64
+  %t5588 = mul i64 %t5586, %t5587
+  %t5589 = mul i64 %t5584, %t5588
+  %t5590 = add i64 %t5582, %t5589
+  %t5591 = getelementptr i32, ptr %t28, i64 %t5590
+  %t5592 = load i32, ptr %t5591
+  %t5593 = icmp eq i32 %t5592, 777
+  br i1 %t5593, label %if_then123, label %bb558
 if_then123:
-  %t5592 = load i32, ptr %t66
-  %t5593 = mul i32 %t5592, 3
-  store i32 %t5593, ptr %t66
+  %t5594 = load i32, ptr %t66
+  %t5595 = mul i32 %t5594, 3
+  store i32 %t5595, ptr %t66
   br label %bb558
 bb558:
-  %t5594 = sext i32 2 to i64
-  %t5595 = sub i64 %t5594, 1
-  %t5596 = mul i64 %t5595, 1
-  %t5597 = add i64 0, %t5596
-  %t5598 = sext i32 2 to i64
-  %t5599 = sub i64 %t5598, 1
+  %t5596 = sext i32 2 to i64
+  %t5597 = sub i64 %t5596, 1
+  %t5598 = mul i64 %t5597, 1
+  %t5599 = add i64 0, %t5598
   %t5600 = sext i32 2 to i64
-  %t5601 = mul i64 1, %t5600
-  %t5602 = mul i64 %t5599, %t5601
-  %t5603 = add i64 %t5597, %t5602
-  %t5604 = sext i32 1 to i64
-  %t5605 = sub i64 %t5604, 1
-  %t5606 = sext i32 2 to i64
-  %t5607 = mul i64 1, %t5606
+  %t5601 = sub i64 %t5600, 1
+  %t5602 = sext i32 2 to i64
+  %t5603 = mul i64 1, %t5602
+  %t5604 = mul i64 %t5601, %t5603
+  %t5605 = add i64 %t5599, %t5604
+  %t5606 = sext i32 1 to i64
+  %t5607 = sub i64 %t5606, 1
   %t5608 = sext i32 2 to i64
-  %t5609 = mul i64 %t5607, %t5608
-  %t5610 = mul i64 %t5605, %t5609
-  %t5611 = add i64 %t5603, %t5610
-  %t5612 = getelementptr i32, ptr %t28, i64 %t5611
-  %t5613 = load i32, ptr %t5612
-  %t5614 = sub i32 0, 32767
-  %t5615 = icmp eq i32 %t5613, %t5614
-  br i1 %t5615, label %if_then124, label %L40270
+  %t5609 = mul i64 1, %t5608
+  %t5610 = sext i32 2 to i64
+  %t5611 = mul i64 %t5609, %t5610
+  %t5612 = mul i64 %t5607, %t5611
+  %t5613 = add i64 %t5605, %t5612
+  %t5614 = getelementptr i32, ptr %t28, i64 %t5613
+  %t5615 = load i32, ptr %t5614
+  %t5616 = sub i32 0, 32767
+  %t5617 = icmp eq i32 %t5615, %t5616
+  br i1 %t5617, label %if_then124, label %L40270
 if_then124:
-  %t5616 = load i32, ptr %t66
-  %t5617 = mul i32 %t5616, 5
-  store i32 %t5617, ptr %t66
+  %t5618 = load i32, ptr %t66
+  %t5619 = mul i32 %t5618, 5
+  store i32 %t5619, ptr %t66
   br label %L40270
 L40270:
-  %t5618 = load i32, ptr %t66
-  %t5619 = sub i32 %t5618, 30
-  %t5620 = icmp slt i32 %t5619, 0
-  br i1 %t5620, label %L20270, label %arith_if_zero125
+  %t5620 = load i32, ptr %t66
+  %t5621 = sub i32 %t5620, 30
+  %t5622 = icmp slt i32 %t5621, 0
+  br i1 %t5622, label %L20270, label %arith_if_zero125
 arith_if_zero125:
-  %t5621 = icmp eq i32 %t5619, 0
-  br i1 %t5621, label %L10270, label %L20270
+  %t5623 = icmp eq i32 %t5621, 0
+  br i1 %t5623, label %L10270, label %L20270
 L30270:
-  %t5622 = load i32, ptr %t55
-  %t5623 = add i32 %t5622, 1
-  store i32 %t5623, ptr %t55
+  %t5624 = load i32, ptr %t55
+  %t5625 = add i32 %t5624, 1
+  store i32 %t5625, ptr %t55
   br label %bb561
 bb561:
-  %t5624 = load i32, ptr %t52
-  %t5625 = load i32, ptr %t64
-  %t5626 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t5627 = alloca i32, i32 1
-  %t5628 = getelementptr i32, ptr %t5627, i32 0
-  store i32 %t5625, ptr %t5628
-  %t5629 = alloca ptr, i32 1
-  %t5630 = getelementptr ptr, ptr %t5629, i32 0
-  store ptr %t5628, ptr %t5630
-  %t5631 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t5624, ptr %t5626, ptr %t5629, ptr %t5631, i32 1, i32 0)
+  %t5626 = load i32, ptr %t52
+  %t5627 = load i32, ptr %t64
+  %t5628 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t5629 = alloca i32, i32 1
+  %t5630 = getelementptr i32, ptr %t5629, i32 0
+  store i32 %t5627, ptr %t5630
+  %t5631 = alloca ptr, i32 1
+  %t5632 = getelementptr ptr, ptr %t5631, i32 0
+  store ptr %t5630, ptr %t5632
+  %t5633 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t5626, ptr %t5628, ptr %t5631, ptr %t5633, i32 1, i32 0)
   br label %bb562
 bb562:
-  %t5632 = load i32, ptr %t56
-  %t5633 = icmp slt i32 %t5632, 0
-  br i1 %t5633, label %L10270, label %arith_if_zero126
+  %t5634 = load i32, ptr %t56
+  %t5635 = icmp slt i32 %t5634, 0
+  br i1 %t5635, label %L10270, label %arith_if_zero126
 arith_if_zero126:
-  %t5634 = icmp eq i32 %t5632, 0
-  br i1 %t5634, label %L281, label %L20270
+  %t5636 = icmp eq i32 %t5634, 0
+  br i1 %t5636, label %L281, label %L20270
 L10270:
-  %t5635 = load i32, ptr %t53
-  %t5636 = add i32 %t5635, 1
-  store i32 %t5636, ptr %t53
+  %t5637 = load i32, ptr %t53
+  %t5638 = add i32 %t5637, 1
+  store i32 %t5638, ptr %t53
   br label %bb564
 bb564:
-  %t5637 = load i32, ptr %t52
-  %t5638 = load i32, ptr %t64
-  %t5639 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t5640 = alloca i32, i32 1
-  %t5641 = getelementptr i32, ptr %t5640, i32 0
-  store i32 %t5638, ptr %t5641
-  %t5642 = alloca ptr, i32 1
-  %t5643 = getelementptr ptr, ptr %t5642, i32 0
-  store ptr %t5641, ptr %t5643
-  %t5644 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t5637, ptr %t5639, ptr %t5642, ptr %t5644, i32 1, i32 0)
+  %t5639 = load i32, ptr %t52
+  %t5640 = load i32, ptr %t64
+  %t5641 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t5642 = alloca i32, i32 1
+  %t5643 = getelementptr i32, ptr %t5642, i32 0
+  store i32 %t5640, ptr %t5643
+  %t5644 = alloca ptr, i32 1
+  %t5645 = getelementptr ptr, ptr %t5644, i32 0
+  store ptr %t5643, ptr %t5645
+  %t5646 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t5639, ptr %t5641, ptr %t5644, ptr %t5646, i32 1, i32 0)
   br label %bb565
 bb565:
   br label %L281
 L20270:
-  %t5645 = load i32, ptr %t54
-  %t5646 = add i32 %t5645, 1
-  store i32 %t5646, ptr %t54
+  %t5647 = load i32, ptr %t54
+  %t5648 = add i32 %t5647, 1
+  store i32 %t5648, ptr %t54
   br label %bb567
 bb567:
-  %t5647 = load i32, ptr %t52
-  %t5648 = load i32, ptr %t64
-  %t5649 = load i32, ptr %t66
-  %t5650 = load i32, ptr %t65
-  %t5651 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t5652 = alloca i32, i32 3
-  %t5653 = getelementptr i32, ptr %t5652, i32 0
-  store i32 %t5648, ptr %t5653
-  %t5654 = getelementptr i32, ptr %t5652, i32 1
-  store i32 %t5649, ptr %t5654
-  %t5655 = getelementptr i32, ptr %t5652, i32 2
+  %t5649 = load i32, ptr %t52
+  %t5650 = load i32, ptr %t64
+  %t5651 = load i32, ptr %t66
+  %t5652 = load i32, ptr %t65
+  %t5653 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t5654 = alloca i32, i32 3
+  %t5655 = getelementptr i32, ptr %t5654, i32 0
   store i32 %t5650, ptr %t5655
-  %t5656 = alloca ptr, i32 3
-  %t5657 = getelementptr ptr, ptr %t5656, i32 0
-  store ptr %t5653, ptr %t5657
-  %t5658 = getelementptr ptr, ptr %t5656, i32 1
-  store ptr %t5654, ptr %t5658
-  %t5659 = getelementptr ptr, ptr %t5656, i32 2
+  %t5656 = getelementptr i32, ptr %t5654, i32 1
+  store i32 %t5651, ptr %t5656
+  %t5657 = getelementptr i32, ptr %t5654, i32 2
+  store i32 %t5652, ptr %t5657
+  %t5658 = alloca ptr, i32 3
+  %t5659 = getelementptr ptr, ptr %t5658, i32 0
   store ptr %t5655, ptr %t5659
-  %t5660 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t5647, ptr %t5651, ptr %t5656, ptr %t5660, i32 3, i32 0)
+  %t5660 = getelementptr ptr, ptr %t5658, i32 1
+  store ptr %t5656, ptr %t5660
+  %t5661 = getelementptr ptr, ptr %t5658, i32 2
+  store ptr %t5657, ptr %t5661
+  %t5662 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t5649, ptr %t5653, ptr %t5658, ptr %t5662, i32 3, i32 0)
   br label %L281
 L281:
   br label %bb569
 bb569:
   store i32 28, ptr %t64
-  %t5661 = load i32, ptr %t56
-  %t5662 = icmp slt i32 %t5661, 0
-  br i1 %t5662, label %L30280, label %arith_if_zero127
+  %t5663 = load i32, ptr %t56
+  %t5664 = icmp slt i32 %t5663, 0
+  br i1 %t5664, label %L30280, label %arith_if_zero127
 arith_if_zero127:
-  %t5663 = icmp eq i32 %t5661, 0
-  br i1 %t5663, label %L280, label %L30280
+  %t5665 = icmp eq i32 %t5663, 0
+  br i1 %t5665, label %L280, label %L30280
 L280:
   br label %bb572
 bb572:
-  %t5664 = sext i32 1 to i64
-  %t5665 = sub i64 %t5664, 1
-  %t5666 = mul i64 %t5665, 1
-  %t5667 = add i64 0, %t5666
-  %t5668 = sext i32 2 to i64
-  %t5669 = sub i64 %t5668, 1
+  %t5666 = sext i32 1 to i64
+  %t5667 = sub i64 %t5666, 1
+  %t5668 = mul i64 %t5667, 1
+  %t5669 = add i64 0, %t5668
   %t5670 = sext i32 2 to i64
-  %t5671 = mul i64 1, %t5670
-  %t5672 = mul i64 %t5669, %t5671
-  %t5673 = add i64 %t5667, %t5672
-  %t5674 = sext i32 1 to i64
-  %t5675 = sub i64 %t5674, 1
-  %t5676 = sext i32 2 to i64
-  %t5677 = mul i64 1, %t5676
+  %t5671 = sub i64 %t5670, 1
+  %t5672 = sext i32 2 to i64
+  %t5673 = mul i64 1, %t5672
+  %t5674 = mul i64 %t5671, %t5673
+  %t5675 = add i64 %t5669, %t5674
+  %t5676 = sext i32 1 to i64
+  %t5677 = sub i64 %t5676, 1
   %t5678 = sext i32 2 to i64
-  %t5679 = mul i64 %t5677, %t5678
-  %t5680 = mul i64 %t5675, %t5679
-  %t5681 = add i64 %t5673, %t5680
-  %t5682 = getelementptr float, ptr %t34, i64 %t5681
-  store float 0.0, ptr %t5682
-  %t5683 = sext i32 1 to i64
-  %t5684 = sub i64 %t5683, 1
-  %t5685 = mul i64 %t5684, 1
-  %t5686 = add i64 0, %t5685
-  %t5687 = sext i32 2 to i64
-  %t5688 = sub i64 %t5687, 1
+  %t5679 = mul i64 1, %t5678
+  %t5680 = sext i32 2 to i64
+  %t5681 = mul i64 %t5679, %t5680
+  %t5682 = mul i64 %t5677, %t5681
+  %t5683 = add i64 %t5675, %t5682
+  %t5684 = getelementptr float, ptr %t34, i64 %t5683
+  store float 0.0, ptr %t5684
+  %t5685 = sext i32 1 to i64
+  %t5686 = sub i64 %t5685, 1
+  %t5687 = mul i64 %t5686, 1
+  %t5688 = add i64 0, %t5687
   %t5689 = sext i32 2 to i64
-  %t5690 = mul i64 1, %t5689
-  %t5691 = mul i64 %t5688, %t5690
-  %t5692 = add i64 %t5686, %t5691
-  %t5693 = sext i32 2 to i64
-  %t5694 = sub i64 %t5693, 1
+  %t5690 = sub i64 %t5689, 1
+  %t5691 = sext i32 2 to i64
+  %t5692 = mul i64 1, %t5691
+  %t5693 = mul i64 %t5690, %t5692
+  %t5694 = add i64 %t5688, %t5693
   %t5695 = sext i32 2 to i64
-  %t5696 = mul i64 1, %t5695
+  %t5696 = sub i64 %t5695, 1
   %t5697 = sext i32 2 to i64
-  %t5698 = mul i64 %t5696, %t5697
-  %t5699 = mul i64 %t5694, %t5698
-  %t5700 = add i64 %t5692, %t5699
-  %t5701 = getelementptr float, ptr %t34, i64 %t5700
-  store float 0.0, ptr %t5701
+  %t5698 = mul i64 1, %t5697
+  %t5699 = sext i32 2 to i64
+  %t5700 = mul i64 %t5698, %t5699
+  %t5701 = mul i64 %t5696, %t5700
+  %t5702 = add i64 %t5694, %t5701
+  %t5703 = getelementptr float, ptr %t34, i64 %t5702
+  store float 0.0, ptr %t5703
   store i32 30, ptr %t65
   store i32 1, ptr %t66
-  %t5702 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t5702, i32 1110, i32 7)
-  %t5703 = load i32, ptr %t57
-  %t5704 = add i32 4, 4
-  %t5705 = add i32 %t5704, 4
-  %t5706 = add i32 %t5705, 4
+  %t5704 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t5704, i32 1110, i32 7)
+  %t5705 = load i32, ptr %t57
+  %t5706 = add i32 4, 4
   %t5707 = add i32 %t5706, 4
   %t5708 = add i32 %t5707, 4
-  %t5709 = add i32 4, 4
+  %t5709 = add i32 %t5708, 4
   %t5710 = add i32 %t5709, 4
-  %t5711 = add i32 %t5710, 4
+  %t5711 = add i32 4, 4
   %t5712 = add i32 %t5711, 4
   %t5713 = add i32 %t5712, 4
   %t5714 = add i32 %t5713, 4
   %t5715 = add i32 %t5714, 4
-  %t5716 = add i32 %t5708, %t5715
-  %t5717 = call ptr @col6forge_direct_read_stream_begin(i32 %t5703, i32 11, i32 %t5716)
-  %t5718 = sext i32 1 to i64
-  %t5719 = sub i64 %t5718, 1
-  %t5720 = mul i64 %t5719, 1
-  %t5721 = add i64 0, %t5720
-  %t5722 = sext i32 1 to i64
-  %t5723 = sub i64 %t5722, 1
-  %t5724 = sext i32 2 to i64
-  %t5725 = mul i64 1, %t5724
-  %t5726 = mul i64 %t5723, %t5725
-  %t5727 = add i64 %t5721, %t5726
-  %t5728 = sext i32 1 to i64
-  %t5729 = sub i64 %t5728, 1
-  %t5730 = sext i32 2 to i64
-  %t5731 = mul i64 1, %t5730
+  %t5716 = add i32 %t5715, 4
+  %t5717 = add i32 %t5716, 4
+  %t5718 = add i32 %t5710, %t5717
+  %t5719 = call ptr @col6forge_direct_read_stream_begin(i32 %t5705, i32 11, i32 %t5718)
+  %t5720 = sext i32 1 to i64
+  %t5721 = sub i64 %t5720, 1
+  %t5722 = mul i64 %t5721, 1
+  %t5723 = add i64 0, %t5722
+  %t5724 = sext i32 1 to i64
+  %t5725 = sub i64 %t5724, 1
+  %t5726 = sext i32 2 to i64
+  %t5727 = mul i64 1, %t5726
+  %t5728 = mul i64 %t5725, %t5727
+  %t5729 = add i64 %t5723, %t5728
+  %t5730 = sext i32 1 to i64
+  %t5731 = sub i64 %t5730, 1
   %t5732 = sext i32 2 to i64
-  %t5733 = mul i64 %t5731, %t5732
-  %t5734 = mul i64 %t5729, %t5733
-  %t5735 = add i64 %t5727, %t5734
-  %t5736 = getelementptr float, ptr %t34, i64 %t5735
-  %t5737 = sext i32 2 to i64
-  %t5738 = sub i64 %t5737, 1
-  %t5739 = mul i64 %t5738, 1
-  %t5740 = add i64 0, %t5739
-  %t5741 = sext i32 1 to i64
-  %t5742 = sub i64 %t5741, 1
-  %t5743 = sext i32 2 to i64
-  %t5744 = mul i64 1, %t5743
-  %t5745 = mul i64 %t5742, %t5744
-  %t5746 = add i64 %t5740, %t5745
-  %t5747 = sext i32 1 to i64
-  %t5748 = sub i64 %t5747, 1
-  %t5749 = sext i32 2 to i64
-  %t5750 = mul i64 1, %t5749
+  %t5733 = mul i64 1, %t5732
+  %t5734 = sext i32 2 to i64
+  %t5735 = mul i64 %t5733, %t5734
+  %t5736 = mul i64 %t5731, %t5735
+  %t5737 = add i64 %t5729, %t5736
+  %t5738 = getelementptr float, ptr %t34, i64 %t5737
+  %t5739 = sext i32 2 to i64
+  %t5740 = sub i64 %t5739, 1
+  %t5741 = mul i64 %t5740, 1
+  %t5742 = add i64 0, %t5741
+  %t5743 = sext i32 1 to i64
+  %t5744 = sub i64 %t5743, 1
+  %t5745 = sext i32 2 to i64
+  %t5746 = mul i64 1, %t5745
+  %t5747 = mul i64 %t5744, %t5746
+  %t5748 = add i64 %t5742, %t5747
+  %t5749 = sext i32 1 to i64
+  %t5750 = sub i64 %t5749, 1
   %t5751 = sext i32 2 to i64
-  %t5752 = mul i64 %t5750, %t5751
-  %t5753 = mul i64 %t5748, %t5752
-  %t5754 = add i64 %t5746, %t5753
-  %t5755 = getelementptr float, ptr %t34, i64 %t5754
-  %t5756 = sext i32 1 to i64
-  %t5757 = sub i64 %t5756, 1
-  %t5758 = mul i64 %t5757, 1
-  %t5759 = add i64 0, %t5758
-  %t5760 = sext i32 2 to i64
-  %t5761 = sub i64 %t5760, 1
+  %t5752 = mul i64 1, %t5751
+  %t5753 = sext i32 2 to i64
+  %t5754 = mul i64 %t5752, %t5753
+  %t5755 = mul i64 %t5750, %t5754
+  %t5756 = add i64 %t5748, %t5755
+  %t5757 = getelementptr float, ptr %t34, i64 %t5756
+  %t5758 = sext i32 1 to i64
+  %t5759 = sub i64 %t5758, 1
+  %t5760 = mul i64 %t5759, 1
+  %t5761 = add i64 0, %t5760
   %t5762 = sext i32 2 to i64
-  %t5763 = mul i64 1, %t5762
-  %t5764 = mul i64 %t5761, %t5763
-  %t5765 = add i64 %t5759, %t5764
-  %t5766 = sext i32 1 to i64
-  %t5767 = sub i64 %t5766, 1
-  %t5768 = sext i32 2 to i64
-  %t5769 = mul i64 1, %t5768
+  %t5763 = sub i64 %t5762, 1
+  %t5764 = sext i32 2 to i64
+  %t5765 = mul i64 1, %t5764
+  %t5766 = mul i64 %t5763, %t5765
+  %t5767 = add i64 %t5761, %t5766
+  %t5768 = sext i32 1 to i64
+  %t5769 = sub i64 %t5768, 1
   %t5770 = sext i32 2 to i64
-  %t5771 = mul i64 %t5769, %t5770
-  %t5772 = mul i64 %t5767, %t5771
-  %t5773 = add i64 %t5765, %t5772
-  %t5774 = getelementptr float, ptr %t34, i64 %t5773
-  %t5775 = sext i32 2 to i64
-  %t5776 = sub i64 %t5775, 1
-  %t5777 = mul i64 %t5776, 1
-  %t5778 = add i64 0, %t5777
-  %t5779 = sext i32 2 to i64
-  %t5780 = sub i64 %t5779, 1
+  %t5771 = mul i64 1, %t5770
+  %t5772 = sext i32 2 to i64
+  %t5773 = mul i64 %t5771, %t5772
+  %t5774 = mul i64 %t5769, %t5773
+  %t5775 = add i64 %t5767, %t5774
+  %t5776 = getelementptr float, ptr %t34, i64 %t5775
+  %t5777 = sext i32 2 to i64
+  %t5778 = sub i64 %t5777, 1
+  %t5779 = mul i64 %t5778, 1
+  %t5780 = add i64 0, %t5779
   %t5781 = sext i32 2 to i64
-  %t5782 = mul i64 1, %t5781
-  %t5783 = mul i64 %t5780, %t5782
-  %t5784 = add i64 %t5778, %t5783
-  %t5785 = sext i32 1 to i64
-  %t5786 = sub i64 %t5785, 1
-  %t5787 = sext i32 2 to i64
-  %t5788 = mul i64 1, %t5787
+  %t5782 = sub i64 %t5781, 1
+  %t5783 = sext i32 2 to i64
+  %t5784 = mul i64 1, %t5783
+  %t5785 = mul i64 %t5782, %t5784
+  %t5786 = add i64 %t5780, %t5785
+  %t5787 = sext i32 1 to i64
+  %t5788 = sub i64 %t5787, 1
   %t5789 = sext i32 2 to i64
-  %t5790 = mul i64 %t5788, %t5789
-  %t5791 = mul i64 %t5786, %t5790
-  %t5792 = add i64 %t5784, %t5791
-  %t5793 = getelementptr float, ptr %t34, i64 %t5792
-  %t5794 = sext i32 1 to i64
-  %t5795 = sub i64 %t5794, 1
-  %t5796 = mul i64 %t5795, 1
-  %t5797 = add i64 0, %t5796
-  %t5798 = sext i32 1 to i64
-  %t5799 = sub i64 %t5798, 1
-  %t5800 = sext i32 2 to i64
-  %t5801 = mul i64 1, %t5800
-  %t5802 = mul i64 %t5799, %t5801
-  %t5803 = add i64 %t5797, %t5802
-  %t5804 = sext i32 2 to i64
-  %t5805 = sub i64 %t5804, 1
+  %t5790 = mul i64 1, %t5789
+  %t5791 = sext i32 2 to i64
+  %t5792 = mul i64 %t5790, %t5791
+  %t5793 = mul i64 %t5788, %t5792
+  %t5794 = add i64 %t5786, %t5793
+  %t5795 = getelementptr float, ptr %t34, i64 %t5794
+  %t5796 = sext i32 1 to i64
+  %t5797 = sub i64 %t5796, 1
+  %t5798 = mul i64 %t5797, 1
+  %t5799 = add i64 0, %t5798
+  %t5800 = sext i32 1 to i64
+  %t5801 = sub i64 %t5800, 1
+  %t5802 = sext i32 2 to i64
+  %t5803 = mul i64 1, %t5802
+  %t5804 = mul i64 %t5801, %t5803
+  %t5805 = add i64 %t5799, %t5804
   %t5806 = sext i32 2 to i64
-  %t5807 = mul i64 1, %t5806
+  %t5807 = sub i64 %t5806, 1
   %t5808 = sext i32 2 to i64
-  %t5809 = mul i64 %t5807, %t5808
-  %t5810 = mul i64 %t5805, %t5809
-  %t5811 = add i64 %t5803, %t5810
-  %t5812 = getelementptr float, ptr %t34, i64 %t5811
-  %t5813 = sext i32 2 to i64
-  %t5814 = sub i64 %t5813, 1
-  %t5815 = mul i64 %t5814, 1
-  %t5816 = add i64 0, %t5815
-  %t5817 = sext i32 1 to i64
-  %t5818 = sub i64 %t5817, 1
-  %t5819 = sext i32 2 to i64
-  %t5820 = mul i64 1, %t5819
-  %t5821 = mul i64 %t5818, %t5820
-  %t5822 = add i64 %t5816, %t5821
-  %t5823 = sext i32 2 to i64
-  %t5824 = sub i64 %t5823, 1
+  %t5809 = mul i64 1, %t5808
+  %t5810 = sext i32 2 to i64
+  %t5811 = mul i64 %t5809, %t5810
+  %t5812 = mul i64 %t5807, %t5811
+  %t5813 = add i64 %t5805, %t5812
+  %t5814 = getelementptr float, ptr %t34, i64 %t5813
+  %t5815 = sext i32 2 to i64
+  %t5816 = sub i64 %t5815, 1
+  %t5817 = mul i64 %t5816, 1
+  %t5818 = add i64 0, %t5817
+  %t5819 = sext i32 1 to i64
+  %t5820 = sub i64 %t5819, 1
+  %t5821 = sext i32 2 to i64
+  %t5822 = mul i64 1, %t5821
+  %t5823 = mul i64 %t5820, %t5822
+  %t5824 = add i64 %t5818, %t5823
   %t5825 = sext i32 2 to i64
-  %t5826 = mul i64 1, %t5825
+  %t5826 = sub i64 %t5825, 1
   %t5827 = sext i32 2 to i64
-  %t5828 = mul i64 %t5826, %t5827
-  %t5829 = mul i64 %t5824, %t5828
-  %t5830 = add i64 %t5822, %t5829
-  %t5831 = getelementptr float, ptr %t34, i64 %t5830
-  %t5832 = sext i32 1 to i64
-  %t5833 = sub i64 %t5832, 1
-  %t5834 = mul i64 %t5833, 1
-  %t5835 = add i64 0, %t5834
-  %t5836 = sext i32 2 to i64
-  %t5837 = sub i64 %t5836, 1
+  %t5828 = mul i64 1, %t5827
+  %t5829 = sext i32 2 to i64
+  %t5830 = mul i64 %t5828, %t5829
+  %t5831 = mul i64 %t5826, %t5830
+  %t5832 = add i64 %t5824, %t5831
+  %t5833 = getelementptr float, ptr %t34, i64 %t5832
+  %t5834 = sext i32 1 to i64
+  %t5835 = sub i64 %t5834, 1
+  %t5836 = mul i64 %t5835, 1
+  %t5837 = add i64 0, %t5836
   %t5838 = sext i32 2 to i64
-  %t5839 = mul i64 1, %t5838
-  %t5840 = mul i64 %t5837, %t5839
-  %t5841 = add i64 %t5835, %t5840
-  %t5842 = sext i32 2 to i64
-  %t5843 = sub i64 %t5842, 1
+  %t5839 = sub i64 %t5838, 1
+  %t5840 = sext i32 2 to i64
+  %t5841 = mul i64 1, %t5840
+  %t5842 = mul i64 %t5839, %t5841
+  %t5843 = add i64 %t5837, %t5842
   %t5844 = sext i32 2 to i64
-  %t5845 = mul i64 1, %t5844
+  %t5845 = sub i64 %t5844, 1
   %t5846 = sext i32 2 to i64
-  %t5847 = mul i64 %t5845, %t5846
-  %t5848 = mul i64 %t5843, %t5847
-  %t5849 = add i64 %t5841, %t5848
-  %t5850 = getelementptr float, ptr %t34, i64 %t5849
-  %t5851 = sext i32 2 to i64
-  %t5852 = sub i64 %t5851, 1
-  %t5853 = mul i64 %t5852, 1
-  %t5854 = add i64 0, %t5853
-  %t5855 = sext i32 2 to i64
-  %t5856 = sub i64 %t5855, 1
+  %t5847 = mul i64 1, %t5846
+  %t5848 = sext i32 2 to i64
+  %t5849 = mul i64 %t5847, %t5848
+  %t5850 = mul i64 %t5845, %t5849
+  %t5851 = add i64 %t5843, %t5850
+  %t5852 = getelementptr float, ptr %t34, i64 %t5851
+  %t5853 = sext i32 2 to i64
+  %t5854 = sub i64 %t5853, 1
+  %t5855 = mul i64 %t5854, 1
+  %t5856 = add i64 0, %t5855
   %t5857 = sext i32 2 to i64
-  %t5858 = mul i64 1, %t5857
-  %t5859 = mul i64 %t5856, %t5858
-  %t5860 = add i64 %t5854, %t5859
-  %t5861 = sext i32 2 to i64
-  %t5862 = sub i64 %t5861, 1
+  %t5858 = sub i64 %t5857, 1
+  %t5859 = sext i32 2 to i64
+  %t5860 = mul i64 1, %t5859
+  %t5861 = mul i64 %t5858, %t5860
+  %t5862 = add i64 %t5856, %t5861
   %t5863 = sext i32 2 to i64
-  %t5864 = mul i64 1, %t5863
+  %t5864 = sub i64 %t5863, 1
   %t5865 = sext i32 2 to i64
-  %t5866 = mul i64 %t5864, %t5865
-  %t5867 = mul i64 %t5862, %t5866
-  %t5868 = add i64 %t5860, %t5867
-  %t5869 = getelementptr float, ptr %t34, i64 %t5868
-  %t5870 = alloca ptr, i32 14
-  %t5871 = getelementptr ptr, ptr %t5870, i32 0
-  store ptr %t58, ptr %t5871
-  %t5872 = getelementptr ptr, ptr %t5870, i32 1
-  store ptr %t59, ptr %t5872
-  %t5873 = getelementptr ptr, ptr %t5870, i32 2
-  store ptr %t60, ptr %t5873
-  %t5874 = getelementptr ptr, ptr %t5870, i32 3
-  store ptr %t61, ptr %t5874
-  %t5875 = getelementptr ptr, ptr %t5870, i32 4
-  store ptr %t62, ptr %t5875
-  %t5876 = getelementptr ptr, ptr %t5870, i32 5
-  store ptr %t63, ptr %t5876
-  %t5877 = getelementptr ptr, ptr %t5870, i32 6
-  store ptr %t5736, ptr %t5877
-  %t5878 = getelementptr ptr, ptr %t5870, i32 7
-  store ptr %t5755, ptr %t5878
-  %t5879 = getelementptr ptr, ptr %t5870, i32 8
-  store ptr %t5774, ptr %t5879
-  %t5880 = getelementptr ptr, ptr %t5870, i32 9
-  store ptr %t5793, ptr %t5880
-  %t5881 = getelementptr ptr, ptr %t5870, i32 10
-  store ptr %t5812, ptr %t5881
-  %t5882 = getelementptr ptr, ptr %t5870, i32 11
-  store ptr %t5831, ptr %t5882
-  %t5883 = getelementptr ptr, ptr %t5870, i32 12
-  store ptr %t5850, ptr %t5883
-  %t5884 = getelementptr ptr, ptr %t5870, i32 13
-  store ptr %t5869, ptr %t5884
-  %t5885 = getelementptr [15 x i8], ptr @str16, i32 0, i32 0
-  %t5886 = alloca i32, i32 14
-  %t5887 = getelementptr i32, ptr %t5886, i32 0
-  store i32 0, ptr %t5887
-  %t5888 = getelementptr i32, ptr %t5886, i32 1
-  store i32 0, ptr %t5888
-  %t5889 = getelementptr i32, ptr %t5886, i32 2
+  %t5866 = mul i64 1, %t5865
+  %t5867 = sext i32 2 to i64
+  %t5868 = mul i64 %t5866, %t5867
+  %t5869 = mul i64 %t5864, %t5868
+  %t5870 = add i64 %t5862, %t5869
+  %t5871 = getelementptr float, ptr %t34, i64 %t5870
+  %t5872 = alloca ptr, i32 14
+  %t5873 = getelementptr ptr, ptr %t5872, i32 0
+  store ptr %t58, ptr %t5873
+  %t5874 = getelementptr ptr, ptr %t5872, i32 1
+  store ptr %t59, ptr %t5874
+  %t5875 = getelementptr ptr, ptr %t5872, i32 2
+  store ptr %t60, ptr %t5875
+  %t5876 = getelementptr ptr, ptr %t5872, i32 3
+  store ptr %t61, ptr %t5876
+  %t5877 = getelementptr ptr, ptr %t5872, i32 4
+  store ptr %t62, ptr %t5877
+  %t5878 = getelementptr ptr, ptr %t5872, i32 5
+  store ptr %t63, ptr %t5878
+  %t5879 = getelementptr ptr, ptr %t5872, i32 6
+  store ptr %t5738, ptr %t5879
+  %t5880 = getelementptr ptr, ptr %t5872, i32 7
+  store ptr %t5757, ptr %t5880
+  %t5881 = getelementptr ptr, ptr %t5872, i32 8
+  store ptr %t5776, ptr %t5881
+  %t5882 = getelementptr ptr, ptr %t5872, i32 9
+  store ptr %t5795, ptr %t5882
+  %t5883 = getelementptr ptr, ptr %t5872, i32 10
+  store ptr %t5814, ptr %t5883
+  %t5884 = getelementptr ptr, ptr %t5872, i32 11
+  store ptr %t5833, ptr %t5884
+  %t5885 = getelementptr ptr, ptr %t5872, i32 12
+  store ptr %t5852, ptr %t5885
+  %t5886 = getelementptr ptr, ptr %t5872, i32 13
+  store ptr %t5871, ptr %t5886
+  %t5887 = getelementptr [15 x i8], ptr @str16, i32 0, i32 0
+  %t5888 = alloca i32, i32 14
+  %t5889 = getelementptr i32, ptr %t5888, i32 0
   store i32 0, ptr %t5889
-  %t5890 = getelementptr i32, ptr %t5886, i32 3
+  %t5890 = getelementptr i32, ptr %t5888, i32 1
   store i32 0, ptr %t5890
-  %t5891 = getelementptr i32, ptr %t5886, i32 4
+  %t5891 = getelementptr i32, ptr %t5888, i32 2
   store i32 0, ptr %t5891
-  %t5892 = getelementptr i32, ptr %t5886, i32 5
+  %t5892 = getelementptr i32, ptr %t5888, i32 3
   store i32 0, ptr %t5892
-  %t5893 = getelementptr i32, ptr %t5886, i32 6
+  %t5893 = getelementptr i32, ptr %t5888, i32 4
   store i32 0, ptr %t5893
-  %t5894 = getelementptr i32, ptr %t5886, i32 7
+  %t5894 = getelementptr i32, ptr %t5888, i32 5
   store i32 0, ptr %t5894
-  %t5895 = getelementptr i32, ptr %t5886, i32 8
+  %t5895 = getelementptr i32, ptr %t5888, i32 6
   store i32 0, ptr %t5895
-  %t5896 = getelementptr i32, ptr %t5886, i32 9
+  %t5896 = getelementptr i32, ptr %t5888, i32 7
   store i32 0, ptr %t5896
-  %t5897 = getelementptr i32, ptr %t5886, i32 10
+  %t5897 = getelementptr i32, ptr %t5888, i32 8
   store i32 0, ptr %t5897
-  %t5898 = getelementptr i32, ptr %t5886, i32 11
+  %t5898 = getelementptr i32, ptr %t5888, i32 9
   store i32 0, ptr %t5898
-  %t5899 = getelementptr i32, ptr %t5886, i32 12
+  %t5899 = getelementptr i32, ptr %t5888, i32 10
   store i32 0, ptr %t5899
-  %t5900 = getelementptr i32, ptr %t5886, i32 13
+  %t5900 = getelementptr i32, ptr %t5888, i32 11
   store i32 0, ptr %t5900
-  call i32 @col6forge_read_direct_stream_typed(ptr %t5717, ptr %t5870, ptr %t5885, ptr %t5886, i32 14)
-  call i32 @col6forge_direct_read_stream_finish(ptr %t5717)
+  %t5901 = getelementptr i32, ptr %t5888, i32 12
+  store i32 0, ptr %t5901
+  %t5902 = getelementptr i32, ptr %t5888, i32 13
+  store i32 0, ptr %t5902
+  call i32 @col6forge_read_direct_stream_typed(ptr %t5719, ptr %t5872, ptr %t5887, ptr %t5888, i32 14)
+  call i32 @col6forge_direct_read_stream_finish(ptr %t5719)
   call void @col6forge_clear_runtime_source_context()
   br label %bb577
 bb577:
-  %t5901 = load i32, ptr %t62
-  %t5902 = icmp eq i32 %t5901, 11
-  br i1 %t5902, label %if_then128, label %bb578
+  %t5903 = load i32, ptr %t62
+  %t5904 = icmp eq i32 %t5903, 11
+  br i1 %t5904, label %if_then128, label %bb578
 if_then128:
-  %t5903 = load i32, ptr %t66
-  %t5904 = mul i32 %t5903, 2
-  store i32 %t5904, ptr %t66
+  %t5905 = load i32, ptr %t66
+  %t5906 = mul i32 %t5905, 2
+  store i32 %t5906, ptr %t66
   br label %bb578
 bb578:
-  %t5905 = sext i32 1 to i64
-  %t5906 = sub i64 %t5905, 1
-  %t5907 = mul i64 %t5906, 1
-  %t5908 = add i64 0, %t5907
-  %t5909 = sext i32 2 to i64
-  %t5910 = sub i64 %t5909, 1
+  %t5907 = sext i32 1 to i64
+  %t5908 = sub i64 %t5907, 1
+  %t5909 = mul i64 %t5908, 1
+  %t5910 = add i64 0, %t5909
   %t5911 = sext i32 2 to i64
-  %t5912 = mul i64 1, %t5911
-  %t5913 = mul i64 %t5910, %t5912
-  %t5914 = add i64 %t5908, %t5913
-  %t5915 = sext i32 1 to i64
-  %t5916 = sub i64 %t5915, 1
-  %t5917 = sext i32 2 to i64
-  %t5918 = mul i64 1, %t5917
+  %t5912 = sub i64 %t5911, 1
+  %t5913 = sext i32 2 to i64
+  %t5914 = mul i64 1, %t5913
+  %t5915 = mul i64 %t5912, %t5914
+  %t5916 = add i64 %t5910, %t5915
+  %t5917 = sext i32 1 to i64
+  %t5918 = sub i64 %t5917, 1
   %t5919 = sext i32 2 to i64
-  %t5920 = mul i64 %t5918, %t5919
-  %t5921 = mul i64 %t5916, %t5920
-  %t5922 = add i64 %t5914, %t5921
-  %t5923 = getelementptr float, ptr %t34, i64 %t5922
-  %t5924 = load float, ptr %t5923
-  %t5925 = fcmp oeq float %t5924, 7.769999980926514e0
-  br i1 %t5925, label %if_then129, label %bb579
+  %t5920 = mul i64 1, %t5919
+  %t5921 = sext i32 2 to i64
+  %t5922 = mul i64 %t5920, %t5921
+  %t5923 = mul i64 %t5918, %t5922
+  %t5924 = add i64 %t5916, %t5923
+  %t5925 = getelementptr float, ptr %t34, i64 %t5924
+  %t5926 = load float, ptr %t5925
+  %t5927 = fcmp oeq float %t5926, 7.769999980926514e0
+  br i1 %t5927, label %if_then129, label %bb579
 if_then129:
-  %t5926 = load i32, ptr %t66
-  %t5927 = mul i32 %t5926, 3
-  store i32 %t5927, ptr %t66
+  %t5928 = load i32, ptr %t66
+  %t5929 = mul i32 %t5928, 3
+  store i32 %t5929, ptr %t66
   br label %bb579
 bb579:
-  %t5928 = sext i32 1 to i64
-  %t5929 = sub i64 %t5928, 1
-  %t5930 = mul i64 %t5929, 1
-  %t5931 = add i64 0, %t5930
-  %t5932 = sext i32 2 to i64
-  %t5933 = sub i64 %t5932, 1
+  %t5930 = sext i32 1 to i64
+  %t5931 = sub i64 %t5930, 1
+  %t5932 = mul i64 %t5931, 1
+  %t5933 = add i64 0, %t5932
   %t5934 = sext i32 2 to i64
-  %t5935 = mul i64 1, %t5934
-  %t5936 = mul i64 %t5933, %t5935
-  %t5937 = add i64 %t5931, %t5936
-  %t5938 = sext i32 2 to i64
-  %t5939 = sub i64 %t5938, 1
+  %t5935 = sub i64 %t5934, 1
+  %t5936 = sext i32 2 to i64
+  %t5937 = mul i64 1, %t5936
+  %t5938 = mul i64 %t5935, %t5937
+  %t5939 = add i64 %t5933, %t5938
   %t5940 = sext i32 2 to i64
-  %t5941 = mul i64 1, %t5940
+  %t5941 = sub i64 %t5940, 1
   %t5942 = sext i32 2 to i64
-  %t5943 = mul i64 %t5941, %t5942
-  %t5944 = mul i64 %t5939, %t5943
-  %t5945 = add i64 %t5937, %t5944
-  %t5946 = getelementptr float, ptr %t34, i64 %t5945
-  %t5947 = load float, ptr %t5946
-  %t5948 = fsub float 0.0, 3.2767e4
-  %t5949 = fcmp oeq float %t5947, %t5948
-  br i1 %t5949, label %if_then130, label %L40280
+  %t5943 = mul i64 1, %t5942
+  %t5944 = sext i32 2 to i64
+  %t5945 = mul i64 %t5943, %t5944
+  %t5946 = mul i64 %t5941, %t5945
+  %t5947 = add i64 %t5939, %t5946
+  %t5948 = getelementptr float, ptr %t34, i64 %t5947
+  %t5949 = load float, ptr %t5948
+  %t5950 = fsub float 0.0, 3.2767e4
+  %t5951 = fcmp oeq float %t5949, %t5950
+  br i1 %t5951, label %if_then130, label %L40280
 if_then130:
-  %t5950 = load i32, ptr %t66
-  %t5951 = mul i32 %t5950, 5
-  store i32 %t5951, ptr %t66
+  %t5952 = load i32, ptr %t66
+  %t5953 = mul i32 %t5952, 5
+  store i32 %t5953, ptr %t66
   br label %L40280
 L40280:
-  %t5952 = load i32, ptr %t66
-  %t5953 = sub i32 %t5952, 30
-  %t5954 = icmp slt i32 %t5953, 0
-  br i1 %t5954, label %L20280, label %arith_if_zero131
+  %t5954 = load i32, ptr %t66
+  %t5955 = sub i32 %t5954, 30
+  %t5956 = icmp slt i32 %t5955, 0
+  br i1 %t5956, label %L20280, label %arith_if_zero131
 arith_if_zero131:
-  %t5955 = icmp eq i32 %t5953, 0
-  br i1 %t5955, label %L10280, label %L20280
+  %t5957 = icmp eq i32 %t5955, 0
+  br i1 %t5957, label %L10280, label %L20280
 L30280:
-  %t5956 = load i32, ptr %t55
-  %t5957 = add i32 %t5956, 1
-  store i32 %t5957, ptr %t55
+  %t5958 = load i32, ptr %t55
+  %t5959 = add i32 %t5958, 1
+  store i32 %t5959, ptr %t55
   br label %bb582
 bb582:
-  %t5958 = load i32, ptr %t52
-  %t5959 = load i32, ptr %t64
-  %t5960 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t5961 = alloca i32, i32 1
-  %t5962 = getelementptr i32, ptr %t5961, i32 0
-  store i32 %t5959, ptr %t5962
-  %t5963 = alloca ptr, i32 1
-  %t5964 = getelementptr ptr, ptr %t5963, i32 0
-  store ptr %t5962, ptr %t5964
-  %t5965 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t5958, ptr %t5960, ptr %t5963, ptr %t5965, i32 1, i32 0)
+  %t5960 = load i32, ptr %t52
+  %t5961 = load i32, ptr %t64
+  %t5962 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t5963 = alloca i32, i32 1
+  %t5964 = getelementptr i32, ptr %t5963, i32 0
+  store i32 %t5961, ptr %t5964
+  %t5965 = alloca ptr, i32 1
+  %t5966 = getelementptr ptr, ptr %t5965, i32 0
+  store ptr %t5964, ptr %t5966
+  %t5967 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t5960, ptr %t5962, ptr %t5965, ptr %t5967, i32 1, i32 0)
   br label %bb583
 bb583:
-  %t5966 = load i32, ptr %t56
-  %t5967 = icmp slt i32 %t5966, 0
-  br i1 %t5967, label %L10280, label %arith_if_zero132
+  %t5968 = load i32, ptr %t56
+  %t5969 = icmp slt i32 %t5968, 0
+  br i1 %t5969, label %L10280, label %arith_if_zero132
 arith_if_zero132:
-  %t5968 = icmp eq i32 %t5966, 0
-  br i1 %t5968, label %L291, label %L20280
+  %t5970 = icmp eq i32 %t5968, 0
+  br i1 %t5970, label %L291, label %L20280
 L10280:
-  %t5969 = load i32, ptr %t53
-  %t5970 = add i32 %t5969, 1
-  store i32 %t5970, ptr %t53
+  %t5971 = load i32, ptr %t53
+  %t5972 = add i32 %t5971, 1
+  store i32 %t5972, ptr %t53
   br label %bb585
 bb585:
-  %t5971 = load i32, ptr %t52
-  %t5972 = load i32, ptr %t64
-  %t5973 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t5974 = alloca i32, i32 1
-  %t5975 = getelementptr i32, ptr %t5974, i32 0
-  store i32 %t5972, ptr %t5975
-  %t5976 = alloca ptr, i32 1
-  %t5977 = getelementptr ptr, ptr %t5976, i32 0
-  store ptr %t5975, ptr %t5977
-  %t5978 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t5971, ptr %t5973, ptr %t5976, ptr %t5978, i32 1, i32 0)
+  %t5973 = load i32, ptr %t52
+  %t5974 = load i32, ptr %t64
+  %t5975 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t5976 = alloca i32, i32 1
+  %t5977 = getelementptr i32, ptr %t5976, i32 0
+  store i32 %t5974, ptr %t5977
+  %t5978 = alloca ptr, i32 1
+  %t5979 = getelementptr ptr, ptr %t5978, i32 0
+  store ptr %t5977, ptr %t5979
+  %t5980 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t5973, ptr %t5975, ptr %t5978, ptr %t5980, i32 1, i32 0)
   br label %bb586
 bb586:
   br label %L291
 L20280:
-  %t5979 = load i32, ptr %t54
-  %t5980 = add i32 %t5979, 1
-  store i32 %t5980, ptr %t54
+  %t5981 = load i32, ptr %t54
+  %t5982 = add i32 %t5981, 1
+  store i32 %t5982, ptr %t54
   br label %bb588
 bb588:
-  %t5981 = load i32, ptr %t52
-  %t5982 = load i32, ptr %t64
-  %t5983 = load i32, ptr %t66
-  %t5984 = load i32, ptr %t65
-  %t5985 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t5986 = alloca i32, i32 3
-  %t5987 = getelementptr i32, ptr %t5986, i32 0
-  store i32 %t5982, ptr %t5987
-  %t5988 = getelementptr i32, ptr %t5986, i32 1
-  store i32 %t5983, ptr %t5988
-  %t5989 = getelementptr i32, ptr %t5986, i32 2
+  %t5983 = load i32, ptr %t52
+  %t5984 = load i32, ptr %t64
+  %t5985 = load i32, ptr %t66
+  %t5986 = load i32, ptr %t65
+  %t5987 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t5988 = alloca i32, i32 3
+  %t5989 = getelementptr i32, ptr %t5988, i32 0
   store i32 %t5984, ptr %t5989
-  %t5990 = alloca ptr, i32 3
-  %t5991 = getelementptr ptr, ptr %t5990, i32 0
-  store ptr %t5987, ptr %t5991
-  %t5992 = getelementptr ptr, ptr %t5990, i32 1
-  store ptr %t5988, ptr %t5992
-  %t5993 = getelementptr ptr, ptr %t5990, i32 2
+  %t5990 = getelementptr i32, ptr %t5988, i32 1
+  store i32 %t5985, ptr %t5990
+  %t5991 = getelementptr i32, ptr %t5988, i32 2
+  store i32 %t5986, ptr %t5991
+  %t5992 = alloca ptr, i32 3
+  %t5993 = getelementptr ptr, ptr %t5992, i32 0
   store ptr %t5989, ptr %t5993
-  %t5994 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t5981, ptr %t5985, ptr %t5990, ptr %t5994, i32 3, i32 0)
+  %t5994 = getelementptr ptr, ptr %t5992, i32 1
+  store ptr %t5990, ptr %t5994
+  %t5995 = getelementptr ptr, ptr %t5992, i32 2
+  store ptr %t5991, ptr %t5995
+  %t5996 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t5983, ptr %t5987, ptr %t5992, ptr %t5996, i32 3, i32 0)
   br label %L291
 L291:
   br label %bb590
 bb590:
   store i32 29, ptr %t64
-  %t5995 = load i32, ptr %t56
-  %t5996 = icmp slt i32 %t5995, 0
-  br i1 %t5996, label %L30290, label %arith_if_zero133
+  %t5997 = load i32, ptr %t56
+  %t5998 = icmp slt i32 %t5997, 0
+  br i1 %t5998, label %L30290, label %arith_if_zero133
 arith_if_zero133:
-  %t5997 = icmp eq i32 %t5995, 0
-  br i1 %t5997, label %L290, label %L30290
+  %t5999 = icmp eq i32 %t5997, 0
+  br i1 %t5999, label %L290, label %L30290
 L290:
   br label %bb593
 bb593:
-  %t5998 = sext i32 1 to i64
-  %t5999 = sub i64 %t5998, 1
-  %t6000 = mul i64 %t5999, 1
-  %t6001 = add i64 0, %t6000
-  %t6002 = sext i32 2 to i64
-  %t6003 = sub i64 %t6002, 1
+  %t6000 = sext i32 1 to i64
+  %t6001 = sub i64 %t6000, 1
+  %t6002 = mul i64 %t6001, 1
+  %t6003 = add i64 0, %t6002
   %t6004 = sext i32 2 to i64
-  %t6005 = mul i64 1, %t6004
-  %t6006 = mul i64 %t6003, %t6005
-  %t6007 = add i64 %t6001, %t6006
-  %t6008 = sext i32 1 to i64
-  %t6009 = sub i64 %t6008, 1
-  %t6010 = sext i32 2 to i64
-  %t6011 = mul i64 1, %t6010
+  %t6005 = sub i64 %t6004, 1
+  %t6006 = sext i32 2 to i64
+  %t6007 = mul i64 1, %t6006
+  %t6008 = mul i64 %t6005, %t6007
+  %t6009 = add i64 %t6003, %t6008
+  %t6010 = sext i32 1 to i64
+  %t6011 = sub i64 %t6010, 1
   %t6012 = sext i32 2 to i64
-  %t6013 = mul i64 %t6011, %t6012
-  %t6014 = mul i64 %t6009, %t6013
-  %t6015 = add i64 %t6007, %t6014
-  %t6016 = getelementptr i32, ptr %t9, i64 %t6015
-  %t6017 = zext i1 1 to i32
-  store i32 %t6017, ptr %t6016
-  %t6018 = sext i32 2 to i64
-  %t6019 = sub i64 %t6018, 1
-  %t6020 = mul i64 %t6019, 1
-  %t6021 = add i64 0, %t6020
-  %t6022 = sext i32 1 to i64
-  %t6023 = sub i64 %t6022, 1
-  %t6024 = sext i32 2 to i64
-  %t6025 = mul i64 1, %t6024
-  %t6026 = mul i64 %t6023, %t6025
-  %t6027 = add i64 %t6021, %t6026
-  %t6028 = sext i32 1 to i64
-  %t6029 = sub i64 %t6028, 1
-  %t6030 = sext i32 2 to i64
-  %t6031 = mul i64 1, %t6030
+  %t6013 = mul i64 1, %t6012
+  %t6014 = sext i32 2 to i64
+  %t6015 = mul i64 %t6013, %t6014
+  %t6016 = mul i64 %t6011, %t6015
+  %t6017 = add i64 %t6009, %t6016
+  %t6018 = getelementptr i32, ptr %t9, i64 %t6017
+  %t6019 = zext i1 1 to i32
+  store i32 %t6019, ptr %t6018
+  %t6020 = sext i32 2 to i64
+  %t6021 = sub i64 %t6020, 1
+  %t6022 = mul i64 %t6021, 1
+  %t6023 = add i64 0, %t6022
+  %t6024 = sext i32 1 to i64
+  %t6025 = sub i64 %t6024, 1
+  %t6026 = sext i32 2 to i64
+  %t6027 = mul i64 1, %t6026
+  %t6028 = mul i64 %t6025, %t6027
+  %t6029 = add i64 %t6023, %t6028
+  %t6030 = sext i32 1 to i64
+  %t6031 = sub i64 %t6030, 1
   %t6032 = sext i32 2 to i64
-  %t6033 = mul i64 %t6031, %t6032
-  %t6034 = mul i64 %t6029, %t6033
-  %t6035 = add i64 %t6027, %t6034
-  %t6036 = getelementptr i32, ptr %t9, i64 %t6035
-  %t6037 = zext i1 0 to i32
-  store i32 %t6037, ptr %t6036
+  %t6033 = mul i64 1, %t6032
+  %t6034 = sext i32 2 to i64
+  %t6035 = mul i64 %t6033, %t6034
+  %t6036 = mul i64 %t6031, %t6035
+  %t6037 = add i64 %t6029, %t6036
+  %t6038 = getelementptr i32, ptr %t9, i64 %t6037
+  %t6039 = zext i1 0 to i32
+  store i32 %t6039, ptr %t6038
   store i32 30, ptr %t65
   store i32 1, ptr %t66
-  %t6038 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t6038, i32 1154, i32 7)
-  %t6039 = load i32, ptr %t57
-  %t6040 = add i32 4, 4
-  %t6041 = add i32 %t6040, 4
-  %t6042 = add i32 %t6041, 4
+  %t6040 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t6040, i32 1154, i32 7)
+  %t6041 = load i32, ptr %t57
+  %t6042 = add i32 4, 4
   %t6043 = add i32 %t6042, 4
   %t6044 = add i32 %t6043, 4
-  %t6045 = add i32 4, 4
+  %t6045 = add i32 %t6044, 4
   %t6046 = add i32 %t6045, 4
-  %t6047 = add i32 %t6046, 4
+  %t6047 = add i32 4, 4
   %t6048 = add i32 %t6047, 4
   %t6049 = add i32 %t6048, 4
   %t6050 = add i32 %t6049, 4
   %t6051 = add i32 %t6050, 4
-  %t6052 = add i32 %t6044, %t6051
-  %t6053 = call ptr @col6forge_direct_read_stream_begin(i32 %t6039, i32 12, i32 %t6052)
-  %t6054 = sext i32 1 to i64
-  %t6055 = sub i64 %t6054, 1
-  %t6056 = mul i64 %t6055, 1
-  %t6057 = add i64 0, %t6056
-  %t6058 = sext i32 1 to i64
-  %t6059 = sub i64 %t6058, 1
-  %t6060 = sext i32 2 to i64
-  %t6061 = mul i64 1, %t6060
-  %t6062 = mul i64 %t6059, %t6061
-  %t6063 = add i64 %t6057, %t6062
-  %t6064 = sext i32 1 to i64
-  %t6065 = sub i64 %t6064, 1
-  %t6066 = sext i32 2 to i64
-  %t6067 = mul i64 1, %t6066
+  %t6052 = add i32 %t6051, 4
+  %t6053 = add i32 %t6052, 4
+  %t6054 = add i32 %t6046, %t6053
+  %t6055 = call ptr @col6forge_direct_read_stream_begin(i32 %t6041, i32 12, i32 %t6054)
+  %t6056 = sext i32 1 to i64
+  %t6057 = sub i64 %t6056, 1
+  %t6058 = mul i64 %t6057, 1
+  %t6059 = add i64 0, %t6058
+  %t6060 = sext i32 1 to i64
+  %t6061 = sub i64 %t6060, 1
+  %t6062 = sext i32 2 to i64
+  %t6063 = mul i64 1, %t6062
+  %t6064 = mul i64 %t6061, %t6063
+  %t6065 = add i64 %t6059, %t6064
+  %t6066 = sext i32 1 to i64
+  %t6067 = sub i64 %t6066, 1
   %t6068 = sext i32 2 to i64
-  %t6069 = mul i64 %t6067, %t6068
-  %t6070 = mul i64 %t6065, %t6069
-  %t6071 = add i64 %t6063, %t6070
-  %t6072 = getelementptr i32, ptr %t9, i64 %t6071
-  %t6073 = sext i32 1 to i64
-  %t6074 = sub i64 %t6073, 1
-  %t6075 = mul i64 %t6074, 1
-  %t6076 = add i64 0, %t6075
-  %t6077 = sext i32 1 to i64
-  %t6078 = sub i64 %t6077, 1
-  %t6079 = sext i32 2 to i64
-  %t6080 = mul i64 1, %t6079
-  %t6081 = mul i64 %t6078, %t6080
-  %t6082 = add i64 %t6076, %t6081
-  %t6083 = sext i32 2 to i64
-  %t6084 = sub i64 %t6083, 1
+  %t6069 = mul i64 1, %t6068
+  %t6070 = sext i32 2 to i64
+  %t6071 = mul i64 %t6069, %t6070
+  %t6072 = mul i64 %t6067, %t6071
+  %t6073 = add i64 %t6065, %t6072
+  %t6074 = getelementptr i32, ptr %t9, i64 %t6073
+  %t6075 = sext i32 1 to i64
+  %t6076 = sub i64 %t6075, 1
+  %t6077 = mul i64 %t6076, 1
+  %t6078 = add i64 0, %t6077
+  %t6079 = sext i32 1 to i64
+  %t6080 = sub i64 %t6079, 1
+  %t6081 = sext i32 2 to i64
+  %t6082 = mul i64 1, %t6081
+  %t6083 = mul i64 %t6080, %t6082
+  %t6084 = add i64 %t6078, %t6083
   %t6085 = sext i32 2 to i64
-  %t6086 = mul i64 1, %t6085
+  %t6086 = sub i64 %t6085, 1
   %t6087 = sext i32 2 to i64
-  %t6088 = mul i64 %t6086, %t6087
-  %t6089 = mul i64 %t6084, %t6088
-  %t6090 = add i64 %t6082, %t6089
-  %t6091 = getelementptr i32, ptr %t9, i64 %t6090
-  %t6092 = sext i32 1 to i64
-  %t6093 = sub i64 %t6092, 1
-  %t6094 = mul i64 %t6093, 1
-  %t6095 = add i64 0, %t6094
-  %t6096 = sext i32 2 to i64
-  %t6097 = sub i64 %t6096, 1
+  %t6088 = mul i64 1, %t6087
+  %t6089 = sext i32 2 to i64
+  %t6090 = mul i64 %t6088, %t6089
+  %t6091 = mul i64 %t6086, %t6090
+  %t6092 = add i64 %t6084, %t6091
+  %t6093 = getelementptr i32, ptr %t9, i64 %t6092
+  %t6094 = sext i32 1 to i64
+  %t6095 = sub i64 %t6094, 1
+  %t6096 = mul i64 %t6095, 1
+  %t6097 = add i64 0, %t6096
   %t6098 = sext i32 2 to i64
-  %t6099 = mul i64 1, %t6098
-  %t6100 = mul i64 %t6097, %t6099
-  %t6101 = add i64 %t6095, %t6100
-  %t6102 = sext i32 1 to i64
-  %t6103 = sub i64 %t6102, 1
-  %t6104 = sext i32 2 to i64
-  %t6105 = mul i64 1, %t6104
+  %t6099 = sub i64 %t6098, 1
+  %t6100 = sext i32 2 to i64
+  %t6101 = mul i64 1, %t6100
+  %t6102 = mul i64 %t6099, %t6101
+  %t6103 = add i64 %t6097, %t6102
+  %t6104 = sext i32 1 to i64
+  %t6105 = sub i64 %t6104, 1
   %t6106 = sext i32 2 to i64
-  %t6107 = mul i64 %t6105, %t6106
-  %t6108 = mul i64 %t6103, %t6107
-  %t6109 = add i64 %t6101, %t6108
-  %t6110 = getelementptr i32, ptr %t9, i64 %t6109
-  %t6111 = sext i32 1 to i64
-  %t6112 = sub i64 %t6111, 1
-  %t6113 = mul i64 %t6112, 1
-  %t6114 = add i64 0, %t6113
-  %t6115 = sext i32 2 to i64
-  %t6116 = sub i64 %t6115, 1
+  %t6107 = mul i64 1, %t6106
+  %t6108 = sext i32 2 to i64
+  %t6109 = mul i64 %t6107, %t6108
+  %t6110 = mul i64 %t6105, %t6109
+  %t6111 = add i64 %t6103, %t6110
+  %t6112 = getelementptr i32, ptr %t9, i64 %t6111
+  %t6113 = sext i32 1 to i64
+  %t6114 = sub i64 %t6113, 1
+  %t6115 = mul i64 %t6114, 1
+  %t6116 = add i64 0, %t6115
   %t6117 = sext i32 2 to i64
-  %t6118 = mul i64 1, %t6117
-  %t6119 = mul i64 %t6116, %t6118
-  %t6120 = add i64 %t6114, %t6119
-  %t6121 = sext i32 2 to i64
-  %t6122 = sub i64 %t6121, 1
+  %t6118 = sub i64 %t6117, 1
+  %t6119 = sext i32 2 to i64
+  %t6120 = mul i64 1, %t6119
+  %t6121 = mul i64 %t6118, %t6120
+  %t6122 = add i64 %t6116, %t6121
   %t6123 = sext i32 2 to i64
-  %t6124 = mul i64 1, %t6123
+  %t6124 = sub i64 %t6123, 1
   %t6125 = sext i32 2 to i64
-  %t6126 = mul i64 %t6124, %t6125
-  %t6127 = mul i64 %t6122, %t6126
-  %t6128 = add i64 %t6120, %t6127
-  %t6129 = getelementptr i32, ptr %t9, i64 %t6128
-  %t6130 = sext i32 2 to i64
-  %t6131 = sub i64 %t6130, 1
-  %t6132 = mul i64 %t6131, 1
-  %t6133 = add i64 0, %t6132
-  %t6134 = sext i32 1 to i64
-  %t6135 = sub i64 %t6134, 1
-  %t6136 = sext i32 2 to i64
-  %t6137 = mul i64 1, %t6136
-  %t6138 = mul i64 %t6135, %t6137
-  %t6139 = add i64 %t6133, %t6138
-  %t6140 = sext i32 1 to i64
-  %t6141 = sub i64 %t6140, 1
-  %t6142 = sext i32 2 to i64
-  %t6143 = mul i64 1, %t6142
+  %t6126 = mul i64 1, %t6125
+  %t6127 = sext i32 2 to i64
+  %t6128 = mul i64 %t6126, %t6127
+  %t6129 = mul i64 %t6124, %t6128
+  %t6130 = add i64 %t6122, %t6129
+  %t6131 = getelementptr i32, ptr %t9, i64 %t6130
+  %t6132 = sext i32 2 to i64
+  %t6133 = sub i64 %t6132, 1
+  %t6134 = mul i64 %t6133, 1
+  %t6135 = add i64 0, %t6134
+  %t6136 = sext i32 1 to i64
+  %t6137 = sub i64 %t6136, 1
+  %t6138 = sext i32 2 to i64
+  %t6139 = mul i64 1, %t6138
+  %t6140 = mul i64 %t6137, %t6139
+  %t6141 = add i64 %t6135, %t6140
+  %t6142 = sext i32 1 to i64
+  %t6143 = sub i64 %t6142, 1
   %t6144 = sext i32 2 to i64
-  %t6145 = mul i64 %t6143, %t6144
-  %t6146 = mul i64 %t6141, %t6145
-  %t6147 = add i64 %t6139, %t6146
-  %t6148 = getelementptr i32, ptr %t9, i64 %t6147
-  %t6149 = sext i32 2 to i64
-  %t6150 = sub i64 %t6149, 1
-  %t6151 = mul i64 %t6150, 1
-  %t6152 = add i64 0, %t6151
-  %t6153 = sext i32 1 to i64
-  %t6154 = sub i64 %t6153, 1
-  %t6155 = sext i32 2 to i64
-  %t6156 = mul i64 1, %t6155
-  %t6157 = mul i64 %t6154, %t6156
-  %t6158 = add i64 %t6152, %t6157
-  %t6159 = sext i32 2 to i64
-  %t6160 = sub i64 %t6159, 1
+  %t6145 = mul i64 1, %t6144
+  %t6146 = sext i32 2 to i64
+  %t6147 = mul i64 %t6145, %t6146
+  %t6148 = mul i64 %t6143, %t6147
+  %t6149 = add i64 %t6141, %t6148
+  %t6150 = getelementptr i32, ptr %t9, i64 %t6149
+  %t6151 = sext i32 2 to i64
+  %t6152 = sub i64 %t6151, 1
+  %t6153 = mul i64 %t6152, 1
+  %t6154 = add i64 0, %t6153
+  %t6155 = sext i32 1 to i64
+  %t6156 = sub i64 %t6155, 1
+  %t6157 = sext i32 2 to i64
+  %t6158 = mul i64 1, %t6157
+  %t6159 = mul i64 %t6156, %t6158
+  %t6160 = add i64 %t6154, %t6159
   %t6161 = sext i32 2 to i64
-  %t6162 = mul i64 1, %t6161
+  %t6162 = sub i64 %t6161, 1
   %t6163 = sext i32 2 to i64
-  %t6164 = mul i64 %t6162, %t6163
-  %t6165 = mul i64 %t6160, %t6164
-  %t6166 = add i64 %t6158, %t6165
-  %t6167 = getelementptr i32, ptr %t9, i64 %t6166
-  %t6168 = sext i32 2 to i64
-  %t6169 = sub i64 %t6168, 1
-  %t6170 = mul i64 %t6169, 1
-  %t6171 = add i64 0, %t6170
-  %t6172 = sext i32 2 to i64
-  %t6173 = sub i64 %t6172, 1
+  %t6164 = mul i64 1, %t6163
+  %t6165 = sext i32 2 to i64
+  %t6166 = mul i64 %t6164, %t6165
+  %t6167 = mul i64 %t6162, %t6166
+  %t6168 = add i64 %t6160, %t6167
+  %t6169 = getelementptr i32, ptr %t9, i64 %t6168
+  %t6170 = sext i32 2 to i64
+  %t6171 = sub i64 %t6170, 1
+  %t6172 = mul i64 %t6171, 1
+  %t6173 = add i64 0, %t6172
   %t6174 = sext i32 2 to i64
-  %t6175 = mul i64 1, %t6174
-  %t6176 = mul i64 %t6173, %t6175
-  %t6177 = add i64 %t6171, %t6176
-  %t6178 = sext i32 1 to i64
-  %t6179 = sub i64 %t6178, 1
-  %t6180 = sext i32 2 to i64
-  %t6181 = mul i64 1, %t6180
+  %t6175 = sub i64 %t6174, 1
+  %t6176 = sext i32 2 to i64
+  %t6177 = mul i64 1, %t6176
+  %t6178 = mul i64 %t6175, %t6177
+  %t6179 = add i64 %t6173, %t6178
+  %t6180 = sext i32 1 to i64
+  %t6181 = sub i64 %t6180, 1
   %t6182 = sext i32 2 to i64
-  %t6183 = mul i64 %t6181, %t6182
-  %t6184 = mul i64 %t6179, %t6183
-  %t6185 = add i64 %t6177, %t6184
-  %t6186 = getelementptr i32, ptr %t9, i64 %t6185
-  %t6187 = sext i32 2 to i64
-  %t6188 = sub i64 %t6187, 1
-  %t6189 = mul i64 %t6188, 1
-  %t6190 = add i64 0, %t6189
-  %t6191 = sext i32 2 to i64
-  %t6192 = sub i64 %t6191, 1
+  %t6183 = mul i64 1, %t6182
+  %t6184 = sext i32 2 to i64
+  %t6185 = mul i64 %t6183, %t6184
+  %t6186 = mul i64 %t6181, %t6185
+  %t6187 = add i64 %t6179, %t6186
+  %t6188 = getelementptr i32, ptr %t9, i64 %t6187
+  %t6189 = sext i32 2 to i64
+  %t6190 = sub i64 %t6189, 1
+  %t6191 = mul i64 %t6190, 1
+  %t6192 = add i64 0, %t6191
   %t6193 = sext i32 2 to i64
-  %t6194 = mul i64 1, %t6193
-  %t6195 = mul i64 %t6192, %t6194
-  %t6196 = add i64 %t6190, %t6195
-  %t6197 = sext i32 2 to i64
-  %t6198 = sub i64 %t6197, 1
+  %t6194 = sub i64 %t6193, 1
+  %t6195 = sext i32 2 to i64
+  %t6196 = mul i64 1, %t6195
+  %t6197 = mul i64 %t6194, %t6196
+  %t6198 = add i64 %t6192, %t6197
   %t6199 = sext i32 2 to i64
-  %t6200 = mul i64 1, %t6199
+  %t6200 = sub i64 %t6199, 1
   %t6201 = sext i32 2 to i64
-  %t6202 = mul i64 %t6200, %t6201
-  %t6203 = mul i64 %t6198, %t6202
-  %t6204 = add i64 %t6196, %t6203
-  %t6205 = getelementptr i32, ptr %t9, i64 %t6204
-  %t6206 = alloca ptr, i32 14
-  %t6207 = getelementptr ptr, ptr %t6206, i32 0
-  store ptr %t58, ptr %t6207
-  %t6208 = getelementptr ptr, ptr %t6206, i32 1
-  store ptr %t59, ptr %t6208
-  %t6209 = getelementptr ptr, ptr %t6206, i32 2
-  store ptr %t60, ptr %t6209
-  %t6210 = getelementptr ptr, ptr %t6206, i32 3
-  store ptr %t61, ptr %t6210
-  %t6211 = getelementptr ptr, ptr %t6206, i32 4
-  store ptr %t62, ptr %t6211
-  %t6212 = getelementptr ptr, ptr %t6206, i32 5
-  store ptr %t63, ptr %t6212
-  %t6213 = getelementptr ptr, ptr %t6206, i32 6
-  store ptr %t6072, ptr %t6213
-  %t6214 = getelementptr ptr, ptr %t6206, i32 7
-  store ptr %t6091, ptr %t6214
-  %t6215 = getelementptr ptr, ptr %t6206, i32 8
-  store ptr %t6110, ptr %t6215
-  %t6216 = getelementptr ptr, ptr %t6206, i32 9
-  store ptr %t6129, ptr %t6216
-  %t6217 = getelementptr ptr, ptr %t6206, i32 10
-  store ptr %t6148, ptr %t6217
-  %t6218 = getelementptr ptr, ptr %t6206, i32 11
-  store ptr %t6167, ptr %t6218
-  %t6219 = getelementptr ptr, ptr %t6206, i32 12
-  store ptr %t6186, ptr %t6219
-  %t6220 = getelementptr ptr, ptr %t6206, i32 13
-  store ptr %t6205, ptr %t6220
-  %t6221 = getelementptr [15 x i8], ptr @str17, i32 0, i32 0
-  %t6222 = alloca i32, i32 14
-  %t6223 = getelementptr i32, ptr %t6222, i32 0
-  store i32 0, ptr %t6223
-  %t6224 = getelementptr i32, ptr %t6222, i32 1
-  store i32 0, ptr %t6224
-  %t6225 = getelementptr i32, ptr %t6222, i32 2
+  %t6202 = mul i64 1, %t6201
+  %t6203 = sext i32 2 to i64
+  %t6204 = mul i64 %t6202, %t6203
+  %t6205 = mul i64 %t6200, %t6204
+  %t6206 = add i64 %t6198, %t6205
+  %t6207 = getelementptr i32, ptr %t9, i64 %t6206
+  %t6208 = alloca ptr, i32 14
+  %t6209 = getelementptr ptr, ptr %t6208, i32 0
+  store ptr %t58, ptr %t6209
+  %t6210 = getelementptr ptr, ptr %t6208, i32 1
+  store ptr %t59, ptr %t6210
+  %t6211 = getelementptr ptr, ptr %t6208, i32 2
+  store ptr %t60, ptr %t6211
+  %t6212 = getelementptr ptr, ptr %t6208, i32 3
+  store ptr %t61, ptr %t6212
+  %t6213 = getelementptr ptr, ptr %t6208, i32 4
+  store ptr %t62, ptr %t6213
+  %t6214 = getelementptr ptr, ptr %t6208, i32 5
+  store ptr %t63, ptr %t6214
+  %t6215 = getelementptr ptr, ptr %t6208, i32 6
+  store ptr %t6074, ptr %t6215
+  %t6216 = getelementptr ptr, ptr %t6208, i32 7
+  store ptr %t6093, ptr %t6216
+  %t6217 = getelementptr ptr, ptr %t6208, i32 8
+  store ptr %t6112, ptr %t6217
+  %t6218 = getelementptr ptr, ptr %t6208, i32 9
+  store ptr %t6131, ptr %t6218
+  %t6219 = getelementptr ptr, ptr %t6208, i32 10
+  store ptr %t6150, ptr %t6219
+  %t6220 = getelementptr ptr, ptr %t6208, i32 11
+  store ptr %t6169, ptr %t6220
+  %t6221 = getelementptr ptr, ptr %t6208, i32 12
+  store ptr %t6188, ptr %t6221
+  %t6222 = getelementptr ptr, ptr %t6208, i32 13
+  store ptr %t6207, ptr %t6222
+  %t6223 = getelementptr [15 x i8], ptr @str17, i32 0, i32 0
+  %t6224 = alloca i32, i32 14
+  %t6225 = getelementptr i32, ptr %t6224, i32 0
   store i32 0, ptr %t6225
-  %t6226 = getelementptr i32, ptr %t6222, i32 3
+  %t6226 = getelementptr i32, ptr %t6224, i32 1
   store i32 0, ptr %t6226
-  %t6227 = getelementptr i32, ptr %t6222, i32 4
+  %t6227 = getelementptr i32, ptr %t6224, i32 2
   store i32 0, ptr %t6227
-  %t6228 = getelementptr i32, ptr %t6222, i32 5
+  %t6228 = getelementptr i32, ptr %t6224, i32 3
   store i32 0, ptr %t6228
-  %t6229 = getelementptr i32, ptr %t6222, i32 6
+  %t6229 = getelementptr i32, ptr %t6224, i32 4
   store i32 0, ptr %t6229
-  %t6230 = getelementptr i32, ptr %t6222, i32 7
+  %t6230 = getelementptr i32, ptr %t6224, i32 5
   store i32 0, ptr %t6230
-  %t6231 = getelementptr i32, ptr %t6222, i32 8
+  %t6231 = getelementptr i32, ptr %t6224, i32 6
   store i32 0, ptr %t6231
-  %t6232 = getelementptr i32, ptr %t6222, i32 9
+  %t6232 = getelementptr i32, ptr %t6224, i32 7
   store i32 0, ptr %t6232
-  %t6233 = getelementptr i32, ptr %t6222, i32 10
+  %t6233 = getelementptr i32, ptr %t6224, i32 8
   store i32 0, ptr %t6233
-  %t6234 = getelementptr i32, ptr %t6222, i32 11
+  %t6234 = getelementptr i32, ptr %t6224, i32 9
   store i32 0, ptr %t6234
-  %t6235 = getelementptr i32, ptr %t6222, i32 12
+  %t6235 = getelementptr i32, ptr %t6224, i32 10
   store i32 0, ptr %t6235
-  %t6236 = getelementptr i32, ptr %t6222, i32 13
+  %t6236 = getelementptr i32, ptr %t6224, i32 11
   store i32 0, ptr %t6236
-  call i32 @col6forge_read_direct_stream_typed(ptr %t6053, ptr %t6206, ptr %t6221, ptr %t6222, i32 14)
-  call i32 @col6forge_direct_read_stream_finish(ptr %t6053)
+  %t6237 = getelementptr i32, ptr %t6224, i32 12
+  store i32 0, ptr %t6237
+  %t6238 = getelementptr i32, ptr %t6224, i32 13
+  store i32 0, ptr %t6238
+  call i32 @col6forge_read_direct_stream_typed(ptr %t6055, ptr %t6208, ptr %t6223, ptr %t6224, i32 14)
+  call i32 @col6forge_direct_read_stream_finish(ptr %t6055)
   call void @col6forge_clear_runtime_source_context()
   br label %bb598
 bb598:
-  %t6237 = load i32, ptr %t62
-  %t6238 = icmp eq i32 %t6237, 12
-  br i1 %t6238, label %if_then134, label %bb599
+  %t6239 = load i32, ptr %t62
+  %t6240 = icmp eq i32 %t6239, 12
+  br i1 %t6240, label %if_then134, label %bb599
 if_then134:
-  %t6239 = load i32, ptr %t66
-  %t6240 = mul i32 %t6239, 2
-  store i32 %t6240, ptr %t66
+  %t6241 = load i32, ptr %t66
+  %t6242 = mul i32 %t6241, 2
+  store i32 %t6242, ptr %t66
   br label %bb599
 bb599:
-  %t6241 = sext i32 1 to i64
-  %t6242 = sub i64 %t6241, 1
-  %t6243 = mul i64 %t6242, 1
-  %t6244 = add i64 0, %t6243
-  %t6245 = sext i32 2 to i64
-  %t6246 = sub i64 %t6245, 1
+  %t6243 = sext i32 1 to i64
+  %t6244 = sub i64 %t6243, 1
+  %t6245 = mul i64 %t6244, 1
+  %t6246 = add i64 0, %t6245
   %t6247 = sext i32 2 to i64
-  %t6248 = mul i64 1, %t6247
-  %t6249 = mul i64 %t6246, %t6248
-  %t6250 = add i64 %t6244, %t6249
-  %t6251 = sext i32 1 to i64
-  %t6252 = sub i64 %t6251, 1
-  %t6253 = sext i32 2 to i64
-  %t6254 = mul i64 1, %t6253
+  %t6248 = sub i64 %t6247, 1
+  %t6249 = sext i32 2 to i64
+  %t6250 = mul i64 1, %t6249
+  %t6251 = mul i64 %t6248, %t6250
+  %t6252 = add i64 %t6246, %t6251
+  %t6253 = sext i32 1 to i64
+  %t6254 = sub i64 %t6253, 1
   %t6255 = sext i32 2 to i64
-  %t6256 = mul i64 %t6254, %t6255
-  %t6257 = mul i64 %t6252, %t6256
-  %t6258 = add i64 %t6250, %t6257
-  %t6259 = getelementptr i32, ptr %t9, i64 %t6258
-  %t6260 = load i32, ptr %t6259
-  %t6261 = trunc i32 %t6260 to i1
-  %t6262 = xor i1 %t6261, true
-  br i1 %t6262, label %if_then135, label %bb600
+  %t6256 = mul i64 1, %t6255
+  %t6257 = sext i32 2 to i64
+  %t6258 = mul i64 %t6256, %t6257
+  %t6259 = mul i64 %t6254, %t6258
+  %t6260 = add i64 %t6252, %t6259
+  %t6261 = getelementptr i32, ptr %t9, i64 %t6260
+  %t6262 = load i32, ptr %t6261
+  %t6263 = trunc i32 %t6262 to i1
+  %t6264 = xor i1 %t6263, true
+  br i1 %t6264, label %if_then135, label %bb600
 if_then135:
-  %t6263 = load i32, ptr %t66
-  %t6264 = mul i32 %t6263, 3
-  store i32 %t6264, ptr %t66
+  %t6265 = load i32, ptr %t66
+  %t6266 = mul i32 %t6265, 3
+  store i32 %t6266, ptr %t66
   br label %bb600
 bb600:
-  %t6265 = sext i32 2 to i64
-  %t6266 = sub i64 %t6265, 1
-  %t6267 = mul i64 %t6266, 1
-  %t6268 = add i64 0, %t6267
-  %t6269 = sext i32 1 to i64
-  %t6270 = sub i64 %t6269, 1
-  %t6271 = sext i32 2 to i64
-  %t6272 = mul i64 1, %t6271
-  %t6273 = mul i64 %t6270, %t6272
-  %t6274 = add i64 %t6268, %t6273
-  %t6275 = sext i32 1 to i64
-  %t6276 = sub i64 %t6275, 1
-  %t6277 = sext i32 2 to i64
-  %t6278 = mul i64 1, %t6277
+  %t6267 = sext i32 2 to i64
+  %t6268 = sub i64 %t6267, 1
+  %t6269 = mul i64 %t6268, 1
+  %t6270 = add i64 0, %t6269
+  %t6271 = sext i32 1 to i64
+  %t6272 = sub i64 %t6271, 1
+  %t6273 = sext i32 2 to i64
+  %t6274 = mul i64 1, %t6273
+  %t6275 = mul i64 %t6272, %t6274
+  %t6276 = add i64 %t6270, %t6275
+  %t6277 = sext i32 1 to i64
+  %t6278 = sub i64 %t6277, 1
   %t6279 = sext i32 2 to i64
-  %t6280 = mul i64 %t6278, %t6279
-  %t6281 = mul i64 %t6276, %t6280
-  %t6282 = add i64 %t6274, %t6281
-  %t6283 = getelementptr i32, ptr %t9, i64 %t6282
-  %t6284 = load i32, ptr %t6283
-  %t6285 = trunc i32 %t6284 to i1
-  br i1 %t6285, label %if_then136, label %L40290
+  %t6280 = mul i64 1, %t6279
+  %t6281 = sext i32 2 to i64
+  %t6282 = mul i64 %t6280, %t6281
+  %t6283 = mul i64 %t6278, %t6282
+  %t6284 = add i64 %t6276, %t6283
+  %t6285 = getelementptr i32, ptr %t9, i64 %t6284
+  %t6286 = load i32, ptr %t6285
+  %t6287 = trunc i32 %t6286 to i1
+  br i1 %t6287, label %if_then136, label %L40290
 if_then136:
-  %t6286 = load i32, ptr %t66
-  %t6287 = mul i32 %t6286, 5
-  store i32 %t6287, ptr %t66
+  %t6288 = load i32, ptr %t66
+  %t6289 = mul i32 %t6288, 5
+  store i32 %t6289, ptr %t66
   br label %L40290
 L40290:
-  %t6288 = load i32, ptr %t66
-  %t6289 = sub i32 %t6288, 30
-  %t6290 = icmp slt i32 %t6289, 0
-  br i1 %t6290, label %L20290, label %arith_if_zero137
+  %t6290 = load i32, ptr %t66
+  %t6291 = sub i32 %t6290, 30
+  %t6292 = icmp slt i32 %t6291, 0
+  br i1 %t6292, label %L20290, label %arith_if_zero137
 arith_if_zero137:
-  %t6291 = icmp eq i32 %t6289, 0
-  br i1 %t6291, label %L10290, label %L20290
+  %t6293 = icmp eq i32 %t6291, 0
+  br i1 %t6293, label %L10290, label %L20290
 L30290:
-  %t6292 = load i32, ptr %t55
-  %t6293 = add i32 %t6292, 1
-  store i32 %t6293, ptr %t55
+  %t6294 = load i32, ptr %t55
+  %t6295 = add i32 %t6294, 1
+  store i32 %t6295, ptr %t55
   br label %bb603
 bb603:
-  %t6294 = load i32, ptr %t52
-  %t6295 = load i32, ptr %t64
-  %t6296 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t6297 = alloca i32, i32 1
-  %t6298 = getelementptr i32, ptr %t6297, i32 0
-  store i32 %t6295, ptr %t6298
-  %t6299 = alloca ptr, i32 1
-  %t6300 = getelementptr ptr, ptr %t6299, i32 0
-  store ptr %t6298, ptr %t6300
-  %t6301 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6294, ptr %t6296, ptr %t6299, ptr %t6301, i32 1, i32 0)
+  %t6296 = load i32, ptr %t52
+  %t6297 = load i32, ptr %t64
+  %t6298 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t6299 = alloca i32, i32 1
+  %t6300 = getelementptr i32, ptr %t6299, i32 0
+  store i32 %t6297, ptr %t6300
+  %t6301 = alloca ptr, i32 1
+  %t6302 = getelementptr ptr, ptr %t6301, i32 0
+  store ptr %t6300, ptr %t6302
+  %t6303 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6296, ptr %t6298, ptr %t6301, ptr %t6303, i32 1, i32 0)
   br label %bb604
 bb604:
-  %t6302 = load i32, ptr %t56
-  %t6303 = icmp slt i32 %t6302, 0
-  br i1 %t6303, label %L10290, label %arith_if_zero138
+  %t6304 = load i32, ptr %t56
+  %t6305 = icmp slt i32 %t6304, 0
+  br i1 %t6305, label %L10290, label %arith_if_zero138
 arith_if_zero138:
-  %t6304 = icmp eq i32 %t6302, 0
-  br i1 %t6304, label %L301, label %L20290
+  %t6306 = icmp eq i32 %t6304, 0
+  br i1 %t6306, label %L301, label %L20290
 L10290:
-  %t6305 = load i32, ptr %t53
-  %t6306 = add i32 %t6305, 1
-  store i32 %t6306, ptr %t53
+  %t6307 = load i32, ptr %t53
+  %t6308 = add i32 %t6307, 1
+  store i32 %t6308, ptr %t53
   br label %bb606
 bb606:
-  %t6307 = load i32, ptr %t52
-  %t6308 = load i32, ptr %t64
-  %t6309 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t6310 = alloca i32, i32 1
-  %t6311 = getelementptr i32, ptr %t6310, i32 0
-  store i32 %t6308, ptr %t6311
-  %t6312 = alloca ptr, i32 1
-  %t6313 = getelementptr ptr, ptr %t6312, i32 0
-  store ptr %t6311, ptr %t6313
-  %t6314 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6307, ptr %t6309, ptr %t6312, ptr %t6314, i32 1, i32 0)
+  %t6309 = load i32, ptr %t52
+  %t6310 = load i32, ptr %t64
+  %t6311 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t6312 = alloca i32, i32 1
+  %t6313 = getelementptr i32, ptr %t6312, i32 0
+  store i32 %t6310, ptr %t6313
+  %t6314 = alloca ptr, i32 1
+  %t6315 = getelementptr ptr, ptr %t6314, i32 0
+  store ptr %t6313, ptr %t6315
+  %t6316 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6309, ptr %t6311, ptr %t6314, ptr %t6316, i32 1, i32 0)
   br label %bb607
 bb607:
   br label %L301
 L20290:
-  %t6315 = load i32, ptr %t54
-  %t6316 = add i32 %t6315, 1
-  store i32 %t6316, ptr %t54
+  %t6317 = load i32, ptr %t54
+  %t6318 = add i32 %t6317, 1
+  store i32 %t6318, ptr %t54
   br label %bb609
 bb609:
-  %t6317 = load i32, ptr %t52
-  %t6318 = load i32, ptr %t64
-  %t6319 = load i32, ptr %t66
-  %t6320 = load i32, ptr %t65
-  %t6321 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t6322 = alloca i32, i32 3
-  %t6323 = getelementptr i32, ptr %t6322, i32 0
-  store i32 %t6318, ptr %t6323
-  %t6324 = getelementptr i32, ptr %t6322, i32 1
-  store i32 %t6319, ptr %t6324
-  %t6325 = getelementptr i32, ptr %t6322, i32 2
+  %t6319 = load i32, ptr %t52
+  %t6320 = load i32, ptr %t64
+  %t6321 = load i32, ptr %t66
+  %t6322 = load i32, ptr %t65
+  %t6323 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t6324 = alloca i32, i32 3
+  %t6325 = getelementptr i32, ptr %t6324, i32 0
   store i32 %t6320, ptr %t6325
-  %t6326 = alloca ptr, i32 3
-  %t6327 = getelementptr ptr, ptr %t6326, i32 0
-  store ptr %t6323, ptr %t6327
-  %t6328 = getelementptr ptr, ptr %t6326, i32 1
-  store ptr %t6324, ptr %t6328
-  %t6329 = getelementptr ptr, ptr %t6326, i32 2
+  %t6326 = getelementptr i32, ptr %t6324, i32 1
+  store i32 %t6321, ptr %t6326
+  %t6327 = getelementptr i32, ptr %t6324, i32 2
+  store i32 %t6322, ptr %t6327
+  %t6328 = alloca ptr, i32 3
+  %t6329 = getelementptr ptr, ptr %t6328, i32 0
   store ptr %t6325, ptr %t6329
-  %t6330 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6317, ptr %t6321, ptr %t6326, ptr %t6330, i32 3, i32 0)
+  %t6330 = getelementptr ptr, ptr %t6328, i32 1
+  store ptr %t6326, ptr %t6330
+  %t6331 = getelementptr ptr, ptr %t6328, i32 2
+  store ptr %t6327, ptr %t6331
+  %t6332 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6319, ptr %t6323, ptr %t6328, ptr %t6332, i32 3, i32 0)
   br label %L301
 L301:
   br label %bb611
 bb611:
   store i32 30, ptr %t64
-  %t6331 = load i32, ptr %t56
-  %t6332 = icmp slt i32 %t6331, 0
-  br i1 %t6332, label %L30300, label %arith_if_zero139
+  %t6333 = load i32, ptr %t56
+  %t6334 = icmp slt i32 %t6333, 0
+  br i1 %t6334, label %L30300, label %arith_if_zero139
 arith_if_zero139:
-  %t6333 = icmp eq i32 %t6331, 0
-  br i1 %t6333, label %L300, label %L30300
+  %t6335 = icmp eq i32 %t6333, 0
+  br i1 %t6335, label %L300, label %L30300
 L300:
   br label %bb614
 bb614:
   store i32 13, ptr %t62
   store i32 13, ptr %t65
-  %t6334 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t6334, i32 1189, i32 7)
-  %t6335 = load i32, ptr %t57
-  call i32 @col6forge_read_direct_typed(i32 %t6335, i32 13, ptr null, ptr null, ptr null, i32 0)
+  %t6336 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t6336, i32 1189, i32 7)
+  %t6337 = load i32, ptr %t57
+  call i32 @col6forge_read_direct_typed(i32 %t6337, i32 13, ptr null, ptr null, ptr null, i32 0)
   call void @col6forge_clear_runtime_source_context()
   br label %bb617
 bb617:
-  %t6336 = load i32, ptr %t62
-  store i32 %t6336, ptr %t66
+  %t6338 = load i32, ptr %t62
+  store i32 %t6338, ptr %t66
   br label %L40300
 L40300:
-  %t6337 = load i32, ptr %t66
-  %t6338 = sub i32 %t6337, 13
-  %t6339 = icmp slt i32 %t6338, 0
-  br i1 %t6339, label %L20300, label %arith_if_zero140
+  %t6339 = load i32, ptr %t66
+  %t6340 = sub i32 %t6339, 13
+  %t6341 = icmp slt i32 %t6340, 0
+  br i1 %t6341, label %L20300, label %arith_if_zero140
 arith_if_zero140:
-  %t6340 = icmp eq i32 %t6338, 0
-  br i1 %t6340, label %L10300, label %L20300
+  %t6342 = icmp eq i32 %t6340, 0
+  br i1 %t6342, label %L10300, label %L20300
 L30300:
-  %t6341 = load i32, ptr %t55
-  %t6342 = add i32 %t6341, 1
-  store i32 %t6342, ptr %t55
+  %t6343 = load i32, ptr %t55
+  %t6344 = add i32 %t6343, 1
+  store i32 %t6344, ptr %t55
   br label %bb620
 bb620:
-  %t6343 = load i32, ptr %t52
-  %t6344 = load i32, ptr %t64
-  %t6345 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t6346 = alloca i32, i32 1
-  %t6347 = getelementptr i32, ptr %t6346, i32 0
-  store i32 %t6344, ptr %t6347
-  %t6348 = alloca ptr, i32 1
-  %t6349 = getelementptr ptr, ptr %t6348, i32 0
-  store ptr %t6347, ptr %t6349
-  %t6350 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6343, ptr %t6345, ptr %t6348, ptr %t6350, i32 1, i32 0)
+  %t6345 = load i32, ptr %t52
+  %t6346 = load i32, ptr %t64
+  %t6347 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t6348 = alloca i32, i32 1
+  %t6349 = getelementptr i32, ptr %t6348, i32 0
+  store i32 %t6346, ptr %t6349
+  %t6350 = alloca ptr, i32 1
+  %t6351 = getelementptr ptr, ptr %t6350, i32 0
+  store ptr %t6349, ptr %t6351
+  %t6352 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6345, ptr %t6347, ptr %t6350, ptr %t6352, i32 1, i32 0)
   br label %bb621
 bb621:
-  %t6351 = load i32, ptr %t56
-  %t6352 = icmp slt i32 %t6351, 0
-  br i1 %t6352, label %L10300, label %arith_if_zero141
+  %t6353 = load i32, ptr %t56
+  %t6354 = icmp slt i32 %t6353, 0
+  br i1 %t6354, label %L10300, label %arith_if_zero141
 arith_if_zero141:
-  %t6353 = icmp eq i32 %t6351, 0
-  br i1 %t6353, label %L311, label %L20300
+  %t6355 = icmp eq i32 %t6353, 0
+  br i1 %t6355, label %L311, label %L20300
 L10300:
-  %t6354 = load i32, ptr %t53
-  %t6355 = add i32 %t6354, 1
-  store i32 %t6355, ptr %t53
+  %t6356 = load i32, ptr %t53
+  %t6357 = add i32 %t6356, 1
+  store i32 %t6357, ptr %t53
   br label %bb623
 bb623:
-  %t6356 = load i32, ptr %t52
-  %t6357 = load i32, ptr %t64
-  %t6358 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t6359 = alloca i32, i32 1
-  %t6360 = getelementptr i32, ptr %t6359, i32 0
-  store i32 %t6357, ptr %t6360
-  %t6361 = alloca ptr, i32 1
-  %t6362 = getelementptr ptr, ptr %t6361, i32 0
-  store ptr %t6360, ptr %t6362
-  %t6363 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6356, ptr %t6358, ptr %t6361, ptr %t6363, i32 1, i32 0)
+  %t6358 = load i32, ptr %t52
+  %t6359 = load i32, ptr %t64
+  %t6360 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t6361 = alloca i32, i32 1
+  %t6362 = getelementptr i32, ptr %t6361, i32 0
+  store i32 %t6359, ptr %t6362
+  %t6363 = alloca ptr, i32 1
+  %t6364 = getelementptr ptr, ptr %t6363, i32 0
+  store ptr %t6362, ptr %t6364
+  %t6365 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6358, ptr %t6360, ptr %t6363, ptr %t6365, i32 1, i32 0)
   br label %bb624
 bb624:
   br label %L311
 L20300:
-  %t6364 = load i32, ptr %t54
-  %t6365 = add i32 %t6364, 1
-  store i32 %t6365, ptr %t54
+  %t6366 = load i32, ptr %t54
+  %t6367 = add i32 %t6366, 1
+  store i32 %t6367, ptr %t54
   br label %bb626
 bb626:
-  %t6366 = load i32, ptr %t52
-  %t6367 = load i32, ptr %t64
-  %t6368 = load i32, ptr %t66
-  %t6369 = load i32, ptr %t65
-  %t6370 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t6371 = alloca i32, i32 3
-  %t6372 = getelementptr i32, ptr %t6371, i32 0
-  store i32 %t6367, ptr %t6372
-  %t6373 = getelementptr i32, ptr %t6371, i32 1
-  store i32 %t6368, ptr %t6373
-  %t6374 = getelementptr i32, ptr %t6371, i32 2
+  %t6368 = load i32, ptr %t52
+  %t6369 = load i32, ptr %t64
+  %t6370 = load i32, ptr %t66
+  %t6371 = load i32, ptr %t65
+  %t6372 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t6373 = alloca i32, i32 3
+  %t6374 = getelementptr i32, ptr %t6373, i32 0
   store i32 %t6369, ptr %t6374
-  %t6375 = alloca ptr, i32 3
-  %t6376 = getelementptr ptr, ptr %t6375, i32 0
-  store ptr %t6372, ptr %t6376
-  %t6377 = getelementptr ptr, ptr %t6375, i32 1
-  store ptr %t6373, ptr %t6377
-  %t6378 = getelementptr ptr, ptr %t6375, i32 2
+  %t6375 = getelementptr i32, ptr %t6373, i32 1
+  store i32 %t6370, ptr %t6375
+  %t6376 = getelementptr i32, ptr %t6373, i32 2
+  store i32 %t6371, ptr %t6376
+  %t6377 = alloca ptr, i32 3
+  %t6378 = getelementptr ptr, ptr %t6377, i32 0
   store ptr %t6374, ptr %t6378
-  %t6379 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6366, ptr %t6370, ptr %t6375, ptr %t6379, i32 3, i32 0)
+  %t6379 = getelementptr ptr, ptr %t6377, i32 1
+  store ptr %t6375, ptr %t6379
+  %t6380 = getelementptr ptr, ptr %t6377, i32 2
+  store ptr %t6376, ptr %t6380
+  %t6381 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6368, ptr %t6372, ptr %t6377, ptr %t6381, i32 3, i32 0)
   br label %L311
 L311:
   br label %bb628
 bb628:
   store i32 31, ptr %t64
-  %t6380 = load i32, ptr %t56
-  %t6381 = icmp slt i32 %t6380, 0
-  br i1 %t6381, label %L30310, label %arith_if_zero142
+  %t6382 = load i32, ptr %t56
+  %t6383 = icmp slt i32 %t6382, 0
+  br i1 %t6383, label %L30310, label %arith_if_zero142
 arith_if_zero142:
-  %t6382 = icmp eq i32 %t6380, 0
-  br i1 %t6382, label %L310, label %L30310
+  %t6384 = icmp eq i32 %t6382, 0
+  br i1 %t6384, label %L310, label %L30310
 L310:
   br label %bb631
 bb631:
@@ -9113,170 +9117,170 @@ bb631:
   store i32 0, ptr %t74
   store i32 0, ptr %t65
   store i32 1, ptr %t66
-  %t6383 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t6383, i32 1220, i32 7)
-  %t6384 = load i32, ptr %t57
-  %t6385 = alloca ptr, i32 9
-  %t6386 = getelementptr ptr, ptr %t6385, i32 0
-  store ptr %t58, ptr %t6386
-  %t6387 = getelementptr ptr, ptr %t6385, i32 1
-  store ptr %t59, ptr %t6387
-  %t6388 = getelementptr ptr, ptr %t6385, i32 2
-  store ptr %t60, ptr %t6388
-  %t6389 = getelementptr ptr, ptr %t6385, i32 3
-  store ptr %t61, ptr %t6389
-  %t6390 = getelementptr ptr, ptr %t6385, i32 4
-  store ptr %t62, ptr %t6390
-  %t6391 = getelementptr ptr, ptr %t6385, i32 5
-  store ptr %t63, ptr %t6391
-  %t6392 = getelementptr ptr, ptr %t6385, i32 6
-  store ptr %t73, ptr %t6392
-  %t6393 = getelementptr ptr, ptr %t6385, i32 7
-  store ptr %t71, ptr %t6393
-  %t6394 = getelementptr ptr, ptr %t6385, i32 8
-  store ptr %t74, ptr %t6394
-  %t6395 = getelementptr [10 x i8], ptr @str21, i32 0, i32 0
-  %t6396 = alloca i32, i32 9
-  %t6397 = getelementptr i32, ptr %t6396, i32 0
-  store i32 0, ptr %t6397
-  %t6398 = getelementptr i32, ptr %t6396, i32 1
-  store i32 0, ptr %t6398
-  %t6399 = getelementptr i32, ptr %t6396, i32 2
+  %t6385 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t6385, i32 1220, i32 7)
+  %t6386 = load i32, ptr %t57
+  %t6387 = alloca ptr, i32 9
+  %t6388 = getelementptr ptr, ptr %t6387, i32 0
+  store ptr %t58, ptr %t6388
+  %t6389 = getelementptr ptr, ptr %t6387, i32 1
+  store ptr %t59, ptr %t6389
+  %t6390 = getelementptr ptr, ptr %t6387, i32 2
+  store ptr %t60, ptr %t6390
+  %t6391 = getelementptr ptr, ptr %t6387, i32 3
+  store ptr %t61, ptr %t6391
+  %t6392 = getelementptr ptr, ptr %t6387, i32 4
+  store ptr %t62, ptr %t6392
+  %t6393 = getelementptr ptr, ptr %t6387, i32 5
+  store ptr %t63, ptr %t6393
+  %t6394 = getelementptr ptr, ptr %t6387, i32 6
+  store ptr %t73, ptr %t6394
+  %t6395 = getelementptr ptr, ptr %t6387, i32 7
+  store ptr %t71, ptr %t6395
+  %t6396 = getelementptr ptr, ptr %t6387, i32 8
+  store ptr %t74, ptr %t6396
+  %t6397 = getelementptr [10 x i8], ptr @str21, i32 0, i32 0
+  %t6398 = alloca i32, i32 9
+  %t6399 = getelementptr i32, ptr %t6398, i32 0
   store i32 0, ptr %t6399
-  %t6400 = getelementptr i32, ptr %t6396, i32 3
+  %t6400 = getelementptr i32, ptr %t6398, i32 1
   store i32 0, ptr %t6400
-  %t6401 = getelementptr i32, ptr %t6396, i32 4
+  %t6401 = getelementptr i32, ptr %t6398, i32 2
   store i32 0, ptr %t6401
-  %t6402 = getelementptr i32, ptr %t6396, i32 5
+  %t6402 = getelementptr i32, ptr %t6398, i32 3
   store i32 0, ptr %t6402
-  %t6403 = getelementptr i32, ptr %t6396, i32 6
+  %t6403 = getelementptr i32, ptr %t6398, i32 4
   store i32 0, ptr %t6403
-  %t6404 = getelementptr i32, ptr %t6396, i32 7
+  %t6404 = getelementptr i32, ptr %t6398, i32 5
   store i32 0, ptr %t6404
-  %t6405 = getelementptr i32, ptr %t6396, i32 8
+  %t6405 = getelementptr i32, ptr %t6398, i32 6
   store i32 0, ptr %t6405
-  call i32 @col6forge_read_direct_typed(i32 %t6384, i32 01, ptr %t6385, ptr %t6395, ptr %t6396, i32 9)
+  %t6406 = getelementptr i32, ptr %t6398, i32 7
+  store i32 0, ptr %t6406
+  %t6407 = getelementptr i32, ptr %t6398, i32 8
+  store i32 0, ptr %t6407
+  call i32 @col6forge_read_direct_typed(i32 %t6386, i32 01, ptr %t6387, ptr %t6397, ptr %t6398, i32 9)
   call void @col6forge_clear_runtime_source_context()
   br label %bb637
 bb637:
-  %t6406 = load i32, ptr %t62
-  %t6407 = icmp eq i32 %t6406, 01
-  br i1 %t6407, label %if_then143, label %bb638
+  %t6408 = load i32, ptr %t62
+  %t6409 = icmp eq i32 %t6408, 01
+  br i1 %t6409, label %if_then143, label %bb638
 if_then143:
-  %t6408 = load i32, ptr %t66
-  %t6409 = mul i32 %t6408, 2
-  store i32 %t6409, ptr %t66
+  %t6410 = load i32, ptr %t66
+  %t6411 = mul i32 %t6410, 2
+  store i32 %t6411, ptr %t66
   br label %bb638
 bb638:
-  %t6410 = load i32, ptr %t73
-  %t6411 = icmp eq i32 %t6410, 11
-  br i1 %t6411, label %if_then144, label %bb639
+  %t6412 = load i32, ptr %t73
+  %t6413 = icmp eq i32 %t6412, 11
+  br i1 %t6413, label %if_then144, label %bb639
 if_then144:
-  %t6412 = load i32, ptr %t66
-  %t6413 = mul i32 %t6412, 3
-  store i32 %t6413, ptr %t66
+  %t6414 = load i32, ptr %t66
+  %t6415 = mul i32 %t6414, 3
+  store i32 %t6415, ptr %t66
   br label %bb639
 bb639:
-  %t6414 = load i32, ptr %t71
-  %t6415 = sub i32 0, 11
-  %t6416 = icmp eq i32 %t6414, %t6415
-  br i1 %t6416, label %if_then145, label %L40310
+  %t6416 = load i32, ptr %t71
+  %t6417 = sub i32 0, 11
+  %t6418 = icmp eq i32 %t6416, %t6417
+  br i1 %t6418, label %if_then145, label %L40310
 if_then145:
-  %t6417 = load i32, ptr %t66
-  %t6418 = mul i32 %t6417, 5
-  store i32 %t6418, ptr %t66
+  %t6419 = load i32, ptr %t66
+  %t6420 = mul i32 %t6419, 5
+  store i32 %t6420, ptr %t66
   br label %L40310
 L40310:
-  %t6419 = load i32, ptr %t66
-  %t6420 = sub i32 %t6419, 30
-  %t6421 = icmp slt i32 %t6420, 0
-  br i1 %t6421, label %L20310, label %arith_if_zero146
+  %t6421 = load i32, ptr %t66
+  %t6422 = sub i32 %t6421, 30
+  %t6423 = icmp slt i32 %t6422, 0
+  br i1 %t6423, label %L20310, label %arith_if_zero146
 arith_if_zero146:
-  %t6422 = icmp eq i32 %t6420, 0
-  br i1 %t6422, label %L10310, label %L20310
+  %t6424 = icmp eq i32 %t6422, 0
+  br i1 %t6424, label %L10310, label %L20310
 L30310:
-  %t6423 = load i32, ptr %t55
-  %t6424 = add i32 %t6423, 1
-  store i32 %t6424, ptr %t55
+  %t6425 = load i32, ptr %t55
+  %t6426 = add i32 %t6425, 1
+  store i32 %t6426, ptr %t55
   br label %bb642
 bb642:
-  %t6425 = load i32, ptr %t52
-  %t6426 = load i32, ptr %t64
-  %t6427 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t6428 = alloca i32, i32 1
-  %t6429 = getelementptr i32, ptr %t6428, i32 0
-  store i32 %t6426, ptr %t6429
-  %t6430 = alloca ptr, i32 1
-  %t6431 = getelementptr ptr, ptr %t6430, i32 0
-  store ptr %t6429, ptr %t6431
-  %t6432 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6425, ptr %t6427, ptr %t6430, ptr %t6432, i32 1, i32 0)
+  %t6427 = load i32, ptr %t52
+  %t6428 = load i32, ptr %t64
+  %t6429 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t6430 = alloca i32, i32 1
+  %t6431 = getelementptr i32, ptr %t6430, i32 0
+  store i32 %t6428, ptr %t6431
+  %t6432 = alloca ptr, i32 1
+  %t6433 = getelementptr ptr, ptr %t6432, i32 0
+  store ptr %t6431, ptr %t6433
+  %t6434 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6427, ptr %t6429, ptr %t6432, ptr %t6434, i32 1, i32 0)
   br label %bb643
 bb643:
-  %t6433 = load i32, ptr %t56
-  %t6434 = icmp slt i32 %t6433, 0
-  br i1 %t6434, label %L10310, label %arith_if_zero147
+  %t6435 = load i32, ptr %t56
+  %t6436 = icmp slt i32 %t6435, 0
+  br i1 %t6436, label %L10310, label %arith_if_zero147
 arith_if_zero147:
-  %t6435 = icmp eq i32 %t6433, 0
-  br i1 %t6435, label %L321, label %L20310
+  %t6437 = icmp eq i32 %t6435, 0
+  br i1 %t6437, label %L321, label %L20310
 L10310:
-  %t6436 = load i32, ptr %t53
-  %t6437 = add i32 %t6436, 1
-  store i32 %t6437, ptr %t53
+  %t6438 = load i32, ptr %t53
+  %t6439 = add i32 %t6438, 1
+  store i32 %t6439, ptr %t53
   br label %bb645
 bb645:
-  %t6438 = load i32, ptr %t52
-  %t6439 = load i32, ptr %t64
-  %t6440 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t6441 = alloca i32, i32 1
-  %t6442 = getelementptr i32, ptr %t6441, i32 0
-  store i32 %t6439, ptr %t6442
-  %t6443 = alloca ptr, i32 1
-  %t6444 = getelementptr ptr, ptr %t6443, i32 0
-  store ptr %t6442, ptr %t6444
-  %t6445 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6438, ptr %t6440, ptr %t6443, ptr %t6445, i32 1, i32 0)
+  %t6440 = load i32, ptr %t52
+  %t6441 = load i32, ptr %t64
+  %t6442 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t6443 = alloca i32, i32 1
+  %t6444 = getelementptr i32, ptr %t6443, i32 0
+  store i32 %t6441, ptr %t6444
+  %t6445 = alloca ptr, i32 1
+  %t6446 = getelementptr ptr, ptr %t6445, i32 0
+  store ptr %t6444, ptr %t6446
+  %t6447 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6440, ptr %t6442, ptr %t6445, ptr %t6447, i32 1, i32 0)
   br label %bb646
 bb646:
   br label %L321
 L20310:
-  %t6446 = load i32, ptr %t54
-  %t6447 = add i32 %t6446, 1
-  store i32 %t6447, ptr %t54
+  %t6448 = load i32, ptr %t54
+  %t6449 = add i32 %t6448, 1
+  store i32 %t6449, ptr %t54
   br label %bb648
 bb648:
-  %t6448 = load i32, ptr %t52
-  %t6449 = load i32, ptr %t64
-  %t6450 = load i32, ptr %t66
-  %t6451 = load i32, ptr %t65
-  %t6452 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t6453 = alloca i32, i32 3
-  %t6454 = getelementptr i32, ptr %t6453, i32 0
-  store i32 %t6449, ptr %t6454
-  %t6455 = getelementptr i32, ptr %t6453, i32 1
-  store i32 %t6450, ptr %t6455
-  %t6456 = getelementptr i32, ptr %t6453, i32 2
+  %t6450 = load i32, ptr %t52
+  %t6451 = load i32, ptr %t64
+  %t6452 = load i32, ptr %t66
+  %t6453 = load i32, ptr %t65
+  %t6454 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t6455 = alloca i32, i32 3
+  %t6456 = getelementptr i32, ptr %t6455, i32 0
   store i32 %t6451, ptr %t6456
-  %t6457 = alloca ptr, i32 3
-  %t6458 = getelementptr ptr, ptr %t6457, i32 0
-  store ptr %t6454, ptr %t6458
-  %t6459 = getelementptr ptr, ptr %t6457, i32 1
-  store ptr %t6455, ptr %t6459
-  %t6460 = getelementptr ptr, ptr %t6457, i32 2
+  %t6457 = getelementptr i32, ptr %t6455, i32 1
+  store i32 %t6452, ptr %t6457
+  %t6458 = getelementptr i32, ptr %t6455, i32 2
+  store i32 %t6453, ptr %t6458
+  %t6459 = alloca ptr, i32 3
+  %t6460 = getelementptr ptr, ptr %t6459, i32 0
   store ptr %t6456, ptr %t6460
-  %t6461 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6448, ptr %t6452, ptr %t6457, ptr %t6461, i32 3, i32 0)
+  %t6461 = getelementptr ptr, ptr %t6459, i32 1
+  store ptr %t6457, ptr %t6461
+  %t6462 = getelementptr ptr, ptr %t6459, i32 2
+  store ptr %t6458, ptr %t6462
+  %t6463 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6450, ptr %t6454, ptr %t6459, ptr %t6463, i32 3, i32 0)
   br label %L321
 L321:
   br label %bb650
 bb650:
   store i32 32, ptr %t64
-  %t6462 = load i32, ptr %t56
-  %t6463 = icmp slt i32 %t6462, 0
-  br i1 %t6463, label %L30320, label %arith_if_zero148
+  %t6464 = load i32, ptr %t56
+  %t6465 = icmp slt i32 %t6464, 0
+  br i1 %t6465, label %L30320, label %arith_if_zero148
 arith_if_zero148:
-  %t6464 = icmp eq i32 %t6462, 0
-  br i1 %t6464, label %L320, label %L30320
+  %t6466 = icmp eq i32 %t6464, 0
+  br i1 %t6466, label %L320, label %L30320
 L320:
   br label %bb653
 bb653:
@@ -9287,216 +9291,218 @@ bb653:
   br label %do_prelude149
 do_prelude149:
   store i32 1, ptr %t69
-  %t6465 = icmp sle i32 1, 100
-  %t6466 = icmp ne i32 1, 0
-  br i1 %t6466, label %do_trip_range152, label %do_trip_zero_step153
+  %t6467 = icmp sle i32 1, 100
+  %t6468 = icmp ne i32 1, 0
+  br i1 %t6468, label %do_trip_range152, label %do_trip_zero_step153
 do_trip_zero_step153:
-  %t6467 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
-  call void @col6forge_report_runtime_check_failure(ptr %t6467)
+  %t6469 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t6469, i32 1260, i32 7)
+  %t6470 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
+  call void @col6forge_report_runtime_check_failure(ptr %t6470)
   call void @llvm.trap()
   unreachable
 do_trip_range152:
-  br i1 %t6465, label %do_trip_calc150, label %do_trip_empty151
+  br i1 %t6467, label %do_trip_calc150, label %do_trip_empty151
 do_trip_calc150:
-  %t6468 = sub i32 100, 1
-  %t6469 = add i32 %t6468, 1
-  %t6470 = sdiv i32 %t6469, 1
-  %t6471 = sext i32 %t6470 to i64
+  %t6471 = sub i32 100, 1
+  %t6472 = add i32 %t6471, 1
+  %t6473 = sdiv i32 %t6472, 1
+  %t6474 = sext i32 %t6473 to i64
   br label %do_trip_done154
 do_trip_empty151:
   br label %do_trip_done154
 do_trip_done154:
-  %t6472 = phi i64 [ %t6471, %do_trip_calc150 ], [ 0, %do_trip_empty151 ]
+  %t6475 = phi i64 [ %t6474, %do_trip_calc150 ], [ 0, %do_trip_empty151 ]
   br label %do_test155
 do_test155:
-  %t6473 = phi i64 [ 0, %do_trip_done154 ], [ %t6474, %do_inc156 ]
-  %t6475 = icmp slt i64 %t6473, %t6472
-  br i1 %t6475, label %bb658, label %bb663
+  %t6476 = phi i64 [ 0, %do_trip_done154 ], [ %t6477, %do_inc156 ]
+  %t6478 = icmp slt i64 %t6476, %t6475
+  br i1 %t6478, label %bb658, label %bb663
 bb658:
-  %t6476 = load i32, ptr %t70
-  %t6477 = add i32 %t6476, 2
-  store i32 %t6477, ptr %t70
-  %t6478 = load i32, ptr %t87
-  %t6479 = add i32 %t6478, 2
-  store i32 %t6479, ptr %t87
-  %t6480 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t6480, i32 1263, i32 7)
-  %t6481 = load i32, ptr %t57
-  %t6482 = load i32, ptr %t70
-  %t6483 = alloca ptr, i32 14
-  %t6484 = getelementptr ptr, ptr %t6483, i32 0
-  store ptr %t58, ptr %t6484
-  %t6485 = getelementptr ptr, ptr %t6483, i32 1
-  store ptr %t59, ptr %t6485
-  %t6486 = getelementptr ptr, ptr %t6483, i32 2
-  store ptr %t60, ptr %t6486
-  %t6487 = getelementptr ptr, ptr %t6483, i32 3
-  store ptr %t61, ptr %t6487
-  %t6488 = getelementptr ptr, ptr %t6483, i32 4
-  store ptr %t62, ptr %t6488
-  %t6489 = getelementptr ptr, ptr %t6483, i32 5
-  store ptr %t63, ptr %t6489
-  %t6490 = getelementptr ptr, ptr %t6483, i32 6
-  store ptr %t73, ptr %t6490
-  %t6491 = getelementptr ptr, ptr %t6483, i32 7
-  store ptr %t71, ptr %t6491
-  %t6492 = getelementptr ptr, ptr %t6483, i32 8
-  store ptr %t74, ptr %t6492
-  %t6493 = getelementptr ptr, ptr %t6483, i32 9
-  store ptr %t75, ptr %t6493
-  %t6494 = getelementptr ptr, ptr %t6483, i32 10
-  store ptr %t76, ptr %t6494
-  %t6495 = getelementptr ptr, ptr %t6483, i32 11
-  store ptr %t77, ptr %t6495
-  %t6496 = getelementptr ptr, ptr %t6483, i32 12
-  store ptr %t78, ptr %t6496
-  %t6497 = getelementptr ptr, ptr %t6483, i32 13
-  store ptr %t72, ptr %t6497
-  %t6498 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
-  %t6499 = alloca i32, i32 14
-  %t6500 = getelementptr i32, ptr %t6499, i32 0
-  store i32 0, ptr %t6500
-  %t6501 = getelementptr i32, ptr %t6499, i32 1
-  store i32 0, ptr %t6501
-  %t6502 = getelementptr i32, ptr %t6499, i32 2
-  store i32 0, ptr %t6502
-  %t6503 = getelementptr i32, ptr %t6499, i32 3
+  %t6479 = load i32, ptr %t70
+  %t6480 = add i32 %t6479, 2
+  store i32 %t6480, ptr %t70
+  %t6481 = load i32, ptr %t87
+  %t6482 = add i32 %t6481, 2
+  store i32 %t6482, ptr %t87
+  %t6483 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t6483, i32 1263, i32 7)
+  %t6484 = load i32, ptr %t57
+  %t6485 = load i32, ptr %t70
+  %t6486 = alloca ptr, i32 14
+  %t6487 = getelementptr ptr, ptr %t6486, i32 0
+  store ptr %t58, ptr %t6487
+  %t6488 = getelementptr ptr, ptr %t6486, i32 1
+  store ptr %t59, ptr %t6488
+  %t6489 = getelementptr ptr, ptr %t6486, i32 2
+  store ptr %t60, ptr %t6489
+  %t6490 = getelementptr ptr, ptr %t6486, i32 3
+  store ptr %t61, ptr %t6490
+  %t6491 = getelementptr ptr, ptr %t6486, i32 4
+  store ptr %t62, ptr %t6491
+  %t6492 = getelementptr ptr, ptr %t6486, i32 5
+  store ptr %t63, ptr %t6492
+  %t6493 = getelementptr ptr, ptr %t6486, i32 6
+  store ptr %t73, ptr %t6493
+  %t6494 = getelementptr ptr, ptr %t6486, i32 7
+  store ptr %t71, ptr %t6494
+  %t6495 = getelementptr ptr, ptr %t6486, i32 8
+  store ptr %t74, ptr %t6495
+  %t6496 = getelementptr ptr, ptr %t6486, i32 9
+  store ptr %t75, ptr %t6496
+  %t6497 = getelementptr ptr, ptr %t6486, i32 10
+  store ptr %t76, ptr %t6497
+  %t6498 = getelementptr ptr, ptr %t6486, i32 11
+  store ptr %t77, ptr %t6498
+  %t6499 = getelementptr ptr, ptr %t6486, i32 12
+  store ptr %t78, ptr %t6499
+  %t6500 = getelementptr ptr, ptr %t6486, i32 13
+  store ptr %t72, ptr %t6500
+  %t6501 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
+  %t6502 = alloca i32, i32 14
+  %t6503 = getelementptr i32, ptr %t6502, i32 0
   store i32 0, ptr %t6503
-  %t6504 = getelementptr i32, ptr %t6499, i32 4
+  %t6504 = getelementptr i32, ptr %t6502, i32 1
   store i32 0, ptr %t6504
-  %t6505 = getelementptr i32, ptr %t6499, i32 5
+  %t6505 = getelementptr i32, ptr %t6502, i32 2
   store i32 0, ptr %t6505
-  %t6506 = getelementptr i32, ptr %t6499, i32 6
+  %t6506 = getelementptr i32, ptr %t6502, i32 3
   store i32 0, ptr %t6506
-  %t6507 = getelementptr i32, ptr %t6499, i32 7
+  %t6507 = getelementptr i32, ptr %t6502, i32 4
   store i32 0, ptr %t6507
-  %t6508 = getelementptr i32, ptr %t6499, i32 8
+  %t6508 = getelementptr i32, ptr %t6502, i32 5
   store i32 0, ptr %t6508
-  %t6509 = getelementptr i32, ptr %t6499, i32 9
+  %t6509 = getelementptr i32, ptr %t6502, i32 6
   store i32 0, ptr %t6509
-  %t6510 = getelementptr i32, ptr %t6499, i32 10
+  %t6510 = getelementptr i32, ptr %t6502, i32 7
   store i32 0, ptr %t6510
-  %t6511 = getelementptr i32, ptr %t6499, i32 11
+  %t6511 = getelementptr i32, ptr %t6502, i32 8
   store i32 0, ptr %t6511
-  %t6512 = getelementptr i32, ptr %t6499, i32 12
+  %t6512 = getelementptr i32, ptr %t6502, i32 9
   store i32 0, ptr %t6512
-  %t6513 = getelementptr i32, ptr %t6499, i32 13
+  %t6513 = getelementptr i32, ptr %t6502, i32 10
   store i32 0, ptr %t6513
-  call i32 @col6forge_read_direct_typed(i32 %t6481, i32 %t6482, ptr %t6483, ptr %t6498, ptr %t6499, i32 14)
+  %t6514 = getelementptr i32, ptr %t6502, i32 11
+  store i32 0, ptr %t6514
+  %t6515 = getelementptr i32, ptr %t6502, i32 12
+  store i32 0, ptr %t6515
+  %t6516 = getelementptr i32, ptr %t6502, i32 13
+  store i32 0, ptr %t6516
+  call i32 @col6forge_read_direct_typed(i32 %t6484, i32 %t6485, ptr %t6486, ptr %t6501, ptr %t6502, i32 14)
   call void @col6forge_clear_runtime_source_context()
   br label %bb661
 bb661:
-  %t6514 = load i32, ptr %t62
-  %t6515 = load i32, ptr %t87
-  %t6516 = icmp eq i32 %t6514, %t6515
-  br i1 %t6516, label %if_then157, label %L4134
+  %t6517 = load i32, ptr %t62
+  %t6518 = load i32, ptr %t87
+  %t6519 = icmp eq i32 %t6517, %t6518
+  br i1 %t6519, label %if_then157, label %L4134
 if_then157:
-  %t6517 = load i32, ptr %t66
-  %t6518 = add i32 %t6517, 1
-  store i32 %t6518, ptr %t66
+  %t6520 = load i32, ptr %t66
+  %t6521 = add i32 %t6520, 1
+  store i32 %t6521, ptr %t66
   br label %L4134
 L4134:
   br label %do_inc156
 do_inc156:
-  %t6519 = load i32, ptr %t69
-  %t6520 = add i32 %t6519, 1
-  store i32 %t6520, ptr %t69
-  %t6474 = add i64 %t6473, 1
+  %t6522 = load i32, ptr %t69
+  %t6523 = add i32 %t6522, 1
+  store i32 %t6523, ptr %t69
+  %t6477 = add i64 %t6476, 1
   br label %do_test155
 bb663:
   store i32 100, ptr %t65
   br label %L40320
 L40320:
-  %t6521 = load i32, ptr %t66
-  %t6522 = sub i32 %t6521, 100
-  %t6523 = icmp slt i32 %t6522, 0
-  br i1 %t6523, label %L20320, label %arith_if_zero158
+  %t6524 = load i32, ptr %t66
+  %t6525 = sub i32 %t6524, 100
+  %t6526 = icmp slt i32 %t6525, 0
+  br i1 %t6526, label %L20320, label %arith_if_zero158
 arith_if_zero158:
-  %t6524 = icmp eq i32 %t6522, 0
-  br i1 %t6524, label %L10320, label %L20320
+  %t6527 = icmp eq i32 %t6525, 0
+  br i1 %t6527, label %L10320, label %L20320
 L30320:
-  %t6525 = load i32, ptr %t55
-  %t6526 = add i32 %t6525, 1
-  store i32 %t6526, ptr %t55
+  %t6528 = load i32, ptr %t55
+  %t6529 = add i32 %t6528, 1
+  store i32 %t6529, ptr %t55
   br label %bb666
 bb666:
-  %t6527 = load i32, ptr %t52
-  %t6528 = load i32, ptr %t64
-  %t6529 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t6530 = alloca i32, i32 1
-  %t6531 = getelementptr i32, ptr %t6530, i32 0
-  store i32 %t6528, ptr %t6531
-  %t6532 = alloca ptr, i32 1
-  %t6533 = getelementptr ptr, ptr %t6532, i32 0
-  store ptr %t6531, ptr %t6533
-  %t6534 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6527, ptr %t6529, ptr %t6532, ptr %t6534, i32 1, i32 0)
+  %t6530 = load i32, ptr %t52
+  %t6531 = load i32, ptr %t64
+  %t6532 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t6533 = alloca i32, i32 1
+  %t6534 = getelementptr i32, ptr %t6533, i32 0
+  store i32 %t6531, ptr %t6534
+  %t6535 = alloca ptr, i32 1
+  %t6536 = getelementptr ptr, ptr %t6535, i32 0
+  store ptr %t6534, ptr %t6536
+  %t6537 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6530, ptr %t6532, ptr %t6535, ptr %t6537, i32 1, i32 0)
   br label %bb667
 bb667:
-  %t6535 = load i32, ptr %t56
-  %t6536 = icmp slt i32 %t6535, 0
-  br i1 %t6536, label %L10320, label %arith_if_zero159
+  %t6538 = load i32, ptr %t56
+  %t6539 = icmp slt i32 %t6538, 0
+  br i1 %t6539, label %L10320, label %arith_if_zero159
 arith_if_zero159:
-  %t6537 = icmp eq i32 %t6535, 0
-  br i1 %t6537, label %L331, label %L20320
+  %t6540 = icmp eq i32 %t6538, 0
+  br i1 %t6540, label %L331, label %L20320
 L10320:
-  %t6538 = load i32, ptr %t53
-  %t6539 = add i32 %t6538, 1
-  store i32 %t6539, ptr %t53
+  %t6541 = load i32, ptr %t53
+  %t6542 = add i32 %t6541, 1
+  store i32 %t6542, ptr %t53
   br label %bb669
 bb669:
-  %t6540 = load i32, ptr %t52
-  %t6541 = load i32, ptr %t64
-  %t6542 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t6543 = alloca i32, i32 1
-  %t6544 = getelementptr i32, ptr %t6543, i32 0
-  store i32 %t6541, ptr %t6544
-  %t6545 = alloca ptr, i32 1
-  %t6546 = getelementptr ptr, ptr %t6545, i32 0
-  store ptr %t6544, ptr %t6546
-  %t6547 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6540, ptr %t6542, ptr %t6545, ptr %t6547, i32 1, i32 0)
+  %t6543 = load i32, ptr %t52
+  %t6544 = load i32, ptr %t64
+  %t6545 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t6546 = alloca i32, i32 1
+  %t6547 = getelementptr i32, ptr %t6546, i32 0
+  store i32 %t6544, ptr %t6547
+  %t6548 = alloca ptr, i32 1
+  %t6549 = getelementptr ptr, ptr %t6548, i32 0
+  store ptr %t6547, ptr %t6549
+  %t6550 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6543, ptr %t6545, ptr %t6548, ptr %t6550, i32 1, i32 0)
   br label %bb670
 bb670:
   br label %L331
 L20320:
-  %t6548 = load i32, ptr %t54
-  %t6549 = add i32 %t6548, 1
-  store i32 %t6549, ptr %t54
+  %t6551 = load i32, ptr %t54
+  %t6552 = add i32 %t6551, 1
+  store i32 %t6552, ptr %t54
   br label %bb672
 bb672:
-  %t6550 = load i32, ptr %t52
-  %t6551 = load i32, ptr %t64
-  %t6552 = load i32, ptr %t66
-  %t6553 = load i32, ptr %t65
-  %t6554 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t6555 = alloca i32, i32 3
-  %t6556 = getelementptr i32, ptr %t6555, i32 0
-  store i32 %t6551, ptr %t6556
-  %t6557 = getelementptr i32, ptr %t6555, i32 1
-  store i32 %t6552, ptr %t6557
-  %t6558 = getelementptr i32, ptr %t6555, i32 2
-  store i32 %t6553, ptr %t6558
-  %t6559 = alloca ptr, i32 3
-  %t6560 = getelementptr ptr, ptr %t6559, i32 0
-  store ptr %t6556, ptr %t6560
-  %t6561 = getelementptr ptr, ptr %t6559, i32 1
-  store ptr %t6557, ptr %t6561
-  %t6562 = getelementptr ptr, ptr %t6559, i32 2
-  store ptr %t6558, ptr %t6562
-  %t6563 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6550, ptr %t6554, ptr %t6559, ptr %t6563, i32 3, i32 0)
+  %t6553 = load i32, ptr %t52
+  %t6554 = load i32, ptr %t64
+  %t6555 = load i32, ptr %t66
+  %t6556 = load i32, ptr %t65
+  %t6557 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t6558 = alloca i32, i32 3
+  %t6559 = getelementptr i32, ptr %t6558, i32 0
+  store i32 %t6554, ptr %t6559
+  %t6560 = getelementptr i32, ptr %t6558, i32 1
+  store i32 %t6555, ptr %t6560
+  %t6561 = getelementptr i32, ptr %t6558, i32 2
+  store i32 %t6556, ptr %t6561
+  %t6562 = alloca ptr, i32 3
+  %t6563 = getelementptr ptr, ptr %t6562, i32 0
+  store ptr %t6559, ptr %t6563
+  %t6564 = getelementptr ptr, ptr %t6562, i32 1
+  store ptr %t6560, ptr %t6564
+  %t6565 = getelementptr ptr, ptr %t6562, i32 2
+  store ptr %t6561, ptr %t6565
+  %t6566 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6553, ptr %t6557, ptr %t6562, ptr %t6566, i32 3, i32 0)
   br label %L331
 L331:
   br label %bb674
 bb674:
   store i32 33, ptr %t64
-  %t6564 = load i32, ptr %t56
-  %t6565 = icmp slt i32 %t6564, 0
-  br i1 %t6565, label %L30330, label %arith_if_zero160
+  %t6567 = load i32, ptr %t56
+  %t6568 = icmp slt i32 %t6567, 0
+  br i1 %t6568, label %L30330, label %arith_if_zero160
 arith_if_zero160:
-  %t6566 = icmp eq i32 %t6564, 0
-  br i1 %t6566, label %L330, label %L30330
+  %t6569 = icmp eq i32 %t6567, 0
+  br i1 %t6569, label %L330, label %L30330
 L330:
   br label %bb677
 bb677:
@@ -9507,547 +9513,549 @@ bb677:
   br label %do_prelude161
 do_prelude161:
   store i32 1, ptr %t69
-  %t6567 = icmp sle i32 1, 100
-  %t6568 = icmp ne i32 1, 0
-  br i1 %t6568, label %do_trip_range164, label %do_trip_zero_step165
+  %t6570 = icmp sle i32 1, 100
+  %t6571 = icmp ne i32 1, 0
+  br i1 %t6571, label %do_trip_range164, label %do_trip_zero_step165
 do_trip_zero_step165:
-  %t6569 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
-  call void @col6forge_report_runtime_check_failure(ptr %t6569)
+  %t6572 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t6572, i32 1294, i32 7)
+  %t6573 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
+  call void @col6forge_report_runtime_check_failure(ptr %t6573)
   call void @llvm.trap()
   unreachable
 do_trip_range164:
-  br i1 %t6567, label %do_trip_calc162, label %do_trip_empty163
+  br i1 %t6570, label %do_trip_calc162, label %do_trip_empty163
 do_trip_calc162:
-  %t6570 = sub i32 100, 1
-  %t6571 = add i32 %t6570, 1
-  %t6572 = sdiv i32 %t6571, 1
-  %t6573 = sext i32 %t6572 to i64
+  %t6574 = sub i32 100, 1
+  %t6575 = add i32 %t6574, 1
+  %t6576 = sdiv i32 %t6575, 1
+  %t6577 = sext i32 %t6576 to i64
   br label %do_trip_done166
 do_trip_empty163:
   br label %do_trip_done166
 do_trip_done166:
-  %t6574 = phi i64 [ %t6573, %do_trip_calc162 ], [ 0, %do_trip_empty163 ]
+  %t6578 = phi i64 [ %t6577, %do_trip_calc162 ], [ 0, %do_trip_empty163 ]
   br label %do_test167
 do_test167:
-  %t6575 = phi i64 [ 0, %do_trip_done166 ], [ %t6576, %do_inc168 ]
-  %t6577 = icmp slt i64 %t6575, %t6574
-  br i1 %t6577, label %bb682, label %bb687
+  %t6579 = phi i64 [ 0, %do_trip_done166 ], [ %t6580, %do_inc168 ]
+  %t6581 = icmp slt i64 %t6579, %t6578
+  br i1 %t6581, label %bb682, label %bb687
 bb682:
-  %t6578 = load i32, ptr %t70
-  %t6579 = sub i32 %t6578, 2
-  store i32 %t6579, ptr %t70
-  %t6580 = load i32, ptr %t87
-  %t6581 = sub i32 %t6580, 2
-  store i32 %t6581, ptr %t87
-  %t6582 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t6582, i32 1297, i32 7)
-  %t6583 = load i32, ptr %t57
-  %t6584 = load i32, ptr %t70
-  %t6585 = alloca ptr, i32 14
-  %t6586 = getelementptr ptr, ptr %t6585, i32 0
-  store ptr %t58, ptr %t6586
-  %t6587 = getelementptr ptr, ptr %t6585, i32 1
-  store ptr %t59, ptr %t6587
-  %t6588 = getelementptr ptr, ptr %t6585, i32 2
-  store ptr %t60, ptr %t6588
-  %t6589 = getelementptr ptr, ptr %t6585, i32 3
-  store ptr %t61, ptr %t6589
-  %t6590 = getelementptr ptr, ptr %t6585, i32 4
-  store ptr %t62, ptr %t6590
-  %t6591 = getelementptr ptr, ptr %t6585, i32 5
-  store ptr %t63, ptr %t6591
-  %t6592 = getelementptr ptr, ptr %t6585, i32 6
-  store ptr %t73, ptr %t6592
-  %t6593 = getelementptr ptr, ptr %t6585, i32 7
-  store ptr %t71, ptr %t6593
-  %t6594 = getelementptr ptr, ptr %t6585, i32 8
-  store ptr %t74, ptr %t6594
-  %t6595 = getelementptr ptr, ptr %t6585, i32 9
-  store ptr %t75, ptr %t6595
-  %t6596 = getelementptr ptr, ptr %t6585, i32 10
-  store ptr %t76, ptr %t6596
-  %t6597 = getelementptr ptr, ptr %t6585, i32 11
-  store ptr %t77, ptr %t6597
-  %t6598 = getelementptr ptr, ptr %t6585, i32 12
-  store ptr %t78, ptr %t6598
-  %t6599 = getelementptr ptr, ptr %t6585, i32 13
-  store ptr %t72, ptr %t6599
-  %t6600 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
-  %t6601 = alloca i32, i32 14
-  %t6602 = getelementptr i32, ptr %t6601, i32 0
-  store i32 0, ptr %t6602
-  %t6603 = getelementptr i32, ptr %t6601, i32 1
-  store i32 0, ptr %t6603
-  %t6604 = getelementptr i32, ptr %t6601, i32 2
-  store i32 0, ptr %t6604
-  %t6605 = getelementptr i32, ptr %t6601, i32 3
-  store i32 0, ptr %t6605
-  %t6606 = getelementptr i32, ptr %t6601, i32 4
+  %t6582 = load i32, ptr %t70
+  %t6583 = sub i32 %t6582, 2
+  store i32 %t6583, ptr %t70
+  %t6584 = load i32, ptr %t87
+  %t6585 = sub i32 %t6584, 2
+  store i32 %t6585, ptr %t87
+  %t6586 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t6586, i32 1297, i32 7)
+  %t6587 = load i32, ptr %t57
+  %t6588 = load i32, ptr %t70
+  %t6589 = alloca ptr, i32 14
+  %t6590 = getelementptr ptr, ptr %t6589, i32 0
+  store ptr %t58, ptr %t6590
+  %t6591 = getelementptr ptr, ptr %t6589, i32 1
+  store ptr %t59, ptr %t6591
+  %t6592 = getelementptr ptr, ptr %t6589, i32 2
+  store ptr %t60, ptr %t6592
+  %t6593 = getelementptr ptr, ptr %t6589, i32 3
+  store ptr %t61, ptr %t6593
+  %t6594 = getelementptr ptr, ptr %t6589, i32 4
+  store ptr %t62, ptr %t6594
+  %t6595 = getelementptr ptr, ptr %t6589, i32 5
+  store ptr %t63, ptr %t6595
+  %t6596 = getelementptr ptr, ptr %t6589, i32 6
+  store ptr %t73, ptr %t6596
+  %t6597 = getelementptr ptr, ptr %t6589, i32 7
+  store ptr %t71, ptr %t6597
+  %t6598 = getelementptr ptr, ptr %t6589, i32 8
+  store ptr %t74, ptr %t6598
+  %t6599 = getelementptr ptr, ptr %t6589, i32 9
+  store ptr %t75, ptr %t6599
+  %t6600 = getelementptr ptr, ptr %t6589, i32 10
+  store ptr %t76, ptr %t6600
+  %t6601 = getelementptr ptr, ptr %t6589, i32 11
+  store ptr %t77, ptr %t6601
+  %t6602 = getelementptr ptr, ptr %t6589, i32 12
+  store ptr %t78, ptr %t6602
+  %t6603 = getelementptr ptr, ptr %t6589, i32 13
+  store ptr %t72, ptr %t6603
+  %t6604 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
+  %t6605 = alloca i32, i32 14
+  %t6606 = getelementptr i32, ptr %t6605, i32 0
   store i32 0, ptr %t6606
-  %t6607 = getelementptr i32, ptr %t6601, i32 5
+  %t6607 = getelementptr i32, ptr %t6605, i32 1
   store i32 0, ptr %t6607
-  %t6608 = getelementptr i32, ptr %t6601, i32 6
+  %t6608 = getelementptr i32, ptr %t6605, i32 2
   store i32 0, ptr %t6608
-  %t6609 = getelementptr i32, ptr %t6601, i32 7
+  %t6609 = getelementptr i32, ptr %t6605, i32 3
   store i32 0, ptr %t6609
-  %t6610 = getelementptr i32, ptr %t6601, i32 8
+  %t6610 = getelementptr i32, ptr %t6605, i32 4
   store i32 0, ptr %t6610
-  %t6611 = getelementptr i32, ptr %t6601, i32 9
+  %t6611 = getelementptr i32, ptr %t6605, i32 5
   store i32 0, ptr %t6611
-  %t6612 = getelementptr i32, ptr %t6601, i32 10
+  %t6612 = getelementptr i32, ptr %t6605, i32 6
   store i32 0, ptr %t6612
-  %t6613 = getelementptr i32, ptr %t6601, i32 11
+  %t6613 = getelementptr i32, ptr %t6605, i32 7
   store i32 0, ptr %t6613
-  %t6614 = getelementptr i32, ptr %t6601, i32 12
+  %t6614 = getelementptr i32, ptr %t6605, i32 8
   store i32 0, ptr %t6614
-  %t6615 = getelementptr i32, ptr %t6601, i32 13
+  %t6615 = getelementptr i32, ptr %t6605, i32 9
   store i32 0, ptr %t6615
-  call i32 @col6forge_read_direct_typed(i32 %t6583, i32 %t6584, ptr %t6585, ptr %t6600, ptr %t6601, i32 14)
+  %t6616 = getelementptr i32, ptr %t6605, i32 10
+  store i32 0, ptr %t6616
+  %t6617 = getelementptr i32, ptr %t6605, i32 11
+  store i32 0, ptr %t6617
+  %t6618 = getelementptr i32, ptr %t6605, i32 12
+  store i32 0, ptr %t6618
+  %t6619 = getelementptr i32, ptr %t6605, i32 13
+  store i32 0, ptr %t6619
+  call i32 @col6forge_read_direct_typed(i32 %t6587, i32 %t6588, ptr %t6589, ptr %t6604, ptr %t6605, i32 14)
   call void @col6forge_clear_runtime_source_context()
   br label %bb685
 bb685:
-  %t6616 = load i32, ptr %t62
-  %t6617 = load i32, ptr %t87
-  %t6618 = icmp eq i32 %t6616, %t6617
-  br i1 %t6618, label %if_then169, label %L4135
+  %t6620 = load i32, ptr %t62
+  %t6621 = load i32, ptr %t87
+  %t6622 = icmp eq i32 %t6620, %t6621
+  br i1 %t6622, label %if_then169, label %L4135
 if_then169:
-  %t6619 = load i32, ptr %t66
-  %t6620 = add i32 %t6619, 1
-  store i32 %t6620, ptr %t66
+  %t6623 = load i32, ptr %t66
+  %t6624 = add i32 %t6623, 1
+  store i32 %t6624, ptr %t66
   br label %L4135
 L4135:
   br label %do_inc168
 do_inc168:
-  %t6621 = load i32, ptr %t69
-  %t6622 = add i32 %t6621, 1
-  store i32 %t6622, ptr %t69
-  %t6576 = add i64 %t6575, 1
+  %t6625 = load i32, ptr %t69
+  %t6626 = add i32 %t6625, 1
+  store i32 %t6626, ptr %t69
+  %t6580 = add i64 %t6579, 1
   br label %do_test167
 bb687:
   store i32 100, ptr %t65
   br label %L40330
 L40330:
-  %t6623 = load i32, ptr %t66
-  %t6624 = sub i32 %t6623, 100
-  %t6625 = icmp slt i32 %t6624, 0
-  br i1 %t6625, label %L20330, label %arith_if_zero170
+  %t6627 = load i32, ptr %t66
+  %t6628 = sub i32 %t6627, 100
+  %t6629 = icmp slt i32 %t6628, 0
+  br i1 %t6629, label %L20330, label %arith_if_zero170
 arith_if_zero170:
-  %t6626 = icmp eq i32 %t6624, 0
-  br i1 %t6626, label %L10330, label %L20330
+  %t6630 = icmp eq i32 %t6628, 0
+  br i1 %t6630, label %L10330, label %L20330
 L30330:
-  %t6627 = load i32, ptr %t55
-  %t6628 = add i32 %t6627, 1
-  store i32 %t6628, ptr %t55
+  %t6631 = load i32, ptr %t55
+  %t6632 = add i32 %t6631, 1
+  store i32 %t6632, ptr %t55
   br label %bb690
 bb690:
-  %t6629 = load i32, ptr %t52
-  %t6630 = load i32, ptr %t64
-  %t6631 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t6632 = alloca i32, i32 1
-  %t6633 = getelementptr i32, ptr %t6632, i32 0
-  store i32 %t6630, ptr %t6633
-  %t6634 = alloca ptr, i32 1
-  %t6635 = getelementptr ptr, ptr %t6634, i32 0
-  store ptr %t6633, ptr %t6635
-  %t6636 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6629, ptr %t6631, ptr %t6634, ptr %t6636, i32 1, i32 0)
+  %t6633 = load i32, ptr %t52
+  %t6634 = load i32, ptr %t64
+  %t6635 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t6636 = alloca i32, i32 1
+  %t6637 = getelementptr i32, ptr %t6636, i32 0
+  store i32 %t6634, ptr %t6637
+  %t6638 = alloca ptr, i32 1
+  %t6639 = getelementptr ptr, ptr %t6638, i32 0
+  store ptr %t6637, ptr %t6639
+  %t6640 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6633, ptr %t6635, ptr %t6638, ptr %t6640, i32 1, i32 0)
   br label %bb691
 bb691:
-  %t6637 = load i32, ptr %t56
-  %t6638 = icmp slt i32 %t6637, 0
-  br i1 %t6638, label %L10330, label %arith_if_zero171
+  %t6641 = load i32, ptr %t56
+  %t6642 = icmp slt i32 %t6641, 0
+  br i1 %t6642, label %L10330, label %arith_if_zero171
 arith_if_zero171:
-  %t6639 = icmp eq i32 %t6637, 0
-  br i1 %t6639, label %L341, label %L20330
+  %t6643 = icmp eq i32 %t6641, 0
+  br i1 %t6643, label %L341, label %L20330
 L10330:
-  %t6640 = load i32, ptr %t53
-  %t6641 = add i32 %t6640, 1
-  store i32 %t6641, ptr %t53
+  %t6644 = load i32, ptr %t53
+  %t6645 = add i32 %t6644, 1
+  store i32 %t6645, ptr %t53
   br label %bb693
 bb693:
-  %t6642 = load i32, ptr %t52
-  %t6643 = load i32, ptr %t64
-  %t6644 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t6645 = alloca i32, i32 1
-  %t6646 = getelementptr i32, ptr %t6645, i32 0
-  store i32 %t6643, ptr %t6646
-  %t6647 = alloca ptr, i32 1
-  %t6648 = getelementptr ptr, ptr %t6647, i32 0
-  store ptr %t6646, ptr %t6648
-  %t6649 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6642, ptr %t6644, ptr %t6647, ptr %t6649, i32 1, i32 0)
+  %t6646 = load i32, ptr %t52
+  %t6647 = load i32, ptr %t64
+  %t6648 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t6649 = alloca i32, i32 1
+  %t6650 = getelementptr i32, ptr %t6649, i32 0
+  store i32 %t6647, ptr %t6650
+  %t6651 = alloca ptr, i32 1
+  %t6652 = getelementptr ptr, ptr %t6651, i32 0
+  store ptr %t6650, ptr %t6652
+  %t6653 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6646, ptr %t6648, ptr %t6651, ptr %t6653, i32 1, i32 0)
   br label %bb694
 bb694:
   br label %L341
 L20330:
-  %t6650 = load i32, ptr %t54
-  %t6651 = add i32 %t6650, 1
-  store i32 %t6651, ptr %t54
+  %t6654 = load i32, ptr %t54
+  %t6655 = add i32 %t6654, 1
+  store i32 %t6655, ptr %t54
   br label %bb696
 bb696:
-  %t6652 = load i32, ptr %t52
-  %t6653 = load i32, ptr %t64
-  %t6654 = load i32, ptr %t66
-  %t6655 = load i32, ptr %t65
-  %t6656 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t6657 = alloca i32, i32 3
-  %t6658 = getelementptr i32, ptr %t6657, i32 0
-  store i32 %t6653, ptr %t6658
-  %t6659 = getelementptr i32, ptr %t6657, i32 1
-  store i32 %t6654, ptr %t6659
-  %t6660 = getelementptr i32, ptr %t6657, i32 2
-  store i32 %t6655, ptr %t6660
-  %t6661 = alloca ptr, i32 3
-  %t6662 = getelementptr ptr, ptr %t6661, i32 0
-  store ptr %t6658, ptr %t6662
-  %t6663 = getelementptr ptr, ptr %t6661, i32 1
-  store ptr %t6659, ptr %t6663
-  %t6664 = getelementptr ptr, ptr %t6661, i32 2
-  store ptr %t6660, ptr %t6664
-  %t6665 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6652, ptr %t6656, ptr %t6661, ptr %t6665, i32 3, i32 0)
+  %t6656 = load i32, ptr %t52
+  %t6657 = load i32, ptr %t64
+  %t6658 = load i32, ptr %t66
+  %t6659 = load i32, ptr %t65
+  %t6660 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t6661 = alloca i32, i32 3
+  %t6662 = getelementptr i32, ptr %t6661, i32 0
+  store i32 %t6657, ptr %t6662
+  %t6663 = getelementptr i32, ptr %t6661, i32 1
+  store i32 %t6658, ptr %t6663
+  %t6664 = getelementptr i32, ptr %t6661, i32 2
+  store i32 %t6659, ptr %t6664
+  %t6665 = alloca ptr, i32 3
+  %t6666 = getelementptr ptr, ptr %t6665, i32 0
+  store ptr %t6662, ptr %t6666
+  %t6667 = getelementptr ptr, ptr %t6665, i32 1
+  store ptr %t6663, ptr %t6667
+  %t6668 = getelementptr ptr, ptr %t6665, i32 2
+  store ptr %t6664, ptr %t6668
+  %t6669 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6656, ptr %t6660, ptr %t6665, ptr %t6669, i32 3, i32 0)
   br label %L341
 L341:
   br label %bb698
 bb698:
   store i32 34, ptr %t64
-  %t6666 = load i32, ptr %t56
-  %t6667 = icmp slt i32 %t6666, 0
-  br i1 %t6667, label %L30340, label %arith_if_zero172
+  %t6670 = load i32, ptr %t56
+  %t6671 = icmp slt i32 %t6670, 0
+  br i1 %t6671, label %L30340, label %arith_if_zero172
 arith_if_zero172:
-  %t6668 = icmp eq i32 %t6666, 0
-  br i1 %t6668, label %L340, label %L30340
+  %t6672 = icmp eq i32 %t6670, 0
+  br i1 %t6672, label %L340, label %L30340
 L340:
   br label %bb701
 bb701:
   store i32 01, ptr %t62
-  %t6669 = load i32, ptr %t57
-  %t6670 = load i32, ptr %t58
-  %t6671 = load i32, ptr %t59
-  %t6672 = load i32, ptr %t60
-  %t6673 = load i32, ptr %t61
-  %t6674 = load i32, ptr %t62
-  %t6675 = load i32, ptr %t63
-  %t6676 = load i32, ptr %t37
-  %t6677 = load i32, ptr %t38
-  %t6678 = load i32, ptr %t35
-  %t6679 = load i32, ptr %t36
-  %t6680 = load i32, ptr %t41
-  %t6681 = load i32, ptr %t42
-  %t6682 = load i32, ptr %t39
-  %t6683 = load i32, ptr %t40
-  %t6684 = alloca ptr, i32 14
-  %t6685 = getelementptr ptr, ptr %t6684, i32 0
-  store ptr %t58, ptr %t6685
-  %t6686 = getelementptr ptr, ptr %t6684, i32 1
-  store ptr %t59, ptr %t6686
-  %t6687 = getelementptr ptr, ptr %t6684, i32 2
-  store ptr %t60, ptr %t6687
-  %t6688 = getelementptr ptr, ptr %t6684, i32 3
-  store ptr %t61, ptr %t6688
-  %t6689 = getelementptr ptr, ptr %t6684, i32 4
-  store ptr %t62, ptr %t6689
-  %t6690 = getelementptr ptr, ptr %t6684, i32 5
-  store ptr %t63, ptr %t6690
-  %t6691 = getelementptr ptr, ptr %t6684, i32 6
-  store ptr %t37, ptr %t6691
-  %t6692 = getelementptr ptr, ptr %t6684, i32 7
-  store ptr %t38, ptr %t6692
-  %t6693 = getelementptr ptr, ptr %t6684, i32 8
-  store ptr %t35, ptr %t6693
-  %t6694 = getelementptr ptr, ptr %t6684, i32 9
-  store ptr %t36, ptr %t6694
-  %t6695 = getelementptr ptr, ptr %t6684, i32 10
-  store ptr %t41, ptr %t6695
-  %t6696 = getelementptr ptr, ptr %t6684, i32 11
-  store ptr %t42, ptr %t6696
-  %t6697 = getelementptr ptr, ptr %t6684, i32 12
-  store ptr %t39, ptr %t6697
-  %t6698 = getelementptr ptr, ptr %t6684, i32 13
-  store ptr %t40, ptr %t6698
-  %t6699 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
-  %t6700 = alloca i32, i32 14
-  %t6701 = getelementptr i32, ptr %t6700, i32 0
-  store i32 0, ptr %t6701
-  %t6702 = getelementptr i32, ptr %t6700, i32 1
-  store i32 0, ptr %t6702
-  %t6703 = getelementptr i32, ptr %t6700, i32 2
-  store i32 0, ptr %t6703
-  %t6704 = getelementptr i32, ptr %t6700, i32 3
-  store i32 0, ptr %t6704
-  %t6705 = getelementptr i32, ptr %t6700, i32 4
+  %t6673 = load i32, ptr %t57
+  %t6674 = load i32, ptr %t58
+  %t6675 = load i32, ptr %t59
+  %t6676 = load i32, ptr %t60
+  %t6677 = load i32, ptr %t61
+  %t6678 = load i32, ptr %t62
+  %t6679 = load i32, ptr %t63
+  %t6680 = load i32, ptr %t37
+  %t6681 = load i32, ptr %t38
+  %t6682 = load i32, ptr %t35
+  %t6683 = load i32, ptr %t36
+  %t6684 = load i32, ptr %t41
+  %t6685 = load i32, ptr %t42
+  %t6686 = load i32, ptr %t39
+  %t6687 = load i32, ptr %t40
+  %t6688 = alloca ptr, i32 14
+  %t6689 = getelementptr ptr, ptr %t6688, i32 0
+  store ptr %t58, ptr %t6689
+  %t6690 = getelementptr ptr, ptr %t6688, i32 1
+  store ptr %t59, ptr %t6690
+  %t6691 = getelementptr ptr, ptr %t6688, i32 2
+  store ptr %t60, ptr %t6691
+  %t6692 = getelementptr ptr, ptr %t6688, i32 3
+  store ptr %t61, ptr %t6692
+  %t6693 = getelementptr ptr, ptr %t6688, i32 4
+  store ptr %t62, ptr %t6693
+  %t6694 = getelementptr ptr, ptr %t6688, i32 5
+  store ptr %t63, ptr %t6694
+  %t6695 = getelementptr ptr, ptr %t6688, i32 6
+  store ptr %t37, ptr %t6695
+  %t6696 = getelementptr ptr, ptr %t6688, i32 7
+  store ptr %t38, ptr %t6696
+  %t6697 = getelementptr ptr, ptr %t6688, i32 8
+  store ptr %t35, ptr %t6697
+  %t6698 = getelementptr ptr, ptr %t6688, i32 9
+  store ptr %t36, ptr %t6698
+  %t6699 = getelementptr ptr, ptr %t6688, i32 10
+  store ptr %t41, ptr %t6699
+  %t6700 = getelementptr ptr, ptr %t6688, i32 11
+  store ptr %t42, ptr %t6700
+  %t6701 = getelementptr ptr, ptr %t6688, i32 12
+  store ptr %t39, ptr %t6701
+  %t6702 = getelementptr ptr, ptr %t6688, i32 13
+  store ptr %t40, ptr %t6702
+  %t6703 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
+  %t6704 = alloca i32, i32 14
+  %t6705 = getelementptr i32, ptr %t6704, i32 0
   store i32 0, ptr %t6705
-  %t6706 = getelementptr i32, ptr %t6700, i32 5
+  %t6706 = getelementptr i32, ptr %t6704, i32 1
   store i32 0, ptr %t6706
-  %t6707 = getelementptr i32, ptr %t6700, i32 6
+  %t6707 = getelementptr i32, ptr %t6704, i32 2
   store i32 0, ptr %t6707
-  %t6708 = getelementptr i32, ptr %t6700, i32 7
+  %t6708 = getelementptr i32, ptr %t6704, i32 3
   store i32 0, ptr %t6708
-  %t6709 = getelementptr i32, ptr %t6700, i32 8
+  %t6709 = getelementptr i32, ptr %t6704, i32 4
   store i32 0, ptr %t6709
-  %t6710 = getelementptr i32, ptr %t6700, i32 9
+  %t6710 = getelementptr i32, ptr %t6704, i32 5
   store i32 0, ptr %t6710
-  %t6711 = getelementptr i32, ptr %t6700, i32 10
+  %t6711 = getelementptr i32, ptr %t6704, i32 6
   store i32 0, ptr %t6711
-  %t6712 = getelementptr i32, ptr %t6700, i32 11
+  %t6712 = getelementptr i32, ptr %t6704, i32 7
   store i32 0, ptr %t6712
-  %t6713 = getelementptr i32, ptr %t6700, i32 12
+  %t6713 = getelementptr i32, ptr %t6704, i32 8
   store i32 0, ptr %t6713
-  %t6714 = getelementptr i32, ptr %t6700, i32 13
+  %t6714 = getelementptr i32, ptr %t6704, i32 9
   store i32 0, ptr %t6714
-  call void @col6forge_write_direct_typed(i32 %t6669, i32 01, ptr %t6684, ptr %t6699, ptr %t6700, i32 14)
+  %t6715 = getelementptr i32, ptr %t6704, i32 10
+  store i32 0, ptr %t6715
+  %t6716 = getelementptr i32, ptr %t6704, i32 11
+  store i32 0, ptr %t6716
+  %t6717 = getelementptr i32, ptr %t6704, i32 12
+  store i32 0, ptr %t6717
+  %t6718 = getelementptr i32, ptr %t6704, i32 13
+  store i32 0, ptr %t6718
+  call void @col6forge_write_direct_typed(i32 %t6673, i32 01, ptr %t6688, ptr %t6703, ptr %t6704, i32 14)
   br label %bb703
 bb703:
-  %t6715 = getelementptr [6 x i8], ptr @str20, i32 0, i32 0
-  call void @col6forge_set_runtime_source_context(ptr %t6715, i32 1330, i32 7)
-  %t6716 = load i32, ptr %t57
-  %t6717 = alloca ptr, i32 14
-  %t6718 = getelementptr ptr, ptr %t6717, i32 0
-  store ptr %t58, ptr %t6718
-  %t6719 = getelementptr ptr, ptr %t6717, i32 1
-  store ptr %t59, ptr %t6719
-  %t6720 = getelementptr ptr, ptr %t6717, i32 2
-  store ptr %t60, ptr %t6720
-  %t6721 = getelementptr ptr, ptr %t6717, i32 3
-  store ptr %t61, ptr %t6721
-  %t6722 = getelementptr ptr, ptr %t6717, i32 4
-  store ptr %t62, ptr %t6722
-  %t6723 = getelementptr ptr, ptr %t6717, i32 5
-  store ptr %t63, ptr %t6723
-  %t6724 = getelementptr ptr, ptr %t6717, i32 6
-  store ptr %t88, ptr %t6724
-  %t6725 = getelementptr ptr, ptr %t6717, i32 7
-  store ptr %t89, ptr %t6725
-  %t6726 = getelementptr ptr, ptr %t6717, i32 8
-  store ptr %t90, ptr %t6726
-  %t6727 = getelementptr ptr, ptr %t6717, i32 9
-  store ptr %t91, ptr %t6727
-  %t6728 = getelementptr ptr, ptr %t6717, i32 10
-  store ptr %t92, ptr %t6728
-  %t6729 = getelementptr ptr, ptr %t6717, i32 11
-  store ptr %t93, ptr %t6729
-  %t6730 = getelementptr ptr, ptr %t6717, i32 12
-  store ptr %t94, ptr %t6730
-  %t6731 = getelementptr ptr, ptr %t6717, i32 13
-  store ptr %t95, ptr %t6731
-  %t6732 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
-  %t6733 = alloca i32, i32 14
-  %t6734 = getelementptr i32, ptr %t6733, i32 0
-  store i32 0, ptr %t6734
-  %t6735 = getelementptr i32, ptr %t6733, i32 1
-  store i32 0, ptr %t6735
-  %t6736 = getelementptr i32, ptr %t6733, i32 2
-  store i32 0, ptr %t6736
-  %t6737 = getelementptr i32, ptr %t6733, i32 3
-  store i32 0, ptr %t6737
-  %t6738 = getelementptr i32, ptr %t6733, i32 4
+  %t6719 = getelementptr [6 x i8], ptr @str19, i32 0, i32 0
+  call void @col6forge_set_runtime_source_context(ptr %t6719, i32 1330, i32 7)
+  %t6720 = load i32, ptr %t57
+  %t6721 = alloca ptr, i32 14
+  %t6722 = getelementptr ptr, ptr %t6721, i32 0
+  store ptr %t58, ptr %t6722
+  %t6723 = getelementptr ptr, ptr %t6721, i32 1
+  store ptr %t59, ptr %t6723
+  %t6724 = getelementptr ptr, ptr %t6721, i32 2
+  store ptr %t60, ptr %t6724
+  %t6725 = getelementptr ptr, ptr %t6721, i32 3
+  store ptr %t61, ptr %t6725
+  %t6726 = getelementptr ptr, ptr %t6721, i32 4
+  store ptr %t62, ptr %t6726
+  %t6727 = getelementptr ptr, ptr %t6721, i32 5
+  store ptr %t63, ptr %t6727
+  %t6728 = getelementptr ptr, ptr %t6721, i32 6
+  store ptr %t88, ptr %t6728
+  %t6729 = getelementptr ptr, ptr %t6721, i32 7
+  store ptr %t89, ptr %t6729
+  %t6730 = getelementptr ptr, ptr %t6721, i32 8
+  store ptr %t90, ptr %t6730
+  %t6731 = getelementptr ptr, ptr %t6721, i32 9
+  store ptr %t91, ptr %t6731
+  %t6732 = getelementptr ptr, ptr %t6721, i32 10
+  store ptr %t92, ptr %t6732
+  %t6733 = getelementptr ptr, ptr %t6721, i32 11
+  store ptr %t93, ptr %t6733
+  %t6734 = getelementptr ptr, ptr %t6721, i32 12
+  store ptr %t94, ptr %t6734
+  %t6735 = getelementptr ptr, ptr %t6721, i32 13
+  store ptr %t95, ptr %t6735
+  %t6736 = getelementptr [15 x i8], ptr @str15, i32 0, i32 0
+  %t6737 = alloca i32, i32 14
+  %t6738 = getelementptr i32, ptr %t6737, i32 0
   store i32 0, ptr %t6738
-  %t6739 = getelementptr i32, ptr %t6733, i32 5
+  %t6739 = getelementptr i32, ptr %t6737, i32 1
   store i32 0, ptr %t6739
-  %t6740 = getelementptr i32, ptr %t6733, i32 6
+  %t6740 = getelementptr i32, ptr %t6737, i32 2
   store i32 0, ptr %t6740
-  %t6741 = getelementptr i32, ptr %t6733, i32 7
+  %t6741 = getelementptr i32, ptr %t6737, i32 3
   store i32 0, ptr %t6741
-  %t6742 = getelementptr i32, ptr %t6733, i32 8
+  %t6742 = getelementptr i32, ptr %t6737, i32 4
   store i32 0, ptr %t6742
-  %t6743 = getelementptr i32, ptr %t6733, i32 9
+  %t6743 = getelementptr i32, ptr %t6737, i32 5
   store i32 0, ptr %t6743
-  %t6744 = getelementptr i32, ptr %t6733, i32 10
+  %t6744 = getelementptr i32, ptr %t6737, i32 6
   store i32 0, ptr %t6744
-  %t6745 = getelementptr i32, ptr %t6733, i32 11
+  %t6745 = getelementptr i32, ptr %t6737, i32 7
   store i32 0, ptr %t6745
-  %t6746 = getelementptr i32, ptr %t6733, i32 12
+  %t6746 = getelementptr i32, ptr %t6737, i32 8
   store i32 0, ptr %t6746
-  %t6747 = getelementptr i32, ptr %t6733, i32 13
+  %t6747 = getelementptr i32, ptr %t6737, i32 9
   store i32 0, ptr %t6747
-  call i32 @col6forge_read_direct_typed(i32 %t6716, i32 01, ptr %t6717, ptr %t6732, ptr %t6733, i32 14)
+  %t6748 = getelementptr i32, ptr %t6737, i32 10
+  store i32 0, ptr %t6748
+  %t6749 = getelementptr i32, ptr %t6737, i32 11
+  store i32 0, ptr %t6749
+  %t6750 = getelementptr i32, ptr %t6737, i32 12
+  store i32 0, ptr %t6750
+  %t6751 = getelementptr i32, ptr %t6737, i32 13
+  store i32 0, ptr %t6751
+  call i32 @col6forge_read_direct_typed(i32 %t6720, i32 01, ptr %t6721, ptr %t6736, ptr %t6737, i32 14)
   call void @col6forge_clear_runtime_source_context()
   br label %bb704
 bb704:
   store i32 210, ptr %t65
   store i32 1, ptr %t66
-  %t6748 = load i32, ptr %t62
-  %t6749 = icmp eq i32 %t6748, 01
-  br i1 %t6749, label %if_then173, label %bb707
+  %t6752 = load i32, ptr %t62
+  %t6753 = icmp eq i32 %t6752, 01
+  br i1 %t6753, label %if_then173, label %bb707
 if_then173:
-  %t6750 = load i32, ptr %t66
-  %t6751 = mul i32 %t6750, 2
-  store i32 %t6751, ptr %t66
+  %t6754 = load i32, ptr %t66
+  %t6755 = mul i32 %t6754, 2
+  store i32 %t6755, ptr %t66
   br label %bb707
 bb707:
-  %t6752 = load i32, ptr %t88
-  %t6753 = icmp eq i32 %t6752, 777
-  br i1 %t6753, label %if_then174, label %bb708
+  %t6756 = load i32, ptr %t88
+  %t6757 = icmp eq i32 %t6756, 777
+  br i1 %t6757, label %if_then174, label %bb708
 if_then174:
-  %t6754 = load i32, ptr %t66
-  %t6755 = mul i32 %t6754, 3
-  store i32 %t6755, ptr %t66
+  %t6758 = load i32, ptr %t66
+  %t6759 = mul i32 %t6758, 3
+  store i32 %t6759, ptr %t66
   br label %bb708
 bb708:
-  %t6756 = load i32, ptr %t89
-  %t6757 = sub i32 0, 777
-  %t6758 = icmp eq i32 %t6756, %t6757
-  br i1 %t6758, label %if_then175, label %bb709
+  %t6760 = load i32, ptr %t89
+  %t6761 = sub i32 0, 777
+  %t6762 = icmp eq i32 %t6760, %t6761
+  br i1 %t6762, label %if_then175, label %bb709
 if_then175:
-  %t6759 = load i32, ptr %t66
-  %t6760 = mul i32 %t6759, 5
-  store i32 %t6760, ptr %t66
+  %t6763 = load i32, ptr %t66
+  %t6764 = mul i32 %t6763, 5
+  store i32 %t6764, ptr %t66
   br label %bb709
 bb709:
-  %t6761 = load i32, ptr %t93
-  %t6762 = icmp eq i32 %t6761, 32767
-  br i1 %t6762, label %if_then176, label %L40340
+  %t6765 = load i32, ptr %t93
+  %t6766 = icmp eq i32 %t6765, 32767
+  br i1 %t6766, label %if_then176, label %L40340
 if_then176:
-  %t6763 = load i32, ptr %t66
-  %t6764 = mul i32 %t6763, 7
-  store i32 %t6764, ptr %t66
+  %t6767 = load i32, ptr %t66
+  %t6768 = mul i32 %t6767, 7
+  store i32 %t6768, ptr %t66
   br label %L40340
 L40340:
-  %t6765 = load i32, ptr %t66
-  %t6766 = sub i32 %t6765, 210
-  %t6767 = icmp slt i32 %t6766, 0
-  br i1 %t6767, label %L20340, label %arith_if_zero177
+  %t6769 = load i32, ptr %t66
+  %t6770 = sub i32 %t6769, 210
+  %t6771 = icmp slt i32 %t6770, 0
+  br i1 %t6771, label %L20340, label %arith_if_zero177
 arith_if_zero177:
-  %t6768 = icmp eq i32 %t6766, 0
-  br i1 %t6768, label %L10340, label %L20340
+  %t6772 = icmp eq i32 %t6770, 0
+  br i1 %t6772, label %L10340, label %L20340
 L30340:
-  %t6769 = load i32, ptr %t55
-  %t6770 = add i32 %t6769, 1
-  store i32 %t6770, ptr %t55
+  %t6773 = load i32, ptr %t55
+  %t6774 = add i32 %t6773, 1
+  store i32 %t6774, ptr %t55
   br label %bb712
 bb712:
-  %t6771 = load i32, ptr %t52
-  %t6772 = load i32, ptr %t64
-  %t6773 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
-  %t6774 = alloca i32, i32 1
-  %t6775 = getelementptr i32, ptr %t6774, i32 0
-  store i32 %t6772, ptr %t6775
-  %t6776 = alloca ptr, i32 1
-  %t6777 = getelementptr ptr, ptr %t6776, i32 0
-  store ptr %t6775, ptr %t6777
-  %t6778 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6771, ptr %t6773, ptr %t6776, ptr %t6778, i32 1, i32 0)
+  %t6775 = load i32, ptr %t52
+  %t6776 = load i32, ptr %t64
+  %t6777 = getelementptr [23 x i8], ptr @str10, i32 0, i32 0
+  %t6778 = alloca i32, i32 1
+  %t6779 = getelementptr i32, ptr %t6778, i32 0
+  store i32 %t6776, ptr %t6779
+  %t6780 = alloca ptr, i32 1
+  %t6781 = getelementptr ptr, ptr %t6780, i32 0
+  store ptr %t6779, ptr %t6781
+  %t6782 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6775, ptr %t6777, ptr %t6780, ptr %t6782, i32 1, i32 0)
   br label %bb713
 bb713:
-  %t6779 = load i32, ptr %t56
-  %t6780 = icmp slt i32 %t6779, 0
-  br i1 %t6780, label %L10340, label %arith_if_zero178
+  %t6783 = load i32, ptr %t56
+  %t6784 = icmp slt i32 %t6783, 0
+  br i1 %t6784, label %L10340, label %arith_if_zero178
 arith_if_zero178:
-  %t6781 = icmp eq i32 %t6779, 0
-  br i1 %t6781, label %L351, label %L20340
+  %t6785 = icmp eq i32 %t6783, 0
+  br i1 %t6785, label %L351, label %L20340
 L10340:
-  %t6782 = load i32, ptr %t53
-  %t6783 = add i32 %t6782, 1
-  store i32 %t6783, ptr %t53
+  %t6786 = load i32, ptr %t53
+  %t6787 = add i32 %t6786, 1
+  store i32 %t6787, ptr %t53
   br label %bb715
 bb715:
-  %t6784 = load i32, ptr %t52
-  %t6785 = load i32, ptr %t64
-  %t6786 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
-  %t6787 = alloca i32, i32 1
-  %t6788 = getelementptr i32, ptr %t6787, i32 0
-  store i32 %t6785, ptr %t6788
-  %t6789 = alloca ptr, i32 1
-  %t6790 = getelementptr ptr, ptr %t6789, i32 0
-  store ptr %t6788, ptr %t6790
-  %t6791 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6784, ptr %t6786, ptr %t6789, ptr %t6791, i32 1, i32 0)
+  %t6788 = load i32, ptr %t52
+  %t6789 = load i32, ptr %t64
+  %t6790 = getelementptr [21 x i8], ptr @str12, i32 0, i32 0
+  %t6791 = alloca i32, i32 1
+  %t6792 = getelementptr i32, ptr %t6791, i32 0
+  store i32 %t6789, ptr %t6792
+  %t6793 = alloca ptr, i32 1
+  %t6794 = getelementptr ptr, ptr %t6793, i32 0
+  store ptr %t6792, ptr %t6794
+  %t6795 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6788, ptr %t6790, ptr %t6793, ptr %t6795, i32 1, i32 0)
   br label %bb716
 bb716:
   br label %L351
 L20340:
-  %t6792 = load i32, ptr %t54
-  %t6793 = add i32 %t6792, 1
-  store i32 %t6793, ptr %t54
+  %t6796 = load i32, ptr %t54
+  %t6797 = add i32 %t6796, 1
+  store i32 %t6797, ptr %t54
   br label %bb718
 bb718:
-  %t6794 = load i32, ptr %t52
-  %t6795 = load i32, ptr %t64
-  %t6796 = load i32, ptr %t66
-  %t6797 = load i32, ptr %t65
-  %t6798 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
-  %t6799 = alloca i32, i32 3
-  %t6800 = getelementptr i32, ptr %t6799, i32 0
-  store i32 %t6795, ptr %t6800
-  %t6801 = getelementptr i32, ptr %t6799, i32 1
-  store i32 %t6796, ptr %t6801
-  %t6802 = getelementptr i32, ptr %t6799, i32 2
-  store i32 %t6797, ptr %t6802
-  %t6803 = alloca ptr, i32 3
-  %t6804 = getelementptr ptr, ptr %t6803, i32 0
-  store ptr %t6800, ptr %t6804
-  %t6805 = getelementptr ptr, ptr %t6803, i32 1
-  store ptr %t6801, ptr %t6805
-  %t6806 = getelementptr ptr, ptr %t6803, i32 2
-  store ptr %t6802, ptr %t6806
-  %t6807 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6794, ptr %t6798, ptr %t6803, ptr %t6807, i32 3, i32 0)
+  %t6798 = load i32, ptr %t52
+  %t6799 = load i32, ptr %t64
+  %t6800 = load i32, ptr %t66
+  %t6801 = load i32, ptr %t65
+  %t6802 = getelementptr [46 x i8], ptr @str13, i32 0, i32 0
+  %t6803 = alloca i32, i32 3
+  %t6804 = getelementptr i32, ptr %t6803, i32 0
+  store i32 %t6799, ptr %t6804
+  %t6805 = getelementptr i32, ptr %t6803, i32 1
+  store i32 %t6800, ptr %t6805
+  %t6806 = getelementptr i32, ptr %t6803, i32 2
+  store i32 %t6801, ptr %t6806
+  %t6807 = alloca ptr, i32 3
+  %t6808 = getelementptr ptr, ptr %t6807, i32 0
+  store ptr %t6804, ptr %t6808
+  %t6809 = getelementptr ptr, ptr %t6807, i32 1
+  store ptr %t6805, ptr %t6809
+  %t6810 = getelementptr ptr, ptr %t6807, i32 2
+  store ptr %t6806, ptr %t6810
+  %t6811 = getelementptr [4 x i8], ptr @str14, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6798, ptr %t6802, ptr %t6807, ptr %t6811, i32 3, i32 0)
   br label %L351
 L351:
   br label %bb720
 bb720:
-  %t6808 = load i32, ptr %t52
-  %t6809 = getelementptr [3 x i8], ptr @str3, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6808, ptr %t6809, ptr null, ptr null, i32 0, i32 0)
-  br label %bb721
-bb721:
-  %t6810 = load i32, ptr %t52
-  %t6811 = getelementptr [54 x i8], ptr @str8, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6810, ptr %t6811, ptr null, ptr null, i32 0, i32 0)
-  br label %bb722
-bb722:
   %t6812 = load i32, ptr %t52
   %t6813 = getelementptr [3 x i8], ptr @str3, i32 0, i32 0
   call i32 @col6forge_write_v(i32 %t6812, ptr %t6813, ptr null, ptr null, i32 0, i32 0)
-  br label %bb723
-bb723:
+  br label %bb721
+bb721:
   %t6814 = load i32, ptr %t52
-  %t6815 = getelementptr [43 x i8], ptr @str22, i32 0, i32 0
+  %t6815 = getelementptr [54 x i8], ptr @str8, i32 0, i32 0
   call i32 @col6forge_write_v(i32 %t6814, ptr %t6815, ptr null, ptr null, i32 0, i32 0)
-  br label %bb724
-bb724:
+  br label %bb722
+bb722:
   %t6816 = load i32, ptr %t52
   %t6817 = getelementptr [3 x i8], ptr @str3, i32 0, i32 0
   call i32 @col6forge_write_v(i32 %t6816, ptr %t6817, ptr null, ptr null, i32 0, i32 0)
+  br label %bb723
+bb723:
+  %t6818 = load i32, ptr %t52
+  %t6819 = getelementptr [43 x i8], ptr @str22, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6818, ptr %t6819, ptr null, ptr null, i32 0, i32 0)
+  br label %bb724
+bb724:
+  %t6820 = load i32, ptr %t52
+  %t6821 = getelementptr [3 x i8], ptr @str3, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6820, ptr %t6821, ptr null, ptr null, i32 0, i32 0)
   br label %bb725
 bb725:
-  %t6818 = load i32, ptr %t52
-  %t6819 = load i32, ptr %t54
-  %t6820 = getelementptr [38 x i8], ptr @str23, i32 0, i32 0
-  %t6821 = alloca i32, i32 1
-  %t6822 = getelementptr i32, ptr %t6821, i32 0
-  store i32 %t6819, ptr %t6822
-  %t6823 = alloca ptr, i32 1
-  %t6824 = getelementptr ptr, ptr %t6823, i32 0
-  store ptr %t6822, ptr %t6824
-  %t6825 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6818, ptr %t6820, ptr %t6823, ptr %t6825, i32 1, i32 0)
+  %t6822 = load i32, ptr %t52
+  %t6823 = load i32, ptr %t54
+  %t6824 = getelementptr [38 x i8], ptr @str23, i32 0, i32 0
+  %t6825 = alloca i32, i32 1
+  %t6826 = getelementptr i32, ptr %t6825, i32 0
+  store i32 %t6823, ptr %t6826
+  %t6827 = alloca ptr, i32 1
+  %t6828 = getelementptr ptr, ptr %t6827, i32 0
+  store ptr %t6826, ptr %t6828
+  %t6829 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6822, ptr %t6824, ptr %t6827, ptr %t6829, i32 1, i32 0)
   br label %bb726
 bb726:
-  %t6826 = load i32, ptr %t52
-  %t6827 = load i32, ptr %t53
-  %t6828 = getelementptr [38 x i8], ptr @str24, i32 0, i32 0
-  %t6829 = alloca i32, i32 1
-  %t6830 = getelementptr i32, ptr %t6829, i32 0
-  store i32 %t6827, ptr %t6830
-  %t6831 = alloca ptr, i32 1
-  %t6832 = getelementptr ptr, ptr %t6831, i32 0
-  store ptr %t6830, ptr %t6832
-  %t6833 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6826, ptr %t6828, ptr %t6831, ptr %t6833, i32 1, i32 0)
+  %t6830 = load i32, ptr %t52
+  %t6831 = load i32, ptr %t53
+  %t6832 = getelementptr [38 x i8], ptr @str24, i32 0, i32 0
+  %t6833 = alloca i32, i32 1
+  %t6834 = getelementptr i32, ptr %t6833, i32 0
+  store i32 %t6831, ptr %t6834
+  %t6835 = alloca ptr, i32 1
+  %t6836 = getelementptr ptr, ptr %t6835, i32 0
+  store ptr %t6834, ptr %t6836
+  %t6837 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6830, ptr %t6832, ptr %t6835, ptr %t6837, i32 1, i32 0)
   br label %bb727
 bb727:
-  %t6834 = load i32, ptr %t52
-  %t6835 = load i32, ptr %t55
-  %t6836 = getelementptr [39 x i8], ptr @str25, i32 0, i32 0
-  %t6837 = alloca i32, i32 1
-  %t6838 = getelementptr i32, ptr %t6837, i32 0
-  store i32 %t6835, ptr %t6838
-  %t6839 = alloca ptr, i32 1
-  %t6840 = getelementptr ptr, ptr %t6839, i32 0
-  store ptr %t6838, ptr %t6840
-  %t6841 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t6834, ptr %t6836, ptr %t6839, ptr %t6841, i32 1, i32 0)
+  %t6838 = load i32, ptr %t52
+  %t6839 = load i32, ptr %t55
+  %t6840 = getelementptr [39 x i8], ptr @str25, i32 0, i32 0
+  %t6841 = alloca i32, i32 1
+  %t6842 = getelementptr i32, ptr %t6841, i32 0
+  store i32 %t6839, ptr %t6842
+  %t6843 = alloca ptr, i32 1
+  %t6844 = getelementptr ptr, ptr %t6843, i32 0
+  store ptr %t6842, ptr %t6844
+  %t6845 = getelementptr [2 x i8], ptr @str11, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t6838, ptr %t6840, ptr %t6843, ptr %t6845, i32 1, i32 0)
   br label %bb728
 bb728:
   ret void
@@ -10109,8 +10117,8 @@ exit:
 @str16 = private unnamed_addr constant [15 x i8] c"iiiiiiffffffff\00", align 1
 @str17 = private unnamed_addr constant [15 x i8] c"iiiiiillllllll\00", align 1
 @str18 = private unnamed_addr constant [7 x i8] c"iiiiii\00", align 1
-@str19 = private unnamed_addr constant [18 x i8] c"zero DO loop step\00", align 1
-@str20 = private unnamed_addr constant [45 x i8] c"tests/NIST_F78_test_suite/fcvs21_f95/FM413.f\00", align 1
+@str19 = private unnamed_addr constant [45 x i8] c"tests/NIST_F78_test_suite/fcvs21_f95/FM413.f\00", align 1
+@str20 = private unnamed_addr constant [18 x i8] c"zero DO loop step\00", align 1
 @str21 = private unnamed_addr constant [10 x i8] c"iiiiiiiii\00", align 1
 @str22 = private unnamed_addr constant [43 x i8] c"                     END OF PROGRAM FM413\0A\00", align 1
 @str23 = private unnamed_addr constant [38 x i8] c"                    %5d TESTS FAILED\0A\00", align 1

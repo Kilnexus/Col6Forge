@@ -144,6 +144,13 @@ fn emitCharArg(ctx: *Context, builder: anytype, node: ?*ast.Expr) EmitError!Char
     return .{ .ptr = nullPtr(), .len = try constI32(ctx, 0) };
 }
 
+fn forgetDirectRecl(ctx: *Context, unit_expr: *ast.Expr) EmitError!void {
+    if (unit_expr.* == .identifier) _ = ctx.direct_recl_by_name.remove(unit_expr.identifier);
+    if (try evalConstIntSem(ctx, unit_expr)) |unit_const| {
+        _ = ctx.direct_recl.remove(@intCast(unit_const));
+    }
+}
+
 pub fn emitOpen(
     ctx: *Context,
     builder: anytype,
@@ -151,6 +158,7 @@ pub fn emitOpen(
     next_block: []const u8,
     local_label_map: ?*const std.StringHashMap([]const u8),
 ) EmitError!bool {
+    try forgetDirectRecl(ctx, open.unit);
     const unit_value = try expr.emitExpr(ctx, builder, open.unit);
     const unit_i32 = try coerceRuntimeI32(ctx, builder, unit_value);
     const file_arg = try emitCharArg(ctx, builder, open.file);
@@ -395,6 +403,7 @@ pub fn emitClose(
         }
     }
     const unit_node = unit_expr orelse return false;
+    try forgetDirectRecl(ctx, unit_node);
     const unit_value = try expr.emitExpr(ctx, builder, unit_node);
     const unit_i32 = try coerceRuntimeI32(ctx, builder, unit_value);
     const status_arg = try emitCharArg(ctx, builder, status_expr);

@@ -145,7 +145,8 @@ pub fn validateRestrictedSpecExpr(self: *context.Context, expr: *ast.Expr) !void
                     decl_diag.emitOptionalSpecExprDiagnostic(self, name);
                     return error.InvalidArgumentCount;
                 }
-                if (sym.kind == .parameter or sym.storage == .dummy or sym.storage == .common) return;
+                if (sym.kind == .parameter or sym.storage == .dummy or sym.storage == .common or
+                    (sym.is_host_associated and sym.dims.len == 0)) return;
                 decl_diag.emitRestrictedSpecExprDiagnostic(self, name);
                 return error.InvalidArgumentCount;
             }
@@ -166,7 +167,8 @@ pub fn validateRestrictedSpecExpr(self: *context.Context, expr: *ast.Expr) !void
             try validateRestrictedSpecExpr(self, bin.right);
         },
         .call_or_subscript => |call| {
-            for (call.args) |arg| {
+            for (call.args, 0..) |arg, idx| {
+                if (idx == 0 and isArrayInquiryIntrinsic(call.name) and try validateInquiryArraySubject(self, arg)) continue;
                 try validateRestrictedSpecExpr(self, arg);
             }
             try validateRestrictedSpecProcedureCall(self, call);
@@ -211,13 +213,68 @@ pub fn validateRestrictedSpecExpr(self: *context.Context, expr: *ast.Expr) !void
     }
 }
 
+pub fn validateRuntimeCharacterLengthExpr(self: *context.Context, expr: *ast.Expr) !void {
+    const call = switch (expr.*) {
+        .call_or_subscript => |call| call,
+        else => return,
+    };
+    if (symbols_mod.isIntrinsicName(call.name) or symbols_mod.lookupKnownProcedureSig(self, call.name) != null) return;
+    const symbol = if (symbols_mod.findSymbolIndex(self, call.name)) |idx|
+        self.symbols.items[idx]
+    else
+        symbols_mod.lookupHostAssociatedParameter(self, call.name) orelse return;
+    if (symbol.kind == .function or symbol.is_external or symbol.dims.len != 0) return;
+    const source = self.current_decl_source orelse ast.DeclSource{};
+    self.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.unexpected_type_decl.code,
+        "Character length designator is not a function",
+        source.text,
+    );
+    return error.UnexpectedTypeDecl;
+}
+
+fn isArrayInquiryIntrinsic(name: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(name, "size") or
+        std.ascii.eqlIgnoreCase(name, "lbound") or
+        std.ascii.eqlIgnoreCase(name, "ubound");
+}
+
+fn validateInquiryArraySubject(self: *context.Context, expr: *ast.Expr) !bool {
+    const name = switch (expr.*) {
+        .identifier => |name| name,
+        else => return false,
+    };
+    if (symbols_mod.findSymbolIndex(self, name)) |idx| {
+        const sym = self.symbols.items[idx];
+        if (sym.storage == .dummy and isOptionalDummy(self, name)) {
+            decl_diag.emitOptionalSpecExprDiagnostic(self, name);
+            return error.InvalidArgumentCount;
+        }
+        return true;
+    }
+    if (!decl_scan.declaresNameLaterInCurrentUnit(self, name)) return false;
+    if (implicitTypingDisabled(self)) {
+        decl_diag.emitUsedBeforeTypedDiagnostic(self);
+    } else {
+        decl_diag.emitRestrictedSpecExprDiagnostic(self, name);
+    }
+    return error.InvalidArgumentCount;
+}
+
 pub fn runtimeCharacterLengthHasNoImplicitType(self: *context.Context, expr: *ast.Expr) bool {
     return implicitTypingDisabled(self) and exprHasUnknownIdentifier(self, expr);
 }
 
 fn exprHasUnknownIdentifier(self: *context.Context, expr: *ast.Expr) bool {
     return switch (expr.*) {
-        .identifier => |name| symbols_mod.findSymbolIndex(self, name) == null,
+        .identifier => |name| blk: {
+            const idx = symbols_mod.findSymbolIndex(self, name) orelse break :blk true;
+            const sym = self.symbols.items[idx];
+            break :blk !sym.type_explicit and !sym.is_host_associated and
+                !decl_scan.declaresNameLaterInCurrentUnit(self, name);
+        },
         .unary => |un| exprHasUnknownIdentifier(self, un.expr),
         .binary => |bin| exprHasUnknownIdentifier(self, bin.left) or exprHasUnknownIdentifier(self, bin.right),
         .call_or_subscript => |call| exprListHasUnknownIdentifier(self, call.args),
@@ -255,13 +312,7 @@ fn exprListHasUnknownIdentifier(self: *context.Context, exprs: []const *ast.Expr
 
 fn implicitTypingDisabled(self: *context.Context) bool {
     const limit = if (self.current_decl_index) |idx| idx else self.unit.decls.len;
-    var decl_idx: usize = 0;
-    while (decl_idx < limit and decl_idx < self.unit.decls.len) : (decl_idx += 1) {
-        const decl = self.unit.decls[decl_idx];
-        if (decl != .implicit) continue;
-        return decl.implicit.rules.len == 0;
-    }
-    return false;
+    return decl_scan.implicitNoneActiveBefore(self, limit);
 }
 
 fn currentDeclDeclaresFunctionResult(self: *context.Context) bool {

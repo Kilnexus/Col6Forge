@@ -40,9 +40,12 @@ pub fn validateTypeDecl(
         line,
         column,
         catalog.semantic.invalid_unlimited_polymorphic_entity.code,
-        "must be dummy, allocatable or pointer",
+        catalog.semantic.invalid_unlimited_polymorphic_entity.message,
         decl_source.text,
-        &.{.{ .text = "A polymorphic data entity must be a dummy argument, POINTER, or ALLOCATABLE object." }},
+        &.{
+            .{ .text = "A polymorphic data entity must be a dummy argument, POINTER, or ALLOCATABLE object." },
+            .{ .text = "This constraint applies to every CLASS variable." },
+        },
         &.{.{ .text = "Add POINTER or ALLOCATABLE, or move this CLASS entity to a dummy argument list." }},
     );
     return error.InvalidUnlimitedPolymorphicEntity;

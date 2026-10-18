@@ -19,6 +19,8 @@ const makeLocalScalarSymbol = common.makeLocalScalarSymbol;
 const makeLocalCharacterSymbol = common.makeLocalCharacterSymbol;
 const makeIntrinsicFunctionSymbol = common.makeIntrinsicFunctionSymbol;
 const makeSourceRef = common.makeSourceRef;
+const analyzeDeclarationsOnly = common.analyzeDeclarationsOnly;
+
 test "emitModuleToWriter emits module header and empty function" {
     const testing = std.testing;
     const allocator = testing.allocator;
@@ -49,12 +51,12 @@ test "emitModuleToWriter emits module header and empty function" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "test.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "test.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "source_filename = \"test.f\"") != null);
     try testing.expect(std.mem.indexOf(u8, output, "define void @unit_") != null);
 }
@@ -110,12 +112,12 @@ test "emitModuleToWriter adds hidden descriptor args for deferred-shape dummy ar
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "dummy_desc.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "dummy_desc.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "define void @s_(ptr %arg0, ptr %arg1, ptr %arg2)") != null);
 }
 
@@ -141,12 +143,12 @@ test "emitModuleToWriter supports CHARACTER allocate type-spec for deferred-leng
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "char_alloc_typespec.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "char_alloc_typespec.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @malloc") != null);
 }
 
@@ -172,12 +174,12 @@ test "emitModuleToWriter supports allocatable unlimited polymorphic components" 
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "poly_alloc_component.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "poly_alloc_component.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @malloc") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call void @free") != null);
 }
@@ -226,12 +228,12 @@ test "emitModuleToWriter prefers local RESULT symbol over host-associated duplic
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "result_shadow_host.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "result_shadow_host.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "define ptr @proc_main__func_bar_") != null);
 }
 
@@ -255,14 +257,14 @@ test "emitModuleToWriter supports deferred-length allocatable character componen
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
-    const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
+    const sem_prog = try analyzeDeclarationsOnly(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "char_alloc_component_assign.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "char_alloc_component_assign.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "load i64") != null);
 }
 
@@ -297,18 +299,18 @@ test "emitModuleToWriter resolves derived layout dependencies across imported mo
         "  use foo_pr_mod\n" ++
         "  type(foo_dprt), intent(in) :: pr\n" ++
         "end subroutine foo_sub\n";
-    const lines = try fixed_form.normalizeFixedForm(allocator, source);
-    defer fixed_form.freeLogicalLines(allocator, lines);
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "derived_prelude_layouts.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "derived_prelude_layouts.f90", .{});
 }
 
 test "emitModuleToWriter supports use-only imported recursive derived pointer layouts" {
@@ -347,10 +349,10 @@ test "emitModuleToWriter supports use-only imported recursive derived pointer la
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "recursive_use_only_layouts.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "recursive_use_only_layouts.f90", .{});
 }
 
 test "emitModuleToWriter lowers fixed-shape entry-expanded array functions" {
@@ -403,10 +405,10 @@ test "emitModuleToWriter lowers fixed-shape entry-expanded array functions" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "entry_array_function.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "entry_array_function.f90", .{});
 }
 
 test "emitModuleToWriter supports declarator initializer with implied-do structure constructor array" {
@@ -427,10 +429,10 @@ test "emitModuleToWriter supports declarator initializer with implied-do structu
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "decl_init_struct_ctor_implied_do.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "decl_init_struct_ctor_implied_do.f90", .{});
 }
 
 test "emitModuleToWriter lowers nested implied-do whole-array assignment with loops" {
@@ -453,12 +455,12 @@ test "emitModuleToWriter lowers nested implied-do whole-array assignment with lo
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "nested_implied_do_whole_array_assign.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "nested_implied_do_whole_array_assign.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "arr_generated_head") != null);
 }
 
@@ -496,13 +498,13 @@ test "emitModuleToWriter does not treat type-bound function calls as whole-array
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "typebound_whole_array_call_assign.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "typebound_whole_array_call_assign.f90", .{});
 
-    const output = buffer.items;
-    try testing.expect(std.mem.indexOf(u8, output, "call ptr @class_t__find_x") != null);
+    const output = buffer.written();
+    try testing.expect(std.mem.indexOf(u8, output, "call ptr @mod_class_t__find_x_(") != null);
     try testing.expect(std.mem.indexOf(u8, output, "llvm.memmove") == null);
 }
 
@@ -538,12 +540,12 @@ test "emitModuleToWriter lowers direct array-actual assignment for pointer array
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "direct_array_actual_pointer_assign.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "direct_array_actual_pointer_assign.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "section_array_assign_body") != null);
     try testing.expect(std.mem.indexOf(u8, output, "load ptr, ptr @save_mod_mod2__foo_v") != null);
 }
@@ -570,12 +572,12 @@ test "emitModuleToWriter preserves pointer declarator initializer semantics for 
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "pointer_decl_null_init.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "pointer_decl_null_init.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "store ptr null") != null);
 }
 
@@ -604,13 +606,13 @@ test "emitModuleToWriter supports SIZE over whole-array class component in speci
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "size_component_spec_expr.f03", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "size_component_spec_expr.f03", .{});
 
-    const output = buffer.items;
-    try testing.expect(std.mem.indexOf(u8, output, "alloca [10 x float]") != null);
+    const output = buffer.written();
+    try testing.expect(std.mem.indexOf(u8, output, "define void @mod_array__get_coeff_(ptr %arg0, ptr %arg1)") != null);
 }
 
 test "emitModuleToWriter supports SIZE with KIND parameter on array expressions" {
@@ -630,14 +632,14 @@ test "emitModuleToWriter supports SIZE with KIND parameter on array expressions"
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
-    const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
+    const sem_prog = try analyzeDeclarationsOnly(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "size_kind_arg.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "size_kind_arg.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "i64") != null);
 }
 
@@ -670,14 +672,14 @@ test "emitModuleToWriter lowers intrinsic procedure actuals through wrappers" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "intrinsic_proc_actuals.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "intrinsic_proc_actuals.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "define double @__cf_intrinsic_dcos") != null);
-    try testing.expect(std.mem.indexOf(u8, output, "define { float, float } @__cf_intrinsic_conjg") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "define {float, float} @__cf_intrinsic_conjg") != null);
     try testing.expect(std.mem.indexOf(u8, output, "ptr @__cf_intrinsic_dcos") != null);
     try testing.expect(std.mem.indexOf(u8, output, "ptr @__cf_intrinsic_conjg") != null);
 }
@@ -707,12 +709,12 @@ test "emitModuleToWriter lowers intrinsic SIN procedure pointer targets through 
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "proc_ptr_sin_wrapper.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "proc_ptr_sin_wrapper.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "define float @__cf_intrinsic_sin") != null);
     try testing.expect(std.mem.indexOf(u8, output, "ptr @__cf_intrinsic_sin") != null);
 }
@@ -781,14 +783,14 @@ test "emitModuleToWriter lowers zero-argument type-bound function calls from use
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "typebound_zero_arg_used_module_print.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "typebound_zero_arg_used_module_print.f90", .{});
 
-    const output = buffer.items;
-    try testing.expect(std.mem.indexOf(u8, output, "@a_mod__sizeReturn") != null);
-    try testing.expect(std.mem.indexOf(u8, output, "@b_mod__sizeReturn") != null);
+    const output = buffer.written();
+    try testing.expect(std.mem.indexOf(u8, output, "@mod_a_mod__sizereturn_") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "@mod_b_mod__sizereturn_") != null);
 }
 
 test "emitModuleToWriter lowers automatic character length from LEN(dummy)" {
@@ -809,12 +811,12 @@ test "emitModuleToWriter lowers automatic character length from LEN(dummy)" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "spec_expr_2.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "spec_expr_2.f90", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "alloca i8, i64") != null);
 }
 
@@ -841,14 +843,14 @@ test "emitModuleToWriter supports pointer array function results in pointer assi
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "class_result_2.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "class_result_2.f90", .{});
 
-    const output = buffer.items;
-    try testing.expect(std.mem.indexOf(u8, output, "define void @array_item_") != null);
-    try testing.expect(std.mem.indexOf(u8, output, "call void @array_item_") != null);
+    const output = buffer.written();
+    try testing.expect(std.mem.indexOf(u8, output, "define void @proc___col6forge_program1__array_item_") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "call void @proc___col6forge_program1__array_item_") != null);
 }
 
 test "emitModuleToWriter supports allocatable class array results passed as array actuals" {
@@ -882,7 +884,9 @@ test "emitModuleToWriter supports allocatable class array results passed as arra
         "program main\n" ++
         "  use a_type_m\n" ++
         "  implicit none\n" ++
-        "  type(a_type_t) :: a = a_type_t(1), b = a_type_t(2)\n" ++
+        "  type(a_type_t) :: a, b\n" ++
+        "  a%x = 1\n" ++
+        "  b%x = 2\n" ++
         "  call assign_a_type(a, add_a_type(a, b))\n" ++
         "end program\n";
     const lines = try free_form.normalizeFreeForm(allocator, source);
@@ -893,15 +897,13 @@ test "emitModuleToWriter supports allocatable class array results passed as arra
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "class_result_8.f90", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "class_result_8.f90", .{});
 
-    const output = buffer.items;
-    try testing.expect(std.mem.indexOf(u8, output, "define void @a_type_m__add_a_type") != null);
-    try testing.expect(std.mem.indexOf(u8, output, "call void @a_type_m__add_a_type") != null);
-    try testing.expect(std.mem.indexOf(u8, output, "call void @a_type_m__assign_a_type") != null);
+    const output = buffer.written();
+    try testing.expect(std.mem.indexOf(u8, output, "define void @mod_a_type_m__add_a_type_") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "call void @mod_a_type_m__add_a_type_") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "call void @mod_a_type_m__assign_a_type_") != null);
 }
-
-

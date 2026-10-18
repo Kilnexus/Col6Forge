@@ -14,11 +14,53 @@ const ValueRef = context.ValueRef;
 
 const EmitError = anyerror;
 
+pub const PackedIoArgs = struct {
+    ptr_array: ValueRef,
+    kinds_ptr: ValueRef,
+    lens_ptr: ValueRef,
+    count: ValueRef,
+};
+
+pub const BlockTransferKind = struct {
+    kind: u8,
+    elem_len: i32,
+};
+
+pub fn packIoArgs(ctx: *Context, builder: anytype, args: anytype) EmitError!PackedIoArgs {
+    const ptr_array = try emitStackPointerArrayFromValues(ctx, builder, args.ptrs.items);
+    const kinds_ptr = try emitKindArray(ctx, builder, args.kinds.items);
+    const lens_ptr = try emitStackI32Array(ctx, builder, args.lens.items);
+    return .{
+        .ptr_array = ptr_array,
+        .kinds_ptr = kinds_ptr,
+        .lens_ptr = lens_ptr,
+        .count = try ctx.constI32(@intCast(args.ptrs.items.len)),
+    };
+}
+
+pub fn blockTransferKindForSymbol(ctx: *Context, sym: anytype) ?BlockTransferKind {
+    return switch (sym.loweredKind()) {
+        .integer => .{ .kind = defaultIntegerKind(ctx), .elem_len = 0 },
+        .real => .{ .kind = 'f', .elem_len = 0 },
+        .double_precision => .{ .kind = 'd', .elem_len = 0 },
+        .complex => .{ .kind = 'c', .elem_len = 0 },
+        .complex_double => .{ .kind = 'z', .elem_len = 0 },
+        .logical => .{ .kind = 'l', .elem_len = 0 },
+        .character => blk: {
+            const char_len = common.symbolCharacterLenOrOne(sym);
+            if (char_len > std.math.maxInt(i32)) return null;
+            break :blk .{ .kind = 's', .elem_len = @intCast(char_len) };
+        },
+        .derived => null,
+    };
+}
+
 pub const RuntimeI32OutArg = struct {
     runtime_ptr: ValueRef,
     target_ptr: ?ValueRef = null,
     scratch_ptr: ?ValueRef = null,
     target_ty: ?llvm_types.IRType = null,
+    target_is_logical: bool = false,
 };
 
 pub fn storeRuntimeI32Value(
@@ -65,10 +107,23 @@ pub fn prepareRuntimeI32OutArg(
     };
 
     const target_ptr = try expr.emitLValue(ctx, builder, expr_node);
-    const target_ty = if (targetExprSymbol(ctx, expr_node)) |sym|
-        common.symbolStorageIRType(sym, ctx.options.target_layout)
-    else
-        try expr.exprType(ctx, expr_node);
+    const target_sym = targetExprSymbol(ctx, expr_node);
+    const target_ty = if (target_sym) |sym| common.symbolStorageIRType(sym, ctx.options.target_layout) else try expr.exprType(ctx, expr_node);
+    const target_is_logical = if (target_sym) |sym| sym.loweredKind() == .logical else target_ty == .i1;
+    if (target_is_logical) {
+        if (target_ty != .i1 and target_ty != .i32 and target_ty != .i64) return error.UnsupportedIntrinsicType;
+        const scratch_name = try ctx.nextTemp();
+        try builder.alloca(scratch_name, .i32);
+        const scratch_ptr = ValueRef{ .name = scratch_name, .ty = .ptr, .is_ptr = true };
+        try builder.store(.{ .name = "0", .ty = .i32, .is_ptr = false }, scratch_ptr);
+        return .{
+            .runtime_ptr = scratch_ptr,
+            .target_ptr = target_ptr,
+            .scratch_ptr = scratch_ptr,
+            .target_ty = target_ty,
+            .target_is_logical = true,
+        };
+    }
     switch (target_ty) {
         .i32 => return .{
             .runtime_ptr = target_ptr,
@@ -137,6 +192,21 @@ pub fn commitRuntimeI32OutArg(
     const loaded_name = try ctx.nextTemp();
     try builder.load(loaded_name, .i32, scratch_ptr);
     const loaded = ValueRef{ .name = loaded_name, .ty = .i32, .is_ptr = false };
+    if (arg.target_is_logical) {
+        const cmp_tmp = try ctx.nextTemp();
+        try builder.compare(
+            cmp_tmp,
+            "icmp",
+            "ne",
+            .i32,
+            loaded,
+            .{ .name = "0", .ty = .i32, .is_ptr = false },
+        );
+        var normalized = ValueRef{ .name = cmp_tmp, .ty = .i1, .is_ptr = false };
+        if (target_ty != .i1) normalized = try expr.coerce(ctx, builder, normalized, target_ty);
+        try builder.store(normalized, target_ptr);
+        return;
+    }
     switch (target_ty) {
         .i64 => {
             const widened = try expr.coerce(ctx, builder, loaded, .i64);
@@ -363,16 +433,6 @@ pub fn appendScanfLiteral(buffer: *std.array_list.Managed(u8), text: []const u8)
         }
     }
 }
-pub fn countFormatDescriptors(items: []const ast.FormatItem) usize {
-    var count: usize = 0;
-    for (items) |item| {
-        switch (item) {
-            .int, .real, .real_fixed, .char, .logical => count += 1,
-            else => {},
-        }
-    }
-    return count;
-}
 pub fn evalConstIntSem(ctx: *Context, expr_node: *ast.Expr) EmitError!?i64 {
     const resolver = evaluator.ConstResolver{
         .ctx = @ptrCast(ctx),
@@ -416,11 +476,6 @@ pub fn isAllNewlines(text: []const u8) bool {
     }
     return true;
 }
-pub fn countNewlinesLiteral(text: []const u8) usize {
-    if (!isAllNewlines(text)) return 0;
-    return text.len;
-}
-
 pub fn emitHeapBytes(ctx: *Context, builder: anytype, bytes: usize) EmitError!ValueRef {
     const malloc_name = try ctx.ensureDeclRaw("malloc", .ptr, &[_]llvm_types.IRType{.i64}, false);
     const size_val = ValueRef{ .name = try ctx.intLiteral(@intCast(bytes)), .ty = .i64, .is_ptr = false };
@@ -464,13 +519,6 @@ pub fn defaultIntegerReadKind(ctx: *Context) u8 {
     };
 }
 
-pub fn defaultIntegerHelperSuffix(ctx: *Context) []const u8 {
-    return switch (ctx.defaultIntegerIRType()) {
-        .i64 => "i64",
-        else => "i32",
-    };
-}
-
 pub fn scalarRuntimeKind(ctx: *Context, ty: llvm_types.IRType) EmitError!u8 {
     _ = ctx;
     return switch (ty) {
@@ -493,22 +541,6 @@ pub fn scalarByteSize(ty: llvm_types.IRType) ?i64 {
         .i1 => 1,
         else => null,
     };
-}
-
-pub fn emitHeapPointerArrayFromValues(ctx: *Context, builder: anytype, ptrs: []const ValueRef) EmitError!ValueRef {
-    if (ptrs.len == 0) {
-        return .{ .name = "null", .ty = .ptr, .is_ptr = false };
-    }
-    const bytes = ptrs.len * @sizeOf(usize);
-    const arr_ptr = try emitHeapBytes(ctx, builder, bytes);
-    for (ptrs, 0..) |ptr, idx| {
-        const off = try ctx.constI32(@intCast(idx));
-        const gep = try ctx.nextTemp();
-        try builder.gep(gep, .ptr, arr_ptr, off);
-        const slot_ptr = ValueRef{ .name = gep, .ty = .ptr, .is_ptr = true };
-        try builder.store(.{ .name = ptr.name, .ty = .ptr, .is_ptr = false }, slot_ptr);
-    }
-    return arr_ptr;
 }
 
 pub fn emitStackPointerArrayFromValues(ctx: *Context, builder: anytype, ptrs: []const ValueRef) EmitError!ValueRef {
@@ -541,38 +573,6 @@ pub fn emitStackI32Array(ctx: *Context, builder: anytype, values: []const i32) E
         try builder.gep(gep, .i32, arr_ptr, off);
         const slot_ptr = ValueRef{ .name = gep, .ty = .ptr, .is_ptr = true };
         try builder.store(try ctx.constI32(value), slot_ptr);
-    }
-    return arr_ptr;
-}
-
-pub fn emitHeapI32Array(ctx: *Context, builder: anytype, values: []const i32) EmitError!ValueRef {
-    if (values.len == 0) {
-        return .{ .name = "null", .ty = .ptr, .is_ptr = false };
-    }
-    const bytes = values.len * @sizeOf(i32);
-    const arr_ptr = try emitHeapBytes(ctx, builder, bytes);
-    for (values, 0..) |value, idx| {
-        const off = try ctx.constI32(@intCast(idx));
-        const gep = try ctx.nextTemp();
-        try builder.gep(gep, .i32, arr_ptr, off);
-        const slot_ptr = ValueRef{ .name = gep, .ty = .ptr, .is_ptr = true };
-        try builder.store(try ctx.constI32(value), slot_ptr);
-    }
-    return arr_ptr;
-}
-
-pub fn emitHeapPointerArrayFromNames(ctx: *Context, builder: anytype, names: []const []const u8) EmitError!ValueRef {
-    if (names.len == 0) {
-        return .{ .name = "null", .ty = .ptr, .is_ptr = false };
-    }
-    const bytes = names.len * @sizeOf(usize);
-    const arr_ptr = try emitHeapBytes(ctx, builder, bytes);
-    for (names, 0..) |name, idx| {
-        const off = try ctx.constI32(@intCast(idx));
-        const gep = try ctx.nextTemp();
-        try builder.gep(gep, .ptr, arr_ptr, off);
-        const slot_ptr = ValueRef{ .name = gep, .ty = .ptr, .is_ptr = true };
-        try builder.store(.{ .name = name, .ty = .ptr, .is_ptr = false }, slot_ptr);
     }
     return arr_ptr;
 }

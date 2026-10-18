@@ -8,8 +8,10 @@ const Col6Forge = @import("Col6Forge");
 const zig_api = Col6Forge.zig_api;
 const cli_args = Col6Forge.process_args;
 const LogState = @import("log_state.zig").LogState;
+const tool_args = @import("tool_args.zig");
 const allocArgs = cli_args.allocArgs;
 const freeArgs = cli_args.freeArgs;
+const printParseArgError = tool_args.printMinimalParseArgError;
 
 pub fn main(init: std.process.Init) !void {
     const allocator = init.gpa;
@@ -34,11 +36,12 @@ pub fn main(init: std.process.Init) !void {
     }
 
     var log_state: LogState = .{};
-    const cases = try collectTestCases(arena_allocator, options.tests_dir, options.filter);
-    if (cases.len == 0) {
-        log_state.stdout("no diagnostic golden tests found\n", .{});
-        return;
-    }
+    const cases = collectTestCases(arena_allocator, options.tests_dir, options.filter) catch |err| {
+        if (err == error.NoTestCases) {
+            log_state.stderr("no diagnostic golden test cases selected\n", .{});
+        }
+        return err;
+    };
     var progress = try Progress.init(cases.len);
     defer progress.deinit();
 
@@ -69,7 +72,6 @@ const Options = struct {
     update: bool,
     show_help: bool,
     timeout_ms: u64,
-    jobs: usize,
 };
 
 const Mode = enum {
@@ -81,7 +83,6 @@ const ParseArgError = union(enum) {
     missing_value: []const u8,
     unknown_flag: []const u8,
     invalid_timeout: []const u8,
-    invalid_jobs: []const u8,
 };
 
 const ParseArgsOutcome = union(enum) {
@@ -96,7 +97,6 @@ fn parseArgs(args: []const []const u8) ParseArgsOutcome {
     var update = false;
     var show_help = false;
     var timeout_ms: u64 = 30_000;
-    var jobs = defaultJobs();
 
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
@@ -135,15 +135,6 @@ fn parseArgs(args: []const []const u8) ParseArgsOutcome {
             };
             continue;
         }
-        if (std.mem.eql(u8, arg, "--jobs") or std.mem.eql(u8, arg, "-j")) {
-            if (i + 1 >= args.len) return .{ .failure = .{ .missing_value = arg } };
-            i += 1;
-            jobs = std.fmt.parseInt(usize, args[i], 10) catch {
-                return .{ .failure = .{ .invalid_jobs = args[i] } };
-            };
-            if (jobs == 0) return .{ .failure = .{ .invalid_jobs = args[i] } };
-            continue;
-        }
         return .{ .failure = .{ .unknown_flag = arg } };
     }
 
@@ -154,7 +145,6 @@ fn parseArgs(args: []const []const u8) ParseArgsOutcome {
         .update = update,
         .show_help = show_help,
         .timeout_ms = timeout_ms,
-        .jobs = jobs,
     } };
 }
 
@@ -171,28 +161,15 @@ fn defaultTestsDir(mode: Mode) []const u8 {
     };
 }
 
-fn printParseArgError(file: zig_api.File, parse_err: ParseArgError) !void {
-    var buffer: [512]u8 = undefined;
-    var writer = file.writer(&buffer);
-    switch (parse_err) {
-        .missing_value => |flag| try writer.interface.print("error: missing value for flag {s}\n", .{flag}),
-        .unknown_flag => |flag| try writer.interface.print("error: unknown flag: {s}\n", .{flag}),
-        .invalid_timeout => |value| try writer.interface.print("error: invalid timeout value: {s}\n", .{value}),
-        .invalid_jobs => |value| try writer.interface.print("error: invalid jobs value: {s} (must be positive integer)\n", .{value}),
-    }
-    try writer.interface.flush();
-}
-
 fn printUsage(file: zig_api.File) !void {
     try file.writeAll(
-        \\Usage: diagnostic_golden_runner [--mode <pipeline|cc-translate>] [--tests-dir <dir>] [--filter <text>] [--update] [--timeout <ms>] [--jobs <n>]
+        \\Usage: diagnostic_golden_runner [--mode <pipeline|cc-translate>] [--tests-dir <dir>] [--filter <text>] [--update] [--timeout <ms>]
         \\Options:
         \\  --mode <mode>      Diagnostic path to test (default: pipeline)
         \\  --tests-dir <dir>  Root directory to scan for failing .f/.f90 files
         \\  --filter <text>    Only run tests whose relative path contains this text
         \\  --update           Overwrite golden .diag files with current diagnostics
         \\  --timeout <ms>     Per-test timeout in milliseconds (default: 30000)
-        \\  --jobs <n>, -j <n> Parallel job count (default: 1; use explicit override if needed)
         \\  -h, --help         Show this help
         \\
     );
@@ -223,6 +200,10 @@ fn collectTestCases(allocator: std.mem.Allocator, tests_dir: []const u8, filter:
         try list.append(allocator, .{ .input_path = input_path, .golden_path = golden_path });
     }
 
+    if (list.items.len == 0) {
+        list.deinit(allocator);
+        return error.NoTestCases;
+    }
     std.sort.heap(TestCase, list.items, {}, testCaseLessThan);
     return list.toOwnedSlice(allocator);
 }
@@ -486,10 +467,6 @@ fn logProgress(log_state: *LogState, progress: *Progress, input_path: []const u8
     log_state.stdout("[{d: >3}%] {s}\n", .{ percent, input_path });
 }
 
-fn defaultJobs() usize {
-    return 1;
-}
-
 test "diagnostic comparator ignores path separator differences" {
     const testing = std.testing;
     const expected =
@@ -502,4 +479,22 @@ test "diagnostic comparator ignores path separator differences" {
     const result = try Comparator.compareText(testing.allocator, expected, actual);
     defer if (result.diff) |diff| testing.allocator.free(diff);
     try testing.expect(result.ok);
+}
+
+test "diagnostic golden runner fails when the filter selects no cases" {
+    try std.testing.expectError(
+        error.NoTestCases,
+        collectTestCases(std.testing.allocator, "tests/diagnostic_golden", "no-such-diag-case-zzz"),
+    );
+}
+
+test "diagnostic golden runner no longer accepts the unimplemented --jobs flag" {
+    const args = [_][]const u8{ "diagnostic_golden_runner", "-j", "4" };
+    switch (parseArgs(&args)) {
+        .success => return error.UnexpectedParseSuccess,
+        .failure => |parse_err| switch (parse_err) {
+            .unknown_flag => |flag| try std.testing.expectEqualStrings("-j", flag),
+            else => return error.UnexpectedParseFailure,
+        },
+    }
 }

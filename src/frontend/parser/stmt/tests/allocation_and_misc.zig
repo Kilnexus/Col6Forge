@@ -161,7 +161,12 @@ test "parseStatement parses ALLOCATE bare derived type-spec" {
 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
-    const stmt_node = try parseStatement(arena.allocator(), lines, 0);
+    var idx: usize = 0;
+    var do_ctx = DoContext.init(arena.allocator());
+    var param_ints = std.StringHashMap(i64).init(arena.allocator());
+    var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
+    var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
+    const stmt_node = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
 
     switch (stmt_node.node) {
         .allocate => |allocate| {
@@ -187,7 +192,12 @@ test "parseStatement parses ALLOCATE bare parameterized derived type-spec" {
 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
-    const stmt_node = try parseStatement(arena.allocator(), lines, 0);
+    var idx: usize = 0;
+    var do_ctx = DoContext.init(arena.allocator());
+    var param_ints = std.StringHashMap(i64).init(arena.allocator());
+    var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
+    var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
+    const stmt_node = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
 
     switch (stmt_node.node) {
         .allocate => |allocate| {
@@ -653,7 +663,7 @@ test "parseStatement keeps concatenated WRITE format as expression" {
     try testing.expectEqual(ast.BinaryOp.concat, stmt.node.write.format.expr.binary.op);
 }
 
-test "parseStatement rejects unsupported REWIND controls instead of swallowing" {
+test "parseStatement preserves supported REWIND controls" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
@@ -669,8 +679,11 @@ test "parseStatement rejects unsupported REWIND controls instead of swallowing" 
     var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
     var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
 
-    try testing.expectError(
-        error.UnsupportedIoControlClause,
-        parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names),
-    );
+    const stmt = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
+    try testing.expect(stmt.node == .rewind);
+    try testing.expect(stmt.node.rewind.unit.* == .literal);
+    try testing.expectEqualStrings("10", stmt.node.rewind.unit.literal.text);
+    try testing.expect(stmt.node.rewind.iostat != null);
+    try testing.expect(stmt.node.rewind.iostat.?.* == .identifier);
+    try testing.expectEqualStrings("IOS", stmt.node.rewind.iostat.?.identifier);
 }

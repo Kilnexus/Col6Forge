@@ -2,7 +2,6 @@ const common = @import("common.zig");
 const std = common.std;
 const builtin = common.builtin;
 const Col6Forge = common.Col6Forge;
-const fallback_policy = common.fallback_policy;
 const RuntimeBackend = common.RuntimeBackend;
 const CACHE_SCHEMA_VERSION = common.CACHE_SCHEMA_VERSION;
 const HOST_CACHE_TAG = common.HOST_CACHE_TAG;
@@ -13,7 +12,6 @@ const runner_io = @import("runner_io.zig");
 
 const LogState = runtime.LogState;
 const parseRuntimeBackend = runtime.parseRuntimeBackend;
-const defaultJobs = runtime.defaultJobs;
 const defaultGfortran = cases.defaultGfortran;
 const parseDialect = runner_io.parseDialect;
 pub const Options = struct {
@@ -25,11 +23,9 @@ pub const Options = struct {
     dialect: Col6Forge.Dialect,
     show_help: bool,
     timeout_ms: u64,
-    jobs: usize,
     incremental: bool,
     clean_cache: bool,
     profile_summary: bool,
-    fallback_policy: fallback_policy.Policy,
 };
 
 const StageSamples = struct {
@@ -194,9 +190,6 @@ const ParseArgError = union(enum) {
     invalid_runtime_backend: []const u8,
     invalid_std: []const u8,
     invalid_timeout: []const u8,
-    invalid_jobs: []const u8,
-    invalid_max_fallbacks: []const u8,
-    invalid_fallback_policy: []const u8,
     duplicate_suite_flag: struct {
         first: []const u8,
         second: []const u8,
@@ -205,9 +198,6 @@ const ParseArgError = union(enum) {
         tests_dir: []const u8,
         suite_flag: []const u8,
     },
-    conflicting_fallback_policy: void,
-    missing_fallback_budget: void,
-    redundant_fallback_budget: void,
 };
 
 const ParseArgsOutcome = union(enum) {
@@ -225,13 +215,9 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
     var dialect: Col6Forge.Dialect = .default;
     var show_help = false;
     var timeout_ms: u64 = 120_000;
-    var jobs = defaultJobs();
     var incremental = true;
     var clean_cache = false;
     var profile_summary = false;
-    var fail_on_fallback = false;
-    var fallback_mode: ?fallback_policy.Mode = null;
-    var max_fallbacks: ?usize = null;
     var suite: ?TestSuite = null;
     var suite_flag: ?[]const u8 = null;
 
@@ -315,35 +301,6 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
             };
             continue;
         }
-        if (std.mem.eql(u8, arg, "--jobs") or std.mem.eql(u8, arg, "-j")) {
-            if (i + 1 >= args.len) return .{ .failure = .{ .missing_value = arg } };
-            i += 1;
-            jobs = std.fmt.parseInt(usize, args[i], 10) catch {
-                return .{ .failure = .{ .invalid_jobs = args[i] } };
-            };
-            if (jobs == 0) return .{ .failure = .{ .invalid_jobs = args[i] } };
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--fallback-policy")) {
-            if (i + 1 >= args.len) return .{ .failure = .{ .missing_value = arg } };
-            i += 1;
-            fallback_mode = fallback_policy.parseMode(args[i]) catch {
-                return .{ .failure = .{ .invalid_fallback_policy = args[i] } };
-            };
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--fail-on-fallback")) {
-            fail_on_fallback = true;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--max-fallbacks")) {
-            if (i + 1 >= args.len) return .{ .failure = .{ .missing_value = arg } };
-            i += 1;
-            max_fallbacks = std.fmt.parseInt(usize, args[i], 10) catch {
-                return .{ .failure = .{ .invalid_max_fallbacks = args[i] } };
-            };
-            continue;
-        }
         if (std.mem.eql(u8, arg, "--incremental")) {
             incremental = true;
             continue;
@@ -382,16 +339,6 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
         tests_dir = suiteTestsDir(suite.?);
     }
 
-    const resolved_fallback_policy = fallback_policy.Policy.resolve(
-        fallback_mode,
-        fail_on_fallback,
-        max_fallbacks,
-    ) catch |err| switch (err) {
-        error.ConflictingFallbackPolicy => return .{ .failure = .conflicting_fallback_policy },
-        error.MissingFallbackBudget => return .{ .failure = .missing_fallback_budget },
-        error.RedundantFallbackBudget => return .{ .failure = .redundant_fallback_budget },
-    };
-
     return .{ .success = .{
         .tests_dir = tests_dir,
         .filter = filter,
@@ -401,11 +348,9 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
         .dialect = dialect,
         .show_help = show_help,
         .timeout_ms = timeout_ms,
-        .jobs = jobs,
         .incremental = incremental,
         .clean_cache = clean_cache,
         .profile_summary = profile_summary,
-        .fallback_policy = resolved_fallback_policy,
     } };
 }
 
@@ -418,21 +363,15 @@ pub fn printParseArgError(file: zig_api.File, parse_err: ParseArgError) !void {
         .invalid_runtime_backend => |value| try writer.interface.print("error: invalid runtime backend: {s} (expected c or zig)\n", .{value}),
         .invalid_std => |value| try writer.interface.print("error: invalid Fortran standard: {s} (expected default, f95, f77, or legacy)\n", .{value}),
         .invalid_timeout => |value| try writer.interface.print("error: invalid timeout value: {s}\n", .{value}),
-        .invalid_jobs => |value| try writer.interface.print("error: invalid jobs value: {s} (must be positive integer)\n", .{value}),
-        .invalid_max_fallbacks => |value| try writer.interface.print("error: invalid max-fallbacks value: {s}\n", .{value}),
-        .invalid_fallback_policy => |value| try writer.interface.print("error: invalid fallback policy: {s} (expected disabled, report, budget, or strict)\n", .{value}),
         .duplicate_suite_flag => |flags| try writer.interface.print("error: conflicting suite flags: {s} and {s}\n", .{ flags.first, flags.second }),
         .conflicting_suite_selection => |conflict| try writer.interface.print("error: cannot combine --tests-dir {s} with suite flag {s}\n", .{ conflict.tests_dir, conflict.suite_flag }),
-        .conflicting_fallback_policy => try writer.interface.print("error: conflicting fallback policy flags\n", .{}),
-        .missing_fallback_budget => try writer.interface.print("error: budget fallback policy requires --max-fallbacks <n>\n", .{}),
-        .redundant_fallback_budget => try writer.interface.print("error: --max-fallbacks may only be used with implicit or explicit budget fallback policy\n", .{}),
     }
     try writer.interface.flush();
 }
 
 pub fn printUsage(file: zig_api.File) !void {
     try file.writeAll(
-        \\Usage: verify_runner [--tests-dir <dir>] [--fcvs21_f95 | --fcsv78] [--filter <text>] [--std <default|f77>] [--runtime-backend <c|zig>] [--timeout <ms>] [--jobs <n>] [--incremental|--no-incremental] [--clean-cache] [--profile-summary] [-emit-llvm]
+        \\Usage: verify_runner [--tests-dir <dir>] [--fcvs21_f95 | --fcsv78] [--filter <text>] [--std <default|f77>] [--runtime-backend <c|zig>] [--timeout <ms>] [--incremental|--no-incremental] [--clean-cache] [--profile-summary] [-emit-llvm]
         \\Options:
         \\  --tests-dir <dir>  Root directory to scan for .f files (default: tests/NIST_F78_test_suite)
         \\  --fcvs21_f95       Use the Fortran 95 adapted NIST F78 suite
@@ -442,10 +381,6 @@ pub fn printUsage(file: zig_api.File) !void {
         \\  --gfortran <path>  Path to gfortran executable (default: gfortran or gfortran.exe)
         \\  --runtime-backend  Runtime backend: c (default) or zig (experimental)
         \\  --timeout <ms>     Per-test timeout in milliseconds (default: 120000)
-        \\  --jobs <n>, -j <n> Parallel job count (default: 1 on Windows, else min(CPU cores, 4))
-        \\  --fallback-policy <mode> Fallback gate: disabled, report (default), budget, or strict
-        \\  --fail-on-fallback      Compatibility alias for --fallback-policy strict
-        \\  --max-fallbacks <n>     Budget threshold for fallback-policy budget (or implicit budget mode)
         \\  --incremental      Enable translation/object/runtime cache (default)
         \\  --no-incremental   Disable incremental cache and rebuild everything
         \\  --clean-cache      Delete zig-cache/verify/cache before running
@@ -461,33 +396,6 @@ pub fn printUsage(file: zig_api.File) !void {
     );
 }
 
-pub fn emitFallbackSummary(log_state: *LogState, tracker: *fallback_policy.Tracker) !void {
-    if (!tracker.policy.shouldPrintSummary()) return;
-
-    var summary_buf: [256]u8 = undefined;
-    var summary_writer: std.Io.Writer = .fixed(&summary_buf);
-    try fallback_policy.writeSummary(&summary_writer, tracker.stats);
-    if (tracker.stats.total() > 0) {
-        log_state.stderr("{s}\n", .{summary_writer.buffered()});
-    } else {
-        log_state.stdout("{s}\n", .{summary_writer.buffered()});
-    }
-
-    tracker.enforce() catch |err| {
-        if (err == error.FallbackBudgetExceeded) {
-            var budget_buf: [128]u8 = undefined;
-            var budget_writer: std.Io.Writer = .fixed(&budget_buf);
-            try fallback_policy.writeBudgetExceeded(
-                &budget_writer,
-                tracker.stats,
-                tracker.policy.max_fallbacks.?,
-            );
-            log_state.stderr("{s}\n", .{budget_writer.buffered()});
-        }
-        return err;
-    };
-}
-
 const TestSuite = enum {
     fcvs21_f95,
     fcsv78,
@@ -500,33 +408,33 @@ fn suiteTestsDir(suite: TestSuite) []const u8 {
     };
 }
 
-test "parseArgs recognizes verify fallback budget gate" {
-    const args = [_][]const u8{
-        "verify_runner",
-        "--max-fallbacks",
-        "2",
-    };
-
-    const options = switch (parseArgs(&args)) {
-        .success => |opts| opts,
-        .failure => |err| return err,
-    };
-
-    try std.testing.expectEqual(fallback_policy.Mode.budget, options.fallback_policy.mode);
-    try std.testing.expectEqual(@as(?usize, 2), options.fallback_policy.max_fallbacks);
+test "verify runner no longer accepts the unimplemented --jobs flag" {
+    const args = [_][]const u8{ "verify_runner", "--jobs", "4" };
+    switch (parseArgs(&args)) {
+        .success => return error.UnexpectedParseSuccess,
+        .failure => |parse_err| switch (parse_err) {
+            .unknown_flag => |flag| try std.testing.expectEqualStrings("--jobs", flag),
+            else => return error.UnexpectedParseFailure,
+        },
+    }
 }
 
-test "parseArgs recognizes verify strict fallback gate" {
-    const args = [_][]const u8{
-        "verify_runner",
-        "--fail-on-fallback",
-    };
+test "verify runner no longer accepts the removed fallback gate flags" {
+    const fallback_args = [_][]const u8{ "verify_runner", "--fail-on-fallback" };
+    switch (parseArgs(&fallback_args)) {
+        .success => return error.UnexpectedParseSuccess,
+        .failure => |parse_err| switch (parse_err) {
+            .unknown_flag => |flag| try std.testing.expectEqualStrings("--fail-on-fallback", flag),
+            else => return error.UnexpectedParseFailure,
+        },
+    }
 
-    const options = switch (parseArgs(&args)) {
-        .success => |opts| opts,
-        .failure => |err| return err,
-    };
-
-    try std.testing.expectEqual(fallback_policy.Mode.strict, options.fallback_policy.mode);
+    const budget_args = [_][]const u8{ "verify_runner", "--max-fallbacks", "2" };
+    switch (parseArgs(&budget_args)) {
+        .success => return error.UnexpectedParseSuccess,
+        .failure => |parse_err| switch (parse_err) {
+            .unknown_flag => |flag| try std.testing.expectEqualStrings("--max-fallbacks", flag),
+            else => return error.UnexpectedParseFailure,
+        },
+    }
 }
-

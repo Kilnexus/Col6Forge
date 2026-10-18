@@ -11,6 +11,7 @@ const root_header = @import("header.zig");
 const root_prelude = @import("prelude.zig");
 const root_predicates = @import("predicates.zig");
 const root_expand = @import("expand.zig");
+const root_identity_validation = @import("identity_validation.zig");
 const root_units = @import("units.zig");
 const root_diagnostics = @import("diagnostics.zig");
 const root_control = @import("control_helpers.zig");
@@ -24,6 +25,10 @@ const LineParser = context.LineParser;
 const ProgramUnitHeader = root_header.ProgramUnitHeader;
 const ModulePreludeMap = root_prelude.ModulePreludeMap;
 
+pub const Options = struct {
+    default_module_private: bool = false,
+};
+
 pub fn parseProgram(arena_allocator: std.mem.Allocator, lines: []logical_line.LogicalLine) !Program {
     var diag_bag = parse_diag.Bag.init(arena_allocator);
     defer diag_bag.deinit();
@@ -35,6 +40,25 @@ pub fn parseProgramWithDiagnostics(
     lines: []logical_line.LogicalLine,
     diag_bag: *parse_diag.Bag,
 ) !Program {
+    return parseProgramWithKnownModulesAndDiagnostics(arena_allocator, lines, &.{}, diag_bag);
+}
+
+pub fn parseProgramWithKnownModulesAndDiagnostics(
+    arena_allocator: std.mem.Allocator,
+    lines: []logical_line.LogicalLine,
+    known_modules: []const root_prelude.KnownModulePrelude,
+    diag_bag: *parse_diag.Bag,
+) !Program {
+    return parseProgramWithKnownModulesOptionsAndDiagnostics(arena_allocator, lines, known_modules, .{}, diag_bag);
+}
+
+pub fn parseProgramWithKnownModulesOptionsAndDiagnostics(
+    arena_allocator: std.mem.Allocator,
+    lines: []logical_line.LogicalLine,
+    known_modules: []const root_prelude.KnownModulePrelude,
+    options: Options,
+    diag_bag: *parse_diag.Bag,
+) !Program {
     diag_bag.clear();
     var lex_diag_bag = lexer.Bag.init(arena_allocator);
     defer lex_diag_bag.deinit();
@@ -44,6 +68,10 @@ pub fn parseProgramWithDiagnostics(
     var expr_capture = expr.SourceCapture.init(arena_allocator);
     const prev_capture = expr.pushSourceCapture(&expr_capture);
     defer expr.restoreSourceCapture(prev_capture);
+    var module_preludes = ModulePreludeMap.initContext(arena_allocator, .{});
+    for (known_modules) |known| {
+        try module_preludes.put(known.name, known.prelude);
+    }
     var parser = Parser{
         .arena = arena_allocator,
         .lines = lines,
@@ -57,13 +85,16 @@ pub fn parseProgramWithDiagnostics(
         .pending_owner_decl_sources = null,
         .pending_owner_args = null,
         .in_submodule_spec_part = false,
-        .module_preludes = ModulePreludeMap.initContext(arena_allocator, .{}),
+        .default_module_private = options.default_module_private,
+        .module_preludes = module_preludes,
         .expr_capture = &expr_capture,
         .diag_bag = diag_bag,
         .lex_diag_bag = &lex_diag_bag,
     };
     const program = try parser.parseProgram();
-    return root_expand.expandEntries(arena_allocator, program);
+    const expanded = try root_expand.expandEntries(arena_allocator, program, diag_bag);
+    root_identity_validation.validate(expanded, diag_bag);
+    return expanded;
 }
 
 pub const Parser = struct {
@@ -79,6 +110,7 @@ pub const Parser = struct {
     pending_owner_decl_sources: ?[]const DeclSource,
     pending_owner_args: ?[]const []const u8,
     in_submodule_spec_part: bool,
+    default_module_private: bool,
     module_preludes: ModulePreludeMap,
     expr_capture: *expr.SourceCapture,
     diag_bag: *parse_diag.Bag,
@@ -101,7 +133,7 @@ pub const Parser = struct {
         return root_predicates.isStandaloneEndTokens(line, tokens);
     }
 
-    fn isProgramUnitEndAt(self: *Parser, line_index: usize) bool {
+    pub fn isProgramUnitEndAt(self: *Parser, line_index: usize) bool {
         const line = self.lines[line_index];
         const tokens = self.maybeTokensForIndex(line_index) orelse return false;
         return root_predicates.isProgramUnitEndTokens(line, tokens);
@@ -375,32 +407,25 @@ pub const Parser = struct {
         const header_tokens = try self.tokensForIndex(self.index);
         var lp = LineParser.init(header_line, header_tokens);
         const header = root_header.parseDerivedTypeHeader(self.arena, &lp) catch |err| switch (err) {
+            error.MissingDerivedTypeDoubleColon => {
+                self.noteDerivedTypeHeaderRecovery(header_line, "Expected :: in TYPE definition");
+                return err;
+            },
             error.DuplicateAbstractAttribute => {
-                self.diag_bag.set(
-                    header_line.span.start_line,
-                    if (header_line.segments.len > 0) header_line.segments[0].column else 1,
-                    catalog.parser.unexpected_token.code,
-                    "Duplicate ABSTRACT attribute",
-                    header_line.text,
-                );
-                var scan_index = self.index + 1;
-                while (scan_index < self.lines.len) : (scan_index += 1) {
-                    const scan_line = self.lines[scan_index];
-                    const scan_tokens = self.tokensForIndex(scan_index) catch continue;
-                    if (!root_predicates.isDerivedTypeEndTokens(scan_line, scan_tokens)) continue;
-                    self.diag_bag.set(
-                        scan_line.span.start_line,
-                        if (scan_line.segments.len > 0) scan_line.segments[0].column else 1,
-                        catalog.parser.unexpected_token.code,
-                        "Expecting END MODULE statement",
-                        scan_line.text,
-                    );
-                    break;
-                }
+                self.noteDerivedTypeHeaderRecovery(header_line, "Duplicate ABSTRACT attribute");
                 return err;
             },
             else => return err,
         };
+        if (!header.parameter_list_closed) {
+            self.diag_bag.set(
+                header_line.span.start_line,
+                if (header_line.segments.len > 0) header_line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Expected parameter list",
+                header_line.text,
+            );
+        }
         self.index += 1;
         var components = std.array_list.Managed(ast.TypeDecl).init(self.arena);
         var component_sources = std.array_list.Managed(DeclSource).init(self.arena);
@@ -410,6 +435,7 @@ pub const Parser = struct {
         var final_subroutines = std.array_list.Managed([]const u8).init(self.arena);
         var in_contains = false;
         var sequence = false;
+        var component_default_private = false;
         var saw_binding_stmt = false;
 
         while (self.index < self.lines.len) {
@@ -453,14 +479,25 @@ pub const Parser = struct {
             }
             if (root_predicates.isDerivedTypeEndTokens(line, tokens)) {
                 self.index += 1;
+                const owned_components = try components.toOwnedSlice();
+                const owned_component_sources = try component_sources.toOwnedSlice();
                 return .{ .derived_type_def = .{
                     .name = header.name,
+                    .parameters = try buildDerivedTypeParameters(
+                        self.arena,
+                        header.parameter_names,
+                        owned_components,
+                        owned_component_sources,
+                    ),
+                    .parameter_list_present = header.parameter_list_present,
                     .parent_name = header.parent_name,
+                    .private = header.private,
+                    .public = header.public,
                     .abstract = header.abstract,
                     .sequence = sequence,
                     .bind_c = header.bind_c,
-                    .components = try components.toOwnedSlice(),
-                    .component_sources = try component_sources.toOwnedSlice(),
+                    .components = owned_components,
+                    .component_sources = owned_component_sources,
                     .procedure_components = try procedure_components.toOwnedSlice(),
                     .procedure_component_sources = try procedure_component_sources.toOwnedSlice(),
                     .bindings = try bindings.toOwnedSlice(),
@@ -469,6 +506,15 @@ pub const Parser = struct {
             }
             var body_lp = LineParser.init(line, tokens);
             if (body_lp.consumeKeyword("CONTAINS")) {
+                if (in_contains) {
+                    self.diag_bag.set(
+                        line.span.start_line,
+                        if (line.segments.len > 0) line.segments[0].column else 1,
+                        catalog.parser.unexpected_token.code,
+                        "Already inside a CONTAINS block",
+                        line.text,
+                    );
+                }
                 in_contains = true;
                 self.index += 1;
                 continue;
@@ -478,19 +524,45 @@ pub const Parser = struct {
                 self.index += 1;
                 continue;
             }
+            if (!in_contains and body_lp.consumeKeyword("DATA")) {
+                self.diag_bag.set(
+                    line.span.start_line,
+                    if (line.segments.len > 0) line.segments[0].column else 1,
+                    catalog.parser.unexpected_token.code,
+                    "Unexpected DATA statement in derived type definition",
+                    line.text,
+                );
+                self.index += 1;
+                continue;
+            }
+            if (!in_contains and body_lp.consumeKeyword("PRIVATE") and body_lp.peek() == null) {
+                component_default_private = true;
+                self.index += 1;
+                continue;
+            }
             if (!in_contains and decl.isDeclarationStart(body_lp)) {
-                const component_decl = decl.parseDecl(&body_lp, self.arena) catch |err| {
+                var component_decl = decl.parseDecl(&body_lp, self.arena) catch |err| {
                     root_diagnostics.setParseDiagnosticFromStream(self.diag_bag, line, body_lp, err);
                     self.index += 1;
                     continue;
                 };
                 if (component_decl == .type_decl) {
+                    if (component_default_private and !component_decl.type_decl.public) component_decl.type_decl.private = true;
                     try components.append(component_decl.type_decl);
                     try component_sources.append(root_diagnostics.sourceFromLine(line));
                 } else if (component_decl == .procedure) {
+                    if (component_default_private and !component_decl.procedure.public) component_decl.procedure.private = true;
                     try procedure_components.append(component_decl.procedure);
                     try procedure_component_sources.append(root_diagnostics.sourceFromLine(line));
                 }
+            } else if (in_contains and decl.isDeclarationStart(body_lp) and !body_lp.isKeywordSplit("PROCEDURE")) {
+                self.diag_bag.set(
+                    line.span.start_line,
+                    if (line.segments.len > 0) line.segments[0].column else 1,
+                    catalog.parser.unexpected_token.code,
+                    "Component declarations must precede CONTAINS",
+                    line.text,
+                );
             } else if (in_contains and body_lp.consumeKeyword("PRIVATE") and body_lp.peek() == null) {
                 if (saw_binding_stmt) {
                     self.diag_bag.set(
@@ -509,6 +581,7 @@ pub const Parser = struct {
                 for (type_bound_bindings) |binding| {
                     var stored = binding;
                     stored.source = root_diagnostics.sourceFromLine(line);
+                    noteTypeBoundBindingSyntaxError(self.diag_bag, line, stored);
                     try bindings.append(stored);
                 }
                 saw_binding_stmt = true;
@@ -528,6 +601,7 @@ pub const Parser = struct {
                 for (type_bound_bindings) |binding| {
                     var stored = binding;
                     stored.source = root_diagnostics.sourceFromLine(line);
+                    noteTypeBoundBindingSyntaxError(self.diag_bag, line, stored);
                     try bindings.append(stored);
                 }
                 saw_binding_stmt = true;
@@ -535,6 +609,30 @@ pub const Parser = struct {
             self.index += 1;
         }
         return error.UnexpectedEOF;
+    }
+
+    fn noteDerivedTypeHeaderRecovery(self: *Parser, header_line: logical_line.LogicalLine, message: []const u8) void {
+        self.diag_bag.set(
+            header_line.span.start_line,
+            if (header_line.segments.len > 0) header_line.segments[0].column else 1,
+            catalog.parser.unexpected_token.code,
+            message,
+            header_line.text,
+        );
+        var scan_index = self.index + 1;
+        while (scan_index < self.lines.len) : (scan_index += 1) {
+            const scan_line = self.lines[scan_index];
+            const scan_tokens = self.tokensForIndex(scan_index) catch continue;
+            if (!root_predicates.isDerivedTypeEndTokens(scan_line, scan_tokens)) continue;
+            self.diag_bag.set(
+                scan_line.span.start_line,
+                if (scan_line.segments.len > 0) scan_line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Expecting END MODULE statement",
+                scan_line.text,
+            );
+            return;
+        }
     }
 
     fn rejectStatementLabelWithoutStatement(self: *Parser, line_index: usize) !bool {
@@ -567,6 +665,51 @@ pub const Parser = struct {
         return root_units.parseInterfaceBlock(self);
     }
 };
+
+fn buildDerivedTypeParameters(
+    arena: std.mem.Allocator,
+    names: []const []const u8,
+    components: []const ast.TypeDecl,
+    component_sources: []const ast.DeclSource,
+) ![]const ast.DerivedTypeParameter {
+    const parameters = try arena.alloc(ast.DerivedTypeParameter, names.len);
+    for (names, 0..) |name, parameter_idx| {
+        parameters[parameter_idx] = .{ .name = name };
+        outer: for (components, 0..) |component, component_idx| {
+            for (component.items) |item| {
+                if (!std.ascii.eqlIgnoreCase(item.name, name)) continue;
+                parameters[parameter_idx] = .{
+                    .name = name,
+                    .attribute = if (component.kind_parameter != component.len_parameter)
+                        if (component.kind_parameter) .kind else .len
+                    else
+                        null,
+                    .type_kind = component.type_kind,
+                    .dims = item.dims,
+                    .default_value = item.init,
+                    .source = if (component_idx < component_sources.len) component_sources[component_idx] else .{},
+                };
+                break :outer;
+            }
+        }
+    }
+    return parameters;
+}
+
+fn noteTypeBoundBindingSyntaxError(
+    diag_bag: *parse_diag.Bag,
+    line: logical_line.LogicalLine,
+    binding: ast.TypeBoundProcedureBinding,
+) void {
+    const message = binding.syntax_error_message orelse return;
+    diag_bag.set(
+        line.span.start_line,
+        if (line.segments.len > 0) line.segments[0].column else 1,
+        catalog.parser.unexpected_token.code,
+        message,
+        line.text,
+    );
+}
 
 fn noteInvalidSubmoduleVisibility(
     diag_bag: *parse_diag.Bag,

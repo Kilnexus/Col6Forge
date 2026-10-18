@@ -8,8 +8,10 @@ pub fn wrapsIdentifierInParens(self: *context.Context, expr: *ast.Expr) bool {
         else => return false,
     };
     const source = self.sourceForExpr(expr) orelse return false;
-    if (source.column == 0) return false;
-    const start = source.column - 1;
+    const start = source.text_offset orelse blk: {
+        if (source.column == 0) return false;
+        break :blk source.column - 1;
+    };
     if (start >= source.text.len or start + name.len > source.text.len) return false;
     if (!std.ascii.eqlIgnoreCase(source.text[start .. start + name.len], name)) return false;
 

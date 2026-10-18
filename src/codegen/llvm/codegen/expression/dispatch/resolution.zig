@@ -8,6 +8,7 @@ const procedure_pass = @import("../../../../../common/procedure_pass.zig");
 const procedure_name_resolution = @import("../procedure_name_resolution.zig");
 const type_specs = @import("../../../../../common/type_specs.zig");
 const operator_names = @import("../../../../../common/operator_names.zig");
+const use_association = @import("../../../../../common/use_association.zig");
 const type_kind_selector = @import("../../../../../semantic/type_kind_selector.zig");
 const ast_nodes = @import("../../../../../ast/nodes.zig");
 const character = @import("character.zig");
@@ -123,7 +124,7 @@ pub fn resolveSingleTargetGenericProcedure(ctx: *Context, generic_name: []const 
         if (decl != .interface_block) continue;
         const interface_name = decl.interface_block.name orelse continue;
         if (!std.ascii.eqlIgnoreCase(interface_name, generic_name)) continue;
-        return singleTargetInterfaceProcedure(ctx, decl.interface_block);
+        return singleTargetInterfaceProcedure(ctx, decl.interface_block, generic_name);
     }
     return null;
 }
@@ -236,6 +237,9 @@ pub fn ensureExternalDeclForCall(
     if (resolveVisibleProcedureCallTarget(ctx, name)) |resolved| {
         return ensureExternalDeclForResolvedCall(ctx, resolved.lookup_name, resolved.ir_name, ret_ty, args, has_character_result);
     }
+    if (resolveUseAssociatedProcedureCallTarget(ctx, name)) |resolved| {
+        return ensureExternalDeclForResolvedCall(ctx, resolved.lookup_name, resolved.ir_name, ret_ty, args, has_character_result);
+    }
     if (try procedure_name_resolution.uniqueProcedureIRNameBySuffix(ctx, name)) |resolved_ir| {
         return ensureExternalDeclForResolvedCall(ctx, name, resolved_ir, ret_ty, args, has_character_result);
     }
@@ -283,8 +287,7 @@ fn singleTargetInterfaceProcedureName(interface_block: anytype) ?[]const u8 {
     const module_count = interface_block.module_procedures.len;
     const specific_count = interface_block.specific_procedures.len;
     const procedure_count = interface_block.procedures.len;
-    const header_count = interface_block.procedure_headers.len;
-    const total = module_count + specific_count + procedure_count + header_count;
+    const total = singleTargetInterfaceProcedureCount(interface_block);
     if (total != 1) return null;
     if (module_count == 1) return interface_block.module_procedures[0];
     if (specific_count == 1) return interface_block.specific_procedures[0];
@@ -292,14 +295,14 @@ fn singleTargetInterfaceProcedureName(interface_block: anytype) ?[]const u8 {
     return interface_block.procedure_headers[0].name;
 }
 
-fn singleTargetInterfaceProcedure(ctx: *Context, interface_block: anytype) ?ResolvedGenericProcedure {
-    const total = interface_block.module_procedures.len + interface_block.specific_procedures.len + interface_block.procedures.len + interface_block.procedure_headers.len;
+fn singleTargetInterfaceProcedure(ctx: *Context, interface_block: anytype, generic_name: []const u8) ?ResolvedGenericProcedure {
+    const total = singleTargetInterfaceProcedureCount(interface_block);
     if (total != 1) return null;
 
     if (interface_block.module_procedures.len == 1) {
         const proc_name = interface_block.module_procedures[0];
         const source = interface_block.module_procedure_sources[0];
-        const owner_name = source.owner_name;
+        const owner_name = source.owner_name orelse useAssociatedOwnerName(ctx, generic_name);
         const sig = lookupInterfaceProcedureSig(ctx, proc_name, owner_name) orelse return null;
         const lookup_name = if (owner_name) |owner|
             std.fmt.allocPrint(ctx.allocator, "{s}::{s}", .{ owner, proc_name }) catch return null
@@ -326,22 +329,62 @@ fn singleTargetInterfaceProcedure(ctx: *Context, interface_block: anytype) ?Reso
     }
     if (interface_block.specific_procedures.len == 1) {
         const proc_name = interface_block.specific_procedures[0];
-        const sig = ctx.lookupKnownProcedureSig(proc_name) orelse return null;
-        const ir_name = ctx.mangleName(proc_name) catch return null;
+        const source_owner_name = if (interface_block.specific_procedure_sources.len != 0)
+            interface_block.specific_procedure_sources[0].owner_name
+        else
+            null;
+        const owner_name = source_owner_name orelse useAssociatedOwnerName(ctx, generic_name);
+        const sig = lookupInterfaceProcedureSig(ctx, proc_name, owner_name) orelse return null;
+        const lookup_name = if (owner_name) |owner|
+            std.fmt.allocPrint(ctx.allocator, "{s}::{s}", .{ owner, proc_name }) catch return null
+        else
+            proc_name;
+        const ir_name = if (owner_name) |owner|
+            utils.mangleProcedureUnitName(ctx.allocator, .{
+                .kind = sig.kind,
+                .name = proc_name,
+                .owner_name = owner,
+                .owner_kind = .module,
+                .args = &.{},
+                .decls = &.{},
+                .stmts = &.{},
+            }) catch return null
+        else
+            (ctx.mangleName(proc_name) catch return null);
         return .{
             .procedure_name = proc_name,
-            .lookup_name = proc_name,
+            .lookup_name = lookup_name,
             .ir_name = ir_name,
             .sig = sig,
         };
     }
     if (interface_block.procedures.len == 1) {
         const proc_name = interface_block.procedures[0];
-        const sig = ctx.lookupKnownProcedureSig(proc_name) orelse return null;
-        const ir_name = ctx.mangleName(proc_name) catch return null;
+        const source_owner_name = if (interface_block.procedure_sources.len != 0)
+            interface_block.procedure_sources[0].owner_name
+        else
+            null;
+        const owner_name = source_owner_name orelse useAssociatedOwnerName(ctx, generic_name);
+        const sig = lookupInterfaceProcedureSig(ctx, proc_name, owner_name) orelse return null;
+        const lookup_name = if (owner_name) |owner|
+            std.fmt.allocPrint(ctx.allocator, "{s}::{s}", .{ owner, proc_name }) catch return null
+        else
+            proc_name;
+        const ir_name = if (owner_name) |owner|
+            utils.mangleProcedureUnitName(ctx.allocator, .{
+                .kind = sig.kind,
+                .name = proc_name,
+                .owner_name = owner,
+                .owner_kind = .module,
+                .args = &.{},
+                .decls = &.{},
+                .stmts = &.{},
+            }) catch return null
+        else
+            (ctx.mangleName(proc_name) catch return null);
         return .{
             .procedure_name = proc_name,
-            .lookup_name = proc_name,
+            .lookup_name = lookup_name,
             .ir_name = ir_name,
             .sig = sig,
         };
@@ -358,6 +401,32 @@ fn singleTargetInterfaceProcedure(ctx: *Context, interface_block: anytype) ?Reso
         };
     }
     return null;
+}
+
+fn singleTargetInterfaceProcedureCount(interface_block: anytype) usize {
+    var total = interface_block.module_procedures.len + interface_block.specific_procedures.len + interface_block.procedures.len + interface_block.procedure_headers.len;
+    for (interface_block.procedure_headers) |header| {
+        for (interface_block.procedures) |name| {
+            if (std.ascii.eqlIgnoreCase(header.name, name)) {
+                total -= 1;
+                break;
+            }
+        }
+    }
+    return total;
+}
+
+fn useAssociatedOwnerName(ctx: *Context, generic_name: []const u8) ?[]const u8 {
+    var owner_name: ?[]const u8 = null;
+    var targets = use_association.targetIterator(ctx.unit.use_imports, generic_name);
+    while (targets.next()) |target| {
+        if (owner_name) |existing| {
+            if (!std.ascii.eqlIgnoreCase(existing, target.module_name)) return null;
+        } else {
+            owner_name = target.module_name;
+        }
+    }
+    return owner_name;
 }
 
 fn lookupInterfaceProcedureSig(ctx: *Context, proc_name: []const u8, owner_name: ?[]const u8) ?ast.sema.KnownProcedureSig {
@@ -407,6 +476,30 @@ fn resolveVisibleProcedureCallTarget(ctx: *Context, name: []const u8) ?VisiblePr
     }
 
     return null;
+}
+
+fn resolveUseAssociatedProcedureCallTarget(ctx: *Context, local_name: []const u8) ?VisibleProcedureCallTarget {
+    var match: ?VisibleProcedureCallTarget = null;
+    var targets = use_association.targetIterator(ctx.unit.use_imports, local_name);
+    while (targets.next()) |target| {
+        const qualified = std.fmt.allocPrint(ctx.allocator, "{s}::{s}", .{ target.module_name, target.remote_name }) catch return null;
+        const sig = ctx.lookupKnownProcedureSig(qualified) orelse continue;
+        const ir_name = utils.mangleProcedureUnitName(ctx.allocator, .{
+            .kind = sig.kind,
+            .name = target.remote_name,
+            .owner_name = target.module_name,
+            .owner_kind = .module,
+            .args = &.{},
+            .decls = &.{},
+            .stmts = &.{},
+        }) catch return null;
+        if (match) |existing| {
+            if (!std.ascii.eqlIgnoreCase(existing.ir_name, ir_name)) return null;
+        } else {
+            match = .{ .lookup_name = qualified, .ir_name = ir_name };
+        }
+    }
+    return match;
 }
 
 fn promoteNumericKind(left: ast.TypeKind, right: ast.TypeKind) ast.TypeKind {

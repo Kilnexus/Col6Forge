@@ -11,7 +11,7 @@ const fallbacks = @import("fallbacks.zig");
 const intrinsic_wrappers = @import("intrinsic_wrappers.zig");
 const unit_prep = @import("unit_prep.zig");
 
-const Program = input.Program;
+const Program = input.HirProgram;
 pub const CodegenOptions = context.CodegenOptions;
 
 fn isWasmTarget(target: ?[]const u8) bool {
@@ -30,32 +30,30 @@ fn fallbackUnitForSourceName(program: Program, source_name: []const u8) input.Pr
         .decl_sources = &.{},
         .stmts = &.{},
         .expr_sources = &.{},
-    } else program.units[0];
+    } else program.units[0].syntax;
 }
 
 pub fn emitModule(
     allocator: std.mem.Allocator,
     program: Program,
-    sem: input.sema.SemanticProgram,
     source_name: []const u8,
     options: CodegenOptions,
 ) ![]const u8 {
     var diag_bag = codegen_diag.Bag.init(allocator);
     defer diag_bag.deinit();
-    return emitModuleWithDiagnostics(allocator, program, sem, source_name, options, &diag_bag);
+    return emitModuleWithDiagnostics(allocator, program, source_name, options, &diag_bag);
 }
 
 pub fn emitModuleWithDiagnostics(
     allocator: std.mem.Allocator,
     program: Program,
-    sem: input.sema.SemanticProgram,
     source_name: []const u8,
     options: CodegenOptions,
     diag_bag: *codegen_diag.Bag,
 ) ![]const u8 {
     var writer_alloc: std.Io.Writer.Allocating = .init(allocator);
     errdefer writer_alloc.deinit();
-    try emitModuleToWriterWithDiagnostics(&writer_alloc.writer, allocator, program, sem, source_name, options, diag_bag);
+    try emitModuleToWriterWithDiagnostics(&writer_alloc.writer, allocator, program, source_name, options, diag_bag);
     return try writer_alloc.toOwnedSlice();
 }
 
@@ -63,20 +61,18 @@ pub fn emitModuleToWriter(
     writer: anytype,
     allocator: std.mem.Allocator,
     program: Program,
-    sem: input.sema.SemanticProgram,
     source_name: []const u8,
     options: CodegenOptions,
 ) !void {
     var diag_bag = codegen_diag.Bag.init(allocator);
     defer diag_bag.deinit();
-    return emitModuleToWriterWithDiagnostics(writer, allocator, program, sem, source_name, options, &diag_bag);
+    return emitModuleToWriterWithDiagnostics(writer, allocator, program, source_name, options, &diag_bag);
 }
 
 pub fn emitModuleToWriterWithDiagnostics(
     writer: anytype,
     allocator: std.mem.Allocator,
     program: Program,
-    sem: input.sema.SemanticProgram,
     source_name: []const u8,
     options: CodegenOptions,
     diag_bag: *codegen_diag.Bag,
@@ -95,8 +91,11 @@ pub fn emitModuleToWriterWithDiagnostics(
     defer arena.deinit();
     const scratch = arena.allocator();
 
+    var effective_options = options;
+    effective_options.target_layout = program.target_layout;
+
     var builder = builder_mod.Builder(@TypeOf(writer)).initWithOptions(writer, .{
-        .lower_common_as_weak = isWasmTarget(options.target),
+        .lower_common_as_weak = isWasmTarget(effective_options.target),
     });
     try builder.moduleHeader(source_name);
 
@@ -107,16 +106,9 @@ pub fn emitModuleToWriterWithDiagnostics(
     var known_procedure_sigs = context.CaseInsensitiveStringHashMap(input.sema.KnownProcedureSig).initContext(scratch, .{});
     defer known_procedure_sigs.deinit();
 
-    if (sem.units.len != program.units.len) {
-        breakdown_mod.markFailure(&timings, .prelude);
-        fallbacks.setCodegenDiagForUnit(diag_bag, fallbackUnitForSourceName(program, source_name), error.MissingSemanticUnit);
-        return error.MissingSemanticUnit;
-    }
-
     var prelude_state = unit_prep.collectPreludeState(
         scratch,
         program,
-        options.known_procedure_sigs,
         &defined,
         &known_procedure_sigs,
     ) catch |err| {
@@ -133,16 +125,7 @@ pub fn emitModuleToWriterWithDiagnostics(
     timings.prelude_ns = breakdown_mod.elapsedNs(prelude_start);
 
     const common_start = breakdown_mod.nowNs();
-    var conflict_unit_idx: ?usize = null;
-    var common_map = common_blocks.buildCommonBlocks(scratch, program, sem, options, &conflict_unit_idx) catch |err| {
-        breakdown_mod.markFailure(&timings, .common_layouts);
-        if (conflict_unit_idx) |unit_idx| {
-            fallbacks.setCodegenDiagForUnit(diag_bag, program.units[unit_idx], err);
-        } else if (program.units.len > 0) {
-            fallbacks.setCodegenDiagForUnit(diag_bag, program.units[0], err);
-        }
-        return err;
-    };
+    var common_map = try common_blocks.buildCommonBlocks(scratch, program, effective_options);
     defer common_map.deinit();
     try common_blocks.emitCommonGlobals(&builder, &common_map);
     timings.common_layouts_ns = breakdown_mod.elapsedNs(common_start);
@@ -152,12 +135,13 @@ pub fn emitModuleToWriterWithDiagnostics(
     var intrinsic_wrapper_map = std.StringHashMap(context.IntrinsicWrapperKind).init(scratch);
     defer intrinsic_wrapper_map.deinit();
 
-    for (program.units, 0..) |unit, unit_idx| {
+    for (program.units) |hir_unit| {
+        const unit = hir_unit.syntax;
         if (unit.kind == .module) continue;
         fallbacks.noteFallbackForUnit(diag_bag, unit);
 
         const format_start = breakdown_mod.nowNs();
-        const sem_unit = &sem.units[unit_idx];
+        const sem_unit = &hir_unit.semantic;
         var unit_formats = format_maps_mod.buildFormatMaps(scratch, &builder, unit, diag_bag) catch |err| {
             breakdown_mod.markFailure(&timings, .format_maps);
             fallbacks.setCodegenDiagForUnit(diag_bag, unit, err);
@@ -179,10 +163,11 @@ pub fn emitModuleToWriterWithDiagnostics(
             &string_pool,
             &intrinsic_wrapper_map,
             &known_procedure_sigs,
-            options,
+            effective_options,
             diag_bag,
         );
         defer ctx.deinit();
+        try ctx.installHirExpressions(hir_unit.expressions);
         stmts.emitFunction(&ctx, &builder) catch |err| {
             breakdown_mod.markFailure(&timings, .unit_emit);
             if (!ctx.hasDiagnostic()) {
@@ -200,7 +185,7 @@ pub fn emitModuleToWriterWithDiagnostics(
     }
 
     const wrappers_start = breakdown_mod.nowNs();
-    try intrinsic_wrappers.emitIntrinsicWrappers(&builder, &intrinsic_wrapper_map, options);
+    try intrinsic_wrappers.emitIntrinsicWrappers(&builder, &intrinsic_wrapper_map, effective_options);
     timings.intrinsic_wrappers_ns = breakdown_mod.elapsedNs(wrappers_start);
 
     const strings_start = breakdown_mod.nowNs();

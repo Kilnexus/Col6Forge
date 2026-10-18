@@ -44,7 +44,6 @@ const SectionClass = enum {
     unknown,
 };
 
-
 pub fn checkExplicitShapeElementSufficiency(
     self: *context.Context,
     formal: context.Context.ProcedureSig.ArgSig,
@@ -381,7 +380,6 @@ pub fn getLowercaseMapPtr(
     return null;
 }
 
-
 pub fn sectionIsDefinitelyNoncontiguous(
     self: *context.Context,
     dims: []const *ast.Expr,
@@ -472,4 +470,3 @@ pub fn rangeExtent(self: *context.Context, dim: *ast.Expr, range: ast.DimRange) 
     const stride = if (range.stride) |stride_expr| constIntValue(self, stride_expr) orelse return null else 1;
     return tripletExtent(lower, upper, stride);
 }
-

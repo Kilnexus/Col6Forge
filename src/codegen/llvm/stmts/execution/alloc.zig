@@ -98,25 +98,27 @@ fn emitAllocateNamedItem(
     for (dim_specs) |dim_spec| {
         extent_product = try expr.emitMul(ctx, builder, extent_product, dim_spec.extent);
     }
-    const elem_size = try emitAllocateElementSize(ctx, builder, sym, type_spec);
+    const elem_size = try emitAllocateElementSize(ctx, builder, sym, type_spec, options);
     const total_bytes = if (dim_specs.len == 0)
         elem_size
     else
         try expr.emitMul(ctx, builder, extent_product, elem_size);
 
-    if (ctx.runtimeArrayDescriptor(name)) |desc| {
+    const runtime_desc = ctx.runtimeArrayDescriptor(name);
+    if (runtime_desc) |desc| {
         if (desc.rank != dim_specs.len) return error.InvalidSubscript;
+    }
 
-        try freeManagedArrayPointerIfAllocated(ctx, builder, name);
+    try freeManagedArrayPointerIfAllocated(ctx, builder, sym, name);
+    const malloc_name = try ctx.ensureDeclRaw("malloc", .ptr, &.{.i64}, false);
+    const ptr_tmp = try ctx.nextTemp();
+    try builder.callTyped(ptr_tmp, .ptr, malloc_name, &.{total_bytes});
+    const base_ptr = ValueRef{ .name = ptr_tmp, .ty = .ptr, .is_ptr = true };
+    try storeNamedAllocationPointer(ctx, builder, sym, name, base_ptr);
+    try ctx.markManagedAllocation(name);
+    try updateAllocatedCharacterLen(ctx, builder, sym, type_spec, options);
 
-        const malloc_name = try ctx.ensureDeclRaw("malloc", .ptr, &.{.i64}, false);
-        const ptr_tmp = try ctx.nextTemp();
-        try builder.callTyped(ptr_tmp, .ptr, malloc_name, &.{total_bytes});
-        const base_ptr = ValueRef{ .name = ptr_tmp, .ty = .ptr, .is_ptr = true };
-        try ctx.locals.put(name, base_ptr);
-        try ctx.markManagedAllocation(name);
-        try updateAllocatedCharacterLen(ctx, builder, sym, type_spec);
-
+    if (runtime_desc) |desc| {
         var running_multiplier = constI64(ctx, 1);
         for (dim_specs, 0..) |dim_spec, dim_idx| {
             try builder.store(dim_spec.lower, desc.lower_slots[dim_idx]);
@@ -124,17 +126,7 @@ fn emitAllocateNamedItem(
             try builder.store(running_multiplier, desc.multiplier_slots[dim_idx]);
             running_multiplier = try expr.emitMul(ctx, builder, running_multiplier, dim_spec.extent);
         }
-        return;
     }
-
-    try freeManagedArrayPointerIfAllocated(ctx, builder, name);
-    const malloc_name = try ctx.ensureDeclRaw("malloc", .ptr, &.{.i64}, false);
-    const ptr_tmp = try ctx.nextTemp();
-    try builder.callTyped(ptr_tmp, .ptr, malloc_name, &.{total_bytes});
-    const base_ptr = ValueRef{ .name = ptr_tmp, .ty = .ptr, .is_ptr = true };
-    try ctx.locals.put(name, base_ptr);
-    try ctx.markManagedAllocation(name);
-    try updateAllocatedCharacterLen(ctx, builder, sym, type_spec);
 }
 
 fn emitAllocateComponentItem(
@@ -156,7 +148,7 @@ fn emitAllocateComponentItem(
     }
     if (component.dims.len != dim_specs.len) return error.InvalidSubscript;
 
-    const elem_size = try emitAllocateLayoutElementSize(ctx, builder, component, type_spec);
+    const elem_size = try emitAllocateLayoutElementSize(ctx, builder, component, type_spec, options);
     const total_bytes = if (dim_specs.len == 0)
         elem_size
     else
@@ -172,7 +164,7 @@ fn emitAllocateComponentItem(
     try builder.callTyped(ptr_tmp, .ptr, malloc_name, &.{total_bytes});
     const base_ptr = ValueRef{ .name = ptr_tmp, .ty = .ptr, .is_ptr = true };
     try builder.store(base_ptr, storage_ptr);
-    try updateAllocatedComponentCharacterLen(ctx, builder, comp, component, type_spec);
+    try updateAllocatedComponentCharacterLen(ctx, builder, comp, component, type_spec, options);
 
     var running_multiplier = constI64(ctx, 1);
     for (dim_specs, 0..) |dim_spec, dim_idx| {
@@ -201,26 +193,21 @@ fn emitDeallocateItem(ctx: *Context, builder: anytype, target: *ast.Expr) EmitEr
 }
 
 fn emitDeallocateNamedItem(ctx: *Context, builder: anytype, name: []const u8) EmitError!void {
-    if (ctx.runtimeArrayDescriptor(name)) |desc| {
-        try freeManagedArrayPointerIfAllocated(ctx, builder, name);
-        ctx.clearManagedAllocation(name);
-        try ctx.locals.put(name, .{ .name = "null", .ty = .ptr, .is_ptr = true });
+    const sym = ctx.findSymbol(name) orelse return error.UnknownSymbol;
+    try freeManagedArrayPointerIfAllocated(ctx, builder, sym, name);
+    ctx.clearManagedAllocation(name);
+    try storeNamedAllocationPointer(ctx, builder, sym, name, .{ .name = "null", .ty = .ptr, .is_ptr = true });
 
+    if (ctx.runtimeArrayDescriptor(name)) |desc| {
         for (0..desc.rank) |dim_idx| {
             try builder.store(constI64(ctx, 1), desc.lower_slots[dim_idx]);
             try builder.store(constI64(ctx, 0), desc.extent_slots[dim_idx]);
             try builder.store(constI64(ctx, if (dim_idx == 0) 1 else 0), desc.multiplier_slots[dim_idx]);
         }
-    } else {
-        try freeManagedArrayPointerIfAllocated(ctx, builder, name);
-        ctx.clearManagedAllocation(name);
-        try ctx.locals.put(name, .{ .name = "null", .ty = .ptr, .is_ptr = true });
     }
 
-    if (ctx.findSymbol(name)) |sym| {
-        if (sym.isCharacter() and sym.effectiveCharLenKind() == .deferred) {
-            try ctx.char_arg_lens.put(name, .{ .name = try ctx.intLiteral(0), .ty = .i32, .is_ptr = false });
-        }
+    if (sym.isCharacter() and sym.effectiveCharLenKind() == .deferred) {
+        try ctx.char_arg_lens.put(name, .{ .name = try ctx.intLiteral(0), .ty = .i32, .is_ptr = false });
     }
 }
 
@@ -246,9 +233,33 @@ fn emitDeallocateComponentItem(ctx: *Context, builder: anytype, comp: ast.Compon
     }
 }
 
-fn freeManagedArrayPointerIfAllocated(ctx: *Context, builder: anytype, name: []const u8) EmitError!void {
+fn storeNamedAllocationPointer(
+    ctx: *Context,
+    builder: anytype,
+    sym: ast.sema.Symbol,
+    name: []const u8,
+    value: ValueRef,
+) EmitError!void {
+    if (sym.is_pointer) {
+        try builder.store(value, try ctx.getPointer(name));
+    } else {
+        try ctx.locals.put(name, value);
+    }
+}
+
+fn freeManagedArrayPointerIfAllocated(
+    ctx: *Context,
+    builder: anytype,
+    sym: ast.sema.Symbol,
+    name: []const u8,
+) EmitError!void {
     if (!ctx.hasManagedAllocation(name)) return;
-    const ptr = ctx.locals.get(name) orelse return;
+    var ptr = ctx.locals.get(name) orelse return;
+    if (sym.is_pointer) {
+        const loaded_name = try ctx.nextTemp();
+        try builder.load(loaded_name, .ptr, ptr);
+        ptr = .{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
+    }
     if (std.mem.eql(u8, ptr.name, "null")) {
         ctx.clearManagedAllocation(name);
         return;
@@ -256,7 +267,6 @@ fn freeManagedArrayPointerIfAllocated(ctx: *Context, builder: anytype, name: []c
     const free_name = try ctx.ensureDeclRaw("free", .void, &[_]llvm_types.IRType{.ptr}, false);
     try builder.callTyped(null, .void, free_name, &.{ptr});
     ctx.clearManagedAllocation(name);
-    try ctx.locals.put(name, .{ .name = "null", .ty = .ptr, .is_ptr = true });
 }
 
 const AllocateDimSpec = struct {
@@ -510,6 +520,7 @@ fn emitAllocateElementSize(
     builder: anytype,
     sym: ast.sema.Symbol,
     type_spec: ?ast.AllocateTypeSpec,
+    options: []const ast.AllocationOption,
 ) EmitError!ValueRef {
     if (!sym.isCharacter()) {
         return constI64(ctx, @intCast(try elementByteSize(sym)));
@@ -520,6 +531,8 @@ fn emitAllocateElementSize(
         return emitAllocateCharacterLenI64(ctx, builder, spec, sym);
     }
 
+    if (try emitAllocateCharacterLenFromOptions(ctx, builder, options)) |len| return len;
+
     return try expr_dispatch.emitCharacterSymbolLenValueI64(ctx, builder, sym.name, sym);
 }
 
@@ -528,6 +541,7 @@ fn emitAllocateLayoutElementSize(
     builder: anytype,
     component: context.DerivedComponentLayout,
     type_spec: ?ast.AllocateTypeSpec,
+    options: []const ast.AllocationOption,
 ) EmitError!ValueRef {
     if (component.type_spec.lowered_kind != .character) {
         return constI64(ctx, @intCast(component.elem_size));
@@ -539,7 +553,26 @@ fn emitAllocateLayoutElementSize(
     if (component.type_spec.char_len) |char_len| {
         return constI64(ctx, @intCast(char_len));
     }
+    if (try emitAllocateCharacterLenFromOptions(ctx, builder, options)) |len| return len;
     return error.NonConstantCharacterLength;
+}
+
+fn emitAllocateCharacterLenFromOptions(
+    ctx: *Context,
+    builder: anytype,
+    options: []const ast.AllocationOption,
+) EmitError!?ValueRef {
+    for (options) |option| {
+        switch (option.kind) {
+            .source, .mold => {
+                var len = (try expr_dispatch.emitCharacterLenValue(ctx, builder, option.value)) orelse continue;
+                if (len.ty != .i64) len = try expr.coerce(ctx, builder, len, .i64);
+                return len;
+            },
+            else => {},
+        }
+    }
+    return null;
 }
 
 fn emitAllocateCharacterLenI64(
@@ -563,12 +596,15 @@ fn updateAllocatedCharacterLen(
     builder: anytype,
     sym: ast.sema.Symbol,
     type_spec: ?ast.AllocateTypeSpec,
+    options: []const ast.AllocationOption,
 ) EmitError!void {
     if (!sym.isCharacter()) return;
     if (sym.effectiveCharLenKind() != .deferred) return;
 
     var len_i64 = if (type_spec) |spec|
         try emitAllocateCharacterLenI64(ctx, builder, spec, sym)
+    else if (try emitAllocateCharacterLenFromOptions(ctx, builder, options)) |len|
+        len
     else
         try expr_dispatch.emitCharacterSymbolLenValueI64(ctx, builder, sym.name, sym);
     if (len_i64.ty != .i32) {
@@ -583,6 +619,7 @@ fn updateAllocatedComponentCharacterLen(
     comp: ast.ComponentExpr,
     component: context.DerivedComponentLayout,
     type_spec: ?ast.AllocateTypeSpec,
+    options: []const ast.AllocationOption,
 ) EmitError!void {
     if (component.type_spec.lowered_kind != .character) return;
     if (component.type_spec.char_len != null) return;
@@ -591,6 +628,8 @@ fn updateAllocatedComponentCharacterLen(
     const len_slot = try expr_memory.emitComponentCharacterLenPtr(ctx, builder, comp);
     var len_i64 = if (type_spec) |spec|
         try emitAllocateCharacterLenI64(ctx, builder, spec, undefined)
+    else if (try emitAllocateCharacterLenFromOptions(ctx, builder, options)) |len|
+        len
     else
         constI64(ctx, 0);
     if (len_i64.ty != .i64) len_i64 = try expr.coerce(ctx, builder, len_i64, .i64);

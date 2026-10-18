@@ -38,6 +38,7 @@ pub fn inferProcedureArgSigsWithKnown(
         out[idx] = .{
             .name = arg_name,
             .type_spec = type_spec,
+            .type_explicit = decl_info.explicit_type,
             .requires_descriptor = dummyArgRequiresDescriptor(dims),
             .rank = dims.len,
             .assumed_rank = dummyArgIsAssumedRank(dims),
@@ -161,10 +162,10 @@ fn findDummyArgDeclInfoInDecls(decls: []const ast.Decl, name: []const u8) DummyA
                     info.optional = type_decl.optional;
                     info.intent = type_decl.intent;
                     info.external = type_decl.external;
-                    info.asynchronous = type_decl.asynchronous;
+                    info.asynchronous = info.asynchronous or type_decl.asynchronous;
                     info.contiguous = type_decl.contiguous;
                     info.value_attr = type_decl.value_attr;
-                    info.volatile_attr = type_decl.volatile_attr;
+                    info.volatile_attr = info.volatile_attr or type_decl.volatile_attr;
                     info.explicit_type = true;
                 }
             },
@@ -199,9 +200,11 @@ fn findDummyArgDeclInfoInDecls(decls: []const ast.Decl, name: []const u8) DummyA
             .dimension => |dimension_decl| {
                 for (dimension_decl.items) |item| {
                     if (!std.ascii.eqlIgnoreCase(item.name, name)) continue;
-                    dims_only = item;
-                    info.pointer = dimension_decl.pointer;
-                    info.allocatable = dimension_decl.allocatable;
+                    if (item.dims.len != 0) dims_only = item;
+                    info.pointer = info.pointer or dimension_decl.pointer;
+                    info.allocatable = info.allocatable or dimension_decl.allocatable;
+                    info.asynchronous = info.asynchronous or dimension_decl.asynchronous;
+                    info.volatile_attr = info.volatile_attr or dimension_decl.volatile_attr;
                 }
             },
             .external => |ext_decl| {
@@ -259,6 +262,7 @@ pub fn inferInterfaceProcedureArgSigs(
         out[idx] = .{
             .name = arg_name,
             .type_spec = type_spec,
+            .type_explicit = decl_info.explicit_type,
             .requires_descriptor = dummyArgRequiresDescriptor(dims),
             .rank = dims.len,
             .assumed_rank = dummyArgIsAssumedRank(dims),

@@ -2,12 +2,12 @@ const common = @import("common.zig");
 const std = common.std;
 const Col6Forge = common.Col6Forge;
 const zig_api = Col6Forge.zig_api;
+const tool_args = @import("../tool_args.zig");
 pub const Options = struct {
     tests_dir: []const u8,
     filter: ?[]const u8,
     emit: Col6Forge.EmitKind,
     timeout_ms: u64,
-    jobs: usize,
     show_help: bool,
     verbose: bool,
     keep_work: bool,
@@ -25,7 +25,6 @@ pub const ParseArgError = union(enum) {
     missing_value: []const u8,
     unknown_flag: []const u8,
     invalid_timeout: []const u8,
-    invalid_jobs: []const u8,
 };
 
 pub const ParseArgsOutcome = union(enum) {
@@ -38,7 +37,6 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
     var filter: ?[]const u8 = null;
     var emit: Col6Forge.EmitKind = .llvm;
     var timeout_ms: u64 = 120_000;
-    var jobs = defaultJobs();
     var show_help = false;
     var verbose = false;
     var keep_work = false;
@@ -69,15 +67,6 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
             timeout_ms = std.fmt.parseInt(u64, args[i], 10) catch {
                 return .{ .failure = .{ .invalid_timeout = args[i] } };
             };
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--jobs") or std.mem.eql(u8, arg, "-j")) {
-            if (i + 1 >= args.len) return .{ .failure = .{ .missing_value = arg } };
-            i += 1;
-            jobs = std.fmt.parseInt(usize, args[i], 10) catch {
-                return .{ .failure = .{ .invalid_jobs = args[i] } };
-            };
-            if (jobs == 0) return .{ .failure = .{ .invalid_jobs = args[i] } };
             continue;
         }
         if (std.mem.eql(u8, arg, "-emit-llvm")) {
@@ -125,7 +114,6 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
         .filter = filter,
         .emit = emit,
         .timeout_ms = timeout_ms,
-        .jobs = jobs,
         .show_help = show_help,
         .verbose = verbose,
         .keep_work = keep_work,
@@ -133,26 +121,15 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
     } };
 }
 
-pub fn printParseArgError(file: zig_api.File, parse_err: ParseArgError) !void {
-    var buffer: [512]u8 = undefined;
-    var writer = file.writer(&buffer);
-    switch (parse_err) {
-        .missing_value => |flag| try writer.interface.print("error: missing value for flag {s}\n", .{flag}),
-        .unknown_flag => |flag| try writer.interface.print("error: unknown flag: {s}\n", .{flag}),
-        .invalid_timeout => |value| try writer.interface.print("error: invalid timeout value: {s}\n", .{value}),
-        .invalid_jobs => |value| try writer.interface.print("error: invalid jobs value: {s} (must be positive integer)\n", .{value}),
-    }
-    try writer.interface.flush();
-}
+pub const printParseArgError = tool_args.printMinimalParseArgError;
 
 pub fn printUsage(file: zig_api.File) !void {
     try file.writeAll(
-        \\Usage: gcc_dg_runner [--tests-dir <dir>] [--filter <text>] [--timeout <ms>] [--jobs <n>] [--keep-work] [--strict-diagnostics] [--strict-level <off|error|warning|full>] [-emit-llvm]
+        \\Usage: gcc_dg_runner [--tests-dir <dir>] [--filter <text>] [--timeout <ms>] [--keep-work] [--strict-diagnostics] [--strict-level <off|error|warning|full>] [-emit-llvm]
         \\Options:
         \\  --tests-dir <dir>  Root directory to scan for GCC gfortran.dg tests (default: tests/gcc-tests/gfortran.dg)
         \\  --filter <text>    Only run tests whose relative path contains this text
         \\  --timeout <ms>     Per-test timeout in milliseconds (default: 120000)
-        \\  --jobs <n>, -j <n> Parallel job count (default: min(CPU cores, 4))
         \\  --keep-work        Keep zig-cache/gcc-dg/<case> work directories after each case
         \\  --strict-diagnostics    Fail on dg-warning mismatch (default: off)
         \\  --no-strict-diagnostics Disable strict warning matching
@@ -183,7 +160,22 @@ pub fn strictLevelLabel(level: StrictLevel) []const u8 {
     };
 }
 
-pub fn defaultJobs() usize {
-    const cpu = std.Thread.getCpuCount() catch 1;
-    return if (cpu > 4) 4 else cpu;
+test "gcc-dg runner no longer accepts the unimplemented --jobs flag" {
+    const args = [_][]const u8{ "gcc_dg_runner", "--jobs", "4" };
+    switch (parseArgs(&args)) {
+        .success => return error.UnexpectedParseSuccess,
+        .failure => |parse_err| switch (parse_err) {
+            .unknown_flag => |flag| try std.testing.expectEqualStrings("--jobs", flag),
+            else => return error.UnexpectedParseFailure,
+        },
+    }
+}
+
+test "gcc-dg runner still maps --strict-diagnostics to the warning level" {
+    const args = [_][]const u8{ "gcc_dg_runner", "--strict-diagnostics" };
+    const options = switch (parseArgs(&args)) {
+        .success => |value| value,
+        .failure => return error.UnexpectedParseFailure,
+    };
+    try std.testing.expectEqual(StrictLevel.warning, options.strict_level);
 }

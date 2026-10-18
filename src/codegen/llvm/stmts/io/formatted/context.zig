@@ -155,14 +155,6 @@ pub fn prepareExecutionFormatPlan(
     };
 }
 
-pub fn prepareExecutionFormatExprPlan(
-    ctx: *Context,
-    builder: anytype,
-    fmt_expr: *ast.Expr,
-) EmitError!PreparedExecutionFormatPlan {
-    return prepareExecutionFormatPlan(ctx, builder, try resolveFormatExprPlan(ctx, fmt_expr));
-}
-
 fn lookupCharArgLen(ctx: *Context, name: []const u8) ?ValueRef {
     return ctx.char_arg_lens.get(name);
 }

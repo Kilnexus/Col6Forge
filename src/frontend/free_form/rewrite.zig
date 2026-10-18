@@ -92,10 +92,12 @@ pub fn rewriteAndAppend(
                                     std.mem.trim(u8, name[0..idx], " \t")
                                 else
                                     name;
-                                const decl_text = if (lparen_idx != null)
-                                    try std.fmt.allocPrint(allocator, "{s} {s}", .{ mapped, name })
+                                const declared_name = if (lparen_idx != null)
+                                    try allocator.dupe(u8, name)
                                 else
-                                    try std.fmt.allocPrint(allocator, "{s} {s}({d})", .{ mapped, base_name, count });
+                                    try std.fmt.allocPrint(allocator, "{s}({d})", .{ base_name, count });
+                                defer allocator.free(declared_name);
+                                const decl_text = try formatGeneratedDeclaration(allocator, mapped, declared_name);
                                 try mapped_text.appendGeneratedLogicalLine(list, decl_text, stmt.segments, start_line, end_line);
                                 const data_text = try std.fmt.allocPrint(allocator, "DATA {s} /{s}/", .{ base_name, elems });
                                 try mapped_text.appendGeneratedLogicalLine(list, data_text, stmt.segments, start_line, end_line);
@@ -114,7 +116,7 @@ pub fn rewriteAndAppend(
                 }
 
                 if (scalar_names.items.len > 0) {
-                    const decl_text = try std.fmt.allocPrint(allocator, "{s} {s}", .{ mapped, scalar_names.items });
+                    const decl_text = try formatGeneratedDeclaration(allocator, mapped, scalar_names.items);
                     try mapped_text.appendGeneratedLogicalLine(list, decl_text, stmt.segments, start_line, end_line);
                 }
                 if (scalar_assigns.items.len > 0) {
@@ -126,7 +128,7 @@ pub fn rewriteAndAppend(
             const names = try parameters.extractAssignNames(allocator, simplified);
             defer allocator.free(names);
             if (names.len > 0) {
-                const decl_text = try std.fmt.allocPrint(allocator, "{s} {s}", .{ mapped, names });
+                const decl_text = try formatGeneratedDeclaration(allocator, mapped, names);
                 try mapped_text.appendGeneratedLogicalLine(list, decl_text, stmt.segments, start_line, end_line);
             }
             const param_text = try std.fmt.allocPrint(allocator, "PARAMETER ({s})", .{simplified});
@@ -139,6 +141,11 @@ pub fn rewriteAndAppend(
     }
 
     try mapped_text.appendMappedLogicalLine(list, try mapped_text.dupMappedText(allocator, stmt), start_line, end_line);
+}
+
+fn formatGeneratedDeclaration(allocator: std.mem.Allocator, type_spec: []const u8, names: []const u8) ![]u8 {
+    const separator = if (predicates.indexOfTopLevelScalar(type_spec, ',') != null) " :: " else " ";
+    return std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ type_spec, separator, names });
 }
 
 fn removeParameterAttribute(allocator: std.mem.Allocator, left: []const u8) ![]const u8 {

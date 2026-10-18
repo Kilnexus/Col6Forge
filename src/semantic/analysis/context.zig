@@ -28,6 +28,8 @@ pub const Context = struct {
             procedure_nopass: bool = false,
             procedure_pass_name: ?[]const u8 = null,
             interface_name: ?[]const u8 = null,
+            private: bool = false,
+            has_default_initializer: bool = false,
         };
 
         pub const BindingInfo = struct {
@@ -48,9 +50,12 @@ pub const Context = struct {
         name: []const u8,
         source: ast.DeclSource = .{},
         parent_name: ?[]const u8 = null,
+        private: bool = false,
         abstract: bool = false,
         sequence: bool = false,
         bind_c: bool = false,
+        parameters: []const ast.DerivedTypeParameter = &.{},
+        component_decls: []const ast.TypeDecl = &.{},
         components: []const ComponentInfo = &.{},
         bindings: []const BindingInfo = &.{},
         final_subroutines: []const []const u8 = &.{},
@@ -95,6 +100,7 @@ pub const Context = struct {
         pub const ArgSig = struct {
             name: []const u8 = "",
             type_spec: symbols.TypeSpec = symbols.TypeSpec.fromResolvedKind(.real, .real, null),
+            type_explicit: bool = false,
             requires_descriptor: bool = false,
             rank: usize = 0,
             assumed_rank: bool = false,
@@ -139,6 +145,7 @@ pub const Context = struct {
         result_procedure_pointer: bool = false,
         actual_requires_explicit_interface: bool = false,
         definition_known_from_current_program: bool = false,
+        definition_key: ?[]const u8 = null,
     };
 
     pub const ImplicitActualClass = enum {
@@ -149,6 +156,7 @@ pub const Context = struct {
     pub const ImplicitCallArgSig = struct {
         type_spec: symbols.TypeSpec,
         actual_class: ImplicitActualClass,
+        procedure_kind: ?ast.ProgramUnitKind = null,
         can_sequence_associate: bool = false,
         source: ast.SourceRef = .{},
         mismatch_reported: bool = false,
@@ -174,6 +182,7 @@ pub const Context = struct {
     pub const ActiveDoControl = struct {
         name: []const u8,
         end_label: []const u8,
+        concurrent: bool = false,
         source: ast.SourceRef = .{},
     };
 
@@ -220,6 +229,7 @@ pub const Context = struct {
     current_source: ?ast.SourceRef,
     current_stmt: ?ast.Stmt,
     active_do_controls: std.array_list.Managed(ActiveDoControl),
+    local_diag_bag: diag.Bag,
     diag_bag: ?*diag.Bag,
     known_function_type_specs: *const std.StringHashMap(symbols.TypeSpec),
     known_procedure_sigs: *const std.StringHashMap(ProcedureSig),
@@ -233,7 +243,10 @@ pub const Context = struct {
     target_layout: TargetLayout,
     range_check: bool,
     fbackslash: bool,
+    implicit_none: bool = false,
     allow_argument_mismatch: bool,
+    allow_invalid_boz: bool,
+    max_array_constructor_elements: usize,
     dialect: Dialect,
     use_imports_preinstalled: bool,
     declare_variant_adjust_args: []const DeclareVariantAdjustArg = &.{},
@@ -324,6 +337,7 @@ pub const Context = struct {
             .current_source = null,
             .current_stmt = null,
             .active_do_controls = std.array_list.Managed(ActiveDoControl).init(arena),
+            .local_diag_bag = diag.Bag.init(arena),
             .diag_bag = diag_bag,
             .known_function_type_specs = known_function_type_specs,
             .known_procedure_sigs = known_procedure_sigs,
@@ -338,19 +352,21 @@ pub const Context = struct {
             .range_check = range_check,
             .fbackslash = false,
             .allow_argument_mismatch = false,
+            .allow_invalid_boz = false,
+            .max_array_constructor_elements = 65535,
             .dialect = .default,
             .use_imports_preinstalled = false,
         };
         ctx.current_unit = &ctx.unit;
+        // This is only a lookup cache; sourceForExpr scans unit.expr_sources on misses.
         for (ctx.unit.expr_sources) |expr_source| {
-            ctx.expr_source_index.put(@intFromPtr(expr_source.expr), expr_source.source) catch {};
+            ctx.expr_source_index.put(@intFromPtr(expr_source.expr), expr_source.source) catch break;
         }
         return ctx;
     }
 
     pub fn hasDiagnostic(self: *const Context) bool {
-        if (self.diag_bag) |bag| return bag.has();
-        return diag.has();
+        return self.activeDiagnosticBagConst().has();
     }
 
     pub fn usesExplicitDiagnosticBag(self: *const Context) bool {
@@ -358,8 +374,23 @@ pub const Context = struct {
     }
 
     pub fn diagnosticCount(self: *const Context) usize {
-        if (self.diag_bag) |bag| return bag.count();
-        return if (diag.has()) 1 else 0;
+        return self.activeDiagnosticBagConst().count();
+    }
+
+    pub fn takeDiagnostic(self: *Context) ?diag.SemanticDiagnostic {
+        return self.activeDiagnosticBag().take();
+    }
+
+    pub fn releaseDiagnostic(self: *Context, diagnostic: diag.SemanticDiagnostic) void {
+        self.activeDiagnosticBag().release(diagnostic);
+    }
+
+    fn activeDiagnosticBag(self: *Context) *diag.Bag {
+        return self.diag_bag orelse &self.local_diag_bag;
+    }
+
+    fn activeDiagnosticBagConst(self: *const Context) *const diag.Bag {
+        return self.diag_bag orelse &self.local_diag_bag;
     }
 
     pub fn setDiagnostic(self: *Context, line: usize, column: usize, code: []const u8, message: []const u8, line_text: []const u8) void {
@@ -421,24 +452,15 @@ pub const Context = struct {
         helps: []const common_diag.DiagnosticMessage,
         secondary_spans: []const common_diag.DiagnosticSpan,
     ) void {
-        if (self.diag_bag) |bag| {
-            bag.setStructuredWithSeverity(line, column, code, message, line_text, severity, primary_label, notes, helps, secondary_spans);
-            return;
-        }
-        diag.setStructuredWithSeverity(line, column, code, message, line_text, severity, primary_label, notes, helps, secondary_spans);
+        self.activeDiagnosticBag().setStructuredWithSeverity(line, column, code, message, line_text, severity, primary_label, notes, helps, secondary_spans);
     }
 
     pub fn noteFallbackSource(self: *Context, line: usize, column: usize, line_text: []const u8) void {
-        if (self.diag_bag) |bag| {
-            bag.noteFallbackSource(line, column, line_text);
-            return;
-        }
-        diag.noteFallbackSource(line, column, line_text);
+        self.activeDiagnosticBag().noteFallbackSource(line, column, line_text);
     }
 
     pub fn fallbackSource(self: *const Context) ?diag.FallbackSource {
-        if (self.diag_bag) |bag| return bag.fallbackSource();
-        return diag.fallbackSource();
+        return self.activeDiagnosticBagConst().fallbackSource();
     }
 
     pub fn recordSemanticError(self: *Context, err: anyerror) void {
@@ -660,7 +682,12 @@ pub const Context = struct {
     }
 
     pub fn sourceForExpr(self: *const Context, expr_node: *ast.Expr) ?ast.SourceRef {
-        return self.expr_source_index.get(@intFromPtr(expr_node));
+        const key = @intFromPtr(expr_node);
+        if (self.expr_source_index.get(key)) |source| return source;
+        for (self.unit.expr_sources) |expr_source| {
+            if (expr_source.expr == expr_node) return expr_source.source;
+        }
+        return null;
     }
 
     pub fn invalidateSymbolLookupCache(self: *Context) void {
@@ -668,3 +695,52 @@ pub const Context = struct {
         self.symbol_lookup_cache.clearRetainingCapacity();
     }
 };
+
+test "source lookup falls back when the expression source cache cannot allocate" {
+    var expr = ast.Expr{ .identifier = "VALUE" };
+    const expected = ast.SourceRef{ .line = 7, .column = 11, .text = "VALUE" };
+    var expr_sources = [_]ast.ExprSource{.{ .expr = &expr, .source = expected }};
+    const unit = ast.ProgramUnit{
+        .kind = .program,
+        .name = "P",
+        .args = &.{},
+        .decls = &.{},
+        .stmts = &.{},
+        .expr_sources = &expr_sources,
+    };
+
+    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(std.testing.allocator);
+    defer known_function_type_specs.deinit();
+    var known_procedure_sigs = std.StringHashMap(Context.ProcedureSig).init(std.testing.allocator);
+    defer known_procedure_sigs.deinit();
+    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(std.testing.allocator);
+    defer known_host_parameters.deinit();
+    var known_host_derived_types = std.StringHashMap(Context.DerivedTypeInfo).init(std.testing.allocator);
+    defer known_host_derived_types.deinit();
+    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(std.testing.allocator);
+    defer known_host_interface_sources.deinit();
+    var known_host_abstract_interfaces = std.StringHashMap(void).init(std.testing.allocator);
+    defer known_host_abstract_interfaces.deinit();
+
+    var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 0 });
+    const ctx = Context.init(
+        failing.allocator(),
+        unit,
+        &known_function_type_specs,
+        &known_procedure_sigs,
+        &known_host_parameters,
+        &known_host_derived_types,
+        &known_host_interface_sources,
+        &known_host_abstract_interfaces,
+        null,
+        .{},
+        false,
+    );
+
+    try std.testing.expect(failing.has_induced_failure);
+    try std.testing.expectEqual(@as(usize, 0), ctx.expr_source_index.count());
+    const actual = ctx.sourceForExpr(&expr).?;
+    try std.testing.expectEqual(expected.line, actual.line);
+    try std.testing.expectEqual(expected.column, actual.column);
+    try std.testing.expectEqualStrings(expected.text, actual.text);
+}

@@ -12,6 +12,7 @@ pub const LogicalLine = struct {
     text: []const u8,
     span: source.SourceSpan,
     segments: []Segment,
+    fixed_form: bool = false,
 
     pub fn deinit(self: LogicalLine, allocator: std.mem.Allocator) void {
         allocator.free(self.text);

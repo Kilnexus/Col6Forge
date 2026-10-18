@@ -25,13 +25,3 @@ const Advice = struct {
     notes: []const common_diag.DiagnosticMessage = &.{},
     helps: []const common_diag.DiagnosticMessage = &.{},
 };
-
-fn adviceFor(err: anyerror) Advice {
-    return switch (err) {
-        error.UnsupportedConcat => .{
-            .notes = &.{.{ .text = "CHARACTER concatenation lowering only accepts CHARACTER operands in the current lowering path." }},
-            .helps = &.{.{ .text = "Convert non-CHARACTER operands before concatenation, or simplify the expression before codegen." }},
-        },
-        else => .{},
-    };
-}

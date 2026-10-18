@@ -15,7 +15,7 @@ test "tryParseAllocateTypeSpec keeps legacy REAL star selector metadata" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const source = "      ALLOCATE(REAL*8 :: X)\n";
+    const source = "      REAL*8 :: X\n";
     const lines = try fixed_form.normalizeFixedForm(allocator, source);
     defer fixed_form.freeLogicalLines(allocator, lines);
     const tokens = try lexer.lexLogicalLine(allocator, lines[0]);
@@ -317,7 +317,7 @@ test "parseDecl preserves target attribute" {
         .type_decl => |td| {
             try testing.expect(td.target);
             try testing.expectEqual(@as(usize, 1), td.items.len);
-            try testing.expectEqualStrings("A", td.items[0].name);
+            try testing.expectEqualStrings("a", td.items[0].name);
         },
         else => return error.UnexpectedToken,
     }
@@ -483,7 +483,7 @@ test "parseDecl accepts POINTER declarator initialization with null intrinsic" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const source = "real(kind(1.d0)), pointer :: x(:) => null()\n";
+    const source = "      real(kind(1.d0)), pointer :: x(:) => null()\n";
     const lines = try fixed_form.normalizeFixedForm(allocator, source);
     defer fixed_form.freeLogicalLines(allocator, lines);
     const tokens = try lexer.lexLogicalLine(allocator, lines[0]);

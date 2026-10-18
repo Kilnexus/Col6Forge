@@ -465,7 +465,13 @@ test "const call dispatch handles INT with BOZ literal and CHAR kind result" {
         else => return error.TestExpectedEqual,
     }
 
-    const char_value = (try evalConst(char_call, null)) orelse return error.TestExpectedEqual;
+    var sentinel: u8 = 0;
+    const resolver = ConstResolver{
+        .ctx = &sentinel,
+        .resolveFn = nullResolveConst,
+        .allocator = a,
+    };
+    const char_value = (try evalConst(char_call, resolver)) orelse return error.TestExpectedEqual;
     switch (char_value) {
         .string => |bytes| try testing.expectEqualStrings("\xE5\xB9\xB4", bytes),
         else => return error.TestExpectedEqual,
@@ -593,11 +599,13 @@ test "evalConst decodes simple quoted string without allocator" {
 
 test "evalConst decodes doubled-quote string when allocator is provided" {
     const testing = std.testing;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
     var sentinel: u8 = 0;
     const resolver = ConstResolver{
         .ctx = &sentinel,
         .resolveFn = nullResolveConst,
-        .allocator = testing.allocator,
+        .allocator = arena.allocator(),
     };
     var expr = ast.Expr{ .literal = .{ .kind = .string, .text = "'A''B'" } };
     const value = (try evalConst(&expr, resolver)) orelse return error.TestExpectedEqual;
@@ -641,7 +649,7 @@ test "const TRANSFER folds character kind roundtrip" {
     const resolver = ConstResolver{
         .ctx = &ctx,
         .resolveFn = TransferConstTestCtx.resolve,
-        .allocator = testing.allocator,
+        .allocator = a,
         .exprTypeSpecFn = TransferConstTestCtx.exprTypeSpec,
     };
 

@@ -34,6 +34,7 @@ const StreamEntry = struct {
     mode: StreamMode = .none,
     cursor: c_long = 0,
     has_cursor: bool = false,
+    scratch: bool = false,
     lock: zig_compat.Mutex = .{},
     held: bool = false,
 };
@@ -58,6 +59,92 @@ fn isFixedUnit(unit: c_int) bool {
 
 fn cstrSlice(value: [*:0]const u8) []const u8 {
     return std.mem.span(value);
+}
+
+fn openExisting(path: []const u8) !void {
+    const io = zig_compat.io();
+    const file = std.Io.Dir.cwd().openFile(io, path, .{ .mode = .read_write, .allow_directory = false }) catch |err| switch (err) {
+        error.AccessDenied, error.PermissionDenied => try std.Io.Dir.cwd().openFile(io, path, .{ .allow_directory = false }),
+        else => return err,
+    };
+    file.close(io);
+}
+
+fn createExclusive(path: []const u8) !void {
+    const io = zig_compat.io();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{ .read = true, .exclusive = true });
+    file.close(io);
+}
+
+fn prepareRegularFile(path: []const u8, status: c_int) bool {
+    const io = zig_compat.io();
+    switch (status) {
+        1 => openExisting(path) catch return false,
+        2 => createExclusive(path) catch return false,
+        4 => {
+            const file = std.Io.Dir.cwd().createFile(io, path, .{ .read = true, .truncate = true }) catch return false;
+            file.close(io);
+        },
+        else => openExisting(path) catch |err| switch (err) {
+            error.FileNotFound => createExclusive(path) catch |create_err| switch (create_err) {
+                error.PathAlreadyExists => openExisting(path) catch return false,
+                else => return false,
+            },
+            else => return false,
+        },
+    }
+    return true;
+}
+
+fn createScratchFile(out: *[COL6FORGE_FILENAME_MAX]u8) bool {
+    const io = zig_compat.io();
+    var attempt: usize = 0;
+    while (attempt < 32) : (attempt += 1) {
+        var nonce: u128 = undefined;
+        io.randomSecure(std.mem.asBytes(&nonce)) catch return false;
+        const name = std.fmt.bufPrint(out[0 .. out.len - 1], ".col6forge-scratch-{x}.tmp", .{nonce}) catch return false;
+        out[name.len] = 0;
+        const file = std.Io.Dir.cwd().createFile(io, name, .{ .read = true, .exclusive = true }) catch |err| switch (err) {
+            error.PathAlreadyExists => continue,
+            else => return false,
+        };
+        file.close(io);
+        return true;
+    }
+    return false;
+}
+
+pub fn openReserve(unit: c_int) c_int {
+    if (ensureEntry(unit) == null) return 0;
+    manager_mutex.lock();
+    defer manager_mutex.unlock();
+    return if (ensureOpenUnitLocked(unit) != null) 1 else 0;
+}
+
+pub fn prepareOpenFilename(
+    unit: c_int,
+    file: ?[*]const u8,
+    file_len: c_int,
+    status: c_int,
+    out: *[COL6FORGE_FILENAME_MAX]u8,
+) c_int {
+    out.* = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+    if (status == 3) {
+        if (file != null and file_len > 0) {
+            var supplied: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+            col6forge_trim_filename(file, file_len, &supplied, supplied.len);
+            if (supplied[0] != 0) return 0;
+        }
+        return if (createScratchFile(out)) 1 else 0;
+    }
+
+    if (file != null and file_len > 0) {
+        col6forge_trim_filename(file, file_len, out, out.len);
+    } else {
+        unit_filename(unit, out, out.len);
+    }
+    if (out[0] == 0) return 0;
+    return if (prepareRegularFile(cstrSlice(asConstCStr(out)), status)) 1 else 0;
 }
 
 fn findOpenUnitLocked(unit: c_int) ?*OpenState {
@@ -183,29 +270,52 @@ pub fn openGetMeta(unit: c_int, out: ?*OpenMeta) c_int {
     return 1;
 }
 
-pub fn openSet(unit: c_int, file: ?[*]const u8, file_len: c_int, access: c_int, form: c_int, blank: c_int) void {
-    manager_mutex.lock();
-    defer manager_mutex.unlock();
+pub fn openSet(unit: c_int, file: ?[*]const u8, file_len: c_int, access: c_int, form: c_int, blank: c_int, status: c_int) void {
+    const entry = ensureEntry(unit) orelse return;
+    {
+        manager_mutex.lock();
+        defer manager_mutex.unlock();
 
-    removeOpenFilenameIndexForUnitLocked(unit);
-    const ou = ensureOpenUnitLocked(unit) orelse return;
-    writeOpenUnitLocked(ou, file, file_len, access, form, blank);
-    if (ou.opened != 0 and ou.filename[0] != 0) {
-        indexOpenFilenameForUnitLocked(unit, asConstCStr(&ou.filename));
+        removeOpenFilenameIndexForUnitLocked(unit);
+        const ou = ensureOpenUnitLocked(unit) orelse return;
+        writeOpenUnitLocked(ou, file, file_len, access, form, blank);
+        if (ou.opened != 0 and ou.filename[0] != 0) {
+            indexOpenFilenameForUnitLocked(unit, asConstCStr(&ou.filename));
+        }
     }
+
+    entry.lock.lock();
+    entry.scratch = status == 3;
+    entry.lock.unlock();
+}
+
+pub fn openIsScratch(unit: c_int) c_int {
+    const entry = findEntry(unit) orelse return 0;
+    entry.lock.lock();
+    defer entry.lock.unlock();
+    return if (entry.scratch) 1 else 0;
 }
 
 pub fn openClear(unit: c_int) void {
-    manager_mutex.lock();
-    defer manager_mutex.unlock();
+    {
+        manager_mutex.lock();
+        defer manager_mutex.unlock();
 
-    removeOpenFilenameIndexForUnitLocked(unit);
-    const ou = findOpenUnitLocked(unit) orelse return;
-    ou.opened = 0;
-    ou.filename[0] = 0;
-    ou.access = 0;
-    ou.form = 0;
-    ou.blank = 0;
+        removeOpenFilenameIndexForUnitLocked(unit);
+        if (findOpenUnitLocked(unit)) |ou| {
+            ou.opened = 0;
+            ou.filename[0] = 0;
+            ou.access = 0;
+            ou.form = 0;
+            ou.blank = 0;
+        }
+    }
+
+    if (findEntry(unit)) |entry| {
+        entry.lock.lock();
+        entry.scratch = false;
+        entry.lock.unlock();
+    }
 }
 
 pub fn openFindUnitByFilename(file: ?[*]const u8, file_len: c_int, out_unit: ?*c_int) c_int {
@@ -350,13 +460,9 @@ fn ensureReadable(entry: *StreamEntry, unit: c_int) bool {
     return reopenEntryStream(entry, unit, "rb", .read_only);
 }
 
-fn ensureWritable(entry: *StreamEntry, unit: c_int, start_pos: c_long) bool {
-    const start_at_zero = start_pos == 0;
-
+fn ensureWritable(entry: *StreamEntry, unit: c_int) bool {
     if (entry.stream == null) {
-        return reopenEntryStream(entry, unit, if (start_at_zero) "wb+" else "rb+", .read_write);
-    }
-    if (start_at_zero) {
+        if (reopenEntryStream(entry, unit, "rb+", .read_write)) return true;
         return reopenEntryStream(entry, unit, "wb+", .read_write);
     }
     if (entry.mode == .read_only) {
@@ -385,7 +491,7 @@ pub fn acquire(unit: c_int, out_stream: ?*?*anyopaque, out_start_pos: ?*c_long, 
         _ = posGet(unit, &start_pos);
     }
 
-    const ready = if (want_write) ensureWritable(entry, unit, start_pos) else ensureReadable(entry, unit);
+    const ready = if (want_write) ensureWritable(entry, unit) else ensureReadable(entry, unit);
     if (!ready) return 0;
 
     const stream = entry.stream.?;

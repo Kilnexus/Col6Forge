@@ -84,6 +84,17 @@ pub fn noteMissingSubmoduleProcedure(diag_bag: *parse_diag.Bag, header_line: log
     );
 }
 
+pub fn declsContainModuleProcedureInterface(decls: []const Decl) bool {
+    for (decls) |decl_node| {
+        if (decl_node != .interface_block) continue;
+        if (decl_node.interface_block.module_procedures.len != 0) return true;
+        for (decl_node.interface_block.procedure_headers) |proc_header| {
+            if (proc_header.module_prefix) return true;
+        }
+    }
+    return false;
+}
+
 pub fn validateSubmoduleVisibleGenericSpecificReuse(
     diag_bag: *parse_diag.Bag,
     interface_block: ast.InterfaceBlock,

@@ -6,6 +6,17 @@ pub const LogicalLine = logical_line.LogicalLine;
 pub const mapIndexToPos = logical_line.mapIndexToPos;
 pub const mapIndexToPosExclusive = logical_line.mapIndexToPosExclusive;
 
+pub const DLineMode = enum {
+    disabled,
+    code,
+    comments,
+};
+
+pub const Options = struct {
+    line_length: ?usize = 72,
+    d_lines: DLineMode = .disabled,
+};
+
 pub fn normalizeFixedForm(allocator: std.mem.Allocator, contents: []const u8) ![]LogicalLine {
     return normalizeFixedFormWithMapMode(allocator, contents, false);
 }
@@ -15,10 +26,21 @@ pub fn normalizeFixedFormWithMapMode(
     contents: []const u8,
     coarse_source_map: bool,
 ) ![]LogicalLine {
+    return normalizeFixedFormWithOptions(allocator, contents, coarse_source_map, .{});
+}
+
+pub fn normalizeFixedFormWithOptions(
+    allocator: std.mem.Allocator,
+    contents: []const u8,
+    coarse_source_map: bool,
+    options: Options,
+) ![]LogicalLine {
     var list = std.array_list.Managed(LogicalLine).init(allocator);
     var buffer = std.array_list.Managed(u8).init(allocator);
+    var code_buffer = std.array_list.Managed(u8).init(allocator);
     var segments = std.array_list.Managed(Segment).init(allocator);
     defer buffer.deinit();
+    defer code_buffer.deinit();
     defer segments.deinit();
     var current_label: ?[]const u8 = null;
     var current_start: usize = 0;
@@ -37,18 +59,17 @@ pub fn normalizeFixedFormWithMapMode(
             line = line[3..];
         }
 
-        if (isCommentLine(line) or isPreprocessorLine(line)) {
+        if (isCommentLine(line, options.d_lines) or isPreprocessorLine(line)) {
             continue;
         }
 
         const layout = lineLayout(line);
         var line_string_state = if (layout.is_cont and in_stmt) string_state else StringState{};
-        const prepared = prepareCodeField(line, layout, &line_string_state);
-        const code = prepared.bytes[0..prepared.len];
+        const code = try prepareCodeField(&code_buffer, line, layout, &line_string_state, options.line_length);
         const trimmed_code = std.mem.trimEnd(u8, code, " \t");
 
         if (trimmed_code.len == 0 and !layout.is_cont) {
-            const label_only = try parseLabel(allocator, line);
+            const label_only = try parseLabel(allocator, line, options.d_lines == .code);
             if (label_only != null) {
                 if (in_stmt) {
                     const text_owned = try makeTextOwned(allocator, &buffer);
@@ -114,7 +135,7 @@ pub fn normalizeFixedFormWithMapMode(
                     .segments = segments_owned,
                 });
             }
-            const label = try parseLabel(allocator, line);
+            const label = try parseLabel(allocator, line, options.d_lines == .code);
             current_start = line_no;
             current_end = line_no;
             current_label = label;
@@ -163,7 +184,9 @@ fn appendLogicalLineSplitOnSemicolons(
     line: LogicalLine,
 ) !void {
     if (semicolonOutsideStrings(line.text) == null) {
-        try list.append(line);
+        var fixed_line = line;
+        fixed_line.fixed_form = true;
+        try list.append(fixed_line);
         return;
     }
 
@@ -190,6 +213,7 @@ fn appendLogicalLineSplitOnSemicolons(
                 .text = text,
                 .span = line.span,
                 .segments = split_segments,
+                .fixed_form = true,
             });
             pending_label = null;
         }
@@ -306,11 +330,12 @@ pub fn freeLogicalLines(allocator: std.mem.Allocator, lines: []LogicalLine) void
     logical_line.freeLogicalLines(allocator, lines);
 }
 
-fn isCommentLine(line: []const u8) bool {
+fn isCommentLine(line: []const u8, d_lines: DLineMode) bool {
     if (line.len == 0) return false;
     if (line[0] == 'd' or line[0] == 'D') {
-        const rest = std.mem.trim(u8, line[1..], " \t");
-        return rest.len == 0 or rest[0] == '!';
+        if (d_lines == .comments) return true;
+        const rest = std.mem.trimStart(u8, line[1..], " \t");
+        return d_lines == .code and rest.len != 0 and rest[0] == '!';
     }
     return line[0] == 'c' or line[0] == 'C' or line[0] == '*' or line[0] == '!';
 }
@@ -326,11 +351,6 @@ const LineLayout = struct {
     has_label_area: bool,
     code_start: usize,
     code_column: usize,
-};
-
-const PreparedCode = struct {
-    bytes: [66]u8,
-    len: usize,
 };
 
 fn lineLayout(line: []const u8) LineLayout {
@@ -396,7 +416,7 @@ fn lineLayout(line: []const u8) LineLayout {
     };
 }
 
-fn parseLabel(allocator: std.mem.Allocator, line: []const u8) !?[]const u8 {
+fn parseLabel(allocator: std.mem.Allocator, line: []const u8, d_line_as_code: bool) !?[]const u8 {
     const layout = lineLayout(line);
     if (!layout.has_label_area) return null;
 
@@ -404,7 +424,7 @@ fn parseLabel(allocator: std.mem.Allocator, line: []const u8) !?[]const u8 {
 
     var compact_buf: [5]u8 = undefined;
     var compact_len: usize = 0;
-    var idx: usize = 0;
+    var idx: usize = if (d_line_as_code and line.len != 0 and (line[0] == 'd' or line[0] == 'D')) 1 else 0;
     while (idx < end) : (idx += 1) {
         const ch = line[idx];
         if (ch == ' ' or ch == '\t') continue;
@@ -439,30 +459,33 @@ fn parseLabel(allocator: std.mem.Allocator, line: []const u8) !?[]const u8 {
     return owned;
 }
 
-fn prepareCodeField(line: []const u8, layout: LineLayout, string_state: *StringState) PreparedCode {
-    var out: PreparedCode = .{
-        .bytes = undefined,
-        .len = 0,
-    };
-    const field_width = 72 - layout.code_column + 1;
+fn prepareCodeField(
+    out: *std.array_list.Managed(u8),
+    line: []const u8,
+    layout: LineLayout,
+    string_state: *StringState,
+    line_length: ?usize,
+) ![]const u8 {
+    out.clearRetainingCapacity();
+    const field_width = if (line_length) |limit|
+        limit -| (layout.code_column - 1)
+    else
+        line.len -| layout.code_start;
     const preserve_trailing_blanks = string_state.in_single or string_state.in_double;
 
     var src_idx = layout.code_start;
-    while (src_idx < line.len and out.len < field_width) : (src_idx += 1) {
+    while (src_idx < line.len and out.items.len < field_width) : (src_idx += 1) {
         const ch = line[src_idx];
         if (string_state.hollerith_remaining != 0) {
-            out.bytes[out.len] = ch;
-            out.len += 1;
+            try out.append(ch);
             string_state.hollerith_remaining -= 1;
             continue;
         }
         if (string_state.in_single) {
-            out.bytes[out.len] = ch;
-            out.len += 1;
+            try out.append(ch);
             if (ch == '\'') {
-                if (src_idx + 1 < line.len and line[src_idx + 1] == '\'' and out.len < field_width) {
-                    out.bytes[out.len] = line[src_idx + 1];
-                    out.len += 1;
+                if (src_idx + 1 < line.len and line[src_idx + 1] == '\'' and out.items.len < field_width) {
+                    try out.append(line[src_idx + 1]);
                     src_idx += 1;
                     continue;
                 }
@@ -471,12 +494,10 @@ fn prepareCodeField(line: []const u8, layout: LineLayout, string_state: *StringS
             continue;
         }
         if (string_state.in_double) {
-            out.bytes[out.len] = ch;
-            out.len += 1;
+            try out.append(ch);
             if (ch == '"') {
-                if (src_idx + 1 < line.len and line[src_idx + 1] == '"' and out.len < field_width) {
-                    out.bytes[out.len] = line[src_idx + 1];
-                    out.len += 1;
+                if (src_idx + 1 < line.len and line[src_idx + 1] == '"' and out.items.len < field_width) {
+                    try out.append(line[src_idx + 1]);
                     src_idx += 1;
                     continue;
                 }
@@ -504,9 +525,8 @@ fn prepareCodeField(line: []const u8, layout: LineLayout, string_state: *StringS
                 }
                 if (parse_ok) {
                     var copy_idx = src_idx;
-                    while (copy_idx <= digit_end and out.len < field_width) : (copy_idx += 1) {
-                        out.bytes[out.len] = line[copy_idx];
-                        out.len += 1;
+                    while (copy_idx <= digit_end and out.items.len < field_width) : (copy_idx += 1) {
+                        try out.append(line[copy_idx]);
                     }
                     string_state.hollerith_remaining = hollerith_len;
                     src_idx = digit_end;
@@ -517,8 +537,7 @@ fn prepareCodeField(line: []const u8, layout: LineLayout, string_state: *StringS
 
         if (ch == '!') break;
 
-        out.bytes[out.len] = ch;
-        out.len += 1;
+        try out.append(ch);
         if (ch == '\'') {
             string_state.in_single = true;
         } else if (ch == '"') {
@@ -527,16 +546,15 @@ fn prepareCodeField(line: []const u8, layout: LineLayout, string_state: *StringS
     }
 
     if (preserve_trailing_blanks or string_state.in_single or string_state.in_double or string_state.hollerith_remaining != 0) {
-        while (out.len < field_width and (preserve_trailing_blanks or string_state.in_single or string_state.in_double or string_state.hollerith_remaining != 0)) {
-            out.bytes[out.len] = ' ';
-            out.len += 1;
+        while (out.items.len < field_width and (preserve_trailing_blanks or string_state.in_single or string_state.in_double or string_state.hollerith_remaining != 0)) {
+            try out.append(' ');
             if (string_state.hollerith_remaining != 0) {
                 string_state.hollerith_remaining -= 1;
             }
         }
     }
 
-    return out;
+    return out.items;
 }
 
 test "normalizeFixedForm joins continuations and preserves labels" {
@@ -630,7 +648,7 @@ test "normalizeFixedForm supports continuation marker in column 7" {
     defer freeLogicalLines(allocator, lines);
 
     try testing.expectEqual(@as(usize, 1), lines.len);
-    try testing.expectEqualStrings(" DIMENSION A(10),B(10)", lines[0].text);
+    try testing.expectEqualStrings(" DIMENSION A(10) ,B(10)", lines[0].text);
 }
 
 test "normalizeFixedForm supports continuation marker in column 8" {
@@ -644,7 +662,7 @@ test "normalizeFixedForm supports continuation marker in column 8" {
     defer freeLogicalLines(allocator, lines);
 
     try testing.expectEqual(@as(usize, 1), lines.len);
-    try testing.expectEqualStrings(" FORMAT('A','B')", lines[0].text);
+    try testing.expectEqualStrings(" FORMAT('A' ,'B')", lines[0].text);
 }
 
 test "normalizeFixedForm preserves implicit blanks for continued string literals" {
@@ -691,8 +709,8 @@ test "normalizeFixedForm strips inline bang comments outside strings" {
     defer freeLogicalLines(allocator, lines);
 
     try testing.expectEqual(@as(usize, 2), lines.len);
-    try testing.expectEqualStrings("A = 1", lines[0].text);
-    try testing.expectEqualStrings("B = '! still string'", lines[1].text);
+    try testing.expectEqualStrings("A = 1 ", lines[0].text);
+    try testing.expectEqualStrings("B = '! still string' ", lines[1].text);
 }
 
 test "normalizeFixedForm keeps bang inside Hollerith literal" {

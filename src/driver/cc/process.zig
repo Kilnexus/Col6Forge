@@ -7,8 +7,13 @@ pub fn runProcessCapture(
     allocator: std.mem.Allocator,
     argv: []const []const u8,
 ) !types.ProcessResult {
+    const resolved = try zig_api.resolveZigArgv(allocator, argv);
+    defer resolved.deinit(allocator);
+    var env_map = try zig_api.createProcessEnvMap(allocator);
+    defer env_map.deinit();
     const result = try std.process.run(allocator, zig_api.defaultIo(), .{
-        .argv = argv,
+        .argv = resolved.argv,
+        .environ_map = if (env_map.count() == 0) null else &env_map,
         .stdout_limit = .limited(64 * 1024 * 1024),
         .stderr_limit = .limited(64 * 1024 * 1024),
     });

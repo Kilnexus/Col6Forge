@@ -11,6 +11,7 @@ const stmt_queries = @import("../../../common/stmt_queries.zig");
 const select_type_char_clause = @import("../select_type_char_clause.zig");
 const expr_semantics = @import("expr_semantics.zig");
 const expr_diagnostics = @import("../expr_diagnostics.zig");
+const source_shape = @import("source_shape.zig");
 
 pub const CheckError = anyerror;
 
@@ -250,7 +251,8 @@ pub fn checkSelectTypeBlock(self: *context.Context, select_type: ast.SelectTypeB
     const alias_name = selectTypeAliasName(select_type);
     const enforce_alias_definable = shouldEnforceAliasDefinableForSelectType(self, select_type);
     const alias_definable = if (alias_name != null and enforce_alias_definable)
-        expr_semantics.selectorIsDefinableAlias(self, select_type.selector)
+        !source_shape.wrapsIdentifierInParens(self, select_type.selector) and
+            expr_semantics.selectorIsDefinableAlias(self, select_type.selector)
     else
         true;
     if (alias_name != null and enforce_alias_definable and !alias_definable) {

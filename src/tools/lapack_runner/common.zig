@@ -185,5 +185,3 @@ pub const SupportLibs = struct {
     lapack_lib: []const u8,
     tmg_lib: []const u8,
 };
-
-

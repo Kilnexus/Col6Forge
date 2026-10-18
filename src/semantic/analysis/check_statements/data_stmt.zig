@@ -3,17 +3,23 @@ const ast = @import("../../../ast/nodes.zig");
 const catalog = @import("../../../common/error_catalog.zig");
 const context = @import("../context.zig");
 const resolve_const = @import("../resolve_const.zig");
+const resolve_expr = @import("../resolve_expr.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
 
 pub const CheckError = anyerror;
 
 pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void {
+    if (dataTargetComponent(self, init.target)) |component| {
+        if (component.pointer) return emitDataTargetDiagnostic(self, init.target, "has the pointer attribute");
+        if (component.allocatable) return emitDataTargetDiagnostic(self, init.target, "cannot have the ALLOCATABLE attribute");
+    }
     const name = rootDataTargetName(init.target) orelse return;
     const idx = resolve_symbols.findSymbolIndex(self, name) orelse return;
     const sym = self.symbols.items[idx];
 
     if (declaratorHasInitializer(self, name)) return emitDataTargetDiagnostic(self, init.target, "already is initialized");
     if (sym.is_allocatable) return emitDataTargetDiagnostic(self, init.target, "Cannot change attributes: conflicts with ALLOCATABLE");
+    if (sym.is_pointer) return emitDataTargetDiagnostic(self, init.target, "part-ref with pointer attribute is not rightmost part-ref of data-stmt-object");
     if (sym.storage == .dummy) return emitDataTargetDiagnostic(self, init.target, "conflicts with DUMMY attribute");
     if (sym.is_host_associated) {
         const message = if (self.unit.kind == .function) "Host associated variable" else "Cannot change attributes";
@@ -33,6 +39,25 @@ pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void
     if ((try resolve_const.evalConst(self, init.value)) == null) {
         return emitDataTargetDiagnostic(self, init.value, "non-constant initialization");
     }
+}
+
+fn dataTargetComponent(
+    self: *context.Context,
+    expr: *ast.Expr,
+) ?context.Context.DerivedTypeInfo.ComponentInfo {
+    const component = switch (expr.*) {
+        .component => |component| component,
+        .implied_do => |implied_do| {
+            for (implied_do.items) |item| {
+                if (dataTargetComponent(self, item)) |found| return found;
+            }
+            return null;
+        },
+        else => return null,
+    };
+    const base_spec = resolve_expr.exprTypeSpec(self, component.base) catch return null;
+    const derived_name = base_spec.derived_type_name orelse return null;
+    return resolve_symbols.lookupDerivedComponent(self, derived_name, component.name);
 }
 
 fn rootDataTargetName(expr: *ast.Expr) ?[]const u8 {

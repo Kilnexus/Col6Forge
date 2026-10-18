@@ -3,6 +3,7 @@ const ast = @import("../../ast/nodes.zig");
 const decl_queries = @import("../../ast/decl_queries.zig");
 const case_insensitive = @import("../../common/case_insensitive.zig");
 const catalog = @import("../../common/error_catalog.zig");
+const iso_fortran_env = @import("../../common/iso_fortran_env.zig");
 const symbols = @import("../symbol/mod.zig");
 const context = @import("context.zig");
 const constants = @import("resolve_const.zig");
@@ -38,6 +39,14 @@ pub fn resolveStmt(self: *context.Context, stmt: ast.Stmt) ResolveError!void {
 pub fn resolveStmtNode(self: *context.Context, node: ast.StmtNode) ResolveError!void {
     switch (node) {
         .assignment => |assign| {
+            if (assign.target.* == .identifier and
+                symbols_mod.findSymbolIndex(self, assign.target.identifier) == null and
+                symbols_mod.lookupHostAssociatedParameter(self, assign.target.identifier) == null and
+                !symbols_mod.knownProcedureIsLexicallyVisible(self, assign.target.identifier) and
+                symbols_mod.lookupKnownProcedureSig(self, assign.target.identifier) != null)
+            {
+                _ = try symbols_mod.ensureDeclaredSymbol(self, assign.target.identifier);
+            }
             try expressions.resolveExpr(self, assign.target);
             try expressions.resolveExpr(self, assign.value);
         },
@@ -450,7 +459,7 @@ fn selectTypeClauseResolvedSpec(
 }
 
 fn installUseImports(self: *context.Context, use_stmt: ast.UseStmt) ResolveError!void {
-    if (isIsoCBindingModule(use_stmt.module_name)) {
+    if (use_stmt.module_nature != .non_intrinsic and isIsoCBindingModule(use_stmt.module_name)) {
         try installIsoCBindingImports(self, use_stmt);
         if (use_stmt.has_only) return;
     }
@@ -462,15 +471,16 @@ fn installUseImports(self: *context.Context, use_stmt: ast.UseStmt) ResolveError
         return;
     }
 
-    const may_have_builtin_consts = isIsoFortranEnvModule(use_stmt.module_name);
+    const may_have_builtin_consts = use_stmt.module_nature != .non_intrinsic and isIsoFortranEnvModule(use_stmt.module_name);
     for (use_stmt.only_items) |item| {
         if (item.generic_spec) continue;
         if (useImportConflictsWithCurrentUnit(self, item.local_name)) {
-            emitUseImportConflictDiagnostic(self, use_stmt, item.local_name);
-            continue;
+            emitUseImportConflictDiagnostic(self, use_stmt, item);
+            return error.DuplicateDeclaration;
         }
         if (may_have_builtin_consts) {
             if (symbols_mod.findBuiltinModuleConstant(self, use_stmt.module_name, item.remote_name)) |builtin| {
+                if (unitAlreadyHasImportedUseDecl(self, use_stmt.module_name, item.local_name)) continue;
                 try bindBuiltinUseImport(self, item.local_name, builtin);
                 continue;
             }
@@ -493,13 +503,13 @@ fn installIsoCBindingImports(self: *context.Context, use_stmt: ast.UseStmt) Reso
         return;
     }
 
-    for (isoCBindingDerivedTypeNames()) |remote_name| {
-        if (isRenamedUseImport(use_stmt, remote_name)) continue;
+    for (&[_][]const u8{ "c_ptr", "c_funptr" }) |remote_name| {
+        if (isRenamedUseImport(self, use_stmt.module_name, remote_name)) continue;
         if (unitAlreadyHasImportedUseDecl(self, use_stmt.module_name, remote_name)) continue;
         _ = try bindIsoCBindingBuiltin(self, remote_name, remote_name, c_ptr_local, c_funptr_local);
     }
-    for (isoCBindingConstantNames()) |remote_name| {
-        if (isRenamedUseImport(use_stmt, remote_name)) continue;
+    for (iso_c_binding_constants.constant_names) |remote_name| {
+        if (isRenamedUseImport(self, use_stmt.module_name, remote_name)) continue;
         if (unitAlreadyHasImportedUseDecl(self, use_stmt.module_name, remote_name)) continue;
         _ = try bindIsoCBindingBuiltin(self, remote_name, remote_name, c_ptr_local, c_funptr_local);
     }
@@ -579,21 +589,18 @@ fn localIsoCBindingName(use_stmt: ast.UseStmt, remote_name: []const u8) []const 
     return remote_name;
 }
 
-fn isRenamedUseImport(use_stmt: ast.UseStmt, remote_name: []const u8) bool {
-    for (use_stmt.only_items) |item| {
-        if (item.generic_spec) continue;
-        if (!std.ascii.eqlIgnoreCase(item.remote_name, remote_name)) continue;
-        return !std.ascii.eqlIgnoreCase(item.local_name, remote_name);
+fn isRenamedUseImport(self: *context.Context, module_name: []const u8, remote_name: []const u8) bool {
+    for (self.unit.stmts) |stmt| {
+        if (stmt.node != .use_stmt) continue;
+        const use_stmt = stmt.node.use_stmt;
+        if (!std.ascii.eqlIgnoreCase(use_stmt.module_name, module_name)) continue;
+        for (use_stmt.only_items) |item| {
+            if (item.generic_spec) continue;
+            if (!std.ascii.eqlIgnoreCase(item.remote_name, remote_name)) continue;
+            if (!std.ascii.eqlIgnoreCase(item.local_name, remote_name)) return true;
+        }
     }
     return false;
-}
-
-fn isoCBindingDerivedTypeNames() []const []const u8 {
-    return &.{ "c_ptr", "c_funptr" };
-}
-
-fn isoCBindingConstantNames() []const []const u8 {
-    return iso_c_binding_constants.constant_names[0..];
 }
 
 fn shouldMarkCallTargetAsExternal(sym: symbols.Symbol) bool {
@@ -652,8 +659,7 @@ fn unitAlreadyHasImportedUseDecl(self: *context.Context, module_name: []const u8
         const decl_source = if (idx < self.unit.decl_sources.len) self.unit.decl_sources[idx] else ast.DeclSource{};
         const owner_name = decl_source.owner_name orelse continue;
         if (!std.ascii.eqlIgnoreCase(owner_name, module_name)) continue;
-        const exported_name = decl_queries.exportedName(decl_node) orelse continue;
-        if (std.ascii.eqlIgnoreCase(exported_name, local_name)) return true;
+        if (decl_queries.exportsName(decl_node, local_name)) return true;
     }
     return false;
 }
@@ -800,15 +806,26 @@ fn bindKnownDataUseImportFromModule(
 
 fn bindKnownModuleUseImports(self: *context.Context, module_name: []const u8) ResolveError!void {
     var seen = std.StringHashMap(void).init(self.arena);
+    if (isIsoFortranEnvModule(module_name)) {
+        for (iso_fortran_env.integer_constants) |entry| {
+            if (unitAlreadyHasImportedUseDecl(self, module_name, entry.name)) continue;
+            const builtin = symbols_mod.findBuiltinModuleConstant(self, module_name, entry.name) orelse continue;
+            try bindBuiltinUseImport(self, entry.name, builtin);
+            const lowered = try case_insensitive.lowerDup(self.arena, entry.name);
+            try seen.put(lowered, {});
+        }
+    }
     for (self.unit.decls, 0..) |decl_node, idx| {
         const decl_source = if (idx < self.unit.decl_sources.len) self.unit.decl_sources[idx] else ast.DeclSource{};
         const owner_name = decl_source.owner_name orelse continue;
         if (!std.ascii.eqlIgnoreCase(owner_name, module_name)) continue;
-        const exported_name = decl_queries.exportedName(decl_node) orelse continue;
-        const lowered = try case_insensitive.lowerDup(self.arena, exported_name);
-        if (seen.contains(lowered)) continue;
-        try seen.put(lowered, {});
-        try bindKnownUseImportFromModule(self, module_name, exported_name, exported_name);
+        var exported_names = decl_queries.exportedNames(decl_node);
+        while (exported_names.next()) |exported_name| {
+            const lowered = try case_insensitive.lowerDup(self.arena, exported_name);
+            if (seen.contains(lowered)) continue;
+            try seen.put(lowered, {});
+            try bindKnownUseImportFromModule(self, module_name, exported_name, exported_name);
+        }
     }
 
     var proc_it = self.known_procedure_sigs.iterator();
@@ -880,12 +897,13 @@ fn useImportConflictsWithCurrentUnit(self: *context.Context, local_name: []const
 fn emitUseImportConflictDiagnostic(
     self: *context.Context,
     use_stmt: ast.UseStmt,
-    local_name: []const u8,
+    item: ast.UseOnlyItem,
 ) void {
     const source = use_stmt.source;
     const line = if (source.line == 0) 1 else source.line;
     const col = if (source.column == 0) 1 else source.column;
-    const message = std.fmt.allocPrint(self.arena, "'{s}' conflicts with the current program unit", .{local_name}) catch "conflicts with the current program unit";
+    const conflict = if (std.ascii.eqlIgnoreCase(item.local_name, item.remote_name)) "current program unit" else "rename";
+    const message = std.fmt.allocPrint(self.arena, "'{s}' at (1) conflicts with the {s}", .{ item.local_name, conflict }) catch "conflicts with the current program unit";
     self.setDiagnostic(
         line,
         col,

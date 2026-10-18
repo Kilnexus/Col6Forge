@@ -6,6 +6,7 @@ const symbols = @import("symbol/mod.zig");
 
 pub const analyzer = @import("analysis/mod.zig");
 pub const evaluator = @import("evaluator.zig");
+pub const hir = @import("../hir/mod.zig");
 pub const printer = @import("printer.zig");
 pub const scope = @import("scope.zig");
 pub const context = @import("context.zig");
@@ -20,6 +21,8 @@ pub const const_eval_bridge = @import("split/const_eval_bridge.zig");
 
 pub const SymbolKind = symbols.SymbolKind;
 pub const StorageClass = symbols.StorageClass;
+pub const DerivedTypeParameterState = symbols.DerivedTypeParameterState;
+pub const DerivedTypeParameterValue = symbols.DerivedTypeParameterValue;
 pub const TypeSpec = symbols.TypeSpec;
 pub const Symbol = symbols.Symbol;
 pub const ConstValue = symbols.ConstValue;
@@ -28,6 +31,7 @@ pub const ResolvedRefKind = symbols.ResolvedRefKind;
 pub const ResolvedRef = symbols.ResolvedRef;
 pub const SemanticUnit = symbols.SemanticUnit;
 pub const SemanticProgram = symbols.SemanticProgram;
+pub const AnalysisResult = api.AnalysisResult;
 pub const Context = context.Context;
 pub const SemanticDiagnostic = diagnostic.SemanticDiagnostic;
 
@@ -42,6 +46,7 @@ pub const analyzeProgramWithKnown = api.analyzeProgramWithKnown;
 pub const analyzeProgramWithOptions = api.analyzeProgramWithOptions;
 pub const analyzeProgramWithKnownAndOptions = api.analyzeProgramWithKnownAndOptions;
 pub const analyzeProgramWithKnownAndOptionsAndDiagnostics = api.analyzeProgramWithKnownAndOptionsAndDiagnostics;
+pub const analyzeProgramWithKnownAndOptionsAndDiagnosticsToHir = api.analyzeProgramWithKnownAndOptionsAndDiagnosticsToHir;
 pub const inferFunctionType = function_type.inferFunctionType;
 pub const inferFunctionTypeSpec = function_type.inferFunctionTypeSpec;
 pub const inferFunctionResultRank = function_type.inferFunctionResultRank;
@@ -50,7 +55,7 @@ pub const interfaceProcedureResultRank = api.interfaceProcedureResultRank;
 pub const printSemantic = printer.printSemantic;
 
 test {
-    _ = @import("tests/legacy_declaration_parameter_tests.zig");
+    _ = @import("tests/legacy_declaration_parameter_tests/mod.zig");
     _ = @import("tests/legacy_common_equivalence_tests.zig");
     _ = @import("tests/legacy_lowering_and_control_tests.zig");
     _ = @import("tests/resolve_expr_intrinsic_disambiguation_tests.zig");

@@ -2,21 +2,32 @@ const std = @import("std");
 const ast = @import("../../ast/nodes.zig");
 const fixed_form = @import("../../frontend/fixed_form.zig");
 const parser = @import("../../frontend/parser/mod.zig");
+const diagnostic = @import("../diagnostic.zig");
 const symbols = @import("../symbol/mod.zig");
 
 const api = @import("../split/api/mod.zig");
 const analyzeProgram = api.analyzeProgram;
 
-fn parseAndAnalyze(allocator: std.mem.Allocator, source: []const u8) !struct { program: ast.Program, sem: symbols.SemanticProgram } {
-    const lines = try fixed_form.normalizeFixedForm(allocator, source);
-    defer fixed_form.freeLogicalLines(allocator, lines);
+fn parseAndAnalyze(arena: std.mem.Allocator, source: []const u8) !api.AnalysisResult {
+    const lines = try fixed_form.normalizeFixedForm(arena, source);
+    // The returned syntax and symbol names borrow the normalized lines; the caller's arena owns both.
+    const program = try parser.parseProgram(arena, lines);
+    var diag_bag = diagnostic.Bag.init(arena);
+    defer diag_bag.deinit();
+    return api.analyzeProgramWithKnownAndOptionsAndDiagnosticsToHir(arena, program, &.{}, &.{}, .{}, &diag_bag);
+}
 
-    var arena = std.heap.ArenaAllocator.init(allocator);
-    errdefer arena.deinit();
-
-    const program = try parser.parseProgram(arena.allocator(), lines);
-    const sem = try analyzeProgram(arena.allocator(), program);
-    return .{ .program = program, .sem = sem };
+fn intrinsicResultTypeSpec(result: *const api.AnalysisResult, name: []const u8) !symbols.TypeSpec {
+    const unit = &result.hir.units[0];
+    for (unit.expressions) |info| {
+        if (info.syntax.* != .call_or_subscript) continue;
+        if (!std.ascii.eqlIgnoreCase(info.syntax.call_or_subscript.name, name)) continue;
+        try std.testing.expectEqual(symbols.ResolvedRefKind.call, info.resolution);
+        const symbol_index = info.symbol_index orelse return error.TestExpectedEqual;
+        try std.testing.expect(unit.semantic.symbols[symbol_index].is_intrinsic);
+        return info.type_spec;
+    }
+    return error.TestExpectedEqual;
 }
 
 test "resolve_expr intrinsic ABS returns INTEGER for integer argument" {
@@ -30,15 +41,8 @@ test "resolve_expr intrinsic ABS returns INTEGER for integer argument" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const result = try parseAndAnalyze(arena.allocator(), source);
-
-    var found = false;
-    for (result.sem.units[0].symbols) |sym| {
-        if (!std.ascii.eqlIgnoreCase(sym.name, "ABS")) continue;
-        found = true;
-        try testing.expect(sym.is_intrinsic);
-        try testing.expectEqual(ast.TypeKind.integer, sym.loweredKind());
-    }
-    try testing.expect(found);
+    const spec = try intrinsicResultTypeSpec(&result, "ABS");
+    try testing.expectEqual(ast.TypeKind.integer, spec.lowered_kind);
 }
 
 test "resolve_expr intrinsic ABS returns DOUBLE PRECISION for double argument" {
@@ -52,15 +56,8 @@ test "resolve_expr intrinsic ABS returns DOUBLE PRECISION for double argument" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const result = try parseAndAnalyze(arena.allocator(), source);
-
-    var found = false;
-    for (result.sem.units[0].symbols) |sym| {
-        if (!std.ascii.eqlIgnoreCase(sym.name, "ABS")) continue;
-        found = true;
-        try testing.expect(sym.is_intrinsic);
-        try testing.expectEqual(ast.TypeKind.double_precision, sym.loweredKind());
-    }
-    try testing.expect(found);
+    const spec = try intrinsicResultTypeSpec(&result, "ABS");
+    try testing.expectEqual(ast.TypeKind.double_precision, spec.lowered_kind);
 }
 
 test "resolve_expr intrinsic SQRT preserves double precision argument kind" {
@@ -74,15 +71,8 @@ test "resolve_expr intrinsic SQRT preserves double precision argument kind" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const result = try parseAndAnalyze(arena.allocator(), source);
-
-    var found = false;
-    for (result.sem.units[0].symbols) |sym| {
-        if (!std.ascii.eqlIgnoreCase(sym.name, "SQRT")) continue;
-        found = true;
-        try testing.expect(sym.is_intrinsic);
-        try testing.expectEqual(ast.TypeKind.double_precision, sym.loweredKind());
-    }
-    try testing.expect(found);
+    const spec = try intrinsicResultTypeSpec(&result, "SQRT");
+    try testing.expectEqual(ast.TypeKind.double_precision, spec.lowered_kind);
 }
 
 test "resolve_expr intrinsic MAX requires homogeneous argument type/kind" {
@@ -132,17 +122,9 @@ test "resolve_expr intrinsic MAX keeps INTEGER type for homogeneous INTEGER args
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const result = try parseAndAnalyze(arena.allocator(), source);
-
-    var found = false;
-    for (result.sem.units[0].symbols) |sym| {
-        if (!std.ascii.eqlIgnoreCase(sym.name, "MAX")) continue;
-        found = true;
-        try testing.expect(sym.is_intrinsic);
-        try testing.expectEqual(ast.TypeKind.integer, sym.loweredKind());
-        try testing.expectEqual(ast.TypeKind.integer, sym.type_spec.declared_kind);
-        try testing.expectEqual(ast.TypeKind.integer, sym.type_spec.lowered_kind);
-    }
-    try testing.expect(found);
+    const spec = try intrinsicResultTypeSpec(&result, "MAX");
+    try testing.expectEqual(ast.TypeKind.integer, spec.lowered_kind);
+    try testing.expectEqual(ast.TypeKind.integer, spec.declared_kind);
 }
 
 test "resolve_expr intrinsic LOG preserves double precision argument kind" {
@@ -156,15 +138,8 @@ test "resolve_expr intrinsic LOG preserves double precision argument kind" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const result = try parseAndAnalyze(arena.allocator(), source);
-
-    var found = false;
-    for (result.sem.units[0].symbols) |sym| {
-        if (!std.ascii.eqlIgnoreCase(sym.name, "LOG")) continue;
-        found = true;
-        try testing.expect(sym.is_intrinsic);
-        try testing.expectEqual(ast.TypeKind.double_precision, sym.loweredKind());
-    }
-    try testing.expect(found);
+    const spec = try intrinsicResultTypeSpec(&result, "LOG");
+    try testing.expectEqual(ast.TypeKind.double_precision, spec.lowered_kind);
 }
 
 test "resolve_expr generic MAX and MIN use per-call types after mixed intrinsic uses" {
@@ -182,8 +157,8 @@ test "resolve_expr generic MAX and MIN use per-call types after mixed intrinsic 
     defer arena.deinit();
     const result = try parseAndAnalyze(arena.allocator(), source);
 
-    try testing.expect(result.program.units.len == 1);
-    try testing.expect(result.program.units[0].stmts.len == 3);
+    try testing.expect(result.hir.units.len == 1);
+    try testing.expect(result.hir.units[0].syntax.stmts.len == 3);
 }
 
 test "resolve_expr generic MAX does not poison later integer subscripts" {
@@ -215,15 +190,8 @@ test "resolve_expr recognizes SIZE as INTEGER intrinsic in array section bounds"
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const result = try parseAndAnalyze(arena.allocator(), source);
-
-    var found = false;
-    for (result.sem.units[0].symbols) |sym| {
-        if (!std.ascii.eqlIgnoreCase(sym.name, "SIZE")) continue;
-        found = true;
-        try testing.expect(sym.is_intrinsic);
-        try testing.expectEqual(ast.TypeKind.integer, sym.loweredKind());
-    }
-    try testing.expect(found);
+    const spec = try intrinsicResultTypeSpec(&result, "SIZE");
+    try testing.expectEqual(ast.TypeKind.integer, spec.lowered_kind);
 }
 
 test "resolve_expr accepts generic SIGN with DOUBLE PRECISION and DBLE complex operand" {
@@ -246,28 +214,24 @@ test "resolve_expr disambiguates A(1:3) as array section without mutating AST va
     const testing = std.testing;
     const source =
         "      SUBROUTINE S\n" ++
-        "      INTEGER A(5),I\n" ++
-        "      I=A(1:3)\n" ++
+        "      INTEGER A(5),B(5)\n" ++
+        "      B(1:3)=A(1:3)\n" ++
         "      END\n";
 
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const result = try parseAndAnalyze(arena.allocator(), source);
 
-    try testing.expect(result.program.units.len == 1);
-    try testing.expect(result.program.units[0].stmts.len == 1);
-    try testing.expect(result.program.units[0].stmts[0].node == .assignment);
-    const value_expr = result.program.units[0].stmts[0].node.assignment.value;
+    try testing.expect(result.hir.units.len == 1);
+    const unit = &result.hir.units[0];
+    try testing.expect(unit.syntax.stmts.len == 1);
+    try testing.expect(unit.syntax.stmts[0].node == .assignment);
+    const value_expr = unit.syntax.stmts[0].node.assignment.value;
     try testing.expect(value_expr.* == .substring);
-
-    var found_ref = false;
-    for (result.sem.units[0].resolved_refs) |ref| {
-        if (ref.expr != value_expr) continue;
-        if (!std.ascii.eqlIgnoreCase(ref.name, "A")) continue;
-        found_ref = true;
-        try testing.expectEqual(symbols.ResolvedRefKind.subscript, ref.kind);
-    }
-    try testing.expect(found_ref);
+    const info = unit.exprInfo(value_expr) orelse return error.TestExpectedEqual;
+    try testing.expectEqual(symbols.ResolvedRefKind.subscript, info.resolution);
+    try testing.expectEqual(ast.TypeKind.integer, info.type_spec.lowered_kind);
+    try testing.expectEqual(@as(usize, 1), info.rank);
 }
 
 test "resolve_expr rejects scalar section-like syntax for non-character scalar" {

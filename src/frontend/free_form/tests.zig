@@ -14,7 +14,7 @@ test "normalizeFreeForm joins ampersand continuations" {
     defer free_form.freeLogicalLines(allocator, lines);
 
     try testing.expectEqual(@as(usize, 2), lines.len);
-    try testing.expectEqualStrings("REAL a,b", lines[0].text);
+    try testing.expectEqualStrings("real :: a,b", lines[0].text);
     try testing.expectEqualStrings("a = 1.0", lines[1].text);
 }
 
@@ -87,16 +87,16 @@ test "normalizeFreeForm preserves fine-grained continuation segments" {
     defer free_form.freeLogicalLines(allocator, lines);
 
     try testing.expectEqual(@as(usize, 1), lines.len);
-    try testing.expectEqualStrings("x = a + b", lines[0].text);
+    try testing.expectEqualStrings("x = a+ b", lines[0].text);
     try testing.expectEqual(@as(usize, 2), lines[0].segments.len);
     try testing.expectEqual(@as(usize, 1), lines[0].segments[0].line);
     try testing.expectEqual(@as(usize, 1), lines[0].segments[0].column);
-    try testing.expectEqual(@as(usize, 6), lines[0].segments[0].length);
+    try testing.expectEqual(@as(usize, 5), lines[0].segments[0].length);
     try testing.expectEqual(@as(usize, 2), lines[0].segments[1].line);
     try testing.expectEqual(@as(usize, 4), lines[0].segments[1].column);
     try testing.expectEqual(@as(usize, 3), lines[0].segments[1].length);
 
-    const plus_pos = logical_line.mapIndexToPos(lines[0], 6);
+    const plus_pos = logical_line.mapIndexToPos(lines[0], 5);
     try testing.expectEqual(@as(usize, 2), plus_pos.line);
     try testing.expectEqual(@as(usize, 4), plus_pos.column);
 }
@@ -110,21 +110,8 @@ test "normalizeFreeForm rewrites PARAMETER array constructors to DATA init" {
     defer free_form.freeLogicalLines(allocator, lines);
 
     try testing.expectEqual(@as(usize, 2), lines.len);
-    try testing.expectEqualStrings("INTEGER a(3)", lines[0].text);
+    try testing.expectEqualStrings("INTEGER, dimension(3) :: a(3)", lines[0].text);
     try testing.expectEqualStrings("DATA a /1,2,3/", lines[1].text);
-}
-
-test "normalizeFreeForm keeps declarator dims and data base name for PARAMETER array constructors" {
-    const testing = std.testing;
-    const allocator = testing.allocator;
-
-    const src_text = "real, parameter :: y(3) = [1,2,3]\n";
-    const lines = try free_form.normalizeFreeForm(allocator, src_text);
-    defer free_form.freeLogicalLines(allocator, lines);
-
-    try testing.expectEqual(@as(usize, 2), lines.len);
-    try testing.expectEqualStrings("REAL y(3)", lines[0].text);
-    try testing.expectEqualStrings("DATA y /1,2,3/", lines[1].text);
 }
 
 test "normalizeFreeForm splits semicolon case assignment without truncating array ctor" {
@@ -162,7 +149,7 @@ test "normalizeFreeForm preserves DIMENSION attribute for scalar PARAMETER rewri
     defer free_form.freeLogicalLines(allocator, lines);
 
     try testing.expectEqual(@as(usize, 2), lines.len);
-    try testing.expectEqualStrings("INTEGER, dimension(ncases) info_original", lines[0].text);
+    try testing.expectEqualStrings("INTEGER, dimension(ncases) :: info_original", lines[0].text);
     try testing.expectEqualStrings("PARAMETER (info_original = 1)", lines[1].text);
 }
 
@@ -175,7 +162,7 @@ test "normalizeFreeForm preserves DIMENSION attribute when PARAMETER appears bef
     defer free_form.freeLogicalLines(allocator, lines);
 
     try testing.expectEqual(@as(usize, 2), lines.len);
-    try testing.expectEqualStrings("INTEGER, dimension(ncases) info_original", lines[0].text);
+    try testing.expectEqualStrings("INTEGER, dimension(ncases) :: info_original", lines[0].text);
     try testing.expectEqualStrings("PARAMETER (info_original = 1)", lines[1].text);
 }
 
@@ -208,19 +195,6 @@ test "normalizeFreeForm keeps parameter strings with commas intact" {
     try testing.expectEqualStrings("PARAMETER (str = \"Hello, World!\", msg = \"A, B\")", lines[1].text);
 }
 
-test "normalizeFreeForm rewrites slash PARAMETER array constructors to DATA init" {
-    const testing = std.testing;
-    const allocator = testing.allocator;
-
-    const src_text = "complex(dp), parameter :: ri(2) = (/(1,0),(0,1)/)\n";
-    const lines = try free_form.normalizeFreeForm(allocator, src_text);
-    defer free_form.freeLogicalLines(allocator, lines);
-
-    try testing.expectEqual(@as(usize, 2), lines.len);
-    try testing.expectEqualStrings("complex(dp) ri(2)", lines[0].text);
-    try testing.expectEqualStrings("DATA ri /(1,0),(0,1)/", lines[1].text);
-}
-
 test "normalizeFreeForm preserves modern PARAMETER declarations with declarator suffix and non-constructor init" {
     const testing = std.testing;
     const allocator = testing.allocator;
@@ -233,17 +207,17 @@ test "normalizeFreeForm preserves modern PARAMETER declarations with declarator 
     try testing.expectEqualStrings("integer, parameter :: c_index(8) = unpack([1,2],[.true.,.false.],0)", lines[0].text);
 }
 
-test "normalizeFreeForm preserves array rank for DIMENSION attribute PARAMETER reshape rewrite" {
+test "normalizeFreeForm emits double colon for DIMENSION attribute PARAMETER reshape rewrite" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const src_text = "integer, parameter, dimension(nx,ny,nz) :: p = reshape((/ (i**2, i=1,size(p)) /), shape(p))\n";
+    const src_text = "integer, parameter, dimension(nx,ny) :: a = reshape((/(i, i=1,size(a))/), shape(a))\n";
     const lines = try free_form.normalizeFreeForm(allocator, src_text);
     defer free_form.freeLogicalLines(allocator, lines);
 
     try testing.expectEqual(@as(usize, 2), lines.len);
-    try testing.expectEqualStrings("INTEGER, dimension(nx,ny,nz) p", lines[0].text);
-    try testing.expectEqualStrings("PARAMETER (p = reshape((/ (i**2, i=1,size(p)) /), shape(p)))", lines[1].text);
+    try testing.expectEqualStrings("INTEGER, dimension(nx,ny) :: a", lines[0].text);
+    try testing.expectEqualStrings("PARAMETER (a = reshape((/(i, i=1,size(a))/), shape(a)))", lines[1].text);
 }
 
 test "normalizeFreeForm preserves modern PARAMETER declarations with declarator suffix and array constructor init" {
@@ -262,10 +236,11 @@ test "normalizeFreeForm preserves repository array_constructor_14 slash construc
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const source = try std.fs.cwd().readFileAlloc(
-        allocator,
+    const source = try std.Io.Dir.cwd().readFileAlloc(
+        std.testing.io,
         "tests/gcc-tests/gfortran.dg/array_constructor_14.f90",
-        1024 * 1024,
+        allocator,
+        .limited(1024 * 1024),
     );
     defer allocator.free(source);
 

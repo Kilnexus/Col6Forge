@@ -5,15 +5,57 @@ const catalog = @import("../../../common/error_catalog.zig");
 const context = @import("../context.zig");
 
 pub fn noteLoopStart(self: *context.Context, stmt: ast.Stmt, loop: ast.DoLoopStmt) !void {
+    const source = ast.SourceRef{
+        .line = stmt.source_line,
+        .column = stmt.source_column,
+        .text = stmt.source_text,
+    };
+    if (loop.concurrent and loop.concurrent_controls.len != 0) {
+        for (loop.concurrent_controls) |control| {
+            try self.active_do_controls.append(.{
+                .name = control.var_name,
+                .end_label = loop.end_label,
+                .concurrent = true,
+                .source = source,
+            });
+        }
+        return;
+    }
     try self.active_do_controls.append(.{
         .name = loop.var_name,
         .end_label = loop.end_label,
-        .source = .{
-            .line = stmt.source_line,
-            .column = stmt.source_column,
-            .text = stmt.source_text,
-        },
+        .concurrent = loop.concurrent,
+        .source = source,
     });
+}
+
+pub fn validateConcurrentHeader(self: *context.Context, loop: ast.DoLoopStmt) !void {
+    if (!loop.concurrent) return;
+    var invalid = false;
+    for (loop.locality_specs, 0..) |spec, spec_idx| {
+        for (spec.names, 0..) |name, name_idx| {
+            if (isConcurrentIndex(loop, name)) {
+                const message = try std.fmt.allocPrint(self.arena, "Index variable '{s}' at (1) cannot be specified in a locality-spec", .{name});
+                emitLocalityDiagnostic(self, spec.source, message);
+                invalid = true;
+                continue;
+            }
+            if (localityNameSeenBefore(loop.locality_specs, spec_idx, name_idx, name)) {
+                const message = try std.fmt.allocPrint(self.arena, "Variable '{s}' at (1) has already been specified in a locality-spec", .{name});
+                emitLocalityDiagnostic(self, spec.source, message);
+                invalid = true;
+            }
+        }
+    }
+    if (invalid) return error.AssignmentTypeMismatch;
+}
+
+pub fn requiresPureProcedureReference(self: *const context.Context) bool {
+    if (self.unit.pure) return true;
+    for (self.active_do_controls.items) |control| {
+        if (control.concurrent) return true;
+    }
+    return false;
 }
 
 pub fn closeLoopRangesEndingAt(self: *context.Context, stmt: ast.Stmt) void {
@@ -107,4 +149,40 @@ fn stmtSource(self: *context.Context) ast.SourceRef {
         .column = stmt.source_column,
         .text = stmt.source_text,
     };
+}
+
+fn isConcurrentIndex(loop: ast.DoLoopStmt, name: []const u8) bool {
+    if (loop.concurrent_controls.len == 0) return std.ascii.eqlIgnoreCase(loop.var_name, name);
+    for (loop.concurrent_controls) |control| {
+        if (std.ascii.eqlIgnoreCase(control.var_name, name)) return true;
+    }
+    return false;
+}
+
+fn localityNameSeenBefore(
+    specs: []const ast.DoLoopStmt.LocalitySpec,
+    spec_idx: usize,
+    name_idx: usize,
+    name: []const u8,
+) bool {
+    for (specs[0..spec_idx]) |spec| {
+        for (spec.names) |previous| {
+            if (std.ascii.eqlIgnoreCase(previous, name)) return true;
+        }
+    }
+    for (specs[spec_idx].names[0..name_idx]) |previous| {
+        if (std.ascii.eqlIgnoreCase(previous, name)) return true;
+    }
+    return false;
+}
+
+fn emitLocalityDiagnostic(self: *context.Context, source_hint: ast.SourceRef, message: []const u8) void {
+    const source = if (source_hint.line != 0) source_hint else stmtSource(self);
+    self.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.assignment_type_mismatch.code,
+        message,
+        source.text,
+    );
 }

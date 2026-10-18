@@ -281,4 +281,3 @@ test "parseDecl handles DOUBLE COMPLEX declaration" {
         else => return error.UnexpectedToken,
     }
 }
-

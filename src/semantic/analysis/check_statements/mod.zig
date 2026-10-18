@@ -14,13 +14,16 @@ const allocate_checks = @import("allocate/mod.zig");
 const procedure_calls = @import("procedure_calls.zig");
 const expr_semantics = @import("expr_semantics.zig");
 const abstract_expr_use = @import("abstract_expr_use.zig");
+const assignment_diagnostics = @import("assignment_diagnostics.zig");
 const static_shapes = @import("static_shapes.zig");
 const statement_functions = @import("statement_functions.zig");
 const data_stmt_checks = @import("data_stmt.zig");
+const derived_io = @import("derived_io.zig");
 const stmt_diagnostics = @import("diagnostics.zig");
 const do_iterators = @import("do_iterators.zig");
+const entry_constraints = @import("entry_constraints.zig");
+const procedure_constraints = @import("procedure_constraints.zig");
 const assumed_size = @import("../assumed_size.zig");
-const procedure_context = @import("../procedure_context.zig");
 const decl_scan = @import("../decl_scan.zig");
 
 pub const CheckError = anyerror;
@@ -50,7 +53,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try do_iterators.rejectActiveControlDefinition(self, assign.target);
             try statement_functions.validateAssignment(self, assign);
             try statement_functions.validateCalls(self, assign.value);
-            try rejectNonPointerFunctionResultAssignment(self, assign.target);
+            try procedure_constraints.rejectNonPointerFunctionResultAssignment(self, assign.target);
             if (assignmentTargetHasNoImplicitType(self, assign.target)) return error.UnexpectedTypeDecl;
             if (assumed_size.exprNeedsExplicitLastUpperBound(self, assign.target)) {
                 return assumed_size.emitExprDiagnostic(self, assign.target, "upper bound in the last dimension");
@@ -87,24 +90,27 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                 self.setCurrentSource(self.sourceForExpr(assign.target));
                 return error.AssignmentTypeMismatch;
             }
-            if (pureProcedureAssignsImpureVariable(self, assign.target)) {
-                return emitPureVariableDefinitionDiagnostic(self, assign.target);
+            if (procedure_constraints.pureProcedureAssignsImpureVariable(self, assign.target)) {
+                return procedure_constraints.emitPureVariableDefinitionDiagnostic(self, assign.target);
             }
             try rejectCharacterLiteralAssignmentConversion(self, assign.value, target_spec, value_spec);
             try rejectMixedCharacterArrayConstructorLengths(self, assign.value, target_spec);
             const defined_assignment_compatible = expr_semantics.isDefinedAssignmentCompatible(self, assign.target, assign.value, .{
                 .dummyArgTypeCompatible = dummyArgTypeCompatible,
             });
-            if (self.unit.pure and defined_assignment_compatible and pureProcedureUsesImpureDefinedAssignment(self)) {
+            if (self.unit.pure and defined_assignment_compatible and procedure_constraints.pureProcedureUsesImpureDefinedAssignment(self)) {
                 return emitExprConstraint(self, assign.target, "is not PURE");
             }
-            if (pureProcedureReadsImpurePointerComponentValue(self, assign.value, value_spec)) {
+            if (procedure_constraints.pureProcedureReadsImpurePointerComponentValue(self, assign.value, value_spec)) {
                 return emitExprConstraint(self, assign.value, "pure subprogram");
             }
             try rejectInvalidPolymorphicIntrinsicAssignment(self, assign.target, target_spec, defined_assignment_compatible);
             if ((!intrinsicAssignmentTypeCompatible(self, target_ty, value_ty, target_spec, value_spec)) and
                 !defined_assignment_compatible)
             {
+                if (assignment_diagnostics.emitTypeBoundResultConversion(self, assign.value)) {
+                    return error.AssignmentTypeMismatch;
+                }
                 self.setCurrentSource(self.sourceForExpr(assign.value) orelse self.sourceForExpr(assign.target));
                 return error.AssignmentTypeMismatch;
             }
@@ -125,19 +131,23 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                 );
                 return error.AssignmentTypeMismatch;
             }
-            _ = try expr_semantics.checkExprType(self, assign.target, .{
-                .dummyArgTypeCompatible = dummyArgTypeCompatible,
-            });
             const procedure_pointer_target = procedure_calls.procedurePointerExprSig(self, assign.target) != null;
-            if (procedure_pointer_target and assign.value.* == .call_or_subscript) {
-                for (assign.value.call_or_subscript.args) |arg| {
-                    _ = expr_semantics.checkExprType(self, arg, .{
-                        .dummyArgTypeCompatible = dummyArgTypeCompatible,
-                    }) catch |err| {
-                        if (!self.usesExplicitDiagnosticBag()) return err;
-                        self.recordSemanticError(err);
-                        continue;
-                    };
+            if (!procedure_pointer_target) {
+                _ = try expr_semantics.checkExprType(self, assign.target, .{
+                    .dummyArgTypeCompatible = dummyArgTypeCompatible,
+                });
+            }
+            if (procedure_pointer_target) {
+                if (assign.value.* == .call_or_subscript) {
+                    for (assign.value.call_or_subscript.args) |arg| {
+                        _ = expr_semantics.checkExprType(self, arg, .{
+                            .dummyArgTypeCompatible = dummyArgTypeCompatible,
+                        }) catch |err| {
+                            if (!self.usesExplicitDiagnosticBag()) return err;
+                            self.recordSemanticError(err);
+                            continue;
+                        };
+                    }
                 }
             } else {
                 _ = try expr_semantics.checkExprType(self, assign.value, .{
@@ -157,6 +167,9 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                 );
                 return error.AssignmentTypeMismatch;
             }
+            if (expr_semantics.protectedDefinitionProhibited(self, assign.target, true)) {
+                return emitExprConstraint(self, assign.target, "is PROTECTED");
+            }
             if (expr_semantics.exprRootIsIntentInNonpointerDummy(self, assign.target)) {
                 const source = self.sourceForExpr(assign.target) orelse ast.SourceRef{};
                 self.setDiagnostic(
@@ -168,8 +181,8 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                 );
                 return error.AssignmentTypeMismatch;
             }
-            if (pureProcedureAssignsImpureVariable(self, assign.target)) {
-                return emitPureVariableDefinitionDiagnostic(self, assign.target);
+            if (procedure_constraints.pureProcedureAssignsImpureVariable(self, assign.target)) {
+                return procedure_constraints.emitPureVariableDefinitionDiagnostic(self, assign.target);
             }
             if (!expr_semantics.isPointerTarget(self, assign.target)) {
                 const source = self.sourceForExpr(assign.target) orelse ast.SourceRef{};
@@ -195,7 +208,12 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                 );
                 return error.AssignmentTypeMismatch;
             }
-            if (pureProcedureUsesImpurePointerTarget(self, assign.value)) {
+            if (expr_semantics.exprIsUseAssociatedProtected(self, assign.value) and
+                !expr_semantics.isPointerValuedExpr(self, assign.value))
+            {
+                return emitExprConstraint(self, assign.value, "target has PROTECTED attribute");
+            }
+            if (procedure_constraints.pureProcedureUsesImpurePointerTarget(self, assign.value)) {
                 return emitExprConstraint(self, assign.value, "Bad target");
             }
             try rejectCharacterPointerLengthMismatch(self, assign.target, assign.value);
@@ -253,7 +271,17 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             if (sym.loweredKind() != .integer or sym.dims.len != 0) return error.AssignmentTypeMismatch;
         },
         .use_stmt => |use_stmt| {
-            if (procedure_calls.currentUnitConflictsWithPreludeProcedure(self, self.unit.name)) {
+            if (use_stmt.syntax_error_message) |message| {
+                self.setDiagnostic(
+                    if (use_stmt.source.line == 0) 1 else use_stmt.source.line,
+                    if (use_stmt.source.column == 0) 1 else use_stmt.source.column,
+                    catalog.parser.unexpected_token.code,
+                    message,
+                    use_stmt.source.text,
+                );
+                return error.UnexpectedToken;
+            }
+            if (std.ascii.eqlIgnoreCase(use_stmt.module_name, self.unit.name) or procedure_calls.currentUnitConflictsWithPreludeProcedure(self, self.unit.name)) {
                 self.setDiagnostic(
                     if (use_stmt.source.line == 0) 1 else use_stmt.source.line,
                     if (use_stmt.source.column == 0) 1 else use_stmt.source.column,
@@ -289,21 +317,22 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                     });
                 }
                 const binding = resolve_symbols.lookupDerivedBinding(self, derived_name, call.name) orelse return error.InvalidArgumentCount;
+                if (!resolve_symbols.bindingAccessibleFromCurrentUnit(self, binding)) {
+                    return procedure_calls.emitNamedProcedureDiagnostic(self, call.name, error.InvalidArgumentCount, "type-bound procedure is PRIVATE");
+                }
                 return procedure_calls.checkTypeBoundProcedureComponent(self, base, binding, procedure_calls.collectCallExprArgsScratch(self, call.args), true, .{
                     .dummyArgTypeCompatible = dummyArgTypeCompatible,
                 });
             }
-            if (!procedure_interfaces.callHasDerivedActuals(self, call.args) and
-                procedure_calls.hasAmbiguousVisibleGenericInterface(self, call.name) and
-                procedure_interfaces.matchedVisibleGenericSigForCallArgs(self, call.name, call.args) == null)
-            {
-                return procedure_calls.emitAmbiguousVisibleGenericDiagnostic(self, call.name, error.DuplicateDeclaration);
-            }
-            if (std.ascii.eqlIgnoreCase(call.name, self.unit.name) and procedure_calls.currentUnitConflictsWithPreludeProcedure(self, call.name)) {
-                procedure_calls.emitAmbiguousReferenceDiagnostic(self, call.name);
-                return error.DuplicateDeclaration;
-            }
-            if (shouldRejectNonRecursiveCurrentProcedureCall(self, call.name)) {
+            const matched_generic_sig = procedure_interfaces.matchedVisibleGenericSigForCallArgs(self, call.name, call.args);
+            try procedure_calls.checkCallReference(
+                self,
+                call.name,
+                procedure_interfaces.callHasDerivedActuals(self, call.args),
+                matched_generic_sig,
+            );
+            try procedure_calls.rejectImpureIntrinsicCall(self, call.name);
+            if (procedure_constraints.shouldRejectNonRecursiveCurrentProcedureCall(self, call.name)) {
                 self.setDiagnostic(
                     if (call.source.line == 0) 1 else call.source.line,
                     if (call.source.column == 0) 1 else call.source.column,
@@ -322,6 +351,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try procedure_calls.checkKnownProcedureCallArity(
                 self,
                 call.name,
+                matched_generic_sig,
                 procedure_calls.countCallExprArgs(call.args),
                 procedure_calls.countCallAltReturnArgs(call.args),
                 true,
@@ -346,13 +376,18 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try leaf_helpers.checkFormatSpec(self, write.format);
             if (write.rec) |rec| try expr_semantics.checkExpr(self, rec, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             for (write.args) |arg| {
+                if (arg.* == .literal and arg.literal.kind == .string and literal_utils.parseBozDigits(arg.literal.text) != null) {
+                    return emitExprConstraint(self, arg, "BOZ literal constant cannot appear in an output IO list");
+                }
                 try expr_semantics.checkExpr(self, arg, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
-                try rejectProcedurePointerComponentIo(self, arg);
-                try rejectAllocatableComponentIo(self, arg);
-                try rejectPolymorphicDataTransferIo(self, arg);
+                try derived_io.rejectProcedurePointerComponent(self, arg);
+                try derived_io.rejectAllocatableComponent(self, arg);
+                try derived_io.rejectPolymorphic(self, arg);
+                try derived_io.rejectInaccessiblePrivateComponent(self, arg);
             }
             if (write.iostat) |io| try expr_semantics.checkExpr(self, io, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
-            for (write.controls) |ctrl| try expr_semantics.checkExpr(self, ctrl.value, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            for (write.controls) |ctrl| if (ctrl.name == null or !std.ascii.eqlIgnoreCase(ctrl.name.?, "NML"))
+                try expr_semantics.checkExpr(self, ctrl.value, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             try leaf_helpers.rejectNamedIoControl(self, write.controls, "END", "END tag is not allowed in output statement");
             try leaf_helpers.checkAdvanceControls(self, write.controls);
             try leaf_helpers.checkDataTransferAsyncControls(self, write.controls);
@@ -367,15 +402,19 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             for (read.args) |arg| {
                 try do_iterators.rejectActiveControlDefinition(self, arg);
                 try expr_semantics.checkExpr(self, arg, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
-                try rejectProcedurePointerComponentIo(self, arg);
-                try rejectAllocatableComponentIo(self, arg);
-                try rejectPolymorphicDataTransferIo(self, arg);
+                try derived_io.rejectProcedurePointerComponent(self, arg);
+                try derived_io.rejectAllocatableComponent(self, arg);
+                try derived_io.rejectPolymorphic(self, arg);
+                try derived_io.rejectInaccessiblePrivateComponent(self, arg);
             }
             if (read.iostat) |io| {
                 try do_iterators.rejectActiveControlDefinition(self, io);
                 try expr_semantics.checkExpr(self, io, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             }
-            for (read.controls) |ctrl| try expr_semantics.checkExpr(self, ctrl.value, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            for (read.controls) |ctrl| if (ctrl.name == null or !std.ascii.eqlIgnoreCase(ctrl.name.?, "NML")) {
+                if (ctrl.name) |name| if (leaf_helpers.textInSet(name, &.{ "IOSTAT", "SIZE" })) try do_iterators.rejectActiveControlDefinition(self, ctrl.value);
+                try expr_semantics.checkExpr(self, ctrl.value, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            };
             try leaf_helpers.checkAdvanceControls(self, read.controls);
             try leaf_helpers.checkDataTransferAsyncControls(self, read.controls);
             try leaf_helpers.checkNamedDefaultCharacterControls(self, read.controls, &.{ "BLANK", "DELIM", "PAD", "ROUND", "SIGN" });
@@ -399,8 +438,11 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try leaf_helpers.checkNamedDefaultCharacterControls(self, open_stmt.controls, &.{ "DECIMAL", "ENCODING", "ROUND", "SIGN" });
         },
         .inquire => |inq| {
-            for (inq.controls) |ctrl| try expr_semantics.checkExpr(self, ctrl.value, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
-            try leaf_helpers.checkInquireFileUnitControls(self, inq.controls);
+            for (inq.controls) |ctrl| {
+                if (ctrl.name) |name| if (leaf_helpers.textInSet(name, &.{ "IOLENGTH", "IOSTAT", "EXIST", "OPENED", "NUMBER", "NAMED", "NAME", "ACCESS", "SEQUENTIAL", "DIRECT", "FORM", "FORMATTED", "UNFORMATTED", "RECL", "NEXTREC", "BLANK", "POSITION", "ACTION", "READ", "WRITE", "READWRITE", "DELIM", "PAD", "ASYNCHRONOUS", "DECIMAL", "ENCODING", "SIGN", "STREAM", "ROUND", "SIZE" })) try do_iterators.rejectActiveControlDefinition(self, ctrl.value);
+                try expr_semantics.checkExpr(self, ctrl.value, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            }
+            try leaf_helpers.checkInquireControls(self, inq.controls);
         },
         .close => |cls| {
             for (cls.controls) |ctrl| {
@@ -453,16 +495,40 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
         .pause => {},
         .stop => {},
         .do_loop => |loop| {
+            try do_iterators.validateConcurrentHeader(self, loop);
             try do_iterators.rejectActiveControlNameDefinition(self, loop.var_name);
             const loop_idx = resolve_symbols.findSymbolIndex(self, loop.var_name) orelse return error.UnknownSymbol;
             const loop_sym = self.symbols.items[loop_idx];
+            var loop_target = ast.Expr{ .identifier = loop.var_name };
+            if (!expr_semantics.isAssignmentTarget(self, &loop_target)) return error.AssignmentTypeMismatch;
+            if (expr_semantics.exprRootIsIntentInNonpointerDummy(self, &loop_target)) {
+                return emitCurrentStmtConstraint(self, "INTENT(IN) dummy cannot be used as a DO variable");
+            }
+            if (procedure_constraints.pureProcedureAssignsImpureVariable(self, &loop_target)) {
+                return procedure_constraints.emitPureVariableDefinitionDiagnostic(self, &loop_target);
+            }
             const loop_kind = loop_sym.loweredKind();
             const allow_legacy_numeric_do = self.dialect == .f77_legacy and loop_sym.dims.len == 0 and isLegacyDialectDoControlKind(loop_kind);
             if ((loop_kind != .integer or loop_sym.dims.len != 0) and !allow_legacy_numeric_do) {
                 return emitCurrentStmtConstraint(self, "DO variable must be a scalar INTEGER");
             }
-            try expr_semantics.checkExpr(self, loop.start, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
-            try expr_semantics.checkExpr(self, loop.end, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            const start_ty = try expr_semantics.checkExprType(self, loop.start, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            const end_ty = try expr_semantics.checkExprType(self, loop.end, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            if (self.dialect == .f77_legacy) {
+                if (!isLegacyDialectDoControlKind(start_ty)) {
+                    return emitExprConstraint(self, loop.start, "DO start must be numeric under -std=f77");
+                }
+                if (!isLegacyDialectDoControlKind(end_ty)) {
+                    return emitExprConstraint(self, loop.end, "DO end must be numeric under -std=f77");
+                }
+            } else {
+                if (start_ty != .integer) {
+                    return emitExprConstraint(self, loop.start, "DO start must be INTEGER");
+                }
+                if (end_ty != .integer) {
+                    return emitExprConstraint(self, loop.end, "DO end must be INTEGER");
+                }
+            }
             if (loop.step) |step| {
                 const step_ty = try expr_semantics.checkExprType(self, step, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
                 if (self.dialect == .f77_legacy) {
@@ -538,17 +604,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             if (ret.value) |value| try expr_semantics.checkExpr(self, value, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
         },
         .cont => {},
-        .entry => |entry| {
-            if (self.unit.kind != .function and self.unit.kind != .subroutine) {
-                return error.InvalidEntryStatement;
-            }
-            var seen = std.StringHashMap(void).init(self.arena);
-            for (entry.args) |arg_name| {
-                const key = try leaf_helpers.lowerDup(self.arena, arg_name);
-                if (seen.contains(key)) return error.InvalidEntryStatement;
-                try seen.put(key, {});
-            }
-        },
+        .entry => |entry| try entry_constraints.validate(self, entry),
     }
 }
 
@@ -585,108 +641,6 @@ fn rejectElementalCallRankMismatch(
     }
 }
 
-fn rejectNonPointerFunctionResultAssignment(self: *context.Context, target: *ast.Expr) CheckError!void {
-    if (target.* != .call_or_subscript) return;
-    const call = target.call_or_subscript;
-    for (call.args) |arg| {
-        if (arg.* != .identifier) break;
-    } else return;
-    const idx = resolve_symbols.findSymbolIndex(self, call.name) orelse return;
-    const sym = self.symbols.items[idx];
-    if (sym.dims.len != 0 or sym.is_pointer) return;
-    return emitExprConstraint(self, target, "must have the pointer attribute");
-}
-
-fn shouldRejectNonRecursiveCurrentProcedureCall(self: *context.Context, name: []const u8) bool {
-    return procedure_context.shouldRejectNonRecursiveCurrentProcedureReference(self, name);
-}
-
-fn pureProcedureAssignsImpureVariable(self: *context.Context, target: *ast.Expr) bool {
-    return pureProcedureUsesImpureStorage(self, target);
-}
-
-fn pureProcedureUsesImpurePointerTarget(self: *context.Context, target: *ast.Expr) bool {
-    return pureProcedureUsesImpureStorage(self, target);
-}
-
-fn pureProcedureUsesImpureStorage(self: *context.Context, target: *ast.Expr) bool {
-    if (!self.unit.pure) return false;
-    const name = switch (target.*) {
-        .identifier => |ident| ident,
-        .call_or_subscript => |call| call.name,
-        .substring => |sub| sub.name,
-        .component => return pureProcedureUsesImpureStorage(self, target.component.base),
-        else => return false,
-    };
-    const idx = resolve_symbols.findSymbolIndex(self, name) orelse return false;
-    const sym = self.symbols.items[idx];
-    if (sym.storage == .common or sym.is_host_associated) return true;
-    if (self.unit.kind == .function and sym.storage == .dummy) return true;
-    return dummyHasIntentIn(self, name);
-}
-
-fn pureProcedureReadsImpurePointerComponentValue(self: *context.Context, value: *ast.Expr, value_spec: symbols.TypeSpec) bool {
-    if (!self.unit.pure) return false;
-    if (value_spec.lowered_kind != .derived) return false;
-    const derived_name = value_spec.derived_type_name orelse return false;
-    if (!derivedTypeHasPointerComponent(self, derived_name)) return false;
-    return pureProcedureUsesImpurePointerTarget(self, value);
-}
-
-fn derivedTypeHasPointerComponent(self: *context.Context, type_name: []const u8) bool {
-    const derived = resolve_symbols.lookupDerivedType(self, type_name) orelse return false;
-    for (derived.components) |component| {
-        if (component.pointer) return true;
-    }
-    return false;
-}
-
-fn pureProcedureUsesImpureDefinedAssignment(self: *context.Context) bool {
-    const sig = resolve_symbols.lookupKnownProcedureSig(self, "assignment(=)") orelse return false;
-    return !sig.pure;
-}
-
-fn emitPureVariableDefinitionDiagnostic(self: *context.Context, target: *ast.Expr) CheckError {
-    const source = self.sourceForExpr(target) orelse blk: {
-        const stmt = self.current_stmt orelse break :blk ast.SourceRef{};
-        break :blk ast.SourceRef{
-            .line = stmt.source_line,
-            .column = stmt.source_column,
-            .text = stmt.source_text,
-        };
-    };
-    self.setDiagnostic(
-        if (source.line == 0) 1 else source.line,
-        if (source.column == 0) 1 else source.column,
-        catalog.semantic.assignment_type_mismatch.code,
-        "cannot be used in a variable definition context",
-        source.text,
-    );
-    return error.AssignmentTypeMismatch;
-}
-
-fn dummyHasIntentIn(self: *context.Context, name: []const u8) bool {
-    for (self.unit.decls) |decl| {
-        switch (decl) {
-            .type_decl => |type_decl| {
-                const intent = type_decl.intent orelse continue;
-                if (intent != .in) continue;
-                for (type_decl.items) |item| {
-                    if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
-                }
-            },
-            .intent => |intent_decl| {
-                if (intent_decl.kind != .in) continue;
-                for (intent_decl.names) |intent_name| {
-                    if (std.ascii.eqlIgnoreCase(intent_name, name)) return true;
-                }
-            },
-            else => {},
-        }
-    }
-    return false;
-}
-
 fn rejectStaticShapeMismatch(
     self: *context.Context,
     target: *ast.Expr,
@@ -716,7 +670,7 @@ fn pointerAssignmentTargetIsAbstractInterfaceName(self: *context.Context, expr: 
     return procedure_interfaces.abstractInterfaceNameBlocksVariableUse(self, name);
 }
 
-fn dummyArgTypeCompatible(
+pub fn dummyArgTypeCompatible(
     self: *context.Context,
     expected: symbols.TypeSpec,
     actual: symbols.TypeSpec,
@@ -889,17 +843,6 @@ fn isLegacyDialectDoControlKind(kind: ast.TypeKind) bool {
     };
 }
 
-fn rejectProcedurePointerComponentIo(self: *context.Context, expr_node: *ast.Expr) CheckError!void {
-    const spec = resolve_expr.exprTypeSpec(self, expr_node) catch return;
-    if (spec.lowered_kind != .derived) return;
-    const derived_name = spec.derived_type_name orelse return;
-    const derived = resolve_symbols.lookupDerivedType(self, derived_name) orelse return;
-    for (derived.components) |component| {
-        if (!component.procedure or !component.pointer) continue;
-        return emitExprConstraint(self, expr_node, "cannot have procedure pointer components");
-    }
-}
-
 fn rejectCharacterPointerLengthMismatch(self: *context.Context, target: *ast.Expr, value: *ast.Expr) CheckError!void {
     const target_spec = resolve_expr.exprTypeSpec(self, target) catch return;
     if (target_spec.lowered_kind != .character or target_spec.char_len_kind == .deferred) return;
@@ -956,21 +899,4 @@ fn pointerMoldTypeCompatible(self: *context.Context, target: symbols.TypeSpec, m
     if (!dummyArgTypeCompatible(self, target, mold)) return false;
     if (target.kind_value != null and mold.kind_value != null and target.kind_value.? != mold.kind_value.?) return false;
     return true;
-}
-
-fn rejectAllocatableComponentIo(self: *context.Context, expr_node: *ast.Expr) CheckError!void {
-    const spec = resolve_expr.exprTypeSpec(self, expr_node) catch return;
-    if (spec.lowered_kind != .derived) return;
-    const derived_name = spec.derived_type_name orelse return;
-    const derived = resolve_symbols.lookupDerivedType(self, derived_name) orelse return;
-    for (derived.components) |component| {
-        if (!component.allocatable) continue;
-        return emitExprConstraint(self, expr_node, "cannot have ALLOCATABLE components");
-    }
-}
-
-fn rejectPolymorphicDataTransferIo(self: *context.Context, expr_node: *ast.Expr) CheckError!void {
-    const spec = resolve_expr.exprTypeSpec(self, expr_node) catch return;
-    if (spec.lowered_kind != .derived or !spec.polymorphic) return;
-    return emitExprConstraint(self, expr_node, "Data transfer element at .1. cannot be polymorphic");
 }

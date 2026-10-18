@@ -143,10 +143,14 @@ pub const AssignLabelStmt = struct {
 };
 
 pub const UseStmt = struct {
+    pub const ModuleNature = enum { unspecified, intrinsic, non_intrinsic };
+
     module_name: []const u8,
+    module_nature: ModuleNature = .unspecified,
     has_only: bool = false,
     only_items: []const UseOnlyItem,
     source: SourceRef = .{},
+    syntax_error_message: ?[]const u8 = null,
 };
 
 pub const UseOnlyItem = struct {
@@ -365,11 +369,37 @@ pub const AssignedGotoStmt = struct {
 };
 
 pub const DoLoopStmt = struct {
+    pub const ConcurrentControl = struct {
+        var_name: []const u8,
+        start: *Expr,
+        end: *Expr,
+        step: ?*Expr,
+    };
+
+    pub const LocalityKind = enum {
+        default_none,
+        local,
+        local_init,
+        shared,
+        reduce,
+    };
+
+    pub const LocalitySpec = struct {
+        kind: LocalityKind,
+        names: []const []const u8 = &.{},
+        reduction_operator: ?[]const u8 = null,
+        source: SourceRef = .{},
+    };
+
     end_label: []const u8,
     var_name: []const u8,
     start: *Expr,
     end: *Expr,
     step: ?*Expr,
+    concurrent: bool = false,
+    concurrent_controls: []ConcurrentControl = &.{},
+    concurrent_mask: ?*Expr = null,
+    locality_specs: []LocalitySpec = &.{},
 };
 
 pub const DoWhileStmt = struct {

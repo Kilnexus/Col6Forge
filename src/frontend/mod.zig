@@ -18,4 +18,3 @@ pub const normalizeSourceForm = source_form.normalize;
 pub const freeSourceFormLines = source_form.freeLogicalLines;
 pub const lexLogicalLine = lexer.lexLogicalLine;
 pub const parseProgram = parser.parseProgram;
-

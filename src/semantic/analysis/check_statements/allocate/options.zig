@@ -128,6 +128,7 @@ pub fn checkAllocationOptions(
                 if (has_type_spec) return duplicateTag(self, option, "conflicts with the typespec");
                 if (saw_source) return duplicateTag(self, option, "Redundant SOURCE");
                 saw_source = true;
+                try rejectNullSourceOrMold(self, option);
                 try checkAllocateOptionTypeCompatibility(self, items, option, deps);
             },
             .mold => {
@@ -135,6 +136,7 @@ pub fn checkAllocationOptions(
                 if (has_type_spec) return duplicateTag(self, option, "conflicts with the typespec");
                 if (saw_mold) return duplicateTag(self, option, "Redundant MOLD");
                 saw_mold = true;
+                try rejectNullSourceOrMold(self, option);
                 try checkAllocateOptionTypeCompatibility(self, items, option, deps);
             },
         }
@@ -153,6 +155,19 @@ pub fn checkAllocationOptions(
             return error.DuplicateDeclaration;
         }
     }
+}
+
+fn rejectNullSourceOrMold(self: *context.Context, option: ast.AllocationOption) CheckError!void {
+    if (option.value.* != .call_or_subscript or
+        !std.ascii.eqlIgnoreCase(option.value.call_or_subscript.name, "null")) return;
+    self.setDiagnostic(
+        if (option.source.line == 0) 1 else option.source.line,
+        if (option.source.column == 0) 1 else option.source.column,
+        catalog.semantic.invalid_argument_count.code,
+        "NULL cannot be used as source-expr in ALLOCATE",
+        option.source.text,
+    );
+    return error.InvalidArgumentCount;
 }
 
 pub fn checkDeallocateOptions(

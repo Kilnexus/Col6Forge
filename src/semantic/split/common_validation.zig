@@ -25,19 +25,13 @@ const CommonLocalBlock = struct {
     source: ast.DeclSource,
 };
 
-pub fn validateCommonBlocks(arena: std.mem.Allocator, program: ast.Program, sem_units: []const SemanticUnit) !void {
-    var diag_bag = diagnostic.Bag.init(arena);
-    defer diag_bag.deinit();
-    return validateCommonBlocksWithDiagnostics(arena, program, sem_units, &diag_bag);
-}
-
 pub fn validateCommonBlocksWithDiagnostics(
     arena: std.mem.Allocator,
     program: ast.Program,
     sem_units: []const SemanticUnit,
+    allow_mismatch: bool,
     diag_bag: *diagnostic.Bag,
 ) !void {
-    diag_bag.clear();
     var global = std.StringHashMap(CommonBlockSig).init(arena);
     for (program.units, 0..) |unit, unit_idx| {
         if (unit_idx >= sem_units.len) break;
@@ -57,6 +51,14 @@ pub fn validateCommonBlocksWithDiagnostics(
             for (decl.common.blocks) |block| {
                 const key = try normalizedCommonKey(arena, block.name);
                 if (!decl_sources.contains(key)) try decl_sources.put(key, decl_source);
+            }
+        }
+
+        if (common_blocks.len != 0) {
+            const equivalence_groups = try storage_model.buildUnitEquivalenceGroups(arena, unit, sem_unit);
+            if (storage_model.firstCommonEquivalenceOrderingMismatch(common_blocks, equivalence_groups)) |key| {
+                setCommonEquivalenceOrderingDiagnostic(diag_bag, decl_sources.get(key) orelse ast.DeclSource{});
+                return error.InvalidEquivalence;
             }
         }
 
@@ -104,7 +106,7 @@ pub fn validateCommonBlocksWithDiagnostics(
                 continue;
             }
             if (global.getPtr(key)) |prev| {
-                if (!commonSigsCompatible(prev.items, items)) {
+                if (!allow_mismatch and !commonSigsCompatible(prev.items, items)) {
                     setCommonMismatchDiagnostic(diag_bag, block.source, prev.source);
                     return error.CommonBlockMismatch;
                 }
@@ -202,4 +204,14 @@ pub fn setCommonMismatchDiagnostic(
         return;
     }
     diag_bag.set(line, col, catalog.semantic.common_block_mismatch.code, catalog.semantic.common_block_mismatch.message, source.text);
+}
+
+fn setCommonEquivalenceOrderingDiagnostic(diag_bag: *diagnostic.Bag, source: ast.DeclSource) void {
+    diag_bag.set(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.invalid_equivalence.code,
+        "EQUIVALENCE does not match ordering of COMMON block",
+        source.text,
+    );
 }

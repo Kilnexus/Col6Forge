@@ -4,6 +4,8 @@ const ir = @import("../../../../ir.zig");
 const llvm_types = @import("../../../types.zig");
 const common = @import("../../common.zig");
 const context = @import("../../context/mod.zig");
+const const_eval = @import("../../context/support/const_eval.zig");
+const declarator_initializers = @import("../../context/support/declarator_initializers.zig");
 const utils = @import("../../utils.zig");
 const procedure_pass = @import("../../../../../common/procedure_pass.zig");
 
@@ -13,9 +15,11 @@ const casting = @import("../casting.zig");
 const complex = @import("../complex.zig");
 const intrinsics = @import("../intrinsics/mod.zig");
 const memory = @import("../memory.zig");
+const character_buffers = @import("../../../shared/character_buffers.zig");
 
 const character = @import("character.zig");
 const defined_operators = @import("defined_operators.zig");
+const identifier = @import("identifier.zig");
 const int_eval = @import("int_eval.zig");
 const resolution = @import("resolution.zig");
 const shared = @import("shared.zig");
@@ -63,7 +67,13 @@ pub fn emitLValue(ctx: *Context, builder: anytype, expr: *Expr) !ValueRef {
 }
 
 pub fn emitExpr(ctx: *Context, builder: anytype, expr: *Expr) EmitError!ValueRef {
-    return emitExprImpl(ctx, builder, expr, ctx.stmt_func_stack.items.len);
+    const source = ctx.sourceForExpr(expr);
+    return emitExprImpl(ctx, builder, expr, ctx.stmt_func_stack.items.len) catch |err| {
+        if (!ctx.hasDiagnostic()) {
+            if (source) |src| ctx.setDiagnosticFromSource(src, err);
+        }
+        return err;
+    };
 }
 
 fn canFallbackToIntrinsicCall(sym: ast.sema.Symbol) bool {
@@ -95,40 +105,7 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
                 }
                 return error.UnknownSymbol;
             };
-            if (sym.kind == .parameter) {
-                if (sym.const_value) |cv| return casting.emitConstTyped(ctx, builder, cv, sym.loweredKind());
-            }
-            if (!ctx.locals.contains(name) and common.isIsoCNullPointerNamedConstant(sym, name)) {
-                return .{ .name = "null", .ty = .ptr, .is_ptr = false };
-            }
-            if (sym.is_pointer) {
-                const ptr = try ctx.getPointer(name);
-                const tmp = try ctx.nextTemp();
-                try builder.load(tmp, .ptr, ptr);
-                return .{ .name = tmp, .ty = .ptr, .is_ptr = false };
-            }
-            if (sym.isCharacter()) {
-                const ptr = try ctx.getPointer(name);
-                return .{ .name = ptr.name, .ty = .ptr, .is_ptr = false };
-            }
-            const ptr = try ctx.getPointer(name);
-            if (sym.loweredKind() == .derived) {
-                if (sym.storage == .dummy) {
-                    return .{ .name = ptr.name, .ty = .ptr, .is_ptr = false };
-                }
-                const tmp = try ctx.nextTemp();
-                try builder.load(tmp, .ptr, ptr);
-                return .{ .name = tmp, .ty = .ptr, .is_ptr = false };
-            }
-            const ty = ctx.typeFromKind(sym.loweredKind());
-            const load_ty = common.symbolStorageIRType(sym, ctx.options.target_layout);
-            const tmp = try ctx.nextTemp();
-            try builder.load(tmp, load_ty, ptr);
-            var value = ValueRef{ .name = tmp, .ty = load_ty, .is_ptr = false };
-            if (sym.loweredKind() == .logical) {
-                value = try casting.coerce(ctx, builder, value, ty);
-            }
-            return value;
+            return identifier.emitResolved(ctx, builder, name, sym);
         },
         .array_constructor => return error.UnsupportedArrayConstructor,
         .literal => |lit| {
@@ -143,6 +120,11 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
             }
             const base_type_name = ctx.derivedTypeNameForExpr(comp.base) orelse return error.UnknownSymbol;
             if (ctx.lookupDerivedComponentLayout(base_type_name, comp.name)) |component| {
+                if (!comp.has_parens and comp.args.len == 0 and component.dims.len == 0) {
+                    if (const_eval.componentConstValue(ctx, comp.base, comp.name)) |value| {
+                        return casting.emitConstTyped(ctx, builder, value, component.type_spec.lowered_kind);
+                    }
+                }
                 if (component.procedure) {
                     if (comp.has_parens) return emitProcedureComponentCall(ctx, builder, comp, component);
                     if (comp.args.len != 0) return error.InvalidSubscript;
@@ -156,18 +138,7 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
                 if (component.pointer) {
                     if (component.dims.len == 0 and component.type_spec.lowered_kind != .character and component.type_spec.lowered_kind != .derived) {
                         const data_ptr = try memory.emitLoadedComponentDataPtr(ctx, builder, comp);
-                        const pointee_ty = ctx.typeFromKind(component.type_spec.lowered_kind);
-                        const load_ty = if (component.type_spec.lowered_kind == .logical)
-                            llvm_types.defaultIntegerType(ctx.options.target_layout)
-                        else
-                            llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout);
-                        const tmp = try ctx.nextTemp();
-                        try builder.load(tmp, load_ty, data_ptr);
-                        var value = ValueRef{ .name = tmp, .ty = load_ty, .is_ptr = false };
-                        if (component.type_spec.lowered_kind == .logical) {
-                            value = try casting.coerce(ctx, builder, value, pointee_ty);
-                        }
-                        return value;
+                        return identifier.emitScalarPointeeValue(ctx, builder, data_ptr, component.type_spec.lowered_kind);
                     }
                     const tmp = try ctx.nextTemp();
                     try builder.load(tmp, .ptr, ptr);
@@ -554,6 +525,10 @@ fn emitStructureConstructorMissingComponentInit(
     component_ptr: ValueRef,
     component: context.DerivedComponentLayout,
 ) EmitError!void {
+    if (component.default_initializer) |initializer| {
+        try emitStructureConstructorComponentStore(ctx, builder, component_ptr, component, initializer);
+        return;
+    }
     if (!(component.pointer or component.allocatable or component.procedure)) return error.InvalidArgumentCount;
     try builder.store(.{ .name = "null", .ty = .ptr, .is_ptr = true }, component_ptr);
     if (component.type_spec.lowered_kind == .character and component.type_spec.char_len == null) {
@@ -581,9 +556,25 @@ fn emitStructureConstructorComponentStore(
         return;
     }
 
+    if ((component.pointer or component.allocatable) and
+        value_expr.* == .call_or_subscript and
+        std.ascii.eqlIgnoreCase(value_expr.call_or_subscript.name, "null"))
+    {
+        try emitStructureConstructorMissingComponentInit(ctx, builder, component_ptr, component);
+        return;
+    }
+
     if (component.dims.len != 0 and !component.pointer and !component.allocatable) {
-        const items = try flattenStructureConstructorArrayItems(ctx, value_expr) orelse return error.UnsupportedArrayConstructor;
         const expected_count = common.arrayElementCount(ctx.sem, component.dims) catch return error.UnsupportedArrayConstructor;
+        var expanded_items: ?[]*Expr = null;
+        defer if (expanded_items) |items| ctx.allocator.free(items);
+        const items = (try flattenStructureConstructorArrayItems(ctx, value_expr)) orelse blk: {
+            if (!isKnownScalarExpr(ctx, value_expr)) return error.UnsupportedArrayConstructor;
+            const repeated = try ctx.allocator.alloc(*Expr, expected_count);
+            @memset(repeated, value_expr);
+            expanded_items = repeated;
+            break :blk repeated;
+        };
         if (items.len != expected_count) return error.InvalidArgumentCount;
 
         const scalar_component = context.DerivedComponentLayout{
@@ -622,15 +613,14 @@ fn emitStructureConstructorComponentStore(
             return;
         }
         const plan = (try character.emitCharacterValuePlan(ctx, builder, value_expr)) orelse return error.UnsupportedCharacterArgumentLength;
-        const src_len = plan.logical_len_const orelse return error.UnsupportedCharacterArgumentLength;
-        try character.copyCharacterBytesFromPlan(ctx, builder, component_ptr, plan, 0);
-        var idx: usize = src_len;
-        while (idx < component.elem_size) : (idx += 1) {
-            const offset = try ctx.constI32(@intCast(idx));
-            const gep_name = try ctx.nextTemp();
-            try builder.gep(gep_name, .i8, component_ptr, offset);
-            try builder.store(.{ .name = try ctx.intLiteral(' '), .ty = .i8, .is_ptr = false }, .{ .name = gep_name, .ty = .ptr, .is_ptr = true });
-        }
+        try character_buffers.emitCopyCharacterBytesPadded(
+            ctx,
+            builder,
+            component_ptr,
+            constI64(ctx, @intCast(component.elem_size)),
+            plan.ptr,
+            plan.logical_len,
+        );
         return;
     }
 
@@ -644,6 +634,30 @@ fn emitStructureConstructorComponentStore(
     try builder.store(coerced, component_ptr);
 }
 
+fn isKnownScalarExpr(ctx: *Context, expr: *Expr) bool {
+    return switch (expr.*) {
+        .literal, .complex_literal, .substring => true,
+        .identifier => |name| if (ctx.findSymbol(name)) |sym| sym.dims.len == 0 else true,
+        .unary => |un| isKnownScalarExpr(ctx, un.expr),
+        .binary => |bin| isKnownScalarExpr(ctx, bin.left) and isKnownScalarExpr(ctx, bin.right),
+        .call_or_subscript => |call_expr| if (ctx.findSymbol(call_expr.name)) |sym|
+            sym.dims.len == 0 or (call_expr.args.len == sym.dims.len and argsAreScalarSubscripts(call_expr.args))
+        else
+            true,
+        .component => |comp| blk: {
+            const base_name = ctx.derivedTypeNameForExpr(comp.base) orelse break :blk false;
+            const component = ctx.lookupDerivedComponentLayout(base_name, comp.name) orelse break :blk false;
+            break :blk component.dims.len == 0 or (comp.args.len == component.dims.len and argsAreScalarSubscripts(comp.args));
+        },
+        .array_constructor, .dim_range, .implied_do => false,
+    };
+}
+
+fn argsAreScalarSubscripts(args: []*Expr) bool {
+    for (args) |arg| if (arg.* == .dim_range) return false;
+    return true;
+}
+
 fn emitStructureConstructorAllocatableArrayComponentStore(
     ctx: *Context,
     builder: anytype,
@@ -652,14 +666,6 @@ fn emitStructureConstructorAllocatableArrayComponentStore(
     value_expr: *Expr,
 ) EmitError!void {
     if (component.dims.len != 1) return error.UnsupportedArrayConstructor;
-
-    if (value_expr.* == .call_or_subscript and std.ascii.eqlIgnoreCase(value_expr.call_or_subscript.name, "null")) {
-        try builder.store(.{ .name = "null", .ty = .ptr, .is_ptr = true }, component_ptr);
-        try storeStructureConstructorDescriptorSlot(ctx, builder, component_ptr, component, .lower, 0, constI64(ctx, 1));
-        try storeStructureConstructorDescriptorSlot(ctx, builder, component_ptr, component, .extent, 0, constI64(ctx, 0));
-        try storeStructureConstructorDescriptorSlot(ctx, builder, component_ptr, component, .multiplier, 0, constI64(ctx, 1));
-        return;
-    }
 
     const items = try flattenStructureConstructorArrayItems(ctx, value_expr) orelse return error.UnsupportedArrayConstructor;
     const elem_ty = llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout);
@@ -777,6 +783,12 @@ fn appendFlattenedStructureConstructorArrayExpr(
                 try out.append(item);
             }
             return true;
+        },
+        .identifier => |name| {
+            const sym = ctx.findSymbol(name) orelse return false;
+            if (sym.kind != .parameter or sym.dims.len == 0) return false;
+            const initializer = declarator_initializers.find(ctx.unit, name) orelse return false;
+            return appendFlattenedStructureConstructorArrayExpr(ctx, out, initializer);
         },
         .call_or_subscript => |call_expr| {
             if (!std.ascii.eqlIgnoreCase(call_expr.name, "reshape") or call_expr.args.len != 2) return false;

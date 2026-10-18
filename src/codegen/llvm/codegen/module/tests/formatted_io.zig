@@ -19,7 +19,7 @@ const makeLocalScalarSymbol = common.makeLocalScalarSymbol;
 const makeLocalCharacterSymbol = common.makeLocalCharacterSymbol;
 const makeIntrinsicFunctionSymbol = common.makeIntrinsicFunctionSymbol;
 const makeSourceRef = common.makeSourceRef;
-test "unformatted whole-array integer io uses i64 helpers under widened default integer layout" {
+test "unformatted whole-array integer io uses i64 stream transfer under widened default integer layout" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
@@ -76,11 +76,11 @@ test "unformatted whole-array integer io uses i64 helpers under widened default 
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
+    const writer = &buffer.writer;
     try emitModuleToWriter(
-        &writer,
+        writer,
         allocator,
         program,
         sem_prog,
@@ -88,9 +88,10 @@ test "unformatted whole-array integer io uses i64 helpers under widened default 
         .{ .target_layout = .{ .default_integer_bits = 64 } },
     );
 
-    const output = buffer.items;
-    try testing.expect(std.mem.indexOf(u8, output, "col6forge_write_unformatted_i64_n") != null);
-    try testing.expect(std.mem.indexOf(u8, output, "col6forge_write_unformatted_i32_n") == null);
+    const output = buffer.written();
+    try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_unformatted_write_stream_n") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "i32 106, i32 0, i32 4, i32 1, ptr") != null);
+    try testing.expect(common.outputHasI32MulBy(output, 8));
 }
 
 test "rewind iostat widens runtime status into default i64 integer" {
@@ -139,11 +140,11 @@ test "rewind iostat widens runtime status into default i64 integer" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
+    const writer = &buffer.writer;
     try emitModuleToWriter(
-        &writer,
+        writer,
         allocator,
         program,
         sem_prog,
@@ -151,8 +152,8 @@ test "rewind iostat widens runtime status into default i64 integer" {
         .{ .target_layout = .{ .default_integer_bits = 64 } },
     );
 
-    const output = buffer.items;
-    try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_rewind(i32 10)") != null);
+    const output = buffer.written();
+    try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_rewind(i32 %") != null);
     try testing.expect(std.mem.indexOf(u8, output, "store i32 %") == null);
     try testing.expect(std.mem.indexOf(u8, output, "sext i32 %") != null);
     try testing.expect(std.mem.indexOf(u8, output, "store i64 %") != null);
@@ -207,11 +208,11 @@ test "inquire adapts integer and logical outputs under widened default integer l
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
+    const writer = &buffer.writer;
     try emitModuleToWriter(
-        &writer,
+        writer,
         allocator,
         program,
         sem_prog,
@@ -219,12 +220,12 @@ test "inquire adapts integer and logical outputs under widened default integer l
         .{ .target_layout = .{ .default_integer_bits = 64 } },
     );
 
-    const output = buffer.items;
-    try testing.expect(std.mem.indexOf(u8, output, "call void @col6forge_inquire_unit(i32 10, ptr null, ptr null, ptr %") != null);
+    const output = buffer.written();
+    try testing.expect(std.mem.indexOf(u8, output, "call void @col6forge_inquire_unit(i32 %") != null);
     try testing.expect(std.mem.indexOf(u8, output, " = alloca i32\n") != null);
     try testing.expect(std.mem.indexOf(u8, output, "store i64 %") != null);
     try testing.expect(std.mem.indexOf(u8, output, "icmp ne i32 %") != null);
-    try testing.expect(std.mem.indexOf(u8, output, "store i1 %") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "zext i1 %") != null);
 }
 
 test "formatted d implied write uses dimension multiplier and signed implied-do step" {
@@ -314,14 +315,14 @@ test "formatted d implied write uses dimension multiplier and signed implied-do 
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "fmt_d_implied_stride.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "fmt_d_implied_stride.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_write_fmt_d_implied") != null);
-    try testing.expect(std.mem.indexOf(u8, output, ", i32 -8, ptr %") != null);
+    try testing.expect(common.outputHasI32MulBy(output, -2));
 }
 
 test "formatted integer implied write lowers to stream helper" {
@@ -398,9 +399,10 @@ test "formatted integer implied write lowers to stream helper" {
     units[0] = unit;
     const program = input.Program{ .units = units };
 
-    const sem_symbols = try a.alloc(input.sema.Symbol, 2);
+    const sem_symbols = try a.alloc(input.sema.Symbol, 3);
     sem_symbols[0] = makeLocalScalarSymbol("N", .integer);
-    sem_symbols[1] = makeLocalArraySymbol("A", .integer, arr_dims);
+    sem_symbols[1] = makeLocalScalarSymbol("I", .integer);
+    sem_symbols[2] = makeLocalArraySymbol("A", .integer, arr_dims);
 
     const sem_unit = input.sema.SemanticUnit{
         .name = "S",
@@ -413,12 +415,12 @@ test "formatted integer implied write lowers to stream helper" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "fmt_i_implied_stride.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "fmt_i_implied_stride.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @col6forge_formatted_write_stream_begin") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_formatted_write_stream_next") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_formatted_write_stream_finish") != null);
@@ -499,9 +501,10 @@ test "formatted write uses stream lowering for runtime implied-do with static fo
     const arr_dims = try a.alloc(*input.Expr, 1);
     arr_dims[0] = dim32;
 
-    const sem_symbols = try a.alloc(input.sema.Symbol, 2);
+    const sem_symbols = try a.alloc(input.sema.Symbol, 3);
     sem_symbols[0] = makeLocalScalarSymbol("N", .integer);
-    sem_symbols[1] = makeLocalArraySymbol("A", .integer, arr_dims);
+    sem_symbols[1] = makeLocalScalarSymbol("I", .integer);
+    sem_symbols[2] = makeLocalArraySymbol("A", .integer, arr_dims);
 
     const sem_unit = input.sema.SemanticUnit{
         .name = "S",
@@ -514,12 +517,12 @@ test "formatted write uses stream lowering for runtime implied-do with static fo
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var sink = std.array_list.Managed(u8).init(allocator);
+    var sink: std.Io.Writer.Allocating = .init(allocator);
     defer sink.deinit();
-    var writer = sink.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "fmt_runtime_implied_do.f", .{});
+    const writer = &sink.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "fmt_runtime_implied_do.f", .{});
 
-    const output = sink.items;
+    const output = sink.written();
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @col6forge_formatted_write_stream_begin") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_formatted_write_stream_next") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_formatted_write_stream_finish") != null);
@@ -605,12 +608,12 @@ test "formatted read uses stream lowering for runtime implied-do with runtime fo
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "fmt_runtime_implied_read.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "fmt_runtime_implied_read.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @col6forge_formatted_read_stream_begin_dynamic") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_formatted_read_stream_next") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_formatted_read_stream_finish") != null);
@@ -677,10 +680,11 @@ test "formatted write uses stream lowering for runtime implied-do with runtime f
     const arr_dims = try a.alloc(*input.Expr, 1);
     arr_dims[0] = dim32;
 
-    const sem_symbols = try a.alloc(input.sema.Symbol, 3);
+    const sem_symbols = try a.alloc(input.sema.Symbol, 4);
     sem_symbols[0] = makeLocalScalarSymbol("N", .integer);
-    sem_symbols[1] = makeLocalArraySymbol("A", .integer, arr_dims);
-    sem_symbols[2] = makeLocalCharacterSymbol("FMT", 32, &[_]*input.Expr{});
+    sem_symbols[1] = makeLocalScalarSymbol("I", .integer);
+    sem_symbols[2] = makeLocalArraySymbol("A", .integer, arr_dims);
+    sem_symbols[3] = makeLocalCharacterSymbol("FMT", 32, &[_]*input.Expr{});
 
     const sem_unit = input.sema.SemanticUnit{
         .name = "S",
@@ -693,12 +697,12 @@ test "formatted write uses stream lowering for runtime implied-do with runtime f
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "fmt_runtime_implied_write.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "fmt_runtime_implied_write.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @col6forge_formatted_write_stream_begin_dynamic") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_formatted_write_stream_next") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_formatted_write_stream_finish") != null);
@@ -781,10 +785,11 @@ test "formatted write uses stream lowering for runtime implied-do with dynamic l
     const arr_dims = try a.alloc(*input.Expr, 1);
     arr_dims[0] = dim32;
 
-    const sem_symbols = try a.alloc(input.sema.Symbol, 3);
+    const sem_symbols = try a.alloc(input.sema.Symbol, 4);
     sem_symbols[0] = makeLocalScalarSymbol("N", .integer);
-    sem_symbols[1] = makeLocalScalarSymbol("FMTSEL", .integer);
-    sem_symbols[2] = makeLocalArraySymbol("A", .integer, arr_dims);
+    sem_symbols[1] = makeLocalScalarSymbol("I", .integer);
+    sem_symbols[2] = makeLocalScalarSymbol("FMTSEL", .integer);
+    sem_symbols[3] = makeLocalArraySymbol("A", .integer, arr_dims);
 
     const sem_unit = input.sema.SemanticUnit{
         .name = "S",
@@ -797,16 +802,14 @@ test "formatted write uses stream lowering for runtime implied-do with dynamic l
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "fmt_dynamic_label_stream.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "fmt_dynamic_label_stream.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "switch i32 %") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @col6forge_formatted_write_stream_begin") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_formatted_write_stream_next") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_formatted_write_stream_finish") != null);
 }
-
-

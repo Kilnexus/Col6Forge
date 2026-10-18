@@ -110,6 +110,7 @@ pub const DerivedComponentLayout = struct {
     procedure_sig: ?input.sema.KnownProcedureSig = null,
     procedure_nopass: bool = false,
     procedure_pass_name: ?[]const u8 = null,
+    default_initializer: ?*input.Expr = null,
     offset: usize,
     elem_size: usize,
     size: usize,

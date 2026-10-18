@@ -1,10 +1,16 @@
 const ast = @import("../../../ast/nodes.zig");
+const hir_model = @import("../../../hir/mod.zig");
 const context = @import("../../context.zig");
 const symbols = @import("../../symbol/mod.zig");
 
 pub const SemanticProgram = symbols.SemanticProgram;
 pub const SemanticUnit = symbols.SemanticUnit;
 pub const Dialect = context.Context.Dialect;
+
+pub const AnalysisResult = struct {
+    semantic: SemanticProgram,
+    hir: hir_model.Program,
+};
 
 pub const KnownFunctionType = struct {
     name: []const u8,
@@ -40,7 +46,11 @@ pub const AnalyzeOptions = struct {
     target_layout: context.Context.TargetLayout = .{},
     range_check: bool = false,
     fbackslash: bool = false,
+    implicit_none: bool = false,
     allow_argument_mismatch: bool = false,
+    allow_common_mismatch: bool = false,
+    allow_invalid_boz: bool = false,
+    max_array_constructor_elements: usize = 65535,
     dialect: Dialect = .default,
     declare_variant_adjust_args: []const context.Context.DeclareVariantAdjustArg = &.{},
 };

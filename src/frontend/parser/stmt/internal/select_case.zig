@@ -222,6 +222,11 @@ pub fn parseSelectCaseStatement(
     }
 
     if (!hoist_selector) {
+        var pending_idx = tail.len;
+        while (pending_idx > 1) {
+            pending_idx -= 1;
+            try do_ctx.pushPending(tail[pending_idx]);
+        }
         return .{ .label = label, .node = tail[0].node };
     }
 
@@ -232,6 +237,11 @@ pub fn parseSelectCaseStatement(
         .source_column = defaultSourceColumn(lp.line),
         .source_text = lp.line.text,
     };
+    var pending_idx = tail.len;
+    while (pending_idx > 1) {
+        pending_idx -= 1;
+        try do_ctx.pushPending(tail[pending_idx]);
+    }
     try do_ctx.pushPending(lowered_stmt);
 
     const tmp_target = try makeIdentifierExpr(arena, selector_tmp_name.?);

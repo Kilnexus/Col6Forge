@@ -39,25 +39,19 @@ pub fn runProcessCaptureWithInputPath(
     input_path: []const u8,
     timeout_ms: u64,
 ) !ProcessResult {
-    const exe_arg = try exeArgForCwd(allocator, exe_path, cwd);
+    var input_file = try openFilePath(input_path, .{});
+    defer input_file.close();
+    const input_stat = try input_file.raw.stat(zig_api.defaultIo());
+    if (input_stat.size > MAX_RUN_INPUT_BYTES) return error.StreamTooLong;
+
+    const exe_arg = try executableArg(allocator, exe_path);
     defer allocator.free(exe_arg);
-    const cmd = try std.fmt.allocPrint(allocator, "\"{s}\" < \"{s}\"", .{ exe_arg, input_path });
-    defer allocator.free(cmd);
-    if (builtin.os.tag == .windows) {
-        return runProcessCaptureWithInput(allocator, &.{ "cmd.exe", "/D", "/C", cmd }, cwd, null, timeout_ms);
-    }
-    return runProcessCaptureWithInput(allocator, &.{ "sh", "-c", cmd }, cwd, null, timeout_ms);
+    return runProcessCapture(allocator, &.{exe_arg}, cwd, null, input_file, timeout_ms);
 }
 
-fn exeArgForCwd(allocator: std.mem.Allocator, exe_path: []const u8, cwd: ?[]const u8) ![]const u8 {
-    if (builtin.os.tag == .windows) return allocator.dupe(u8, exe_path);
-    if (cwd) |dir| {
-        const exe_dir = std.fs.path.dirname(exe_path) orelse "";
-        if (std.mem.eql(u8, exe_dir, dir)) {
-            return std.fmt.allocPrint(allocator, "./{s}", .{std.fs.path.basename(exe_path)});
-        }
-    }
-    return allocator.dupe(u8, exe_path);
+fn executableArg(allocator: std.mem.Allocator, exe_path: []const u8) ![:0]u8 {
+    if (std.fs.path.isAbsolute(exe_path)) return allocator.dupeZ(u8, exe_path);
+    return std.Io.Dir.cwd().realPathFileAlloc(zig_api.defaultIo(), exe_path, allocator);
 }
 
 pub fn runProcessStreamToFilesWithInputPath(
@@ -77,7 +71,7 @@ pub fn runProcessStreamToFilesWithInputPath(
     var stderr_file = try createFilePath(stderr_path, .{ .truncate = true });
     defer stderr_file.close();
 
-    const exe_arg = try exeArgForCwd(allocator, exe_path, cwd);
+    const exe_arg = try executableArg(allocator, exe_path);
     defer allocator.free(exe_arg);
 
     return runProcessPipeToFiles(
@@ -186,6 +180,18 @@ pub fn runProcessCaptureWithInput(
     input: ?[]const u8,
     timeout_ms: u64,
 ) !ProcessResult {
+    return runProcessCapture(allocator, argv, cwd, input, null, timeout_ms);
+}
+
+fn runProcessCapture(
+    allocator: std.mem.Allocator,
+    argv: []const []const u8,
+    cwd: ?[]const u8,
+    input: ?[]const u8,
+    input_file: ?zig_api.File,
+    timeout_ms: u64,
+) !ProcessResult {
+    std.debug.assert(input == null or input_file == null);
     const io = zig_api.defaultIo();
     const resolved_argv = try zig_api.resolveZigArgv(allocator, argv);
     defer resolved_argv.deinit(allocator);
@@ -196,7 +202,7 @@ pub fn runProcessCaptureWithInput(
         .argv = resolved_argv.argv,
         .cwd = if (cwd) |path| .{ .path = path } else .inherit,
         .environ_map = &env_map,
-        .stdin = if (input == null) .ignore else .pipe,
+        .stdin = if (input_file) |file| .{ .file = file.raw } else if (input == null) .ignore else .pipe,
         .stdout = .pipe,
         .stderr = .pipe,
         .create_no_window = builtin.os.tag == .windows,
@@ -248,11 +254,15 @@ pub fn runProcessCaptureWithInput(
     errdefer allocator.free(stdout_slice);
     const stderr_slice = try multi_reader.toOwnedSlice(1);
     errdefer allocator.free(stderr_slice);
+    const term: std.process.Child.Term = if (timed_out.load(.seq_cst))
+        .{ .exited = 255 }
+    else
+        try child.wait(io);
 
     return .{
         .stdout = stdout_slice,
         .stderr = stderr_slice,
-        .term = try child.wait(io),
+        .term = term,
         .timed_out = timed_out.load(.seq_cst),
     };
 }
@@ -520,3 +530,8 @@ pub fn isTimingLine(line: []const u8) bool {
     return std.mem.indexOf(u8, line, "Total time used =") != null;
 }
 
+test "input paths are never interpreted by a command shell" {
+    const source = @embedFile("io_compare.zig");
+    try std.testing.expect(std.mem.indexOf(u8, source, "\"cmd" ++ ".exe\", \"/D\", \"/C\"") == null);
+    try std.testing.expect(std.mem.indexOf(u8, source, "\"sh\", \"-c\"") == null);
+}

@@ -26,6 +26,9 @@ fn checkFindlocArgs(self: *context.Context, args: []*ast.Expr) CheckError!void {
     if (exprLineHasKeyword(self, args[2], "kind")) return checkFindlocKindArg(self, args[2]);
     if (exprLineHasKeyword(self, args[2], "dim")) return checkFindlocDimArg(self, args[0], args[2]);
     if (exprLineHasKeyword(self, args[2], "mask")) return checkFindlocMaskArg(self, args[0], args[2]);
+    if (callHasKeyword(self, args, "kind")) return checkFindlocKindArg(self, args[2]);
+    if (callHasKeyword(self, args, "dim")) return checkFindlocDimArg(self, args[0], args[2]);
+    if (callHasKeyword(self, args, "mask")) return checkFindlocMaskArg(self, args[0], args[2]);
     const mask_spec = try resolve_expr.exprTypeSpec(self, args[2]);
     if (mask_spec.lowered_kind == .logical) try checkFindlocMaskShape(self, args[0], args[2]);
 }
@@ -37,6 +40,12 @@ fn checkFindlocMaskArg(self: *context.Context, array_arg: *ast.Expr, mask_arg: *
 }
 
 fn checkLocMaskArgs(self: *context.Context, name: []const u8, args: []*ast.Expr) CheckError!void {
+    if (locBackArg(self, args)) |back_arg| {
+        const spec = try resolve_expr.exprTypeSpec(self, back_arg);
+        if (resolve_expr.exprRank(self, back_arg) != 0 or spec.lowered_kind != .logical) {
+            return expr_diagnostics.emitExprInvalidArgument(self, back_arg, "BACK argument must be LOGICAL and must be a scalar");
+        }
+    }
     const mask_arg = try locMaskArg(self, args) orelse return;
     const spec = try resolve_expr.exprTypeSpec(self, mask_arg);
     if (spec.lowered_kind == .logical) return;
@@ -44,9 +53,27 @@ fn checkLocMaskArgs(self: *context.Context, name: []const u8, args: []*ast.Expr)
     return expr_diagnostics.emitExprInvalidArgument(self, mask_arg, message);
 }
 
+fn locBackArg(self: *context.Context, args: []*ast.Expr) ?*ast.Expr {
+    for (args) |arg| {
+        if (actual_keywords.exprHasOwnKeyword(self, arg, "back")) return arg;
+    }
+    if (args.len >= 5) return args[4];
+    return null;
+}
+
 fn locMaskArg(self: *context.Context, args: []*ast.Expr) CheckError!?*ast.Expr {
     for (args) |arg| {
         if (actual_keywords.exprHasOwnKeyword(self, arg, "mask")) return arg;
+    }
+    if (callHasKeyword(self, args, "mask")) {
+        if (args.len > 1) {
+            for (args[1..]) |arg| {
+                const spec = try resolve_expr.exprTypeSpec(self, arg);
+                if (spec.lowered_kind == .logical) return arg;
+            }
+        }
+        if (args.len >= 3) return args[2];
+        if (args.len >= 2) return args[1];
     }
     if (args.len >= 3) return args[2];
     if (args.len < 2) return null;
@@ -143,10 +170,23 @@ fn constInteger(self: *context.Context, arg: *ast.Expr) ?i64 {
 }
 
 fn exprLineHasKeyword(self: *context.Context, arg: *ast.Expr, keyword: []const u8) bool {
-    if (exprSourceHasKeyword(self, arg, keyword)) return true;
+    if (self.sourceForExpr(arg)) |source| {
+        if (source.column != 0 and source.column <= source.text.len) {
+            return actual_keywords.exprHasOwnKeyword(self, arg, keyword);
+        }
+    }
+    return currentLineHasKeyword(self, keyword);
+}
+
+fn currentLineHasKeyword(self: *context.Context, keyword: []const u8) bool {
     return actual_keywords.sourceHasKeywordAssignment((self.current_source orelse ast.SourceRef{}).text, keyword);
 }
 
-fn exprSourceHasKeyword(self: *context.Context, arg: *ast.Expr, keyword: []const u8) bool {
-    return actual_keywords.sourceHasKeywordAssignment((self.sourceForExpr(arg) orelse ast.SourceRef{}).text, keyword);
+fn callHasKeyword(self: *context.Context, args: []*ast.Expr, keyword: []const u8) bool {
+    if (currentLineHasKeyword(self, keyword)) return true;
+    for (args) |arg| {
+        const source = self.sourceForExpr(arg) orelse continue;
+        if (actual_keywords.sourceHasKeywordAssignment(source.text, keyword)) return true;
+    }
+    return false;
 }

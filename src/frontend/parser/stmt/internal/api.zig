@@ -28,6 +28,7 @@ const lexLine = stmt_shared.lexLine;
 
 fn setParseDiagnosticFromStream(diag_bag: *parse_diag.Bag, line: logical_line.LogicalLine, lp: LineParser, err: anyerror) void {
     const info = parse_diag.errorInfo(err);
+    const concurrent_message = control_flow.doConcurrentParseErrorMessage(err);
     var line_no = line.span.start_line;
     var column: usize = 1;
     if (lp.index < lp.tokens.len) {
@@ -37,7 +38,13 @@ fn setParseDiagnosticFromStream(diag_bag: *parse_diag.Bag, line: logical_line.Lo
         line_no = lp.tokens[lp.tokens.len - 1].range.end.line;
         column = lp.tokens[lp.tokens.len - 1].range.end.column;
     }
-    diag_bag.set(line_no, column, info.code, info.message, line.text);
+    diag_bag.set(
+        line_no,
+        column,
+        if (concurrent_message != null) catalog.parser.invalid_do_concurrent_syntax.code else info.code,
+        concurrent_message orelse info.message,
+        line.text,
+    );
 }
 
 fn maybeSetBareCallLikeVariableDiagnostic(
@@ -129,17 +136,32 @@ pub fn parseStatementWithDiagnostics(
     defer arena.free(tokens);
     var lp = LineParser.init(line, tokens);
     const label = line.label;
-    try control_flow_bridge.closeCompletedLabeledDoLoops(do_ctx, label);
+    const is_end_do = helpers.isEndDo(lp);
+    if (!is_end_do) try control_flow_bridge.closeCompletedLabeledDoLoops(do_ctx, label);
 
-    if (helpers.isEndDo(lp)) {
+    if (is_end_do) {
         if (!lp.consumeKeyword("ENDDO")) {
             _ = lp.consumeKeyword("END");
             _ = lp.consumeKeyword("DO");
         }
-        const loop_frame = try do_ctx.popLoopOrError();
+        const recover_after_prior_error = diag_bag.has();
+        const loop_frame = do_ctx.popLoopOrError() catch |err| {
+            diag_bag.set(
+                line.span.start_line,
+                defaultSourceColumn(line),
+                catalog.parser.unexpected_token.code,
+                "Expecting END PROGRAM statement",
+                line.text,
+            );
+            if (recover_after_prior_error) return error.UnexpectedToken;
+            return err;
+        };
         const end_label = loop_frame.cycle_label;
         if (loop_frame.exit_label) |exit_label| {
             try do_ctx.pushPending(.{ .label = exit_label, .node = .{ .cont = {} } });
+        }
+        if (label) |line_label| {
+            try do_ctx.pushPending(.{ .label = line_label, .node = .{ .cont = {} } });
         }
         index.* += 1;
         return makeStmtWithSource(line, end_label, .{ .cont = {} });
@@ -170,6 +192,7 @@ pub fn parseStatementWithDiagnostics(
         if (!do_lp.consumeKeyword("DO")) return error.UnexpectedToken;
         const stmt_node = control_flow.parseDoStatement(arena, &do_lp, do_ctx) catch |err| {
             setParseDiagnosticFromStream(diag_bag, line, do_lp, err);
+            if (control_flow.doConcurrentParseErrorMessage(err) != null) return error.UnexpectedToken;
             return err;
         };
         if (control_flow_bridge.loopEndLabel(stmt_node)) |cycle_label| {
@@ -249,8 +272,15 @@ pub fn parseStatementWithDiagnostics(
         return stmt;
     }
     const action_node = action_stmt.parseActionStmtNode(arena, line, &lp, do_ctx, .top_level, actionCallbacks()) catch |err| {
+        if (control_flow.doConcurrentParseErrorMessage(err) != null) {
+            setParseDiagnosticFromStream(diag_bag, line, lp, err);
+            return error.UnexpectedToken;
+        }
         if (!diag_bag.has()) {
-            if (err == error.PeriodRequired) {
+            if (err == error.InvalidUseStatement) {
+                const tok = lp.peek() orelse tokens[tokens.len - 1];
+                diag_bag.set(tok.line, tok.column, catalog.parser.unexpected_token.code, "Syntax error in USE statement", line.text);
+            } else if (err == error.PeriodRequired) {
                 const tok = lp.peek() orelse tokens[tokens.len - 1];
                 diag_bag.set(tok.line, tok.column, catalog.parser.unexpected_token.code, "Period required", line.text);
             } else if (!(err == error.UnexpectedToken and

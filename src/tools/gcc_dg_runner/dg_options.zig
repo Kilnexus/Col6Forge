@@ -1,0 +1,87 @@
+const common = @import("common.zig");
+const std = common.std;
+const Col6Forge = common.Col6Forge;
+const directive_text = @import("directive_text.zig");
+const containsNoCase = directive_text.containsNoCase;
+const extractDirectivePattern = directive_text.extractDirectivePattern;
+const trimCr = directive_text.trimCr;
+
+pub const SupportedDgOptions = struct {
+    bounds_check: bool = false,
+    range_check: bool = false,
+    fbackslash: bool = false,
+    implicit_none: bool = false,
+    default_module_private: bool = false,
+    argument_mismatch_allowed: bool = false,
+    allow_invalid_boz: bool = false,
+    max_array_constructor_elements: usize = 65535,
+    fixed_form: Col6Forge.frontend.fixed_form.Options = .{},
+};
+
+pub fn hasUnsupportedDgOptions(text: []const u8) bool {
+    if (containsNoCase(text, "dg-add-options")) return true;
+
+    var it = std.mem.splitScalar(u8, text, '\n');
+    while (it.next()) |raw_line| {
+        const line = trimCr(raw_line);
+        if (!containsNoCase(line, "dg-options") and !containsNoCase(line, "dg-additional-options")) continue;
+
+        if (containsNoCase(line, "dg-options")) {
+            const payload = extractDirectivePattern(line, "dg-options") orelse return true;
+            if (optionsTextHasUnsupportedFlags(payload)) return true;
+        }
+        if (containsNoCase(line, "dg-additional-options")) {
+            const payload = extractDirectivePattern(line, "dg-additional-options") orelse return true;
+            if (optionsTextHasUnsupportedFlags(payload)) return true;
+        }
+    }
+    return false;
+}
+
+fn optionsTextHasUnsupportedFlags(text: []const u8) bool {
+    return containsNoCase(text, "-std=") or
+        containsNoCase(text, "-fopenmp") or
+        containsNoCase(text, "-fopenacc") or
+        containsNoCase(text, "-fcoarray") or
+        containsNoCase(text, "-cpp") or
+        containsNoCase(text, "-nocpp") or
+        containsNoCase(text, "-ffixed-form") or
+        containsNoCase(text, "-ffree-form") or
+        containsNoCase(text, "-fdec");
+}
+
+pub fn parseSupportedDgOptions(text: []const u8) SupportedDgOptions {
+    var result: SupportedDgOptions = .{};
+    var it = std.mem.splitScalar(u8, text, '\n');
+    while (it.next()) |raw_line| {
+        const line = trimCr(raw_line);
+        if (!containsNoCase(line, "dg-options") and !containsNoCase(line, "dg-additional-options")) continue;
+        if (containsNoCase(line, "-fcheck=bounds")) result.bounds_check = true;
+        if (containsNoCase(line, "-fno-range-check")) result.range_check = false;
+        if (containsNoCase(line, "-frange-check")) result.range_check = true;
+        if (containsNoCase(line, "-fno-backslash")) result.fbackslash = false;
+        if (containsNoCase(line, "-fbackslash")) result.fbackslash = true;
+        if (containsNoCase(line, "-fimplicit-none")) result.implicit_none = true;
+        if (containsNoCase(line, "-fmodule-private")) result.default_module_private = true;
+        if (containsNoCase(line, "-fallow-argument-mismatch")) result.argument_mismatch_allowed = true;
+        if (containsNoCase(line, "-fallow-invalid-boz")) result.allow_invalid_boz = true;
+        if (parseMaxArrayConstructorElements(line)) |limit| result.max_array_constructor_elements = limit;
+        if (containsNoCase(line, "-fd-lines-as-code")) result.fixed_form.d_lines = .code;
+        if (containsNoCase(line, "-fd-lines-as-comments")) result.fixed_form.d_lines = .comments;
+        if (containsNoCase(line, "-ffixed-line-length-0") or containsNoCase(line, "-ffixed-line-length-none")) result.fixed_form.line_length = null;
+        if (containsNoCase(line, "-ffixed-line-length-72")) result.fixed_form.line_length = 72;
+        if (containsNoCase(line, "-ffixed-line-length-80")) result.fixed_form.line_length = 80;
+        if (containsNoCase(line, "-ffixed-line-length-132")) result.fixed_form.line_length = 132;
+    }
+    return result;
+}
+
+fn parseMaxArrayConstructorElements(line: []const u8) ?usize {
+    const prefix = "-fmax-array-constructor=";
+    const start = std.ascii.indexOfIgnoreCase(line, prefix) orelse return null;
+    const value_start = start + prefix.len;
+    var value_end = value_start;
+    while (value_end < line.len and std.ascii.isDigit(line[value_end])) value_end += 1;
+    if (value_end == value_start) return null;
+    return std.fmt.parseInt(usize, line[value_start..value_end], 10) catch null;
+}

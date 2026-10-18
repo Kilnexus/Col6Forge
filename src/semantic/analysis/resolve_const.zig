@@ -2,7 +2,9 @@ const std = @import("std");
 const ast = @import("../../ast/nodes.zig");
 const symbols = @import("../symbol/mod.zig");
 const evaluator = @import("../evaluator.zig");
+const const_storage = @import("../const_storage.zig");
 const context = @import("context.zig");
+const decl_scan = @import("decl_scan.zig");
 const resolve_expr = @import("resolve_expr/mod.zig");
 const symbols_mod = @import("resolve_symbols.zig");
 const literals = @import("../evaluator/literals.zig");
@@ -21,13 +23,7 @@ pub fn evalConst(self: *context.Context, expr: *ast.Expr) anyerror!?ConstValue {
 fn evalConstUncached(self: *context.Context, expr: *ast.Expr) anyerror!?ConstValue {
     if (expr.* == .call_or_subscript) {
         const call = expr.call_or_subscript;
-        if (call.args.len == 0 and symbols_mod.lookupDerivedType(self, call.name) != null) {
-            const bytes_i64 = derivedTypeStorageBytes(self, call.name) orelse return null;
-            const bytes = std.math.cast(usize, bytes_i64) orelse return null;
-            const out = try self.arena.alloc(u8, bytes);
-            @memset(out, 0);
-            return .{ .string = out };
-        }
+        if (try evalDerivedConstructor(self, call)) |value| return value;
     }
 
     const resolver = evaluator.ConstResolver{
@@ -36,6 +32,7 @@ fn evalConstUncached(self: *context.Context, expr: *ast.Expr) anyerror!?ConstVal
         .allocator = self.arena,
         .internStringFn = internConstString,
         .arrayExtentFn = resolveArrayExtent,
+        .arrayInitializerFn = resolveArrayInitializer,
         .arrayLowerBoundFn = resolveArrayLowerBound,
         .exprMeasureFn = resolveConstExprMeasure,
         .exprTypeSpecFn = resolveConstExprTypeSpec,
@@ -43,6 +40,69 @@ fn evalConstUncached(self: *context.Context, expr: *ast.Expr) anyerror!?ConstVal
         .componentConstFn = resolveConstComponentValue,
     };
     return evaluator.evalConst(expr, resolver);
+}
+
+fn evalDerivedConstructor(self: *context.Context, call: ast.CallOrSubscript) !?ConstValue {
+    const derived = symbols_mod.lookupDerivedType(self, call.name) orelse return null;
+    if (derived.parent_name != null) return null;
+    if (call.args.len > derived.components.len) return null;
+    for (derived.components[call.args.len..]) |component| {
+        if (!component.has_default_initializer and !component.allocatable) return null;
+    }
+
+    const bytes_i64 = derivedTypeStorageBytes(self, derived.name) orelse return null;
+    const bytes = std.math.cast(usize, bytes_i64) orelse return null;
+    const out = try self.arena.alloc(u8, bytes);
+    @memset(out, 0);
+
+    for (call.args, derived.components[0..call.args.len]) |arg, component| {
+        const raw_const = derivedComponentRawSlice(self, derived.name, component.name, out) orelse return null;
+        const raw = @constCast(raw_const);
+        if (!(try encodeConstructorComponent(self, component, arg, raw))) return null;
+    }
+    return .{ .string = out };
+}
+
+fn encodeConstructorComponent(
+    self: *context.Context,
+    component: context.Context.DerivedTypeInfo.ComponentInfo,
+    expr: *ast.Expr,
+    raw: []u8,
+) !bool {
+    if (component.pointer or component.allocatable) return isNullCall(expr);
+    const info = componentDirectStorageInfo(self, component) orelse return false;
+    if (info.element_size == 0) {
+        const value = (try evalConst(self, expr)) orelse return false;
+        return value == .string and value.string.len == 0;
+    }
+    if (raw.len == 0) {
+        if (resolve_expr.exprRank(self, expr) == 0) return true;
+        return expr.* == .array_constructor and expr.array_constructor.items.len == 0;
+    }
+    if (raw.len % info.element_size != 0) return false;
+
+    if (expr.* == .array_constructor) {
+        const items = expr.array_constructor.items;
+        if (items.len * info.element_size != raw.len) return false;
+        for (items, 0..) |item, idx| {
+            const value = (try evalConst(self, item)) orelse return false;
+            const start = idx * info.element_size;
+            if (!const_storage.encodeScalar(component.type_spec, value, raw[start .. start + info.element_size])) return false;
+        }
+        return true;
+    }
+
+    const value = (try evalConst(self, expr)) orelse return false;
+    if (!const_storage.encodeScalar(component.type_spec, value, raw[0..info.element_size])) return false;
+    var offset = info.element_size;
+    while (offset < raw.len) : (offset += info.element_size) {
+        @memcpy(raw[offset .. offset + info.element_size], raw[0..info.element_size]);
+    }
+    return true;
+}
+
+fn isNullCall(expr: *const ast.Expr) bool {
+    return expr.* == .call_or_subscript and std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "null");
 }
 
 pub fn exprMeasure(
@@ -60,6 +120,9 @@ fn resolveConstValue(ctx: *anyopaque, name: []const u8) ?ConstValue {
     }
     if (symbols_mod.lookupHostAssociatedParameter(self, name)) |host_sym| {
         return host_sym.const_value;
+    }
+    if (decl_scan.priorParameterInitializer(self, name)) |initializer| {
+        return evalConst(self, initializer) catch null;
     }
     if (!maybeBuiltinConstName(name)) return null;
     if (symbols_mod.findBuiltinConstant(self, name)) |builtin| return builtin.value;
@@ -86,6 +149,27 @@ fn resolveArrayExtent(ctx: *anyopaque, name: []const u8, dim: ?usize) ?i64 {
         total = std.math.mul(i64, total, extent) catch return null;
     }
     return total;
+}
+
+fn resolveArrayInitializer(ctx: *anyopaque, name: []const u8) ?*const ast.Expr {
+    const self: *context.Context = @ptrCast(@alignCast(ctx));
+    return arrayInitializer(self, name);
+}
+
+pub fn arrayInitializer(self: *context.Context, name: []const u8) ?*const ast.Expr {
+    for (self.unit.decls) |decl| switch (decl) {
+        .parameter => |parameter_decl| for (parameter_decl.assigns) |assign| {
+            if (std.ascii.eqlIgnoreCase(assign.name, name)) return assign.value;
+        },
+        .type_decl => |type_decl| {
+            if (!type_decl.parameter) continue;
+            for (type_decl.items) |item| {
+                if (std.ascii.eqlIgnoreCase(item.name, name)) return item.init;
+            }
+        },
+        else => {},
+    };
+    return null;
 }
 
 fn resolveArrayLowerBound(ctx: *anyopaque, name: []const u8, dim: usize) ?i64 {
@@ -122,8 +206,10 @@ fn resolveConstComponentValue(raw_ctx: *anyopaque, base: *const ast.Expr, name: 
     const base_spec = resolve_expr.exprTypeSpec(self, @constCast(base)) catch return null;
     if (base_spec.lowered_kind != .derived) return null;
     const derived_name = base_spec.derived_type_name orelse return null;
+    const component = symbols_mod.lookupDerivedComponent(self, derived_name, name) orelse return null;
     const slice = derivedComponentRawSlice(self, derived_name, name, base_bytes) orelse return null;
-    return .{ .string = slice };
+    if (component.dims.len != 0 or component.pointer or component.allocatable) return .{ .string = slice };
+    return const_storage.decodeScalar(component.type_spec, slice);
 }
 
 fn constExprMeasure(

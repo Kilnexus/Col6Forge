@@ -7,6 +7,7 @@ const intrinsics = @import("../intrinsics.zig");
 const resolve_const = @import("../resolve_const.zig");
 const resolve_expr = @import("../resolve_expr.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
+const static_shapes = @import("static_shapes.zig");
 
 pub const CheckError = anyerror;
 
@@ -45,6 +46,17 @@ pub fn checkDefaultCharacterControlExpr(self: *context.Context, expr_node: *ast.
 }
 
 pub fn checkIoFormatExpr(self: *context.Context, expr_node: *ast.Expr) CheckError!void {
+    if (static_shapes.staticElementCountForExpr(self, expr_node) == 0) {
+        const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.invalid_io_control_type.code,
+            "FORMAT expression cannot be a zero-sized array",
+            source.text,
+        );
+        return error.InvalidIoControlType;
+    }
     const spec = try resolve_expr.exprTypeSpec(self, expr_node);
     if (spec.lowered_kind == .integer) return;
     if (spec.lowered_kind == .character and (spec.kind_value orelse 1) == 1) return;
@@ -212,7 +224,7 @@ fn exprContainsNonIntrinsicCall(self: *context.Context, expr_node: *ast.Expr) bo
     }
 }
 
-fn callNameIsIntrinsic(self: *context.Context, name: []const u8) bool {
+pub fn callNameIsIntrinsic(self: *context.Context, name: []const u8) bool {
     if (resolve_symbols.findSymbolIndex(self, name)) |idx| {
         return self.symbols.items[idx].is_intrinsic;
     }
@@ -231,7 +243,6 @@ fn checkReadFormatItemsPositiveWidths(self: *context.Context, items: []const ast
         switch (item) {
             .int => |fmt| if (fmt.width == 0) return emitReadFormatWidthDiagnostic(self),
             .real, .real_fixed => |fmt| if (fmt.width == 0) return emitReadFormatWidthDiagnostic(self),
-            .char => |fmt| if (fmt.width == 0) return emitReadFormatWidthDiagnostic(self),
             .logical => |fmt| if (fmt.width == 0) return emitReadFormatWidthDiagnostic(self),
             .repeat_group => |group| try checkReadFormatItemsPositiveWidths(self, group.items),
             else => {},
@@ -270,7 +281,12 @@ pub fn checkDataTransferUnit(self: *context.Context, expr_node: *ast.Expr) Check
     return error.InvalidIoControlType;
 }
 
-pub fn checkInquireFileUnitControls(self: *context.Context, controls: []const ast.ControlItem) CheckError!void {
+pub fn checkInquireControls(self: *context.Context, controls: []const ast.ControlItem) CheckError!void {
+    for (controls) |ctrl| {
+        const name = ctrl.name orelse continue;
+        if (!std.ascii.eqlIgnoreCase(name, "IOLENGTH")) continue;
+        return checkInquireIolengthItems(self, controls);
+    }
     var saw_file = false;
     var saw_unit = false;
     var fallback_source: ?ast.SourceRef = null;
@@ -293,6 +309,15 @@ pub fn checkInquireFileUnitControls(self: *context.Context, controls: []const as
     }
     if (!saw_file and !saw_unit) {
         return emitInquireControlDiagnostic(self, fallback_source, "INQUIRE requires either FILE or UNIT");
+    }
+}
+
+fn checkInquireIolengthItems(self: *context.Context, controls: []const ast.ControlItem) CheckError!void {
+    for (controls) |ctrl| {
+        if (ctrl.name != null or ctrl.value.* != .call_or_subscript) continue;
+        const call = ctrl.value.call_or_subscript;
+        if (!std.ascii.eqlIgnoreCase(call.name, "NULL") or !callNameIsIntrinsic(self, call.name)) continue;
+        return emitInquireControlDiagnostic(self, self.sourceForExpr(ctrl.value), "NULL() intrinsic cannot appear in INQUIRE statement");
     }
 }
 

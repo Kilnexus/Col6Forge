@@ -1,0 +1,16 @@
+* text=auto eol=lf
+*.zig text eol=lf
+*.zon text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.ll text eol=lf
+*.diag text eol=lf
+*.f text eol=lf
+*.for text eol=lf
+*.f77 text eol=lf
+*.f90 text eol=lf
+*.f95 text eol=lf
+*.f03 text eol=lf
+*.f08 text eol=lf
+.gitignore text eol=lf

@@ -13,6 +13,7 @@ const intrinsics = @import("../intrinsics/mod.zig");
 const memory = @import("../memory.zig");
 
 const int_eval = @import("int_eval.zig");
+const derived_queries = @import("../../context/support/derived_queries.zig");
 const helpers = @import("character/helpers.zig");
 const lengths = @import("character/lengths.zig");
 const resolution = @import("resolution.zig");
@@ -59,7 +60,7 @@ pub fn isCharacterExpr(ctx: *Context, expr: *Expr) bool {
         .substring => true,
         .literal => |lit| lit.kind == .string or lit.kind == .hollerith,
         .binary => |bin| bin.op == .concat,
-        .component => |comp| characterComponentLayout(ctx, comp) != null or
+        .component => |comp| derived_queries.characterComponentLayout(ctx, comp) != null or
             (comp.has_parens and lengths.typeBoundCharacterResultLen(ctx, comp) != null),
         .implied_do => |implied| implied.items.len != 0 and isCharacterExpr(ctx, implied.items[0]),
         else => false,
@@ -136,7 +137,7 @@ pub fn constantCharacterLenForExpr(ctx: *Context, expr: *Expr) ?usize {
             return left_len + right_len;
         },
         .component => |comp| {
-            if (characterComponentLayout(ctx, comp)) |component| {
+            if (derived_queries.characterComponentLayout(ctx, comp)) |component| {
                 if (isCharacterComponentSubstringRef(component, comp)) return componentSubstringLen(ctx, comp, component);
                 return componentCharacterConstLen(component);
             }
@@ -467,7 +468,7 @@ pub fn emitCharacterValuePlanImpl(
             });
         },
         .component => |comp| {
-            if (characterComponentLayout(ctx, comp)) |component| {
+            if (derived_queries.characterComponentLayout(ctx, comp)) |component| {
                 return try emitCharacterComponentPlan(ctx, builder, comp, component);
             }
             if (!comp.has_parens) return null;
@@ -685,7 +686,7 @@ fn emitCharacterLenValueImpl(ctx: *Context, builder: anytype, expr: *Expr, subst
             return try binary.emitAdd(ctx, builder, left_len, right_len);
         },
         .component => |comp| {
-            if (characterComponentLayout(ctx, comp)) |component| {
+            if (derived_queries.characterComponentLayout(ctx, comp)) |component| {
                 return emitCharacterComponentLenValue(ctx, builder, comp, component);
             }
             if (!comp.has_parens) return null;
@@ -703,14 +704,6 @@ fn emitCharacterLenValueImpl(ctx: *Context, builder: anytype, expr: *Expr, subst
 fn coerceCharacterLenToI32(ctx: *Context, builder: anytype, len_val: ValueRef) EmitError!ValueRef {
     if (len_val.ty == .i32) return len_val;
     return casting.coerceCheckedI32(ctx, builder, len_val);
-}
-
-fn characterComponentLayout(ctx: *Context, comp: ast.ComponentExpr) ?cg_context.DerivedComponentLayout {
-    const base_type_name = ctx.derivedTypeNameForExpr(comp.base) orelse return null;
-    const component = ctx.lookupDerivedComponentLayout(base_type_name, comp.name) orelse return null;
-    if (component.procedure) return null;
-    if (component.type_spec.lowered_kind != .character) return null;
-    return component;
 }
 
 fn componentCharacterConstLen(component: cg_context.DerivedComponentLayout) ?usize {

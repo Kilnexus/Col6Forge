@@ -200,3 +200,177 @@ test "runPipelineWithOptionsAndDiagnostics rejects SELECT TYPE instead of droppi
     defer diag_capture.release(diag_info);
     try testing.expectEqualStrings("CF4138", diag_info.code);
 }
+
+test "runPipeline compiles internal I/O to a character array component" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "      PROGRAM P\n" ++
+        "      TYPE ICE\n" ++
+        "        CHARACTER(8) :: MESS(3)\n" ++
+        "      END TYPE ICE\n" ++
+        "      TYPE(ICE) :: TP\n" ++
+        "      CHARACTER(8) :: M\n" ++
+        "      WRITE(TP%MESS,*) 'message'\n" ++
+        "      READ(TP%MESS,*) M\n" ++
+        "      END\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "internal_component_unit.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+}
+
+test "runPipeline compiles nested ASSOCIATE selectors that use enclosing aliases" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  type :: t\n" ++
+        "    integer :: i\n" ++
+        "  end type\n" ++
+        "  type(t) :: x\n" ++
+        "  associate (a => x)\n" ++
+        "    associate (b => a%i)\n" ++
+        "      b = 1\n" ++
+        "    end associate\n" ++
+        "  end associate\n" ++
+        "  print *, x%i\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "nested_associate_selector.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+    try testing.expect(diag_bag.take() == null);
+}
+
+test "runPipeline compiles ASSOCIATE alias array section onto the selector" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  type :: t\n" ++
+        "    integer, allocatable :: z(:)\n" ++
+        "  end type\n" ++
+        "  type(t) :: y\n" ++
+        "  integer :: x(3)\n" ++
+        "  allocate(y%z(3))\n" ++
+        "  y%z = [1, 2, 3]\n" ++
+        "  associate (z => y%z)\n" ++
+        "    x(:) = z(:)\n" ++
+        "  end associate\n" ++
+        "  print *, x\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "associate_alias_section.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+    try testing.expect(diag_bag.take() == null);
+}
+
+test "runPipeline compiles host function result designator in a contained procedure" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "module grid_m\n" ++
+        "  type :: grid\n" ++
+        "    integer :: n\n" ++
+        "  contains\n" ++
+        "    procedure :: doit\n" ++
+        "  end type\n" ++
+        "contains\n" ++
+        "  subroutine doit(self)\n" ++
+        "    class(grid) :: self\n" ++
+        "  end subroutine\n" ++
+        "end module\n" ++
+        "module field_m\n" ++
+        "  use grid_m\n" ++
+        "  type :: field\n" ++
+        "    type(grid) :: mesh\n" ++
+        "  end type\n" ++
+        "contains\n" ++
+        "  type(field) function make()\n" ++
+        "    call k()\n" ++
+        "  contains\n" ++
+        "    subroutine k()\n" ++
+        "      call make%mesh%doit()\n" ++
+        "    end subroutine\n" ++
+        "  end function\n" ++
+        "end module\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "host_function_result_designator.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+    try testing.expect(diag_bag.take() == null);
+}
+
+test "runPipeline emits the specific binding IR name for a type-bound generic operator" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "module m\n" ++
+        "  implicit none\n" ++
+        "  type :: t\n" ++
+        "  contains\n" ++
+        "    generic :: operator(.op.) => op\n" ++
+        "    procedure :: op\n" ++
+        "  end type\n" ++
+        "contains\n" ++
+        "  integer function op(self)\n" ++
+        "    class(t), intent(in) :: self\n" ++
+        "    op = 42\n" ++
+        "  end function\n" ++
+        "end module\n" ++
+        "program p\n" ++
+        "  use m\n" ++
+        "  implicit none\n" ++
+        "  type(t) :: x\n" ++
+        "  print *, .op. x\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "typebound_generic_operator.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+    try testing.expect(diag_bag.take() == null);
+    try testing.expect(std.mem.indexOf(u8, result.output, "@operator(") == null);
+    try testing.expect(std.mem.indexOf(u8, result.output, "@mod_m__op_(") != null);
+}

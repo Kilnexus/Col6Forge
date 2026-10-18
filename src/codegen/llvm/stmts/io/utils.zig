@@ -3,6 +3,7 @@ const ast = @import("../../../input.zig");
 const llvm_types = @import("../../types.zig");
 const common = @import("../../codegen/common.zig");
 const context = @import("../../codegen/context/mod.zig");
+const derived_queries = @import("../../codegen/context/support/derived_queries.zig");
 const expr = @import("../../codegen/expression/mod.zig");
 const utils = @import("../../codegen/utils.zig");
 const cfg = @import("../cfg.zig");
@@ -304,6 +305,10 @@ pub fn charLenForExpr(ctx: *Context, expr_node: *ast.Expr) ?usize {
             },
             else => return null,
         },
+        .component => |comp| {
+            const component = derived_queries.characterComponentLayout(ctx, comp) orelse return null;
+            return component.type_spec.char_len;
+        },
         else => return null,
     }
 }
@@ -314,6 +319,11 @@ pub fn internalUnitRecordCount(ctx: *Context, expr_node: *ast.Expr) ?usize {
             if (!sym.isCharacter()) return null;
             if (sym.dims.len == 0) return 1;
             return common.arrayElementCount(ctx.sem, sym.dims) catch null;
+        },
+        .component => |comp| {
+            const component = derived_queries.characterComponentLayout(ctx, comp) orelse return null;
+            if (component.dims.len == 0) return 1;
+            return common.arrayElementCount(ctx.sem, component.dims) catch null;
         },
         else => return null,
     }

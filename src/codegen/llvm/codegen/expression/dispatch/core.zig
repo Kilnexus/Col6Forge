@@ -264,7 +264,7 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
                 return emitStatementFunctionCall(ctx, builder, call_or_sub.name, def, call_or_sub.args);
             }
             if (!sym.is_intrinsic) {
-                if (resolution.resolveSingleTargetGenericProcedure(ctx, call_or_sub.name)) |resolved_generic| {
+                if (resolution.resolveGenericCallTarget(ctx, call_or_sub.name, call_or_sub.args)) |resolved_generic| {
                     const result_spec = resolved_generic.sig.result_type_spec;
                     const ret_ty: ir.IRType = if (resolved_generic.sig.is_pointer)
                         .ptr

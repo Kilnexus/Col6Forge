@@ -84,6 +84,10 @@ pub fn expandEntries(arena: std.mem.Allocator, program: Program, diag_bag: *pars
             else
                 unit.decl_sources;
 
+            const entry_body = try nonEntryStatementsFrom(arena, unit.stmts, idx + 1);
+            const primary_result_name = unit.result_name orelse unit.name;
+            const expose_primary_result = !std.ascii.eqlIgnoreCase(primary_result_name, entry.name) and
+                stmtListReferencesName(entry_body, primary_result_name);
             try units.append(.{
                 .kind = unit.kind,
                 .name = entry.name,
@@ -104,17 +108,166 @@ pub fn expandEntries(arena: std.mem.Allocator, program: Program, diag_bag: *pars
                 .result_name = entry.result_name,
                 .args = entry.args,
                 .procedure_dummy_names = try collectProcedureDummyNames(arena, unit),
+                .procedure_result_name = if (expose_primary_result) primary_result_name else null,
                 .alt_return_dummy_count = entry.alt_return_dummy_count,
                 .decls = entry_decls,
                 .decl_sources = entry_decl_sources,
                 .module_access = unit.module_access,
                 .ancestor_module_names = unit.ancestor_module_names,
-                .stmts = try nonEntryStatementsFrom(arena, unit.stmts, idx + 1),
+                .stmts = entry_body,
                 .expr_sources = unit.expr_sources,
             });
         }
     }
     return .{ .units = try units.toOwnedSlice() };
+}
+
+fn stmtListReferencesName(stmts: []const ast.Stmt, name: []const u8) bool {
+    for (stmts) |stmt| {
+        if (stmtReferencesName(stmt.node, name)) return true;
+    }
+    return false;
+}
+
+fn stmtReferencesName(node: ast.StmtNode, name: []const u8) bool {
+    const names = [_][]const u8{name};
+    return switch (node) {
+        .assignment => |s| exprReferencesNames(s.target, &names) or exprReferencesNames(s.value, &names),
+        .pointer_assignment => |s| exprReferencesNames(s.target, &names) or exprReferencesNames(s.value, &names),
+        .nullify => |s| anyExprReferences(s.items, &names),
+        .associate_block => |s| blk: {
+            for (s.bindings) |binding| {
+                if (exprReferencesNames(binding.selector, &names)) break :blk true;
+            }
+            if (s.select_rank) |rank| {
+                for (rank.clauses) |clause| {
+                    if (clause.rank_expr) |expr| {
+                        if (exprReferencesNames(expr, &names)) break :blk true;
+                    }
+                    if (stmtListReferencesName(clause.stmts, name)) break :blk true;
+                }
+            }
+            break :blk stmtListReferencesName(s.stmts, name);
+        },
+        .select_type_block => |s| blk: {
+            if (exprReferencesNames(s.selector, &names)) break :blk true;
+            if (stmtListReferencesName(s.leading_stmts, name)) break :blk true;
+            for (s.clauses) |clause| {
+                if (stmtListReferencesName(clause.stmts, name)) break :blk true;
+            }
+            break :blk false;
+        },
+        .orphan_select_type_clause => |clause| stmtListReferencesName(clause.stmts, name),
+        .call => |call| blk: {
+            if (call.binding_base) |base| {
+                if (exprReferencesNames(base, &names)) break :blk true;
+            }
+            for (call.args) |arg| switch (arg) {
+                .expr => |actual| {
+                    if (exprReferencesNames(actual.value, &names)) break :blk true;
+                },
+                .alt_return => {},
+            };
+            break :blk false;
+        },
+        .computed_goto => |s| exprReferencesNames(s.selector, &names),
+        .write => |s| exprReferencesNames(s.unit, &names) or
+            (if (s.rec) |rec| exprReferencesNames(rec, &names) else false) or
+            anyExprReferences(s.args, &names) or
+            (if (s.iostat) |io| exprReferencesNames(io, &names) else false) or
+            anyControlReferences(s.controls, &names),
+        .read => |s| exprReferencesNames(s.unit, &names) or
+            (if (s.rec) |rec| exprReferencesNames(rec, &names) else false) or
+            anyExprReferences(s.args, &names) or
+            (if (s.iostat) |io| exprReferencesNames(io, &names) else false) or
+            anyControlReferences(s.controls, &names),
+        .rewind => |s| exprReferencesNames(s.unit, &names),
+        .backspace => |s| exprReferencesNames(s.unit, &names),
+        .endfile => |s| exprReferencesNames(s.unit, &names),
+        .open => |s| exprReferencesNames(s.unit, &names) or
+            (if (s.recl) |expr| exprReferencesNames(expr, &names) else false) or
+            (if (s.file) |expr| exprReferencesNames(expr, &names) else false) or
+            (if (s.access) |expr| exprReferencesNames(expr, &names) else false) or
+            (if (s.form) |expr| exprReferencesNames(expr, &names) else false) or
+            (if (s.blank) |expr| exprReferencesNames(expr, &names) else false) or
+            (if (s.status) |expr| exprReferencesNames(expr, &names) else false) or
+            anyControlReferences(s.controls, &names),
+        .inquire => |s| anyControlReferences(s.controls, &names),
+        .close => |s| anyControlReferences(s.controls, &names),
+        .allocate => |s| blk: {
+            for (s.items) |item| {
+                if (exprReferencesNames(item.target, &names)) break :blk true;
+                if (anyExprReferences(item.dims, &names)) break :blk true;
+            }
+            for (s.options) |option| {
+                if (exprReferencesNames(option.value, &names)) break :blk true;
+            }
+            break :blk false;
+        },
+        .deallocate => |s| blk: {
+            for (s.items) |item| {
+                if (exprReferencesNames(item.target, &names)) break :blk true;
+            }
+            for (s.options) |option| {
+                if (exprReferencesNames(option.value, &names)) break :blk true;
+            }
+            break :blk false;
+        },
+        .data => |s| blk: {
+            for (s.inits) |init| {
+                if (exprReferencesNames(init.target, &names) or exprReferencesNames(init.value, &names)) break :blk true;
+            }
+            for (s.groups) |group| {
+                if (anyExprReferences(group.targets, &names)) break :blk true;
+                for (group.values) |value| {
+                    if (exprReferencesNames(value.value, &names)) break :blk true;
+                }
+            }
+            break :blk false;
+        },
+        .arith_if => |s| exprReferencesNames(s.condition, &names),
+        .pause => |s| if (s.value) |expr| exprReferencesNames(expr, &names) else false,
+        .do_loop => |s| blk: {
+            if (exprReferencesNames(s.start, &names) or exprReferencesNames(s.end, &names)) break :blk true;
+            if (s.step) |step| {
+                if (exprReferencesNames(step, &names)) break :blk true;
+            }
+            for (s.concurrent_controls) |control| {
+                if (exprReferencesNames(control.start, &names) or exprReferencesNames(control.end, &names)) break :blk true;
+                if (control.step) |step| {
+                    if (exprReferencesNames(step, &names)) break :blk true;
+                }
+            }
+            if (s.concurrent_mask) |mask| {
+                if (exprReferencesNames(mask, &names)) break :blk true;
+            }
+            break :blk false;
+        },
+        .do_while => |s| exprReferencesNames(s.condition, &names),
+        .ret => |s| if (s.value) |expr| exprReferencesNames(expr, &names) else false,
+        .if_single => |s| exprReferencesNames(s.condition, &names) or stmtReferencesName(s.stmt.*, name),
+        .if_block => |s| exprReferencesNames(s.condition, &names) or
+            stmtListReferencesName(s.then_stmts, name) or
+            stmtListReferencesName(s.else_stmts, name),
+        .where_stmt => |s| exprReferencesNames(s.mask, &names) or
+            exprReferencesNames(s.target, &names) or
+            exprReferencesNames(s.value, &names),
+        else => false,
+    };
+}
+
+fn anyExprReferences(exprs: []const *ast.Expr, names: []const []const u8) bool {
+    for (exprs) |expr| {
+        if (exprReferencesNames(expr, names)) return true;
+    }
+    return false;
+}
+
+fn anyControlReferences(controls: []const ast.ControlItem, names: []const []const u8) bool {
+    for (controls) |control| {
+        if (exprReferencesNames(control.value, names)) return true;
+    }
+    return false;
 }
 
 fn collectProcedureDummyNames(arena: std.mem.Allocator, unit: ProgramUnit) ![]const []const u8 {

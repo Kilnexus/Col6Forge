@@ -58,6 +58,10 @@ pub const ProgramUnit = struct {
     /// Declarations are shared across entries, so a name may be declared with
     /// dummy-only attributes even when the current entry does not take it.
     procedure_dummy_names: []const []const u8 = &.{},
+    /// Primary function result name for an ENTRY sibling unit. The primary
+    /// result variable stays visible in every entry body; entry units carry it
+    /// here instead of overriding their own `result_name`.
+    procedure_result_name: ?[]const u8 = null,
     alt_return_dummy_count: usize = 0,
     decls: []decl_nodes.Decl,
     decl_sources: []DeclSource = &.{},

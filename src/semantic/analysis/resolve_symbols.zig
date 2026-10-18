@@ -422,6 +422,18 @@ pub fn installDummyArgs(self: *context.Context) !void {
         }
         _ = try internSymbol(self, symbol);
     }
+    // The primary function result variable remains visible in every ENTRY body
+    // of the same procedure. Sibling units carry its name in
+    // `procedure_result_name`; install it when the entry does not already
+    // declare that name.
+    if (self.unit.procedure_result_name) |result_name| {
+        const is_own_name = std.ascii.eqlIgnoreCase(result_name, self.unit.name);
+        const already_present = findCurrentScopeSymbolIndex(self, result_name) != null;
+        if (!is_own_name and !already_present) {
+            const info = implicitInfo(self, result_name);
+            _ = try internSymbol(self, Symbol.init(result_name, info.type_spec, &.{}, .variable, .local));
+        }
+    }
 }
 
 fn dummyArgSigForUnitArg(

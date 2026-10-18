@@ -397,3 +397,33 @@ test "runPipeline keeps the primary function result visible in ENTRY bodies" {
     try testing.expect(result.output.len != 0);
     try testing.expect(diag_bag.take() == null);
 }
+
+test "runPipeline does not infer interface dummy procedures from host statements" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program test\n" ++
+        "  use iso_c_binding, only: c_short\n" ++
+        "  interface\n" ++
+        "    subroutine foo(a) bind(c)\n" ++
+        "      import c_short\n" ++
+        "      integer(kind=c_short), intent(in), value :: a\n" ++
+        "    end subroutine foo\n" ++
+        "  end interface\n" ++
+        "  integer(kind=c_short) a(5)\n" ++
+        "  call foo(a(3))\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "interface_dummy_not_procedure.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+    try testing.expect(diag_bag.take() == null);
+}

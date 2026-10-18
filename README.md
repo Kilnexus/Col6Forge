@@ -328,6 +328,14 @@ zig build gcc-dg-verify -- --report artifacts/gcc-dg-report.json --report-summar
 
 Every runnable case is classified as `ok`, `wrong_reject` (gfortran accepts, Col6Forge rejects), `missed_reject` (gfortran rejects, Col6Forge accepts), `diag_mismatch` (both reject, but the diagnostic differs) or `backend_failure`, together with its feature family, first `CFxxxx` diagnostic and expected patterns. Use the category counts as a convergence budget: fix general root causes and never let a category grow. Do not recover cases by reading `dg-error` comments, widening skips, or relaxing matchers.
 
+The committed budget in `devtools/gcc-dg-budget.json` turns category growth into a hard failure:
+
+```bash
+zig build gcc-dg-verify -Dgcc_dg_budget=devtools/gcc-dg-budget.json
+```
+
+Regenerate that file only after the underlying failures are gone; a smaller count is always accepted.
+
 ### Default Suites for `test-all`
 
 The unified test harness currently has these suites built-in:

@@ -6,6 +6,7 @@ const expression = @import("../../codegen/expression/mod.zig");
 const execution = @import("../execution/mod.zig");
 const utils = @import("../../codegen/utils.zig");
 const locals_mod = @import("locals.zig");
+const managed_slots = @import("../../codegen/context/support/managed_slots.zig");
 
 const Context = context.Context;
 const ValueRef = context.ValueRef;
@@ -189,6 +190,16 @@ pub fn emit(ctx: *Context, builder: anytype, info: SignatureInfo) EmitError!void
                 try ctx.locals.put(info.return_symbol_name, local_ptr);
                 if (!std.ascii.eqlIgnoreCase(info.return_symbol_name, ctx.unit.name)) {
                     try ctx.locals.put(ctx.unit.name, local_ptr);
+                }
+                if (sym.is_allocatable) {
+                    // Free sites may sit in a different control-flow block than
+                    // the ALLOCATE (for example an ELSE branch); track the data
+                    // pointer in an entry-block slot so the free can load it.
+                    const slot_name = try ctx.nextTemp();
+                    try builder.alloca(slot_name, .ptr);
+                    const slot = ValueRef{ .name = slot_name, .ty = .ptr, .is_ptr = true };
+                    try builder.store(.{ .name = "null", .ty = .ptr, .is_ptr = false }, slot);
+                    try managed_slots.register(ctx, info.return_symbol_name, slot);
                 }
             }
             try locals_mod.installDeferredArrayDescriptorForSymbol(ctx, builder, sym);

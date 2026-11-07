@@ -101,6 +101,11 @@ pub const Context = struct {
     char_array_values: std.StringHashMap([]const u8),
     char_arg_lens: CaseInsensitiveStringHashMap(ValueRef),
     managed_allocatables: CaseInsensitiveStringHashMap(void),
+    /// Entry-block slots that hold the current data pointer of a managed
+    /// allocatable. Freeing goes through the slot so a free site reached from
+    /// a path that never allocated (or that allocated in another branch) does
+    /// not use an SSA value from a non-dominating block.
+    managed_ptr_slots: CaseInsensitiveStringHashMap(ValueRef),
     runtime_array_descs: std.AutoHashMap(usize, RuntimeArrayDescriptor),
     hidden_result_array_abi: ?HiddenResultArrayAbi,
     derived_type_layouts: CaseInsensitiveStringHashMap(DerivedTypeLayout),
@@ -162,6 +167,7 @@ pub const Context = struct {
             .char_array_values = std.StringHashMap([]const u8).init(allocator),
             .char_arg_lens = CaseInsensitiveStringHashMap(ValueRef).initContext(allocator, .{}),
             .managed_allocatables = CaseInsensitiveStringHashMap(void).initContext(allocator, .{}),
+            .managed_ptr_slots = CaseInsensitiveStringHashMap(ValueRef).initContext(allocator, .{}),
             .runtime_array_descs = std.AutoHashMap(usize, RuntimeArrayDescriptor).init(allocator),
             .hidden_result_array_abi = null,
             .derived_type_layouts = CaseInsensitiveStringHashMap(DerivedTypeLayout).initContext(allocator, .{}),
@@ -308,6 +314,7 @@ pub const Context = struct {
         self.derived_type_layouts.deinit();
         self.int_literal_cache.deinit();
         self.heap_temps_to_free.deinit();
+        self.managed_ptr_slots.deinit();
         self.expr_source_index.deinit();
     }
 

@@ -63,6 +63,32 @@ pub fn emitIntrinsicTrim(ctx: *Context, builder: anytype, args: []*Expr) EmitErr
     return value;
 }
 
+pub fn emitIntrinsicAdjustl(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    return emitIntrinsicAdjust(ctx, builder, args, "col6forge_adjustl");
+}
+
+pub fn emitIntrinsicAdjustr(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    return emitIntrinsicAdjust(ctx, builder, args, "col6forge_adjustr");
+}
+
+fn emitIntrinsicAdjust(
+    ctx: *Context,
+    builder: anytype,
+    args: []*Expr,
+    helper_name: []const u8,
+) EmitError!ValueRef {
+    if (args.len != 1) return error.InvalidIntrinsicCall;
+    const plan = (try dispatch.emitCharacterValuePlan(ctx, builder, args[0])) orelse return error.UnsupportedIntrinsicType;
+    const len_i32 = try coerceToI32(ctx, builder, plan.logical_len);
+    const len_i64 = if (len_i32.ty == .i64) len_i32 else try casting.coerce(ctx, builder, len_i32, .i64);
+    const buf_name = try ctx.nextTemp();
+    try builder.allocaArrayValue(buf_name, .i8, len_i64);
+    const buf = ValueRef{ .name = buf_name, .ty = .ptr, .is_ptr = true };
+    const fn_name = try ctx.ensureDeclRaw(helper_name, .void, &[_]IRType{ .ptr, .ptr, .i32 }, false);
+    try builder.callTyped(null, .void, fn_name, &.{ buf, plan.ptr, len_i32 });
+    return buf;
+}
+
 pub const CharacterSearchKind = enum {
     index,
     scan,

@@ -461,3 +461,28 @@ test "runPipeline does not treat a module-name collision as an ENTRY sibling" {
     try testing.expect(result.output.len != 0);
     try testing.expect(diag_bag.take() == null);
 }
+
+test "runPipeline lowers ADJUSTL on a character substring" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "subroutine s(b, d, c, j)\n" ++
+        "  character(len=250) :: b, d, c\n" ++
+        "  integer :: j\n" ++
+        "  c = trim(b) // adjustl(d(j))\n" ++
+        "end subroutine\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "adjustl_substring.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+    try testing.expect(std.mem.indexOf(u8, result.output, "@col6forge_adjustl(") != null);
+    try testing.expect(diag_bag.take() == null);
+}

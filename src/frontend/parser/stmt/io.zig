@@ -691,6 +691,12 @@ fn appendControlItem(
 }
 
 fn parseIoList(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError![]*Expr {
+    // Coindexed I/O items are not supported yet; keep the previous parser
+    // behavior instead of silently ignoring the image selector.
+    const previous_allow = lp.allow_codimension_suffix;
+    lp.allow_codimension_suffix = false;
+    defer lp.allow_codimension_suffix = previous_allow;
+
     var args = std.array_list.Managed(*Expr).init(arena);
     if (lp.peek() == null) return args.toOwnedSlice();
 

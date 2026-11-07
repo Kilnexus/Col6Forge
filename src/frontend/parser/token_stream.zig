@@ -7,9 +7,10 @@ pub const TokenStream = struct {
     line: logical_line.LogicalLine,
     tokens: []lexer.Token,
     index: usize,
-    /// Set while parsing an ALLOCATE object, where a `[...]` codimension
-    /// specification is valid.
-    allow_codimension_suffix: bool = false,
+    /// Whether a `[...]` codimension/coindex suffix may be consumed after a
+    /// designator. Enabled by default; I/O lists disable it so coindexed I/O
+    /// items keep the previous (unsupported) behavior.
+    allow_codimension_suffix: bool = true,
 
     pub fn init(line: logical_line.LogicalLine, tokens: []lexer.Token) TokenStream {
         return .{ .line = line, .tokens = tokens, .index = 0 };

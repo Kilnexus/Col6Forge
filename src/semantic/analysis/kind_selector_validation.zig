@@ -20,6 +20,9 @@ pub fn requireNamedConstant(self: *context.Context, selector: *ast.Expr) !void {
     if (symbols_mod.lookupHostAssociatedParameter(self, name)) |symbol| {
         if (symbol.kind == .parameter and symbol.const_value != null) return;
     }
+    // Kind/character constants provided by intrinsic modules (iso_fortran_env,
+    // iso_c_binding) are not symbols in the current scope.
+    if (symbols_mod.findBuiltinConstant(self, name) != null) return;
     if (decl_scan.priorParameterInitializer(self, name) != null) return;
     const source = self.current_decl_source orelse ast.DeclSource{};
     const message = std.fmt.allocPrint(

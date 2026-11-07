@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../../../input.zig");
 const common = @import("../../codegen/common.zig");
 const context = @import("../../codegen/context/mod.zig");
+const managed_slots = @import("../../codegen/context/support/managed_slots.zig");
 const expr = @import("../../codegen/expression/mod.zig");
 const utils = @import("../../codegen/utils.zig");
 const llvm_types = @import("../../types.zig");
@@ -182,9 +183,17 @@ fn emitHiddenArrayResultFinalize(
     if (sym.dims.len == 0) return;
     if (hidden.rank != sym.dims.len) return error.InvalidAbiState;
 
+    // The result data pointer is tracked in an entry-block slot for managed
+    // allocatables: a conditional ALLOCATE/assignment can leave the SSA local
+    // value defined on only one branch, which would make this store (reached
+    // from other paths) invalid.
     const result_data_ptr = if (sym.is_pointer) blk: {
         const loaded_name = try ctx.nextTemp();
         try builder.load(loaded_name, .ptr, ret_ptr);
+        break :blk ValueRef{ .name = loaded_name, .ty = .ptr, .is_ptr = false };
+    } else if (managed_slots.get(ctx, return_symbol_name)) |slot| blk: {
+        const loaded_name = try ctx.nextTemp();
+        try builder.load(loaded_name, .ptr, slot);
         break :blk ValueRef{ .name = loaded_name, .ty = .ptr, .is_ptr = false };
     } else ret_ptr;
     try builder.store(result_data_ptr, hidden.slot_ptr);

@@ -3,6 +3,7 @@ const ast = @import("../../../../input.zig");
 const context = @import("../../../codegen/context/mod.zig");
 const pointer_misc = @import("pointer_misc.zig");
 const whole_array = @import("whole_array.zig");
+const len_trim_assign = @import("whole_array/len_trim.zig");
 const flatten_mod = @import("flatten/mod.zig");
 const character_mod = @import("character.zig");
 const common = @import("../../../codegen/common.zig");
@@ -43,6 +44,7 @@ pub fn emitAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) E
         return;
     }
     if (try whole_array.emitWholeArrayCopyAssignment(ctx, builder, assign)) return;
+    if (try len_trim_assign.emitElementalLenTrimArrayAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitWholeArrayGeneratedAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitWholeArrayRuntimeGeneratedAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitWholeArrayConstructorAssignment(ctx, builder, assign)) return;

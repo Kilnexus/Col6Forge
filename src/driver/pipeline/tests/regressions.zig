@@ -486,3 +486,27 @@ test "runPipeline lowers ADJUSTL on a character substring" {
     try testing.expect(std.mem.indexOf(u8, result.output, "@col6forge_adjustl(") != null);
     try testing.expect(diag_bag.take() == null);
 }
+
+test "runPipeline accepts mixed-kind MAX arguments" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "subroutine s(a, b, z)\n" ++
+        "  real(8) :: a, b\n" ++
+        "  real(4) :: z\n" ++
+        "  z = max(a * b, 0.0)\n" ++
+        "end subroutine\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "mixed_kind_max.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+    try testing.expect(diag_bag.take() == null);
+}

@@ -674,7 +674,10 @@ pub fn checkExprType(self: *context.Context, expr: *ast.Expr, comptime deps: any
                                 return error.InvalidArithmeticOperands;
                             }
                             first_ty = arg_ty;
-                        } else if (arg_ty != first_ty.?) {
+                        } else if (maxMinCategory(arg_ty) != maxMinCategory(first_ty.?)) {
+                            // MAX/MIN require the same type but gfortran (and this
+                            // frontend) allow different kind type parameters, e.g.
+                            // REAL(4) with REAL(8).
                             self.setCurrentSource(self.sourceForExpr(arg));
                             return error.InvalidArithmeticOperands;
                         }
@@ -834,4 +837,12 @@ fn exprIsAllocatableEntity(self: *context.Context, expr_node: *ast.Expr) bool {
 
 fn exprIsPointerEntity(self: *context.Context, expr_node: *ast.Expr) bool {
     return expr_attributes.isPointerEntity(self, expr_node);
+}
+
+fn maxMinCategory(ty: ast.TypeKind) ast.TypeKind {
+    return switch (ty) {
+        .real, .double_precision => .real,
+        .complex, .complex_double => .complex,
+        else => ty,
+    };
 }

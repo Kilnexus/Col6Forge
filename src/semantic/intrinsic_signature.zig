@@ -328,23 +328,30 @@ fn homogeneousArgsReturnType(args: []const symbols.TypeSpec) !symbols.TypeSpec {
         return error.InvalidArithmeticOperands;
     }
 
+    var result = first;
     for (args[1..]) |next| {
-        if (!sameCallSignatureType(first, next)) return error.InvalidArithmeticOperands;
+        if (!isNumericType(next.lowered_kind)) return error.InvalidArithmeticOperands;
+        if (numericCategory(next.lowered_kind) != numericCategory(first.lowered_kind)) {
+            return error.InvalidArithmeticOperands;
+        }
+        result = widerNumericKind(result, next);
     }
-    return first;
+    return result;
 }
 
-fn sameCallSignatureType(a: symbols.TypeSpec, b: symbols.TypeSpec) bool {
-    if (a.lowered_kind != b.lowered_kind) return false;
-    if (!compatibleKindValue(a.kind_value, b.kind_value)) return false;
-    if (a.lowered_kind != .character) return true;
-    return a.char_len_kind == b.char_len_kind and
-        a.char_len == b.char_len;
+fn numericCategory(kind: ast.TypeKind) ast.TypeKind {
+    return switch (kind) {
+        .real, .double_precision => .real,
+        else => kind,
+    };
 }
 
-fn compatibleKindValue(a: ?i64, b: ?i64) bool {
-    if (a == null or b == null) return true;
-    return a == b;
+fn widerNumericKind(a: symbols.TypeSpec, b: symbols.TypeSpec) symbols.TypeSpec {
+    if (a.lowered_kind == .double_precision and b.lowered_kind == .real) return a;
+    if (b.lowered_kind == .double_precision and a.lowered_kind == .real) return b;
+    const a_kind = a.kind_value orelse return a;
+    const b_kind = b.kind_value orelse return a;
+    return if (b_kind > a_kind) b else a;
 }
 
 fn isNumericType(kind: ast.TypeKind) bool {
@@ -385,15 +392,22 @@ test "inferResultType accepts generic SIGN when default double mixes with DBLE r
     try testing.expectEqual(ast.TypeKind.double_precision, inferred.lowered_kind);
 }
 
-test "inferResultType still rejects conflicting explicit kind values for homogeneous intrinsic" {
+test "inferResultType widens mixed MAX/MIN kinds like gfortran" {
     const testing = std.testing;
 
     const int4 = symbols.TypeSpec.fromResolvedKind(.integer, .integer, 4);
     const int8 = symbols.TypeSpec.fromResolvedKind(.integer, .integer, 8);
+    const mixed_int = try inferResultType("MAX", fixedTypeSpec(.integer), &.{ int4, int8 });
+    try testing.expectEqual(@as(?i64, 8), mixed_int.kind_value);
+
+    const real4 = symbols.TypeSpec.fromResolvedKind(.real, .real, 4);
+    const real8 = symbols.TypeSpec.fromResolvedKind(.double_precision, .double_precision, 8);
+    const mixed_real = try inferResultType("MIN", fixedTypeSpec(.real), &.{ real8, real4 });
+    try testing.expectEqual(ast.TypeKind.double_precision, mixed_real.lowered_kind);
 
     try testing.expectError(
         error.InvalidArithmeticOperands,
-        inferResultType("MAX", fixedTypeSpec(.integer), &.{ int4, int8 }),
+        inferResultType("MAX", fixedTypeSpec(.real), &.{ int4, real4 }),
     );
 }
 

@@ -4,6 +4,7 @@ const ir = @import("../../../ir.zig");
 const llvm_types = @import("../../types.zig");
 const common = @import("../common.zig");
 const context = @import("../context/mod.zig");
+const managed_slots = @import("../context/support/managed_slots.zig");
 const const_eval = @import("../context/support/const_eval.zig");
 const utils = @import("../utils.zig");
 
@@ -25,7 +26,14 @@ pub const ProjectedComponentArrayView = struct {
 };
 
 pub fn emitSymbolDataPtr(ctx: *Context, builder: anytype, name: []const u8, sym: ast.sema.Symbol) !ValueRef {
-    var ptr = try ctx.getPointer(name);
+    // Managed allocatables keep their data pointer in an entry-block slot.
+    // Load it so reads after a control-flow merge do not use an SSA pointer
+    // that was only defined on one branch.
+    var ptr = if (managed_slots.get(ctx, name)) |slot| blk: {
+        const loaded_name = try ctx.nextTemp();
+        try builder.load(loaded_name, .ptr, slot);
+        break :blk ValueRef{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
+    } else try ctx.getPointer(name);
     if (sym.is_pointer) {
         const loaded_name = try ctx.nextTemp();
         try builder.load(loaded_name, .ptr, ptr);

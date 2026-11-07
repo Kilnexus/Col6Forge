@@ -26,7 +26,9 @@ pub fn mangleName(allocator: std.mem.Allocator, name: []const u8) ![]const u8 {
 pub fn mangleProcedureUnitName(allocator: std.mem.Allocator, unit: ast.ProgramUnit) ![]const u8 {
     if (unit.bind_name) |bind_name| {
         if (bind_name.len == 0) return mangleName(allocator, unit.name);
-        return lowerName(allocator, bind_name);
+        const lowered = try lowerName(allocator, bind_name);
+        defer allocator.free(lowered);
+        return sanitizeIRIdentifier(allocator, lowered);
     }
     if (unit.owner_name) |owner_name| {
         const owner_prefix = switch (unit.owner_kind orelse .procedure) {
@@ -46,6 +48,21 @@ pub fn lowerName(allocator: std.mem.Allocator, name: []const u8) ![]const u8 {
     var buffer = std.array_list.Managed(u8).init(allocator);
     for (name) |ch| {
         try buffer.append(std.ascii.toLower(ch));
+    }
+    return buffer.toOwnedSlice();
+}
+
+/// BIND(C) binding labels are C identifiers, but the test suite exercises
+/// labels containing spaces. LLVM global names must be bare identifiers or
+/// quoted; map every unsafe byte to '_' so the emitted IR stays parseable.
+pub fn sanitizeIRIdentifier(allocator: std.mem.Allocator, name: []const u8) ![]const u8 {
+    var buffer = std.array_list.Managed(u8).init(allocator);
+    for (name) |ch| {
+        if (std.ascii.isAlphanumeric(ch) or ch == '_' or ch == '$' or ch == '.' or ch == '-') {
+            try buffer.append(ch);
+        } else {
+            try buffer.append('_');
+        }
     }
     return buffer.toOwnedSlice();
 }
@@ -225,6 +242,18 @@ test "mangleProcedureUnitName namespaces owned procedures and honors bind names"
     const empty_bind_name = try mangleProcedureUnitName(allocator, empty_bind_unit);
     defer allocator.free(empty_bind_name);
     try testing.expectEqualStrings("empty_", empty_bind_name);
+
+    const spaced_bind_unit = ast.ProgramUnit{
+        .kind = .subroutine,
+        .name = "C_SUB_3",
+        .bind_name = "  C_Sub_3  ",
+        .args = &.{},
+        .decls = &.{},
+        .stmts = &.{},
+    };
+    const spaced_bind_name = try mangleProcedureUnitName(allocator, spaced_bind_unit);
+    defer allocator.free(spaced_bind_name);
+    try testing.expectEqualStrings("__c_sub_3__", spaced_bind_name);
 }
 
 pub fn formatFloatValue(allocator: std.mem.Allocator, value: f64, ty: IRType) []const u8 {

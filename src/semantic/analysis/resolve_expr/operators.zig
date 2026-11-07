@@ -250,11 +250,14 @@ fn lookupSpecificSig(
     proc_name: []const u8,
     source: ast.DeclSource,
 ) ?context.Context.ProcedureSig {
-    if (symbols_mod.lookupKnownProcedureSig(self, proc_name)) |sig| return sig;
+    // Prefer the owner-qualified procedure: an imported interface block can
+    // name a private module procedure whose bare name collides with a local
+    // procedure of the current module (host_assoc_function_5).
     if (source.owner_name) |owner_name| {
         const qualified = std.fmt.allocPrint(self.arena, "{s}::{s}", .{ owner_name, proc_name }) catch return null;
         if (symbols_mod.lookupKnownProcedureSig(self, qualified)) |sig| return sig;
     }
+    if (symbols_mod.lookupKnownProcedureSig(self, proc_name)) |sig| return sig;
     const suffix = std.fmt.allocPrint(self.arena, "::{s}", .{proc_name}) catch return null;
     var matched: ?context.Context.ProcedureSig = null;
     var it = self.known_procedure_sigs.iterator();

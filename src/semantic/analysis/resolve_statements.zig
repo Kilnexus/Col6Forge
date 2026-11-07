@@ -471,7 +471,9 @@ fn installUseImports(self: *context.Context, use_stmt: ast.UseStmt) ResolveError
         return;
     }
 
-    const may_have_builtin_consts = use_stmt.module_nature != .non_intrinsic and isIsoFortranEnvModule(use_stmt.module_name);
+    // Intrinsic-module constants are bound by name regardless of how the USE
+    // nature was spelled; the module name is the authority.
+    const may_have_builtin_consts = isIsoFortranEnvModule(use_stmt.module_name);
     for (use_stmt.only_items) |item| {
         if (item.generic_spec) continue;
         if (useImportConflictsWithCurrentUnit(self, item.local_name)) {

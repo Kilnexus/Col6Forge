@@ -23,6 +23,7 @@ pub fn requireNamedConstant(self: *context.Context, selector: *ast.Expr) !void {
     // Kind/character constants provided by intrinsic modules (iso_fortran_env,
     // iso_c_binding) are not symbols in the current scope.
     if (symbols_mod.findBuiltinConstant(self, name) != null) return;
+    if (symbols_mod.lookupUseAssociatedBuiltinConstant(self, name) != null) return;
     if (decl_scan.priorParameterInitializer(self, name) != null) return;
     const source = self.current_decl_source orelse ast.DeclSource{};
     const message = std.fmt.allocPrint(
@@ -91,6 +92,9 @@ pub fn requireLiteralKindConstant(self: *context.Context, expr: *ast.Expr) !void
     }
     if (decl_scan.priorParameterInitializer(self, suffix) != null) return;
     if (symbols_mod.findBuiltinConstant(self, suffix)) |builtin| {
+        if (builtin.value == .integer) return;
+    }
+    if (symbols_mod.lookupUseAssociatedBuiltinConstant(self, suffix)) |builtin| {
         if (builtin.value == .integer) return;
     }
 

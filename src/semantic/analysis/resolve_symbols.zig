@@ -335,6 +335,26 @@ pub fn findBuiltinConstant(self: *context.Context, name: []const u8) ?context.Co
     return getLowercaseMapValue(context.Context.BuiltinConstant, &self.builtin_constants, name);
 }
 
+/// Resolve a renamed intrinsic-module constant, e.g.
+/// `use iso_fortran_env, only: bits_kind => int32`, which is not a symbol in
+/// the current scope when the USE import binding is skipped.
+pub fn lookupUseAssociatedBuiltinConstant(
+    self: *context.Context,
+    name: []const u8,
+) ?context.Context.BuiltinConstant {
+    for (self.unit.use_imports) |use_stmt| {
+        if (use_stmt.module_nature == .non_intrinsic) continue;
+        if (!use_stmt.has_only) continue;
+        for (use_stmt.only_items) |item| {
+            if (item.generic_spec) continue;
+            if (!std.ascii.eqlIgnoreCase(item.local_name, name)) continue;
+            if (findBuiltinModuleConstant(self, use_stmt.module_name, item.remote_name)) |builtin| return builtin;
+            if (findBuiltinConstant(self, item.remote_name)) |builtin| return builtin;
+        }
+    }
+    return null;
+}
+
 pub fn findBuiltinModuleConstant(
     self: *context.Context,
     module_name: []const u8,

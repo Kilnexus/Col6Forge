@@ -769,6 +769,9 @@ pub fn checkExplicitInterfaceRequirementForCallArgs(
     symbol_idx: ?usize,
 ) CheckError!void {
     if (leaf_helpers.lookupIntrinsicArity(self, name) != null) return;
+    if (symbol_idx orelse resolve_symbols.findSymbolIndex(self, name)) |idx| {
+        if (self.symbols.items[idx].is_intrinsic) return;
+    }
     if (procedure_interfaces.calleeHasVisibleExplicitInterface(self, name)) return;
     if (procedure_interfaces.calleeRequiresExplicitInterface(self, name)) {
         return error.ExplicitInterfaceRequired;

@@ -29,6 +29,7 @@ pub fn makeCodegenConstResolver(ctx: *Context) CodegenConstResolver {
         .arrayInitializerFn = resolveCodegenArrayInitializer,
         .arrayLowerBoundFn = resolveCodegenArrayLowerBound,
         .componentConstFn = resolveCodegenComponentConstValue,
+        .exprTypeSpecFn = resolveCodegenExprTypeSpec,
     };
     return out;
 }
@@ -96,6 +97,24 @@ fn resolveCodegenArrayLowerBound(raw_ctx: *anyopaque, name: []const u8, dim: usi
     };
     const lower = range.lower orelse return 1;
     return evalConstInt(ctx, lower);
+}
+
+fn resolveCodegenExprTypeSpec(raw_ctx: *anyopaque, expr: *const input.Expr) ?input.sema.TypeSpec {
+    const ctx = unwrapResolverContext(raw_ctx);
+    return switch (expr.*) {
+        .identifier => |name| blk: {
+            const idx = ctx.symbolIndexForName(name) orelse break :blk null;
+            break :blk ctx.sem.symbols[idx].type_spec;
+        },
+        .literal => |lit| switch (lit.kind) {
+            .integer => input.sema.TypeSpec.fromResolvedKind(.integer, .integer, null),
+            .real => input.sema.TypeSpec.fromResolvedKind(.real, .real, null),
+            .logical => input.sema.TypeSpec.fromResolvedKind(.logical, .logical, null),
+            .string, .hollerith => input.sema.TypeSpec.fromResolvedKind(.character, .character, null),
+            .assumed_size => null,
+        },
+        else => null,
+    };
 }
 
 fn resolveCodegenComponentConstValue(raw_ctx: *anyopaque, base: *const input.Expr, name: []const u8) ?input.sema.ConstValue {

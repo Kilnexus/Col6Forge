@@ -9,6 +9,9 @@ const resolve_symbols = @import("../resolve_symbols.zig");
 pub const CheckError = anyerror;
 
 pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void {
+    if (dataTargetHasCoindex(init.target)) {
+        return emitDataTargetDiagnostic(self, init.target, "cannot have a coindex");
+    }
     if (dataTargetComponent(self, init.target)) |component| {
         if (component.pointer) return emitDataTargetDiagnostic(self, init.target, "has the pointer attribute");
         if (component.allocatable) return emitDataTargetDiagnostic(self, init.target, "cannot have the ALLOCATABLE attribute");
@@ -39,6 +42,14 @@ pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void
     if ((try resolve_const.evalConst(self, init.value)) == null) {
         return emitDataTargetDiagnostic(self, init.value, "non-constant initialization");
     }
+}
+
+fn dataTargetHasCoindex(expr: *ast.Expr) bool {
+    return switch (expr.*) {
+        .call_or_subscript => |call| call.coindexed,
+        .component => |comp| comp.coindexed or dataTargetHasCoindex(comp.base),
+        else => false,
+    };
 }
 
 fn dataTargetComponent(

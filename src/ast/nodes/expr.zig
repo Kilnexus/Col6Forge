@@ -99,6 +99,8 @@ pub const LiteralKind = enum {
 pub const CallOrSubscript = struct {
     name: []const u8,
     args: []*Expr,
+    /// Set when the designator carried a coarray image selector suffix.
+    coindexed: bool = false,
 };
 
 pub const SubstringExpr = struct {
@@ -113,6 +115,8 @@ pub const ComponentExpr = struct {
     name: []const u8,
     args: []*Expr = &.{},
     has_parens: bool = false,
+    /// Set when the part-ref carried a coarray image selector suffix.
+    coindexed: bool = false,
 };
 
 pub const ComplexLiteral = struct {

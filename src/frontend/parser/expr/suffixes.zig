@@ -18,7 +18,21 @@ pub fn parseComponentSuffixes(
 ) ParseExprError!*Expr {
     if (depth >= shared.max_expression_depth) return error.ExpressionDepthExceeded;
     var current = base;
-    while (lp.consume(.percent)) {
+    while (true) {
+        if (lp.allow_codimension_suffix and lp.peekIs(.l_bracket)) {
+            // Coarray codimension / coindex suffix. Accept and ignore it; the
+            // image selector is not represented in the current AST, but the
+            // node is marked so semantic checks (for example DATA targets)
+            // can reject where a coindex is not allowed.
+            try consumeBracketSuffix(lp);
+            switch (current.*) {
+                .call_or_subscript => current.call_or_subscript.coindexed = true,
+                .component => current.component.coindexed = true,
+                else => {},
+            }
+            continue;
+        }
+        if (!lp.consume(.percent)) break;
         const name = lp.readName(arena) orelse return error.UnexpectedToken;
         var args = std.array_list.Managed(*Expr).init(arena);
         var has_parens = false;
@@ -47,6 +61,20 @@ pub fn parseComponentSuffixes(
         );
     }
     return current;
+}
+
+fn consumeBracketSuffix(lp: *LineParser) ParseExprError!void {
+    if (!lp.consume(.l_bracket)) return;
+    var depth: usize = 1;
+    while (depth > 0) {
+        if (lp.index >= lp.tokens.len) return error.UnexpectedEOF;
+        const tok = lp.next();
+        switch (tok.kind) {
+            .l_bracket => depth += 1,
+            .r_bracket => depth -= 1,
+            else => {},
+        }
+    }
 }
 
 fn parseTrailingComponentSubstringSuffix(

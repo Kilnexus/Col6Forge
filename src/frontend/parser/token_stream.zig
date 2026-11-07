@@ -7,6 +7,9 @@ pub const TokenStream = struct {
     line: logical_line.LogicalLine,
     tokens: []lexer.Token,
     index: usize,
+    /// Set while parsing an ALLOCATE object, where a `[...]` codimension
+    /// specification is valid.
+    allow_codimension_suffix: bool = false,
 
     pub fn init(line: logical_line.LogicalLine, tokens: []lexer.Token) TokenStream {
         return .{ .line = line, .tokens = tokens, .index = 0 };

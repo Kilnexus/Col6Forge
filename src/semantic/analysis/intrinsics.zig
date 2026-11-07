@@ -54,6 +54,8 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "ANINT", Arity{ .min = 1, .max = 2 } },
     .{ "ANY", Arity{ .min = 1, .max = 2 } },
     .{ "AND", Arity{ .min = 2, .max = 2 } },
+    .{ "ADJUSTL", Arity{ .min = 1, .max = 1 } },
+    .{ "ADJUSTR", Arity{ .min = 1, .max = 1 } },
     .{ "ASSOCIATED", Arity{ .min = 1, .max = 2 } },
     .{ "PRESENT", Arity{ .min = 1, .max = 1 } },
     .{ "RANK", Arity{ .min = 1, .max = 1 } },

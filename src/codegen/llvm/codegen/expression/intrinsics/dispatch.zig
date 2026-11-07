@@ -22,6 +22,8 @@ const EmitError = shared.EmitError;
 const emitIntrinsicUnaryFloat = shared.emitIntrinsicUnaryFloat;
 const emitIntrinsicLen = shared.emitIntrinsicLen;
 const emitIntrinsicTrim = shared.emitIntrinsicTrim;
+const emitIntrinsicAdjustl = shared.emitIntrinsicAdjustl;
+const emitIntrinsicAdjustr = shared.emitIntrinsicAdjustr;
 const emitSin = libm.emitSin;
 const emitCos = libm.emitCos;
 const emitSqrt = libm.emitSqrt;
@@ -187,6 +189,8 @@ const IntrinsicTag = enum {
     lbound,
     rank,
     trim_,
+    adjustl_,
+    adjustr_,
     tan,
     dtan,
     asin,
@@ -334,6 +338,8 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "lbound", .lbound },
     .{ "rank", .rank },
     .{ "trim", .trim_ },
+    .{ "adjustl", .adjustl_ },
+    .{ "adjustr", .adjustr_ },
     .{ "tan", .tan },
     .{ "dtan", .dtan },
     .{ "asin", .asin },
@@ -508,6 +514,8 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .lbound => return emitIntrinsicLbound(ctx, builder, args),
         .rank => return emitIntrinsicRank(ctx, builder, args),
         .trim_ => return emitIntrinsicTrim(ctx, builder, args),
+        .adjustl_ => return emitIntrinsicAdjustl(ctx, builder, args),
+        .adjustr_ => return emitIntrinsicAdjustr(ctx, builder, args),
         .tan => return emitTan(ctx, builder, args),
         .dtan => return emitDoubleUnaryLibm(ctx, builder, "tan", args),
         .asin => return emitAsin(ctx, builder, args),

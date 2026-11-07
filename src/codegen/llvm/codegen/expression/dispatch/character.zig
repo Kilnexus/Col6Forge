@@ -73,7 +73,9 @@ fn intrinsicCharacterResultSourceExpr(call_or_sub: ast.CallOrSubscript) ?*Expr {
         std.ascii.eqlIgnoreCase(call_or_sub.name, "reshape") or
         std.ascii.eqlIgnoreCase(call_or_sub.name, "cshift") or
         std.ascii.eqlIgnoreCase(call_or_sub.name, "eoshift") or
-        std.ascii.eqlIgnoreCase(call_or_sub.name, "merge"))
+        std.ascii.eqlIgnoreCase(call_or_sub.name, "merge") or
+        std.ascii.eqlIgnoreCase(call_or_sub.name, "adjustl") or
+        std.ascii.eqlIgnoreCase(call_or_sub.name, "adjustr"))
     {
         return call_or_sub.args[0];
     }

@@ -67,6 +67,8 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "LINK", .integer },
     .{ "LEN", .integer },
     .{ "LEN_TRIM", .integer },
+    .{ "ADJUSTL", .character },
+    .{ "ADJUSTR", .character },
     .{ "LBOUND", .integer },
     .{ "RANK", .integer },
     .{ "LSTAT", .integer },

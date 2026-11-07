@@ -248,6 +248,51 @@ pub export fn col6forge_len_trim(
     return @intCast(end);
 }
 
+/// ADJUSTL: drop leading blanks, shift the remaining characters left and pad
+/// the result with blanks to the original length.
+pub export fn col6forge_adjustl(
+    dst: ?[*]u8,
+    src: ?[*]const u8,
+    len: c_int,
+) callconv(.c) void {
+    const n: usize = @intCast(@max(len, 0));
+    const out = dst orelse return;
+    if (n == 0) return;
+    const value = src orelse {
+        @memset(out[0..n], ' ');
+        return;
+    };
+    var start: usize = 0;
+    while (start < n and value[start] == ' ') : (start += 1) {}
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        out[i] = if (i + start < n) value[i + start] else ' ';
+    }
+}
+
+/// ADJUSTR: drop trailing blanks, shift the remaining characters right and pad
+/// the result with blanks to the original length.
+pub export fn col6forge_adjustr(
+    dst: ?[*]u8,
+    src: ?[*]const u8,
+    len: c_int,
+) callconv(.c) void {
+    const n: usize = @intCast(@max(len, 0));
+    const out = dst orelse return;
+    if (n == 0) return;
+    const value = src orelse {
+        @memset(out[0..n], ' ');
+        return;
+    };
+    var end: usize = n;
+    while (end > 0 and value[end - 1] == ' ') : (end -= 1) {}
+    const shift = n - end;
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        out[i] = if (i >= shift) value[i - shift] else ' ';
+    }
+}
+
 pub export fn col6forge_index(
     value: ?[*]const u8,
     value_len: c_int,

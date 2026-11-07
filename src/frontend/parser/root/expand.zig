@@ -480,6 +480,13 @@ fn prependOwnerEntryInterface(
     owner_entry_interfaces: *const std.StringHashMap(ast.InterfaceBlock),
 ) !ProgramUnit {
     const owner_name = unit.owner_name orelse return unit;
+    // Only a containing procedure contributes its interface to a contained
+    // procedure. A module can share a name with one of its contained
+    // procedures; skip that spurious injection for the module's other
+    // procedures, but keep the injected interface for the procedure whose own
+    // name matches the owner so the existing conflict diagnosis is preserved.
+    if (unit.owner_kind != .procedure and
+        !std.ascii.eqlIgnoreCase(unit.name, owner_name)) return unit;
     const iface = owner_entry_interfaces.get(owner_name) orelse return unit;
     var out = unit;
     out.decls = try prependDecl(arena, unit.decls, .{ .interface_block = iface });
@@ -529,6 +536,7 @@ fn makeVisibleSiblingEntryInterface(
     if (headers.items.len == 0) return null;
     return .{
         .procedure_headers = try headers.toOwnedSlice(),
+        .synthetic_entry_siblings = true,
     };
 }
 

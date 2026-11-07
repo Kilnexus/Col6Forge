@@ -12,6 +12,10 @@ fn isSyntheticSiblingEntryProcedure(self: *context.Context, name: []const u8) bo
     for (self.unit.decls) |decl| {
         if (decl != .interface_block) continue;
         if (decl.interface_block.name != null) continue;
+        // Only ENTRY expansion synthesizes sibling-entry interfaces. Synthetic
+        // interfaces that expose contained procedures must not make a call to
+        // those procedures look like forbidden recursion.
+        if (!decl.interface_block.synthetic_entry_siblings) continue;
         for (decl.interface_block.procedure_headers) |proc_header| {
             if (proc_header.source.line != 0) continue;
             if (proc_header.recursive) continue;

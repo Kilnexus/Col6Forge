@@ -427,3 +427,37 @@ test "runPipeline does not infer interface dummy procedures from host statements
     try testing.expect(result.output.len != 0);
     try testing.expect(diag_bag.take() == null);
 }
+
+test "runPipeline does not treat a module-name collision as an ENTRY sibling" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "module m\n" ++
+        "contains\n" ++
+        "  subroutine init\n" ++
+        "  end subroutine\n" ++
+        "end module\n" ++
+        "module init\n" ++
+        "  use m, only : test_init => init\n" ++
+        "contains\n" ++
+        "  subroutine sub\n" ++
+        "    call init\n" ++
+        "  contains\n" ++
+        "    subroutine init\n" ++
+        "    end subroutine\n" ++
+        "  end subroutine\n" ++
+        "end module\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "module_procedure_name_collision.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+    try testing.expect(diag_bag.take() == null);
+}

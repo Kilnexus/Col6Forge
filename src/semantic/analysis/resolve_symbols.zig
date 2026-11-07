@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../../ast/nodes.zig");
 const case_insensitive = @import("../../common/case_insensitive.zig");
 const iso_fortran_env = @import("../../common/iso_fortran_env.zig");
+const iso_c_binding_constants = @import("iso_c_binding_constants.zig");
 const use_association = @import("../../common/use_association.zig");
 const catalog = @import("../../common/error_catalog.zig");
 const symbols = @import("../symbol/mod.zig");
@@ -32,6 +33,10 @@ pub fn installBuiltinConstants(self: *context.Context) !void {
     const integer_spec = TypeSpec.fromResolvedKind(.integer, .integer, null);
     for (iso_fortran_env.integer_constants) |entry| {
         try putBuiltinConstant(self, "iso_fortran_env", entry.name, integer_spec, .{ .integer = entry.value });
+    }
+    for (iso_c_binding_constants.constant_names) |name| {
+        const builtin = iso_c_binding_constants.builtinConstant(name) orelse continue;
+        try putBuiltinConstant(self, "iso_c_binding", name, builtin.type_spec, builtin.value);
     }
 }
 

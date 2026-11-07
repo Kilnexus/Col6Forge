@@ -12,6 +12,39 @@ pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void
     if (dataTargetHasCoindex(init.target)) {
         return emitDataTargetDiagnostic(self, init.target, "cannot have a coindex");
     }
+    if (isNullPointerInit(init.value)) {
+        // DATA ptr /NULL()/ is the standard way to null-initialize a pointer.
+        var pointer_target = false;
+        if (dataTargetComponent(self, init.target)) |component| {
+            if (component.pointer) pointer_target = true;
+        }
+        if (rootDataTargetName(init.target)) |name| {
+            if (resolve_symbols.findSymbolIndex(self, name)) |idx| {
+                if (self.symbols.items[idx].is_pointer) pointer_target = true;
+            }
+        }
+        if (pointer_target) {
+            // A pointer array may only be null-initialized as a whole object;
+            // a section/element reference is "not a full array".
+            if (init.target.* == .call_or_subscript) {
+                const target_call = init.target.call_or_subscript;
+                if (resolve_symbols.findSymbolIndex(self, target_call.name)) |idx| {
+                    const sym = self.symbols.items[idx];
+                    var full = target_call.args.len == 0 or target_call.args.len == sym.dims.len;
+                    if (full and target_call.args.len != 0) {
+                        for (target_call.args) |arg| {
+                            if (arg.* != .dim_range) {
+                                full = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (!full) return emitDataTargetDiagnostic(self, init.target, "must be a full array");
+                }
+            }
+            return;
+        }
+    }
     if (dataTargetComponent(self, init.target)) |component| {
         if (component.pointer) return emitDataTargetDiagnostic(self, init.target, "has the pointer attribute");
         if (component.allocatable) return emitDataTargetDiagnostic(self, init.target, "cannot have the ALLOCATABLE attribute");
@@ -42,6 +75,13 @@ pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void
     if ((try resolve_const.evalConst(self, init.value)) == null) {
         return emitDataTargetDiagnostic(self, init.value, "non-constant initialization");
     }
+}
+
+fn isNullPointerInit(expr: *ast.Expr) bool {
+    return switch (expr.*) {
+        .call_or_subscript => |call| std.ascii.eqlIgnoreCase(call.name, "null") and call.args.len == 0,
+        else => false,
+    };
 }
 
 fn dataTargetHasCoindex(expr: *ast.Expr) bool {

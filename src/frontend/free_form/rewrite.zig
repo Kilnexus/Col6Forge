@@ -29,11 +29,8 @@ pub fn rewriteAndAppend(
 
     if (std.mem.startsWith(u8, compact_stmt, "INTEGER,PARAMETER::WP=KIND(1.D0)")) {
         kind_state.* = .double;
-        return;
-    }
-    if (std.mem.startsWith(u8, compact_stmt, "INTEGER,PARAMETER::WP=KIND(1.E0)")) {
+    } else if (std.mem.startsWith(u8, compact_stmt, "INTEGER,PARAMETER::WP=KIND(1.E0)")) {
         kind_state.* = .single;
-        return;
     }
     if (predicates.semicolonOutsideStrings(stmt.text)) |semi_idx| {
         const head = try mapped_text.trimMappedTextRange(allocator, stmt, 0, semi_idx);

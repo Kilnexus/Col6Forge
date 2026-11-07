@@ -121,6 +121,7 @@ fn resolveConstValue(ctx: *anyopaque, name: []const u8) ?ConstValue {
     if (symbols_mod.lookupHostAssociatedParameter(self, name)) |host_sym| {
         return host_sym.const_value;
     }
+    if (symbols_mod.lookupUseAssociatedBuiltinConstant(self, name)) |builtin| return builtin.value;
     if (decl_scan.priorParameterInitializer(self, name)) |initializer| {
         return evalConst(self, initializer) catch null;
     }

@@ -28,6 +28,7 @@ const coarray_intrinsics = @import("coarray_intrinsics.zig");
 const mvbits_constraints = @import("mvbits_constraints.zig");
 const c_pointer_intrinsics = @import("c_pointer_intrinsics.zig");
 const command_intrinsics = @import("command_intrinsics.zig");
+const static_shapes = @import("../../static_shapes.zig");
 pub const CheckError = anyerror;
 const exprIsVariableDefinitionActual = procedure_call_diagnostics.exprIsVariableDefinitionActual;
 pub const CFPointerActuals = c_pointer_intrinsics.CFPointerActuals;
@@ -720,6 +721,9 @@ fn checkRandomSeedCallConstraints(self: *context.Context, args: []const ast.Call
     const put_actual = nthOrKeywordActual(args, 1, "put");
     const get_actual = nthOrKeywordActual(args, 2, "get");
 
+    if (get_actual) |actual| try checkRandomSeedActualSize(self, actual, "get");
+    if (put_actual) |actual| try checkRandomSeedActualSize(self, actual, "put");
+
     if (size_actual) |actual| {
         if (moveAllocViolatesIntentIn(self, actual.value)) {
             return emitIntrinsicArgDiagnostic(self, actual.value, "cannot be INTENT(IN)");
@@ -740,6 +744,28 @@ fn checkRandomSeedCallConstraints(self: *context.Context, args: []const ast.Call
         const diagnostic_actual = get_actual orelse put_actual orelse size_actual orelse return;
         return emitIntrinsicArgDiagnostic(self, diagnostic_actual.value, "Too many arguments");
     }
+}
+
+fn checkRandomSeedActualSize(self: *context.Context, actual: IntrinsicCallActual, word: []const u8) CheckError!void {
+    const count = staticActualElementCount(self, actual.value) orelse return;
+    // libgfortran's RNG master state is 32 bytes; with default 4-byte integers
+    // GET/PUT need at least 8 elements.
+    const needed: i64 = 8;
+    if (count >= needed) return;
+    const message = try std.fmt.allocPrint(
+        self.arena,
+        "Size of '{s}' argument of 'random_seed' intrinsic at (1) too small ({d}/{d})",
+        .{ word, count, needed },
+    );
+    return emitIntrinsicArgDiagnostic(self, actual.value, message);
+}
+
+fn staticActualElementCount(self: *context.Context, expr_node: *ast.Expr) ?i64 {
+    if (resolve_expr.exprRank(self, expr_node) == 0) return 1;
+    const shape = static_shapes.staticShapeForExpr(self, expr_node) orelse return null;
+    var total: i64 = 1;
+    for (shape) |extent| total = std.math.mul(i64, total, extent) catch return null;
+    return total;
 }
 
 fn exprIsOptionalDummy(self: *context.Context, expr_node: *ast.Expr) bool {

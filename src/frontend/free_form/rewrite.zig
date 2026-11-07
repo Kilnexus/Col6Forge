@@ -71,6 +71,16 @@ pub fn rewriteAndAppend(
                 return;
             }
             if (predicates.hasRewritableParameterArrayConstructorAssign(simplified)) {
+                if (preserveParameterArrayDeclaration(simplified)) {
+                    // The parser handles PARAMETER declarations with a simple
+                    // array constructor initializer directly (including the
+                    // DIMENSION attribute). Keeping the declaration preserves
+                    // the PARAMETER attribute, which a DATA rewrite would drop.
+                    try mapped_text.appendMappedLogicalLine(list, try mapped_text.dupMappedText(allocator, stmt), start_line, end_line);
+                    return;
+                }
+                // Complex constructors (LBOUND/RESHAPE/implied DO/derived type
+                // elements) still take the historical DATA rewrite path.
                 var scalar_names = std.array_list.Managed(u8).init(allocator);
                 defer scalar_names.deinit();
                 var scalar_assigns = std.array_list.Managed(u8).init(allocator);
@@ -171,4 +181,94 @@ fn removeParameterAttribute(allocator: std.mem.Allocator, left: []const u8) ![]c
     }
 
     return out.toOwnedSlice();
+}
+
+fn preserveParameterArrayDeclaration(assigns: []const u8) bool {
+    var rest = assigns;
+    var saw_array = false;
+    while (true) {
+        const sep = predicates.indexOfTopLevelScalar(rest, ',') orelse rest.len;
+        const seg = std.mem.trim(u8, rest[0..sep], " \t");
+        if (seg.len != 0) {
+            if (std.mem.indexOfScalar(u8, seg, '=')) |eq_idx| {
+                const value = std.mem.trim(u8, seg[eq_idx + 1 ..], " \t");
+                if (predicates.isArrayConstructor(value)) {
+                    saw_array = true;
+                    if (!isSimpleArrayConstructorValue(value)) return false;
+                }
+            }
+        }
+        if (sep == rest.len) break;
+        rest = rest[sep + 1 ..];
+    }
+    return saw_array;
+}
+
+fn isSimpleArrayConstructorValue(value: []const u8) bool {
+    const elems = predicates.arrayConstructorElements(value);
+    var rest = elems;
+    while (true) {
+        const sep = predicates.indexOfTopLevelScalar(rest, ',') orelse rest.len;
+        const elem = std.mem.trim(u8, rest[0..sep], " \t");
+        if (!isSimpleArrayConstructorElement(elem)) return false;
+        if (sep == rest.len) break;
+        rest = rest[sep + 1 ..];
+    }
+    return true;
+}
+
+fn isSimpleArrayConstructorElement(text: []const u8) bool {
+    if (text.len == 0) return false;
+    if (isCharacterOnlyStructureConstructor(text)) return true;
+    var quote: u8 = 0;
+    for (text) |ch| {
+        if (quote != 0) {
+            if (ch == quote) quote = 0;
+            continue;
+        }
+        switch (ch) {
+            '\'', '"' => quote = ch,
+            '0'...'9', '+', '-', '.', '_', 'e', 'E', 'd', 'D' => {},
+            else => return false,
+        }
+    }
+    return quote == 0;
+}
+
+fn isCharacterOnlyStructureConstructor(text: []const u8) bool {
+    const open = std.mem.indexOfScalar(u8, text, '(') orelse return false;
+    if (!std.mem.endsWith(u8, text, ")")) return false;
+    const name = std.mem.trim(u8, text[0..open], " \t");
+    if (name.len == 0) return false;
+    for (name) |ch| {
+        if (!std.ascii.isAlphanumeric(ch) and ch != '_') return false;
+    }
+    const args = text[open + 1 .. text.len - 1];
+    var i: usize = 0;
+    var saw_string = false;
+    while (i < args.len) {
+        const ch = args[i];
+        switch (ch) {
+            ' ', '\t', ',' => i += 1,
+            '\'', '"' => {
+                const quote = ch;
+                i += 1;
+                while (i < args.len) {
+                    if (args[i] == quote) {
+                        if (i + 1 < args.len and args[i + 1] == quote) {
+                            i += 2;
+                            continue;
+                        }
+                        break;
+                    }
+                    i += 1;
+                }
+                if (i >= args.len) return false;
+                i += 1;
+                saw_string = true;
+            },
+            else => return false,
+        }
+    }
+    return saw_string;
 }

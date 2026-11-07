@@ -41,7 +41,12 @@ pub fn installFunctionLocals(
         if (sym.kind == .subroutine and !sym.is_pointer) continue;
         if (sym.kind == .function and !sym.is_pointer and !is_return_symbol and ctx.unit.kind != .function) continue;
         if (is_return_symbol and options.uses_hidden_result_ptr) continue;
-        if (ctx.locals.contains(sym.name)) continue;
+        if (ctx.locals.contains(sym.name)) {
+            if (saved_state.isSaved(save_info, sym.name) and sym.is_allocatable) {
+                try installManagedPtrSlotFromBase(ctx, builder, sym.name, ctx.locals.get(sym.name).?);
+            }
+            continue;
+        }
         if (saved_state.isSaved(save_info, sym.name) and !is_return_symbol) continue;
         if (sym.is_alias) continue;
         if (sym.is_pointer) {
@@ -421,5 +426,20 @@ fn installManagedPtrSlot(
     try builder.alloca(slot_name, .ptr);
     const slot = ValueRef{ .name = slot_name, .ty = .ptr, .is_ptr = true };
     try builder.store(.{ .name = "null", .ty = .ptr, .is_ptr = false }, slot);
+    try managed_slots.register(ctx, name, slot);
+}
+
+fn installManagedPtrSlotFromBase(
+    ctx: *Context,
+    builder: anytype,
+    name: []const u8,
+    base: ValueRef,
+) !void {
+    const slot_name = try ctx.nextTemp();
+    try builder.alloca(slot_name, .ptr);
+    const slot = ValueRef{ .name = slot_name, .ty = .ptr, .is_ptr = true };
+    const current_name = try ctx.nextTemp();
+    try builder.load(current_name, .ptr, base);
+    try builder.store(.{ .name = current_name, .ty = .ptr, .is_ptr = true }, slot);
     try managed_slots.register(ctx, name, slot);
 }

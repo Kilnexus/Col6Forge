@@ -136,6 +136,21 @@ pub const Resolver = struct {
                 },
             }
         }
+        // PARAMETER statements are not declarations of their own: their names
+        // were declared earlier (possibly by a rewritten free-form line). Check
+        // the assign value against the declared type, as a declaration-level
+        // initializer would be checked.
+        for (ctx.unit.decls, 0..) |decl, decl_idx| {
+            if (decl != .parameter) continue;
+            if (decl_idx < ctx.unit.decl_sources.len) ctx.setCurrentDeclSource(ctx.unit.decl_sources[decl_idx]);
+            for (decl.parameter.assigns) |assign| {
+                const idx = symbols_mod.findSymbolIndex(ctx, assign.name) orelse continue;
+                const sym = ctx.symbols.items[idx];
+                // Keep going after a mismatch so later declarations are still
+                // diagnosed; the emitted diagnostic already fails the compile.
+                initializer_type_compatibility.validateKnownType(ctx, sym.type_spec, sym.dims.len, assign.value) catch {};
+            }
+        }
         if (ctx.unit.owner_name != null) {
             if (validateHostGenericSpecificAmbiguity(ctx)) |err| {
                 if (!ctx.usesExplicitDiagnosticBag()) return err;

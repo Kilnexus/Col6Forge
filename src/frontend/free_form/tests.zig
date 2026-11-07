@@ -101,7 +101,7 @@ test "normalizeFreeForm preserves fine-grained continuation segments" {
     try testing.expectEqual(@as(usize, 4), plus_pos.column);
 }
 
-test "normalizeFreeForm rewrites PARAMETER array constructors to DATA init" {
+test "normalizeFreeForm keeps PARAMETER array constructors as declarations" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
@@ -109,9 +109,8 @@ test "normalizeFreeForm rewrites PARAMETER array constructors to DATA init" {
     const lines = try free_form.normalizeFreeForm(allocator, src_text);
     defer free_form.freeLogicalLines(allocator, lines);
 
-    try testing.expectEqual(@as(usize, 2), lines.len);
-    try testing.expectEqualStrings("INTEGER, dimension(3) :: a(3)", lines[0].text);
-    try testing.expectEqualStrings("DATA a /1,2,3/", lines[1].text);
+    try testing.expectEqual(@as(usize, 1), lines.len);
+    try testing.expectEqualStrings("integer,dimension(3),parameter :: a = [1,2,3]", lines[0].text);
 }
 
 test "normalizeFreeForm splits semicolon case assignment without truncating array ctor" {

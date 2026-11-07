@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../../../input.zig");
 const common = @import("../../codegen/common.zig");
 const context = @import("../../codegen/context/mod.zig");
+const managed_slots = @import("../../codegen/context/support/managed_slots.zig");
 const expr = @import("../../codegen/expression/mod.zig");
 const expr_dispatch = @import("../../codegen/expression/dispatch/mod.zig");
 const expr_memory = @import("../../codegen/expression/memory.zig");
@@ -245,6 +246,11 @@ fn storeNamedAllocationPointer(
     } else {
         try ctx.locals.put(name, value);
     }
+    // Keep the runtime-tracked slot in sync so free sites in other control
+    // flow paths can load the pointer instead of reusing this SSA value.
+    if (managed_slots.get(ctx, name)) |slot| {
+        try builder.store(value, slot);
+    }
 }
 
 fn freeManagedArrayPointerIfAllocated(
@@ -253,6 +259,19 @@ fn freeManagedArrayPointerIfAllocated(
     sym: ast.sema.Symbol,
     name: []const u8,
 ) EmitError!void {
+    // Managed allocatables track their data pointer in an entry-block slot.
+    // Loading it makes the free valid on any control-flow path (including
+    // paths where this branch never allocated); free(null) is a no-op.
+    if (managed_slots.get(ctx, name)) |slot| {
+        const loaded_name = try ctx.nextTemp();
+        try builder.load(loaded_name, .ptr, slot);
+        const loaded = ValueRef{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
+        const free_name = try ctx.ensureDeclRaw("free", .void, &[_]llvm_types.IRType{.ptr}, false);
+        try builder.callTyped(null, .void, free_name, &.{loaded});
+        try builder.store(.{ .name = "null", .ty = .ptr, .is_ptr = true }, slot);
+        ctx.clearManagedAllocation(name);
+        return;
+    }
     if (!ctx.hasManagedAllocation(name)) return;
     var ptr = ctx.locals.get(name) orelse return;
     if (sym.is_pointer) {

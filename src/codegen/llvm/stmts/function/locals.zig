@@ -6,6 +6,7 @@ const common = @import("../../codegen/common.zig");
 const pure_helpers = @import("../../codegen/context/support/pure_helpers.zig");
 const expression = @import("../../codegen/expression/mod.zig");
 const saved_state = @import("saved_state.zig");
+const managed_slots = @import("../../codegen/context/support/managed_slots.zig");
 
 const Context = context.Context;
 const ValueRef = context.ValueRef;
@@ -55,6 +56,7 @@ pub fn installFunctionLocals(
             continue;
         }
         if (sym.is_allocatable and sym.dims.len == 0) {
+            try installManagedPtrSlot(ctx, builder, sym.name);
             try ctx.locals.put(sym.name, .{ .name = "null", .ty = .ptr, .is_ptr = true });
             if (sym.isCharacter()) {
                 try ctx.char_arg_lens.put(sym.name, .{ .name = try ctx.intLiteral(0), .ty = .i32, .is_ptr = false });
@@ -70,6 +72,7 @@ pub fn installFunctionLocals(
                 continue;
             }
             try ctx.locals.put(sym.name, .{ .name = "null", .ty = .ptr, .is_ptr = true });
+            if (sym.is_allocatable) try installManagedPtrSlot(ctx, builder, sym.name);
             try installDeferredArrayDescriptor(ctx, builder, sym);
             if (sym.isCharacter()) {
                 try ctx.char_arg_lens.put(sym.name, .{ .name = try ctx.intLiteral(0), .ty = .i32, .is_ptr = false });
@@ -407,4 +410,16 @@ fn addAssignedGotoVar(
     if (seen.contains(name)) return;
     try seen.put(name, {});
     try out_names.append(name);
+}
+
+fn installManagedPtrSlot(
+    ctx: *Context,
+    builder: anytype,
+    name: []const u8,
+) !void {
+    const slot_name = try ctx.nextTemp();
+    try builder.alloca(slot_name, .ptr);
+    const slot = ValueRef{ .name = slot_name, .ty = .ptr, .is_ptr = true };
+    try builder.store(.{ .name = "null", .ty = .ptr, .is_ptr = false }, slot);
+    try managed_slots.register(ctx, name, slot);
 }

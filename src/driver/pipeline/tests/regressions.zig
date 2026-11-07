@@ -510,3 +510,32 @@ test "runPipeline accepts mixed-kind MAX arguments" {
     try testing.expect(result.output.len != 0);
     try testing.expect(diag_bag.take() == null);
 }
+
+test "runPipeline passes an intrinsic procedure as an actual argument" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "subroutine foo(proc, z)\n" ++
+        "  external proc\n" ++
+        "  real proc, z\n" ++
+        "  if (proc(z) .ne. abs(z)) stop 1\n" ++
+        "end subroutine\n" ++
+        "subroutine caller(x)\n" ++
+        "  real x\n" ++
+        "  call foo(abs, x)\n" ++
+        "end subroutine\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "intrinsic_actual.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+    try testing.expect(std.mem.indexOf(u8, result.output, "@__cf_intrinsic_abs") != null);
+    try testing.expect(diag_bag.take() == null);
+}

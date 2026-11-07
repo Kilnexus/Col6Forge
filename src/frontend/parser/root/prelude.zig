@@ -9,6 +9,7 @@ const parse_diag = @import("../diagnostic.zig");
 const stmt = @import("../stmt/mod.zig");
 const prelude_rename = @import("prelude_rename.zig");
 const accessibility = @import("accessibility.zig");
+const prelude_parameter_order = @import("prelude_parameter_order.zig");
 const use_nature = @import("use_nature.zig");
 
 const Decl = ast.Decl;
@@ -75,8 +76,10 @@ pub fn importPreludeDecls(
     diag_bag: *parse_diag.Bag,
 ) !ImportedPreludeDecls {
     use_nature.noteConflicts(module_uses, diag_bag);
-    var imported_decls = decls;
-    var imported_sources = decl_sources;
+    // Declarations imported by USE statements only. Unit-local declarations
+    // keep their source order; imports are prepended in front of them.
+    var imported_decls: []const Decl = &.{};
+    var imported_sources: []const DeclSource = &.{};
     var seen_full_imports = CaseInsensitiveStringHashMap(void).initContext(arena, .{});
     var first_error: ?anyerror = null;
     for (module_uses) |module_use| {
@@ -135,7 +138,15 @@ pub fn importPreludeDecls(
         }
     }
     if (first_error) |err| return err;
-    return .{ .decls = imported_decls, .decl_sources = imported_sources };
+    if (imported_decls.len == 0) return .{ .decls = decls, .decl_sources = decl_sources };
+    const hoisted = try prelude_parameter_order.hoistParameterDecls(arena, imported_decls, imported_sources);
+    const final_decls = try arena.alloc(Decl, hoisted.decls.len + decls.len);
+    @memcpy(final_decls[0..hoisted.decls.len], hoisted.decls);
+    @memcpy(final_decls[hoisted.decls.len..], decls);
+    const final_sources = try arena.alloc(DeclSource, hoisted.decl_sources.len + decl_sources.len);
+    @memcpy(final_sources[0..hoisted.decl_sources.len], hoisted.decl_sources);
+    @memcpy(final_sources[hoisted.decl_sources.len..], decl_sources);
+    return .{ .decls = final_decls, .decl_sources = final_sources };
 }
 
 fn fullUseWithSiblingRenames(

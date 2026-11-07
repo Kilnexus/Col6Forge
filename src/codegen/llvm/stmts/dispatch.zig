@@ -130,29 +130,7 @@ fn emitStaticSelectType(
     if (block.clauses.len == 1 and block.clauses[0].kind == .class_default) {
         // Only a CLASS DEFAULT clause: every dynamic type reaches it, so no
         // dispatch is needed.
-        const selector_ptr = ctx.getPointer(selector_name) catch return false;
-        var previous_default_alias: ?context.ValueRef = null;
-        if (block.associate_name) |assoc| {
-            previous_default_alias = ctx.locals.get(assoc);
-            try ctx.locals.put(assoc, selector_ptr);
-        }
-        defer if (block.associate_name) |assoc| {
-            if (previous_default_alias) |previous| {
-                ctx.locals.put(assoc, previous) catch {};
-            } else {
-                _ = ctx.locals.remove(assoc);
-            }
-        };
-        const default_done = try ctx.nextLabel("select_type_static_done");
-        for (block.leading_stmts) |stmt| {
-            _ = try emitStmt(ctx, builder, stmt, default_done, null);
-        }
-        for (block.clauses[0].stmts) |stmt| {
-            _ = try emitStmt(ctx, builder, stmt, default_done, null);
-        }
-        try builder.label(default_done);
-        if (next_block.len != 0) try brIfNeeded(builder, next_block);
-        return true;
+        return emitStaticSelectClauseBody(ctx, builder, block, block.clauses[0], next_block);
     }
     const sym = ctx.findSymbol(selector_name) orelse return false;
     if (sym.dims.len != 0) return false;
@@ -160,14 +138,41 @@ fn emitStaticSelectType(
     const declared_type = sym.type_spec.derived_type_name orelse return false;
     if (block.clauses.len != 1) return false;
     const clause = block.clauses[0];
-    if (clause.kind != .type_is) return false;
     const clause_type = clause.derived_type_name orelse return false;
     if (!std.ascii.eqlIgnoreCase(clause_type, declared_type)) return false;
-    if (derivedTypeHasDescendant(ctx, declared_type)) return false;
+    switch (clause.kind) {
+        // `class is (T)` also matches every extension of T, so it is
+        // statically true for a `class(T)` selector regardless of descendants.
+        .class_is => {},
+        // `type is (T)` only matches the exact type: require no extension.
+        .type_is => if (derivedTypeHasDescendant(ctx, declared_type)) return false,
+        .class_default => return false,
+    }
 
-    const selector_ptr = ctx.getPointer(selector_name) catch return false;
+    return emitStaticSelectClauseBody(ctx, builder, block, clause, next_block);
+}
+
+/// Emit the body of the single statically-selected SELECT TYPE clause. Simple
+/// statements are emitted with a shared continuation label; an empty body only
+/// needs the fall-through branch. Control-flow statements inside the clause are
+/// not supported yet.
+fn emitStaticSelectClauseBody(
+    ctx: *Context,
+    builder: anytype,
+    block: anytype,
+    clause: anytype,
+    next_block: []const u8,
+) EmitError!bool {
+    const selector_name = switch (block.selector.*) {
+        .identifier => |name| name,
+        else => return false,
+    };
+    if (!staticSelectStmtsSupported(block.leading_stmts)) return false;
+    if (!staticSelectStmtsSupported(clause.stmts)) return false;
+
     var previous_alias: ?context.ValueRef = null;
     if (block.associate_name) |assoc| {
+        const selector_ptr = ctx.getPointer(selector_name) catch return false;
         previous_alias = ctx.locals.get(assoc);
         try ctx.locals.put(assoc, selector_ptr);
     }
@@ -179,6 +184,10 @@ fn emitStaticSelectType(
         }
     };
 
+    if (block.leading_stmts.len + clause.stmts.len == 0) {
+        if (next_block.len != 0) try brIfNeeded(builder, next_block);
+        return true;
+    }
     const done_label = try ctx.nextLabel("select_type_static_done");
     for (block.leading_stmts) |stmt| {
         _ = try emitStmt(ctx, builder, stmt, done_label, null);
@@ -188,6 +197,16 @@ fn emitStaticSelectType(
     }
     try builder.label(done_label);
     if (next_block.len != 0) try brIfNeeded(builder, next_block);
+    return true;
+}
+
+fn staticSelectStmtsSupported(stmts: anytype) bool {
+    for (stmts) |stmt| {
+        switch (stmt.node) {
+            .assignment, .pointer_assignment, .call, .write, .read, .allocate, .deallocate, .nullify, .use_stmt, .goto, .computed_goto, .assigned_goto => {},
+            else => return false,
+        }
+    }
     return true;
 }
 

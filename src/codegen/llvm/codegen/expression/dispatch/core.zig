@@ -164,10 +164,9 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
             return complex.buildComplex(ctx, builder, real_val, imag_val, complex_ty);
         },
         .unary => |un| {
-            if (un.op == .not) {
-                if (try defined_operators.emitDefinedUnaryOperatorExprCall(ctx, builder, expr, un)) |value| {
-                    return value;
-                }
+            // Defined unary operators apply to PLUS/MINUS/NOT alike.
+            if (try defined_operators.emitDefinedUnaryOperatorExprCall(ctx, builder, expr, un)) |value| {
+                return value;
             }
             const inner = try emitExprImpl(ctx, builder, un.expr, subst_depth);
             switch (un.op) {

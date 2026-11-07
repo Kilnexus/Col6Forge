@@ -144,6 +144,8 @@ pub const IntrinsicWrapperKind = enum {
     dcosh,
     dexp,
     conjg,
+    fabs,
+    alog10,
 };
 
 pub const StringPool = struct {

@@ -206,6 +206,9 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
             return binary.emitBinary(ctx, builder, bin.op, lhs, rhs);
         },
         .call_or_subscript => |call_or_sub| {
+            if (call_or_sub.args.len == 0 and std.ascii.eqlIgnoreCase(call_or_sub.name, "null")) {
+                return .{ .name = "null", .ty = .ptr, .is_ptr = false };
+            }
             const sym = ctx.findSymbol(call_or_sub.name) orelse {
                 if (ctx.lookupKnownProcedureSig(call_or_sub.name) == null and ctx.findDerivedTypeLayout(call_or_sub.name) != null) {
                     return emitStructureConstructorByTypeName(ctx, builder, call_or_sub, call_or_sub.name);

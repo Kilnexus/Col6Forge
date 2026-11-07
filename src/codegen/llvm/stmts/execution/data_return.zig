@@ -22,6 +22,15 @@ pub fn emitData(ctx: *Context, builder: anytype, data: ast.DataStmt) EmitError!v
         }
         var target_ptr: ValueRef = undefined;
         var target_len: ?usize = null;
+        if (isNullPointerDataValue(ctx, init)) {
+            const storage = switch (init.target.*) {
+                .identifier => |name| try ctx.getPointer(name),
+                .call_or_subscript => |target_call| try ctx.getPointer(target_call.name),
+                else => try expr.emitLValue(ctx, builder, init.target),
+            };
+            try builder.store(.{ .name = "null", .ty = .ptr, .is_ptr = true }, storage);
+            continue;
+        }
         if (init.target.* == .call_or_subscript) {
             const call = init.target.call_or_subscript;
             const sym = ctx.findSymbol(call.name) orelse return error.UnknownSymbol;
@@ -74,6 +83,29 @@ pub fn emitData(ctx: *Context, builder: anytype, data: ast.DataStmt) EmitError!v
         const coerced = try expr.coerce(ctx, builder, value, target_ty);
         try builder.store(coerced, target_ptr);
     }
+}
+
+fn isNullPointerDataValue(ctx: *Context, init: ast.DataInit) bool {
+    const value = init.value;
+    if (value.* != .call_or_subscript) return false;
+    const call = value.call_or_subscript;
+    if (!std.ascii.eqlIgnoreCase(call.name, "null") or call.args.len != 0) return false;
+    return switch (init.target.*) {
+        .identifier => |name| blk: {
+            const sym = ctx.findSymbol(name) orelse break :blk false;
+            break :blk sym.is_pointer;
+        },
+        .call_or_subscript => |target_call| blk: {
+            const sym = ctx.findSymbol(target_call.name) orelse break :blk false;
+            break :blk sym.is_pointer;
+        },
+        .component => |comp| blk: {
+            const base_name = ctx.derivedTypeNameForExpr(comp.base) orelse break :blk false;
+            const component = ctx.lookupDerivedComponentLayout(base_name, comp.name) orelse break :blk false;
+            break :blk component.pointer;
+        },
+        else => false,
+    };
 }
 
 fn emitRepeatedDataInit(ctx: *Context, builder: anytype, init: ast.DataInit) EmitError!bool {

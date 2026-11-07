@@ -6,6 +6,7 @@ const resolve_expr = @import("../resolve_expr.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
 const procedure_interfaces = @import("procedure_interfaces.zig");
 const procedure_calls = @import("procedure_calls.zig");
+const call_resolution = @import("procedure_calls/support/resolution.zig");
 const source_shape = @import("source_shape.zig");
 const type_bound_generics = @import("../type_bound_generics.zig");
 const expr_diagnostics = @import("../expr_diagnostics.zig");
@@ -192,6 +193,12 @@ pub fn isPointerValuedExpr(self: *context.Context, expr: *ast.Expr) bool {
                 break :blk sig.is_pointer;
             }
             if (resolve_symbols.lookupKnownProcedureSig(self, call.name)) |sig| {
+                break :blk sig.is_pointer;
+            }
+            // A procedure declared with an explicit interface, e.g.
+            // "procedure(ptrfunc) :: func_a", is not in the known-sig map
+            // under its own name; consult its declarator interface.
+            if (call_resolution.lookupProcedureDeclaratorSig(self, call.name)) |sig| {
                 break :blk sig.is_pointer;
             }
             break :blk false;

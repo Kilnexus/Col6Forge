@@ -417,6 +417,9 @@ fn parseAllocationOption(arena: std.mem.Allocator, lp: *LineParser) !AllocationO
 
 fn parseAllocateItem(arena: std.mem.Allocator, lp: *LineParser) !AllocateItem {
     const item_source = currentSource(lp.*);
+    const previous_allow = lp.allow_codimension_suffix;
+    lp.allow_codimension_suffix = true;
+    defer lp.allow_codimension_suffix = previous_allow;
     const raw_target = try expr.parseExpr(lp, arena, 0);
     const normalized = try normalizeAllocateTarget(arena, raw_target);
     return .{

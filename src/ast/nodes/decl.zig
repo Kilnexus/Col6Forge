@@ -187,6 +187,10 @@ pub const InterfaceBlock = struct {
     procedures: []const []const u8 = &.{},
     procedure_sources: []const @import("program.zig").DeclSource = &.{},
     procedure_headers: []const InterfaceProcedure = &.{},
+    /// Interface synthesized by ENTRY expansion to make the procedure's other
+    /// entries visible inside a sibling entry body. Contained-procedure
+    /// interfaces are not marked.
+    synthetic_entry_siblings: bool = false,
 };
 
 pub const DimensionDecl = struct {

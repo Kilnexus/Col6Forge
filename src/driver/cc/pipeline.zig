@@ -97,14 +97,23 @@ pub fn collectFortranKnownSymbolsWithModules(
                     },
                 });
             }
+            // Module procedures are known by their qualified "module::name"
+            // key so a later call can mangle to the module-procedure IR name.
+            const qualified_proc_name: []const u8 = if (unit.owner_kind == .module)
+                if (unit.owner_name) |owner_name|
+                    try std.fmt.allocPrint(scratch, "{s}::{s}", .{ owner_name, unit.name })
+                else
+                    unit.name
+            else
+                unit.name;
             if (unit.kind == .function) {
                 const fn_spec = Col6Forge.sema.inferFunctionTypeSpec(unit);
-                try upsertKnownFunctionType(allocator, &function_types, unit.name, fn_spec);
+                try upsertKnownFunctionType(allocator, &function_types, qualified_proc_name, fn_spec);
             }
             if (unit.kind == .function or unit.kind == .subroutine) {
                 const arg_sigs = try Col6Forge.sema.inferProcedureArgSigs(scratch, unit);
                 try upsertKnownProcedureSig(allocator, &procedure_sigs, .{
-                    .name = unit.name,
+                    .name = qualified_proc_name,
                     .kind = unit.kind,
                     .arg_count = unit.args.len,
                     .alt_return_count = unit.alt_return_dummy_count,

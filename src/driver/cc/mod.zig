@@ -345,3 +345,40 @@ test "cc persists module interface across independent invocations" {
     try run(allocator, &.{ "col6forge-cc", provider_obj, consumer_obj, runtime_obj, "-o", executable });
     try process.runCheckedCommand(allocator, &.{executable}, "independently compiled module executable");
 }
+
+test "cc links a one-invocation module procedure call" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const module_path = try pipeline.writeTempSourceFile(&tmp, allocator, "one_shot_module.f90",
+        \\module assumed_module
+        \\contains
+        \\  subroutine scale(values)
+        \\    real, intent(inout) :: values(3)
+        \\    values = values * 2.0
+        \\  end subroutine scale
+        \\end module assumed_module
+        \\
+    );
+    defer allocator.free(module_path);
+    const main_path = try pipeline.writeTempSourceFile(&tmp, allocator, "one_shot_main.f90",
+        \\program assumed_main
+        \\  use assumed_module
+        \\  real :: values(3)
+        \\  values = 1.0
+        \\  call scale(values)
+        \\  print *, values
+        \\end program assumed_main
+        \\
+    );
+    defer allocator.free(main_path);
+    const tmp_path = try tmp.dir.realPathFileAlloc(testing.io, ".", allocator);
+    defer allocator.free(tmp_path);
+    const executable = try std.fs.path.join(allocator, &.{ tmp_path, "one_shot.exe" });
+    defer allocator.free(executable);
+
+    try run(allocator, &.{ "col6forge-cc", module_path, main_path, "-o", executable });
+    try process.runCheckedCommand(allocator, &.{executable}, "one-invocation module executable");
+}

@@ -219,6 +219,19 @@ fn addressableSymbolPtr(ctx: *Context, builder: anytype, name: []const u8) !Valu
         try builder.load(loaded_name, .ptr, slot);
         return .{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
     }
+    // Scalar derived-type locals hold the object address in a pointer slot
+    // (see installFunctionLocals). Pass the object, not the slot: the callee
+    // dereferences derived-type dummies as object pointers.
+    if (ctx.findSymbol(name)) |sym| {
+        if (sym.loweredKind() == .derived and sym.dims.len == 0 and
+            sym.storage != .dummy and !sym.is_pointer and !sym.is_allocatable)
+        {
+            const slot = try ctx.getPointer(name);
+            const loaded_name = try ctx.nextTemp();
+            try builder.load(loaded_name, .ptr, slot);
+            return .{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
+        }
+    }
     return ctx.getPointer(name);
 }
 

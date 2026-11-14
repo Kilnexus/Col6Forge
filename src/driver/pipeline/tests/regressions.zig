@@ -539,3 +539,53 @@ test "runPipeline passes an intrinsic procedure as an actual argument" {
     try testing.expect(std.mem.indexOf(u8, result.output, "@__cf_intrinsic_abs") != null);
     try testing.expect(diag_bag.take() == null);
 }
+
+test "runPipeline passes a scalar derived-type actual as an object pointer, not its slot" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "module m\n" ++
+        "  implicit none\n" ++
+        "  type :: t\n" ++
+        "    integer :: n\n" ++
+        "  end type t\n" ++
+        "contains\n" ++
+        "  subroutine bump(self)\n" ++
+        "    type(t), intent(inout) :: self\n" ++
+        "    self%n = self%n + 1\n" ++
+        "  end subroutine bump\n" ++
+        "end module m\n" ++
+        "program p\n" ++
+        "  use m\n" ++
+        "  implicit none\n" ++
+        "  type(t) :: c\n" ++
+        "  c%n = 0\n" ++
+        "  call bump(c)\n" ++
+        "  print *, c%n\n" ++
+        "end program p\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "derived_actual_pointer.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+
+    // Scalar derived-type locals keep the object address in a pointer slot.
+    // The call must receive the loaded object pointer, not the slot address.
+    const marker = "call void @mod_m__bump_(ptr ";
+    const marker_at = std.mem.indexOf(u8, result.output, marker) orelse return error.TestUnexpectedResult;
+    const arg_start = marker_at + marker.len;
+    const arg_end = std.mem.indexOfScalarPos(u8, result.output, arg_start, ')') orelse return error.TestUnexpectedResult;
+    const arg = result.output[arg_start..arg_end];
+    try testing.expect(std.mem.startsWith(u8, arg, "%"));
+
+    const load_pattern = try std.fmt.allocPrint(allocator, "{s} = load ptr, ptr ", .{arg});
+    defer allocator.free(load_pattern);
+    try testing.expect(std.mem.indexOf(u8, result.output, load_pattern) != null);
+    try testing.expect(diag_bag.take() == null);
+}

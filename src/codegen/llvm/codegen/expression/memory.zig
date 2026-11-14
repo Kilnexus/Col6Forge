@@ -5,6 +5,7 @@ const llvm_types = @import("../../types.zig");
 const common = @import("../common.zig");
 const context = @import("../context/mod.zig");
 const managed_slots = @import("../context/support/managed_slots.zig");
+const runtime_fail = @import("../runtime_fail.zig");
 const const_eval = @import("../context/support/const_eval.zig");
 const utils = @import("../utils.zig");
 
@@ -134,7 +135,7 @@ fn emitColumnMajorOffset(ctx: *Context, builder: anytype, sym: ast.sema.Symbol, 
         if (ctx.options.bounds_check) {
             const upper_delta = try binary.emitSub(ctx, builder, dim_val.?, oneIndexValue());
             const upper = try binary.emitAdd(ctx, builder, lb, upper_delta);
-            try emitBoundsCheck(ctx, builder, idx_val, lb, upper);
+            try emitBoundsCheck(ctx, builder, idx_val, lb, upper, @intCast(idx + 1));
         }
         const idx_adj = try binary.emitSub(ctx, builder, idx_val, lb);
         const stride = try emitSymbolDimMultiplier(ctx, builder, sym, idx);
@@ -164,7 +165,7 @@ pub fn emitLinearSubscriptPtr(ctx: *Context, builder: anytype, call: CallOrSubsc
             const dim_val = try emitSymbolDimExtent(ctx, builder, sym, dim_idx);
             extent_total = try binary.emitMul(ctx, builder, extent_total, dim_val);
         }
-        try emitBoundsCheck(ctx, builder, idx1, oneIndexValue(), extent_total);
+        try emitBoundsCheck(ctx, builder, idx1, oneIndexValue(), extent_total, 1);
     }
     var idx1_adj = try binary.emitSub(ctx, builder, idx1, oneIndexValue());
     if (sym.isCharacter()) {
@@ -731,7 +732,7 @@ fn valueRefEquals(a: ValueRef, b: ValueRef) bool {
     return a.ty == b.ty and a.is_ptr == b.is_ptr and std.mem.eql(u8, a.name, b.name);
 }
 
-fn emitBoundsCheck(ctx: *Context, builder: anytype, index: ValueRef, lower: ValueRef, upper: ValueRef) !void {
+fn emitBoundsCheck(ctx: *Context, builder: anytype, index: ValueRef, lower: ValueRef, upper: ValueRef, dim: u32) !void {
     const below_name = try ctx.nextTemp();
     try builder.compare(below_name, "icmp", "slt", index_ty, index, lower);
     const below = ValueRef{ .name = below_name, .ty = .i1, .is_ptr = false };
@@ -749,8 +750,19 @@ fn emitBoundsCheck(ctx: *Context, builder: anytype, index: ValueRef, lower: Valu
     try builder.brCond(oob, fail_label, ok_label);
 
     try builder.label(fail_label);
-    const trap_name = try ctx.ensureDeclRaw("llvm.trap", .void, &.{}, false);
-    try builder.callTyped(null, .void, trap_name, &.{});
+    _ = try runtime_fail.emitRuntimeSourceContextBegin(ctx, builder);
+    const report_name = try ctx.ensureDeclRaw(
+        "col6forge_bounds_error",
+        .void,
+        &[_]llvm_types.IRType{ .i64, .i64, .i64, .i32 },
+        false,
+    );
+    try builder.callTyped(null, .void, report_name, &.{
+        index,
+        lower,
+        upper,
+        try ctx.constI32(@intCast(dim)),
+    });
     try builder.emitUnreachable();
 
     try builder.label(ok_label);

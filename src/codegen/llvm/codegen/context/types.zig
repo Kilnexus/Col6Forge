@@ -123,6 +123,9 @@ pub const DerivedTypeLayout = struct {
     components: []const DerivedComponentLayout,
     size: usize,
     alignment: usize,
+    /// Parameterized derived types need parameter substitution before
+    /// component defaults can be applied.
+    is_parameterized: bool = false,
 };
 
 pub const DerivedBindingInfo = struct {

@@ -18,6 +18,7 @@ const memory = @import("../memory.zig");
 const character_buffers = @import("../../../shared/character_buffers.zig");
 
 const character = @import("character.zig");
+const component_defaults = @import("component_defaults.zig");
 const defined_operators = @import("defined_operators.zig");
 const identifier = @import("identifier.zig");
 const int_eval = @import("int_eval.zig");
@@ -515,37 +516,13 @@ fn emitStructureConstructorByTypeName(
             try emitStructureConstructorComponentStore(ctx, builder, component_ptr, component, call_or_sub.args[arg_idx]);
             arg_idx += 1;
         } else {
-            try emitStructureConstructorMissingComponentInit(ctx, builder, component_ptr, component);
+            try component_defaults.emitStructureConstructorMissingComponentInit(ctx, builder, component_ptr, component);
         }
     }
     return .{ .name = object_ptr.name, .ty = .ptr, .is_ptr = false };
 }
 
-fn emitStructureConstructorMissingComponentInit(
-    ctx: *Context,
-    builder: anytype,
-    component_ptr: ValueRef,
-    component: context.DerivedComponentLayout,
-) EmitError!void {
-    if (component.default_initializer) |initializer| {
-        try emitStructureConstructorComponentStore(ctx, builder, component_ptr, component, initializer);
-        return;
-    }
-    if (!(component.pointer or component.allocatable or component.procedure)) return error.InvalidArgumentCount;
-    try builder.store(.{ .name = "null", .ty = .ptr, .is_ptr = true }, component_ptr);
-    if (component.type_spec.lowered_kind == .character and component.type_spec.char_len == null) {
-        const len_slot_name = try ctx.nextTemp();
-        try builder.gep(len_slot_name, .i8, component_ptr, constI64(ctx, @intCast(@sizeOf(usize))));
-        try builder.store(constI64(ctx, 0), .{ .name = len_slot_name, .ty = .ptr, .is_ptr = true });
-    }
-    for (0..component.dims.len) |idx| {
-        try storeStructureConstructorDescriptorSlot(ctx, builder, component_ptr, component, .lower, idx, constI64(ctx, 1));
-        try storeStructureConstructorDescriptorSlot(ctx, builder, component_ptr, component, .extent, idx, constI64(ctx, 0));
-        try storeStructureConstructorDescriptorSlot(ctx, builder, component_ptr, component, .multiplier, idx, constI64(ctx, if (idx == 0) 1 else 0));
-    }
-}
-
-fn emitStructureConstructorComponentStore(
+pub fn emitStructureConstructorComponentStore(
     ctx: *Context,
     builder: anytype,
     component_ptr: ValueRef,
@@ -562,7 +539,7 @@ fn emitStructureConstructorComponentStore(
         value_expr.* == .call_or_subscript and
         std.ascii.eqlIgnoreCase(value_expr.call_or_subscript.name, "null"))
     {
-        try emitStructureConstructorMissingComponentInit(ctx, builder, component_ptr, component);
+        try component_defaults.emitStructureConstructorMissingComponentInit(ctx, builder, component_ptr, component);
         return;
     }
 
@@ -694,7 +671,7 @@ fn emitStructureConstructorAllocatableArrayComponentStore(
     }
 }
 
-fn storeStructureConstructorDescriptorSlot(
+pub fn storeStructureConstructorDescriptorSlot(
     ctx: *Context,
     builder: anytype,
     component_ptr: ValueRef,
@@ -755,7 +732,7 @@ fn emitStructureConstructorDeferredCharacterAllocatableStore(
     try builder.store(len_i64, .{ .name = len_slot_name, .ty = .ptr, .is_ptr = true });
 }
 
-fn constI64(ctx: *Context, value: i64) ValueRef {
+pub fn constI64(ctx: *Context, value: i64) ValueRef {
     return .{ .name = ctx.intLiteral(value) catch unreachable, .ty = .i64, .is_ptr = false };
 }
 

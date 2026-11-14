@@ -112,6 +112,12 @@ pub fn installFunctionLocals(
                 try builder.allocaArray(object_name, .i8, layout.size);
             }
             try builder.store(.{ .name = object_name, .ty = .ptr, .is_ptr = true }, .{ .name = slot_name, .ty = .ptr, .is_ptr = true });
+            try expression.emitDefaultComponentInitializers(
+                ctx,
+                builder,
+                .{ .name = object_name, .ty = .ptr, .is_ptr = true },
+                type_name,
+            );
             try ctx.locals.put(sym.name, .{ .name = slot_name, .ty = .ptr, .is_ptr = true });
             continue;
         }

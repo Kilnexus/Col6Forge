@@ -589,3 +589,62 @@ test "runPipeline passes a scalar derived-type actual as an object pointer, not 
     try testing.expect(std.mem.indexOf(u8, result.output, load_pattern) != null);
     try testing.expect(diag_bag.take() == null);
 }
+
+test "runPipeline applies derived-type component defaults to local variables" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  implicit none\n" ++
+        "  type :: t\n" ++
+        "    integer :: n = 7\n" ++
+        "  end type t\n" ++
+        "  type(t) :: c\n" ++
+        "  print *, c%n\n" ++
+        "end program p\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "derived_default_init.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+
+    // The scalar derived local must receive the component default (7), not
+    // uninitialized stack storage.
+    try testing.expect(std.mem.indexOf(u8, result.output, "store i32 7, ptr") != null);
+    try testing.expect(diag_bag.take() == null);
+}
+
+test "runPipeline lowers bounds checks to the runtime bounds reporter" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  implicit none\n" ++
+        "  integer :: a(3)\n" ++
+        "  a(1) = 1\n" ++
+        "  a(2) = 2\n" ++
+        "  a(3) = 3\n" ++
+        "  print *, a(4)\n" ++
+        "end program p\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "bounds_check_report.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{ .bounds_check = true }, &diag_bag);
+    defer allocator.free(result.output);
+
+    try testing.expect(std.mem.indexOf(u8, result.output, "@col6forge_bounds_error") != null);
+    try testing.expect(std.mem.indexOf(u8, result.output, "@col6forge_set_runtime_source_context") != null);
+    try testing.expect(diag_bag.take() == null);
+}

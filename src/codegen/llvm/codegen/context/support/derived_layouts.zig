@@ -99,5 +99,6 @@ pub fn buildSingleDerivedTypeLayout(self: anytype, derived: input.DerivedTypeDef
         .components = try components.toOwnedSlice(),
         .size = size,
         .alignment = alignment,
+        .is_parameterized = derived.parameters.len != 0,
     };
 }

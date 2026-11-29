@@ -285,7 +285,7 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                             if (source.line == 0) 1 else source.line,
                             if (source.column == 0) 1 else source.column,
                             catalog.semantic.duplicate_declaration.code,
-                            "Name is also the current program unit",
+                            "Name is also the name of the current program unit",
                             source.text,
                         );
                         setAttributeConflictDiagnostic(self, "Current program unit cannot appear in a COMMON block");

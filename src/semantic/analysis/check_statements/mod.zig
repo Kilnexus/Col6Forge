@@ -979,10 +979,8 @@ fn isLegacyDialectDoControlKind(kind: ast.TypeKind) bool {
 fn rejectCharacterPointerLengthMismatch(self: *context.Context, target: *ast.Expr, value: *ast.Expr) CheckError!void {
     const target_spec = resolve_expr.exprTypeSpec(self, target) catch return;
     if (target_spec.lowered_kind != .character or target_spec.char_len_kind == .deferred) return;
-    const value_spec = resolve_expr.exprTypeSpec(self, value) catch return;
-    if (value_spec.lowered_kind != .character or value_spec.char_len_kind == .deferred) return;
-    const target_len = target_spec.char_len orelse return;
-    const value_len = value_spec.char_len orelse return;
+    const target_len = target_spec.char_len orelse characterExprLogicalLen(self, target) orelse return;
+    const value_len = pointerValueCharacterLength(self, value) orelse return;
     if (target_len == value_len) return;
     const message = std.fmt.allocPrint(
         self.arena,
@@ -990,6 +988,52 @@ fn rejectCharacterPointerLengthMismatch(self: *context.Context, target: *ast.Exp
         .{ target_len, value_len },
     ) catch "Unequal character lengths";
     return emitExprConstraint(self, value, message);
+}
+
+/// Character length of a pointer-assignment value. Substring designators do
+/// not resolve to a constant TypeSpec, so derive their length from the base
+/// symbol length and the constant bounds.
+fn pointerValueCharacterLength(self: *context.Context, expr_node: *ast.Expr) ?usize {
+    const spec = resolve_expr.exprTypeSpec(self, expr_node) catch null;
+    if (spec) |resolved| {
+        if (resolved.lowered_kind == .character and resolved.char_len_kind == .constant) {
+            return resolved.char_len;
+        }
+    }
+    return switch (expr_node.*) {
+        .substring => |sub| substringLengthFromBounds(self, sub.name, sub.start, sub.end),
+        .call_or_subscript => |call| blk: {
+            if (call.args.len != 1 or call.args[0].* != .dim_range) break :blk null;
+            const range = call.args[0].dim_range;
+            break :blk substringLengthFromBounds(self, call.name, range.lower, range.upper);
+        },
+        else => null,
+    };
+}
+
+fn substringLengthFromBounds(
+    self: *context.Context,
+    name: []const u8,
+    start: ?*ast.Expr,
+    end: ?*ast.Expr,
+) ?usize {
+    const idx = resolve_symbols.findSymbolIndex(self, name) orelse return null;
+    const sym = self.symbols.items[idx];
+    const base_len = sym.effectiveCharLen() orelse return null;
+    const lower = if (start) |expr_node| constantBoundInteger(self, expr_node) orelse return null else 1;
+    const upper = if (end) |expr_node| constantBoundInteger(self, expr_node) orelse @as(i64, @intCast(base_len)) else @as(i64, @intCast(base_len));
+    if (upper < lower) return 0;
+    const length = upper - lower + 1;
+    if (length <= 0) return 0;
+    return @intCast(length);
+}
+
+fn constantBoundInteger(self: *context.Context, expr_node: *ast.Expr) ?i64 {
+    const value = resolve_const.evalConst(self, expr_node) catch return null;
+    return switch (value orelse return null) {
+        .integer => |int_value| int_value,
+        else => null,
+    };
 }
 
 fn rejectNullPointerMoldMismatch(self: *context.Context, target: *ast.Expr, value: *ast.Expr) CheckError!void {

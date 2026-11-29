@@ -853,6 +853,30 @@ pub fn parseProgramUnitBody(
             self.index += 1;
             continue;
         }
+        if (failImageLineKind(stmt_lp)) |fail_kind| {
+            // FAIL IMAGE is an image-control statement. It takes no arguments;
+            // accepting it as a no-op keeps well-formed code accepted without
+            // pretending to implement coarray image failure.
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                if (fail_kind == .malformed)
+                    "Syntax error in FAIL IMAGE statement at (1)"
+                else
+                    "FAIL IMAGE statement is not supported by this compiler",
+                line.text,
+            );
+            try stmts.append(.{
+                .label = line.label,
+                .node = .{ .cont = {} },
+                .source_line = line.span.start_line,
+                .source_column = if (line.segments.len > 0) line.segments[0].column else 1,
+                .source_text = line.text,
+            });
+            self.index += 1;
+            continue;
+        }
         const stmt_start_index = self.index;
         var stmt_node = stmt.parseStatementWithDiagnostics(
             self.arena,
@@ -971,6 +995,15 @@ fn expectedEndStatementOnly(kind: ast.ProgramUnitKind) []const u8 {
         .module => "Expecting END MODULE statement",
         .block_data => "Expecting END BLOCK DATA statement",
     };
+}
+
+const FailImageLineKind = enum { bare, malformed };
+
+fn failImageLineKind(lp: LineParser) ?FailImageLineKind {
+    var probe = lp;
+    if (!probe.consumeKeyword("FAIL")) return null;
+    if (!probe.consumeKeyword("IMAGE")) return null;
+    return if (probe.peek() == null) .bare else .malformed;
 }
 
 fn lineBeginsWithEndBlock(text: []const u8) bool {

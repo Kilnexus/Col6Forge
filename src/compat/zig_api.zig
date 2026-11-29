@@ -106,6 +106,10 @@ pub const File = struct {
         return self.raw.writer(io(), buffer);
     }
 
+    pub fn writerStreaming(self: File, buffer: []u8) @TypeOf(self.raw.writerStreaming(io(), buffer)) {
+        return self.raw.writerStreaming(io(), buffer);
+    }
+
     pub fn isTty(self: File) bool {
         return self.raw.isTty(io()) catch false;
     }

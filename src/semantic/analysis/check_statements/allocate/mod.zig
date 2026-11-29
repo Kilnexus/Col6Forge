@@ -44,6 +44,12 @@ pub fn checkAllocateStmt(self: *context.Context, allocate: ast.AllocateStmt, com
 
 pub fn checkDeallocateStmt(self: *context.Context, deallocate: ast.DeallocateStmt, comptime deps: anytype) CheckError!void {
     for (deallocate.items) |item| {
+        // A subobject (array element, section or substring) is never itself
+        // allocatable; only the whole allocatable entity or an allocatable
+        // component may be deallocated (F2018 9.7.2).
+        if (item.target.* == .call_or_subscript) {
+            return targets.emitAllocateTargetConstraintDiagnostic(self, item.target, item.source, false);
+        }
         const target_info = try targets.resolveAllocateTargetInfo(self, item.target);
         if (!(target_info.allocatable or target_info.pointer)) {
             return targets.emitAllocateTargetConstraintDiagnostic(self, item.target, item.source, false);

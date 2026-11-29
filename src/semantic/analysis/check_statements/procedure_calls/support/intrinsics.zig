@@ -109,6 +109,10 @@ pub fn checkIntrinsicCallConstraintsForExprArgs(
         try checkAcharExprArgs(self, args);
         return;
     }
+    if (std.ascii.eqlIgnoreCase(name, "complex") or std.ascii.eqlIgnoreCase(name, "dcmplx")) {
+        try checkComplexExprArgs(self, name, args);
+        return;
+    }
     if (std.ascii.eqlIgnoreCase(name, "transfer")) {
         try checkTransferExprArgs(self, args);
         return;
@@ -229,7 +233,7 @@ fn checkIntrinsicSpecialActualRestriction(
 
 fn exprIsBozLiteral(expr_node: *ast.Expr) bool {
     if (expr_node.* != .literal or expr_node.literal.kind != .string) return false;
-    return literal_utils.parseBozInt(expr_node.literal.text) catch null != null;
+    return literal_utils.parseBozDigits(expr_node.literal.text) != null;
 }
 
 fn checkTransferExprArgs(self: *context.Context, args: []*ast.Expr) CheckError!void {
@@ -264,6 +268,21 @@ fn exprIsNullPointerIntrinsic(expr_node: *ast.Expr) bool {
         .call_or_subscript => |call| std.ascii.eqlIgnoreCase(call.name, "null"),
         else => false,
     };
+}
+
+fn checkComplexExprArgs(self: *context.Context, name: []const u8, args: []*ast.Expr) CheckError!void {
+    if (std.ascii.eqlIgnoreCase(name, "complex") and args.len < 2) {
+        if (args.len == 0) return error.InvalidArgumentCount;
+        return emitIntrinsicArgDiagnostic(self, args[0], "Missing actual argument");
+    }
+    for (args) |arg| {
+        if (exprIsBozLiteral(arg)) continue;
+        const spec = resolve_expr.exprTypeSpec(self, arg) catch continue;
+        switch (spec.lowered_kind) {
+            .integer, .real, .double_precision, .complex, .complex_double => {},
+            else => return emitIntrinsicArgDiagnostic(self, arg, "must be INTEGER or REAL"),
+        }
+    }
 }
 
 fn checkAcharExprArgs(self: *context.Context, args: []*ast.Expr) CheckError!void {

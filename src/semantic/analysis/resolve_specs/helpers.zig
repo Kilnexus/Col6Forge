@@ -200,7 +200,11 @@ pub fn resolvedDeclTypeSpec(
     try kind_selector_validation.requireNamedConstant(self, kind_selector.?);
     try kind_selector_validation.requireIntegerIntrinsicResult(self, kind_selector.?);
     try kindSelectorMustBeIntrinsic(self, kind_selector);
-    const selector_value = try constants.evalConst(self, kind_selector.?);
+    const selector_is_type_parameter = switch (kind_selector.?.*) {
+        .identifier => |name| kind_selector_validation.isTypeParameterName(self, name),
+        else => false,
+    };
+    const selector_value = if (selector_is_type_parameter) null else try constants.evalConst(self, kind_selector.?);
     try kind_selector_validation.requireIntegerValue(self, selector_value);
     return type_kind_selector.resolveSpecWithConst(base_type_kind, kind_selector, selector_value);
 }

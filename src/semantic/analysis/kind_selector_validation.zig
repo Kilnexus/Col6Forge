@@ -25,6 +25,7 @@ pub fn requireNamedConstant(self: *context.Context, selector: *ast.Expr) !void {
     if (symbols_mod.findBuiltinConstant(self, name) != null) return;
     if (symbols_mod.lookupUseAssociatedBuiltinConstant(self, name) != null) return;
     if (decl_scan.priorParameterInitializer(self, name) != null) return;
+    if (isTypeParameterName(self, name)) return;
     const source = self.current_decl_source orelse ast.DeclSource{};
     const message = std.fmt.allocPrint(
         self.arena,
@@ -39,6 +40,13 @@ pub fn requireNamedConstant(self: *context.Context, selector: *ast.Expr) !void {
         source.text,
     );
     return error.UnexpectedTypeDecl;
+}
+
+pub fn isTypeParameterName(self: *context.Context, name: []const u8) bool {
+    for (self.current_type_parameters) |parameter| {
+        if (std.ascii.eqlIgnoreCase(parameter.name, name)) return true;
+    }
+    return false;
 }
 
 pub fn requireIntegerValue(self: *context.Context, value: ?symbols.ConstValue) !void {

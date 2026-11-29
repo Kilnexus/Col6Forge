@@ -490,6 +490,21 @@ pub fn applyDeclarator(
     } else if (sym.storage != .dummy and sym.storage != .common) {
         sym.storage = storage;
     }
+    if (item.dims.len != 0 and dimsReferenceDummy(self, item.dims) and unitDeclaresCommonName(self, item.name)) {
+        const source = self.current_decl_source orelse ast.DeclSource{};
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.duplicate_declaration.code,
+            std.fmt.allocPrint(
+                self.arena,
+                "Automatic object '{s}' at (1) cannot appear in COMMON block",
+                .{item.name},
+            ) catch "Automatic object cannot appear in COMMON block",
+            source.text,
+        );
+        return error.DuplicateDeclaration;
+    }
     if (allocatable) {
         sym.is_allocatable = true;
         if (sym.dims.len != 0 and !deferred_shape.hasDeferredShape(sym.dims)) {
@@ -963,4 +978,78 @@ fn validateResolvedTypeKindSelector(
         current_source.text,
     );
     return error.UnexpectedTypeDecl;
+}
+
+fn unitDeclaresCommonName(self: *context.Context, name: []const u8) bool {
+    for (self.unit.decls) |decl| {
+        if (decl != .common) continue;
+        for (decl.common.blocks) |block| {
+            for (block.items) |item| {
+                if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+fn dimsReferenceDummy(self: *context.Context, dims: []*ast.Expr) bool {
+    for (dims) |dim| {
+        if (exprReferencesDummy(self, dim)) return true;
+    }
+    return false;
+}
+
+fn exprReferencesDummy(self: *context.Context, expr: *ast.Expr) bool {
+    switch (expr.*) {
+        .identifier => |name| {
+            const idx = symbols_mod.findSymbolIndex(self, name) orelse return false;
+            const sym = self.symbols.items[idx];
+            return sym.storage == .dummy and sym.kind != .parameter;
+        },
+        .literal, .complex_literal => return false,
+        .call_or_subscript => |call| return anyExprReferencesDummy(self, call.args),
+        .substring => |sub| {
+            if (anyExprReferencesDummy(self, sub.args)) return true;
+            if (sub.start) |start| {
+                if (exprReferencesDummy(self, start)) return true;
+            }
+            if (sub.end) |end| {
+                if (exprReferencesDummy(self, end)) return true;
+            }
+            return false;
+        },
+        .component => |comp| {
+            if (exprReferencesDummy(self, comp.base)) return true;
+            return anyExprReferencesDummy(self, comp.args);
+        },
+        .dim_range => |range| {
+            if (range.lower) |lower| {
+                if (exprReferencesDummy(self, lower)) return true;
+            }
+            if (exprReferencesDummy(self, range.upper)) return true;
+            if (range.stride) |stride| {
+                if (exprReferencesDummy(self, stride)) return true;
+            }
+            return false;
+        },
+        .unary => |un| return exprReferencesDummy(self, un.expr),
+        .binary => |bin| return exprReferencesDummy(self, bin.left) or exprReferencesDummy(self, bin.right),
+        .array_constructor => |ctor| return anyExprReferencesDummy(self, ctor.items),
+        .implied_do => |impl| {
+            if (anyExprReferencesDummy(self, impl.items)) return true;
+            if (exprReferencesDummy(self, impl.start)) return true;
+            if (exprReferencesDummy(self, impl.end)) return true;
+            if (impl.step) |step| {
+                if (exprReferencesDummy(self, step)) return true;
+            }
+            return false;
+        },
+    }
+}
+
+fn anyExprReferencesDummy(self: *context.Context, items: []*ast.Expr) bool {
+    for (items) |item| {
+        if (exprReferencesDummy(self, item)) return true;
+    }
+    return false;
 }

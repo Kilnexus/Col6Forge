@@ -56,6 +56,9 @@ pub fn resolveCallOrSubscriptExpr(
         ) catch "has been removed from the language";
         return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.invalid_argument_count.code, message);
     }
+    if (self.unit.kind == .subroutine and std.ascii.eqlIgnoreCase(call.name, self.unit.name)) {
+        return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.actual_argument_not_function.code, "Unexpected use of subroutine name");
+    }
 
     const idx = try symbols_mod.ensureSymbol(self, call.name);
     var sym = self.symbols.items[idx];

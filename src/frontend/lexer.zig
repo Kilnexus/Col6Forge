@@ -193,6 +193,28 @@ fn lexLogicalLineImpl(
                 i = end;
                 continue;
             }
+            if (i < text.len and text[i] == '_') {
+                // Hollerith constants may carry a kind selector, e.g. 4_8H1234.
+                // Emit the whole form as a Hollerith literal so semantics can
+                // reject the non-default kind.
+                var kind_end = i + 1;
+                while (kind_end < text.len and std.ascii.isDigit(text[kind_end])) : (kind_end += 1) {}
+                if (kind_end > i + 1 and kind_end < text.len and (text[kind_end] == 'H' or text[kind_end] == 'h')) {
+                    const count = parseDecimal(text[start..digit_end]) orelse {
+                        setLexDiagnostic(line, start, catalog.lexer.hollerith_length_overflow.code, catalog.lexer.hollerith_length_overflow.message, diag_bag);
+                        return error.HollerithLengthOverflow;
+                    };
+                    const payload_start = kind_end + 1;
+                    if (count > text.len - payload_start) {
+                        setLexDiagnostic(line, start, catalog.lexer.invalid_hollerith.code, catalog.lexer.invalid_hollerith.message, diag_bag);
+                        return error.InvalidHollerith;
+                    }
+                    const end = payload_start + count;
+                    try tokens.append(makeToken(line, .hollerith, start, end));
+                    i = end;
+                    continue;
+                }
+            }
             if (scanUnsignedSuffix(text, i)) |suffix_end| {
                 try tokens.append(makeToken(line, .integer, start, digit_end));
                 i = suffix_end;

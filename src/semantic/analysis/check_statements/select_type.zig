@@ -30,6 +30,19 @@ pub fn checkAssociateBlock(self: *context.Context, associate: ast.AssociateBlock
             if (!self.usesExplicitDiagnosticBag()) return err;
             if (first_err == null) first_err = err;
             self.recordSemanticError(err);
+            const source = self.sourceForExpr(binding.selector) orelse ast.SourceRef{};
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Associate name '{s}' at (1) has no type",
+                .{binding.name},
+            ) catch "has no type";
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.unexpected_type_decl.code,
+                message,
+                source.text,
+            );
             break :blk .integer;
         };
         if (ok) {

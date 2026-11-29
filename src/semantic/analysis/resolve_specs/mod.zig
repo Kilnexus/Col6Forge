@@ -28,6 +28,7 @@ const resolvedDeclTypeSpec = helpers.resolvedDeclTypeSpec;
 const ensureImplicitRuleNoOverlap = helpers.ensureImplicitRuleNoOverlap;
 const setAttributeConflictDiagnostic = helpers.setAttributeConflictDiagnostic;
 const setInvalidEquivalenceDiagnostic = helpers.setInvalidEquivalenceDiagnostic;
+const setNonConstantEquivalenceObjectDiagnostic = helpers.setNonConstantEquivalenceObjectDiagnostic;
 const setSourceDiagnostic = helpers.setSourceDiagnostic;
 const setParameterNotConstantDiagnostic = helpers.setParameterNotConstantDiagnostic;
 const setParameterTypeMismatchDiagnostic = helpers.setParameterTypeMismatchDiagnostic;
@@ -354,6 +355,12 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                         if (first_error == null) first_error = err;
                         continue;
                     };
+                    if (nonConstantEquivalenceObjectName(self, expr_node)) |array_name| {
+                        setNonConstantEquivalenceObjectDiagnostic(self, array_name);
+                        if (!self.usesExplicitDiagnosticBag()) return error.InvalidEquivalence;
+                        if (first_error == null) first_error = error.InvalidEquivalence;
+                        continue;
+                    }
 
                     const designator = equivalence.equivalenceDesignator(self, expr_node) catch |err| {
                         if (!self.usesExplicitDiagnosticBag()) return err;
@@ -827,6 +834,22 @@ fn commonBlockNameEqual(a: ?[]const u8, b: ?[]const u8) bool {
     if (a == null and b == null) return true;
     if (a == null or b == null) return false;
     return std.ascii.eqlIgnoreCase(a.?, b.?);
+}
+
+fn nonConstantEquivalenceObjectName(self: *context.Context, expr_node: *ast.Expr) ?[]const u8 {
+    const name = switch (expr_node.*) {
+        .identifier => |ident| ident,
+        .call_or_subscript => |call| call.name,
+        .substring => |sub| sub.name,
+        else => return null,
+    };
+    const idx = symbols_mod.findSymbolIndex(self, name) orelse return null;
+    const sym = self.symbols.items[idx];
+    if (sym.dims.len == 0) return null;
+    for (sym.dims) |dim| {
+        if (decls.exprReferencesDummy(self, dim)) return name;
+    }
+    return null;
 }
 
 fn isImportedPreludeDecl(self: *context.Context) bool {

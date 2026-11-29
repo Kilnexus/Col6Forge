@@ -11,6 +11,17 @@ const procedure_interfaces = @import("../check_statements/procedure_interfaces.z
 const type_kind_selector = @import("../../type_kind_selector.zig");
 const kind_selector_validation = @import("../kind_selector_validation.zig");
 
+pub fn setNonConstantEquivalenceObjectDiagnostic(self: *context.Context, name: []const u8) void {
+    var message_buf: [256]u8 = undefined;
+    const message = std.fmt.bufPrint(
+        &message_buf,
+        "Array '{s}' at (1) with non-constant bounds cannot be an EQUIVALENCE object",
+        .{name},
+    ) catch "Array at (1) with non-constant bounds cannot be an EQUIVALENCE object";
+    const loc = currentDeclLocation(self);
+    self.setDiagnostic(loc.line, loc.column, catalog.semantic.invalid_equivalence.code, message, loc.text);
+}
+
 pub fn setParameterNotConstantDiagnostic(self: *context.Context, name: []const u8) void {
     var message_buf: [256]u8 = undefined;
     const message = std.fmt.bufPrint(

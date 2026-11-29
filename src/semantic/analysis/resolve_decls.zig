@@ -992,14 +992,14 @@ fn unitDeclaresCommonName(self: *context.Context, name: []const u8) bool {
     return false;
 }
 
-fn dimsReferenceDummy(self: *context.Context, dims: []*ast.Expr) bool {
+pub fn dimsReferenceDummy(self: *context.Context, dims: []*ast.Expr) bool {
     for (dims) |dim| {
         if (exprReferencesDummy(self, dim)) return true;
     }
     return false;
 }
 
-fn exprReferencesDummy(self: *context.Context, expr: *ast.Expr) bool {
+pub fn exprReferencesDummy(self: *context.Context, expr: *ast.Expr) bool {
     switch (expr.*) {
         .identifier => |name| {
             const idx = symbols_mod.findSymbolIndex(self, name) orelse return false;

@@ -222,7 +222,7 @@ pub fn resolveCallOrSubscriptExpr(
                 return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.actual_argument_not_function.code, message);
             }
             if (sym.is_external and !sym.type_explicit and decl_scan.implicitNoneActive(self)) {
-                return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.unexpected_type_decl.code, "has no IMPLICIT type");
+                return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.unexpected_type_decl.code, "has no IMPLICIT type; the symbol has no type");
             }
             kind = .call;
         } else if (self.unit.owner_name != null and sym.type_explicit and sym.kind == .variable and sym.dims.len == 0 and call.args.len == 0) {

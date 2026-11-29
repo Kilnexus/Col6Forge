@@ -384,6 +384,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try expr_semantics.checkExpr(self, write.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             try leaf_helpers.checkDataTransferUnit(self, write.unit);
             try leaf_helpers.checkFormatSpec(self, write.format);
+            try checkFormatLabelReference(self, write.format);
             if (write.rec) |rec| try expr_semantics.checkExpr(self, rec, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             for (write.args) |arg| {
                 if (!self.allow_invalid_boz and
@@ -410,6 +411,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try expr_semantics.checkExpr(self, read.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             try leaf_helpers.checkDataTransferUnit(self, read.unit);
             try leaf_helpers.checkFormatSpec(self, read.format);
+            try checkFormatLabelReference(self, read.format);
             try leaf_helpers.checkReadFormatPositiveWidths(self, read.format);
             if (read.rec) |rec| try expr_semantics.checkExpr(self, rec, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             for (read.args) |arg| {
@@ -717,6 +719,47 @@ fn isoCBindingHandleFamily(name: []const u8) ?enum { c_ptr, c_funptr } {
     if (std.mem.indexOf(u8, lower, "c_funptr") != null) return .c_funptr;
     if (std.mem.indexOf(u8, lower, "c_ptr") != null) return .c_ptr;
     return null;
+}
+
+fn checkFormatLabelReference(self: *context.Context, format_spec: ast.FormatSpec) CheckError!void {
+    const label = switch (format_spec) {
+        .label => |value| value,
+        else => return,
+    };
+    if (label.len == 0) return;
+    for (label) |ch| {
+        if (!std.ascii.isDigit(ch)) return;
+    }
+    if (label.len > 5) return emitCurrentStmtConstraint(self, "Too many digits in statement label");
+    var all_zero = true;
+    for (label) |ch| {
+        if (ch != '0') {
+            all_zero = false;
+            break;
+        }
+    }
+    if (all_zero) return emitCurrentStmtConstraint(self, "Statement label (0) is zero");
+    if (!unitHasFormatLabel(self, label)) {
+        const message = std.fmt.allocPrint(self.arena, "FORMAT label ({s}) not defined", .{label}) catch "FORMAT label not defined";
+        return emitCurrentStmtConstraint(self, message);
+    }
+}
+
+fn unitHasFormatLabel(self: *context.Context, label: []const u8) bool {
+    for (self.unit.stmts) |stmt| {
+        if (stmt.node != .format) continue;
+        const stmt_label = stmt.label orelse continue;
+        if (labelsEqual(stmt_label, label)) return true;
+    }
+    return false;
+}
+
+fn labelsEqual(a: []const u8, b: []const u8) bool {
+    var a_start: usize = 0;
+    while (a_start + 1 < a.len and a[a_start] == '0') : (a_start += 1) {}
+    var b_start: usize = 0;
+    while (b_start + 1 < b.len and b[b_start] == '0') : (b_start += 1) {}
+    return std.mem.eql(u8, a[a_start..], b[b_start..]);
 }
 
 fn intrinsicAssignmentTypeCompatible(

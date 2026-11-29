@@ -16,7 +16,7 @@ pub fn validateTypeDecl(
     if (declared_type.lowered_kind != .derived or !declared_type.polymorphic) return;
     if (self.unit.kind == .function) {
         const result_name = self.unit.result_name orelse self.unit.name;
-        if (std.ascii.eqlIgnoreCase(sym.name, result_name) and declared_type.derived_type_name == null) return;
+        if (std.ascii.eqlIgnoreCase(sym.name, result_name) and declared_type.derived_type_name == null and declared_type.assumed_type) return;
     }
     if (sym.storage == .dummy or sym.is_allocatable or sym.is_pointer) return;
 

@@ -464,6 +464,19 @@ pub fn applyDeclarator(
 ) !void {
     try validateConcreteAbstractTypeUse(self, type_spec);
     const idx = try symbols_mod.ensureDeclaredSymbol(self, item.name);
+    const imported_decl = if (self.current_decl_source) |src| src.owner_name != null else false;
+    if (!imported_decl) {
+        for (self.unit.use_imports) |use_stmt| {
+            if (!std.ascii.eqlIgnoreCase(use_stmt.module_name, item.name)) continue;
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Symbol '{s}' at (1) cannot have a type; it is the name of a used module",
+                .{item.name},
+            ) catch "cannot have a type";
+            decl_diag.emitCurrentDeclSimpleDiagnostic(self, catalog.semantic.unexpected_type_decl.code, message);
+            return error.UnexpectedTypeDecl;
+        }
+    }
     var sym = &self.symbols.items[idx];
     if (explicit_type and sym.type_explicit) {
         declaration_history.emitDuplicateDeclaratorDiagnostic(self, item.name, .explicit_type);

@@ -48,6 +48,14 @@ pub fn resolveCallOrSubscriptExpr(
     for (call.args) |arg| {
         try deps.resolveExpr(self, arg);
     }
+    if (isRemovedIntrinsicName(call.name)) {
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Intrinsic function '{s}' has been removed from the language",
+            .{call.name},
+        ) catch "has been removed from the language";
+        return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.invalid_argument_count.code, message);
+    }
 
     const idx = try symbols_mod.ensureSymbol(self, call.name);
     var sym = self.symbols.items[idx];
@@ -256,6 +264,10 @@ pub fn resolveCallOrSubscriptExpr(
     }
     try deps.recordResolvedRef(self, expr_node, call.name, kind, idx);
     try deps.cacheExprType(self, expr_node, resolved_spec);
+}
+
+fn isRemovedIntrinsicName(name: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(name, "short") or std.ascii.eqlIgnoreCase(name, "long");
 }
 
 fn shouldRejectImplicitRecursiveFunctionResultReference(

@@ -81,6 +81,33 @@ pub fn validateStructureConstructorActuals(
     for (args, 0..) |arg, idx| {
         const actual_spec = try deps.exprTypeSpecCached(self, arg);
         const component = actual_components.items[idx];
+        if (component.pointer and !component.procedure and !constructorPointerComponentActualOk(self, arg)) {
+            const source = self.sourceForExpr(arg) orelse ast.SourceRef{};
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Actual argument for component '{s}' at (1) should be a POINTER or a TARGET",
+                .{component.name},
+            ) catch "should be a POINTER or a TARGET";
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.invalid_argument_type.code,
+                message,
+                source.text,
+            );
+            return error.ArgumentTypeMismatch;
+        }
+        if (component.dims.len == 0 and (constructorActualRank(self, arg) orelse 0) != 0) {
+            const source = self.sourceForExpr(arg) orelse ast.SourceRef{};
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.invalid_argument_type.code,
+                "rank of the element in the structure constructor at (1) does not match the component",
+                source.text,
+            );
+            return error.ArgumentTypeMismatch;
+        }
         try rejectCharacterPointerLengthMismatch(self, arg, component, actual_spec);
         if (!deps.dummyArgTypeCompatible(self, component.type_spec, actual_spec)) {
             _ = name;
@@ -120,6 +147,28 @@ fn appendStructureConstructorComponents(
     for (derived.components) |component| {
         try out.append(component);
     }
+}
+
+fn constructorActualRank(self: *context.Context, arg: *ast.Expr) ?usize {
+    return switch (arg.*) {
+        .array_constructor => 1,
+        .identifier => |name| blk: {
+            const idx = symbols_mod.findSymbolIndex(self, name) orelse break :blk null;
+            break :blk self.symbols.items[idx].dims.len;
+        },
+        else => null,
+    };
+}
+
+fn constructorPointerComponentActualOk(self: *context.Context, arg: *ast.Expr) bool {
+    const name = switch (arg.*) {
+        .identifier => |ident| ident,
+        .substring => |sub| sub.name,
+        else => return true,
+    };
+    const idx = symbols_mod.findSymbolIndex(self, name) orelse return true;
+    const sym = self.symbols.items[idx];
+    return sym.is_pointer or sym.is_target;
 }
 
 fn rejectCharacterPointerLengthMismatch(

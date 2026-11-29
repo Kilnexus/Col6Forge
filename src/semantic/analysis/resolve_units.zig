@@ -563,6 +563,25 @@ fn buildDerivedComponentInfo(
                 continue;
             }
             if (spec.lowered_kind == .character) {
+                if (item.char_len_deferred and !type_decl.allocatable and !type_decl.pointer) {
+                    const source = ctx.current_decl_source orelse ast.DeclSource{};
+                    const message = std.fmt.allocPrint(
+                        ctx.arena,
+                        "Deferred-length character component '{s}' at (1) must be a POINTER or ALLOCATABLE",
+                        .{item.name},
+                    ) catch "Deferred-length character component must be a POINTER or ALLOCATABLE";
+                    ctx.setDiagnosticDetailed(
+                        if (source.line == 0) 1 else source.line,
+                        if (source.column == 0) 1 else source.column,
+                        catalog.semantic.invalid_char_len.code,
+                        message,
+                        source.text,
+                        &.{.{ .text = "F2018 C451: a deferred-length character component must have the ALLOCATABLE or POINTER attribute." }},
+                        &.{.{ .text = "Add ALLOCATABLE or POINTER, or use a constant character length." }},
+                    );
+                    if (!ctx.usesExplicitDiagnosticBag()) return error.InvalidCharLen;
+                    continue;
+                }
                 if (item.char_len_deferred) {
                     spec = spec.withCharacterLength(.deferred, null);
                 } else if (item.char_len != null) {

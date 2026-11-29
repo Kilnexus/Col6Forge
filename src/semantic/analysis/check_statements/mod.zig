@@ -983,6 +983,9 @@ fn isLegacyDialectDoControlKind(kind: ast.TypeKind) bool {
 }
 
 fn rejectReadListItemDefinition(self: *context.Context, arg: *ast.Expr) CheckError!void {
+    if (procedure_calls.procedurePointerExprSig(self, arg) != null) {
+        return emitExprConstraint(self, arg, "Expecting variable");
+    }
     const name = ioListItemName(arg) orelse return;
     const idx = resolve_symbols.findSymbolIndex(self, name) orelse return;
     const sym = self.symbols.items[idx];

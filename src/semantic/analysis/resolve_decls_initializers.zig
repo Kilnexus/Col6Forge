@@ -192,6 +192,12 @@ pub fn validateOldStyleInitializer(
         emitDeclInitializerDiagnostic(self, "DATA attribute conflicts with DUMMY attribute");
         return error.DuplicateDeclaration;
     }
+    // Initialization gives the entity the SAVE attribute, which a PURE
+    // procedure cannot have (F2018 C1594).
+    if (self.unit.pure) {
+        emitDeclInitializerDiagnostic(self, "Initialization at (1) in PURE procedure");
+        return error.InvalidInitializer;
+    }
     const element_count = declaratorElementCount(self, item) orelse return;
     const value_count = oldStyleInitializerValueCount(initializer);
     if (value_count < element_count) {
@@ -356,14 +362,55 @@ fn emitDeclInitializerDiagnostic(self: *context.Context, message: []const u8) vo
 }
 
 fn oldStyleInitializerText(line: []const u8, name: []const u8) ?[]const u8 {
-    const name_pos = std.ascii.indexOfIgnoreCase(line, name) orelse return null;
-    const after_name = line[name_pos + name.len ..];
-    const first_slash_rel = std.mem.indexOf(u8, after_name, "/") orelse return null;
-    if (std.mem.indexOfScalar(u8, after_name[0..first_slash_rel], '=') != null) return null;
-    const first_slash = name_pos + name.len + first_slash_rel;
-    const rest = line[first_slash + 1 ..];
-    const last_slash_rel = std.mem.indexOf(u8, rest, "/") orelse return null;
-    return rest[0..last_slash_rel];
+    const name_pos = findDeclaratorName(line, name) orelse return null;
+    var cursor = name_pos + name.len;
+    while (cursor < line.len and (line[cursor] == ' ' or line[cursor] == '\t')) cursor += 1;
+    // The initializer belongs to this declarator only when `/` follows the
+    // name (or its dimension list). A later entity's `/value/` must not be
+    // attributed to every earlier name in the statement.
+    if (cursor < line.len and line[cursor] == '(') {
+        const close = std.mem.indexOfScalarPos(u8, line, cursor, ')') orelse return null;
+        cursor = close + 1;
+        while (cursor < line.len and (line[cursor] == ' ' or line[cursor] == '\t')) cursor += 1;
+    }
+    if (cursor >= line.len or line[cursor] != '/') return null;
+    const rest = line[cursor + 1 ..];
+    const last_slash_rel = std.mem.indexOfScalar(u8, rest, '/') orelse return null;
+    return std.mem.trim(u8, rest[0..last_slash_rel], " \t");
+}
+
+fn findDeclaratorName(line: []const u8, name: []const u8) ?usize {
+    if (name.len == 0) return null;
+    var pos: usize = 0;
+    while (pos + name.len <= line.len) : (pos += 1) {
+        if (!std.ascii.eqlIgnoreCase(line[pos .. pos + name.len], name)) continue;
+        const end = pos + name.len;
+        const before_ok = pos == 0 or !isIdentifierChar(line[pos - 1]);
+        const after_ok = end >= line.len or !isIdentifierChar(line[end]);
+        if (before_ok and after_ok) return pos;
+    }
+    return null;
+}
+
+fn isIdentifierChar(ch: u8) bool {
+    return std.ascii.isAlphanumeric(ch) or ch == '_';
+}
+
+test "oldStyleInitializerText only attributes the initializer that owns the name" {
+    const testing = std.testing;
+    const line = "      complex *16 z,zinv,ztmp/1.0/";
+    try testing.expectEqual(@as(?[]const u8, null), oldStyleInitializerText(line, "z"));
+    try testing.expectEqual(@as(?[]const u8, null), oldStyleInitializerText(line, "zinv"));
+    try testing.expectEqualStrings("1.0", oldStyleInitializerText(line, "ztmp").?);
+}
+
+test "oldStyleInitializerText handles boundaries, dimensions and spaces" {
+    const testing = std.testing;
+    try testing.expectEqualStrings("10", oldStyleInitializerText("integer i / 10 /", "i").?);
+    try testing.expectEqualStrings("1,2,3", oldStyleInitializerText("real :: a(3)/1,2,3/", "a").?);
+    try testing.expectEqualStrings("1.0", oldStyleInitializerText("COMPLEX *16 ZTMP/1.0/", "ztmp").?);
+    try testing.expectEqual(@as(?[]const u8, null), oldStyleInitializerText("integer zz, z", "z"));
+    try testing.expectEqual(@as(?[]const u8, null), oldStyleInitializerText("real x = 1.0, y", "y"));
 }
 
 fn oldStyleInitializerValueCount(text: []const u8) usize {

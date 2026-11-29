@@ -937,3 +937,32 @@ test "parseProgramWithDiagnostics accepts select type over parameterized class s
     try testing.expectEqual(@as(usize, 2), program.units.len);
     try testing.expect(diag_bag.take() == null);
 }
+
+test "parseProgramWithDiagnostics rejects overlong and zero statement labels" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "program p\n" ++
+        "0056780 continue\n" ++
+        "0 continue\n" ++
+        "end program p\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var diag_bag = parse_diag.Bag.init(arena.allocator());
+    defer diag_bag.deinit();
+
+    _ = parseProgramWithDiagnostics(arena.allocator(), lines, &diag_bag) catch {};
+    var saw_too_many = false;
+    var saw_zero = false;
+    while (diag_bag.take()) |diag_item| {
+        defer diag_bag.release(diag_item);
+        if (std.mem.indexOf(u8, diag_item.message, "Too many digits") != null) saw_too_many = true;
+        if (std.mem.indexOf(u8, diag_item.message, "Zero is not a valid statement label") != null) saw_zero = true;
+    }
+    try testing.expect(saw_too_many);
+    try testing.expect(saw_zero);
+}

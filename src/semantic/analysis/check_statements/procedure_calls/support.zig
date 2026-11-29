@@ -704,7 +704,7 @@ pub fn checkKnownProcedureCallArity(
 
     if (sig) |resolved_sig| {
         if (is_call_stmt and resolved_sig.kind != .subroutine) {
-            return emitNamedProcedureDiagnostic(self, name, error.InvalidArgumentCount, "actual argument is not a subroutine");
+            return emitNamedProcedureDiagnostic(self, name, error.InvalidArgumentCount, "actual argument is not a subroutine; the function has a type");
         }
         if (!is_call_stmt and resolved_sig.kind != .function) {
             return emitNamedProcedureDiagnostic(self, name, error.InvalidArgumentCount, "actual argument is not a function");

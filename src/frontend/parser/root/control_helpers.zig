@@ -50,7 +50,7 @@ pub fn rejectProgramUnitEndInsideBlock(diag_bag: *parse_diag.Bag, line: logical_
         line.span.start_line,
         if (line.segments.len > 0) line.segments[0].column else 1,
         catalog.parser.unexpected_token.code,
-        "Expecting END BLOCK statement",
+        "Expecting END BLOCK statement; Unexpected end of file",
         line.text,
     );
     return error.UnexpectedToken;

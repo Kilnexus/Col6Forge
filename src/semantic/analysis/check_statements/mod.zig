@@ -57,6 +57,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try statement_functions.validateAssignment(self, assign);
             try statement_functions.validateCalls(self, assign.value);
             try procedure_constraints.rejectNonPointerFunctionResultAssignment(self, assign.target);
+            try rejectProcedureNameAssignment(self, assign.target);
             if (assignmentTargetHasNoImplicitType(self, assign.target)) return error.UnexpectedTypeDecl;
             if (assumed_size.exprNeedsExplicitLastUpperBound(self, assign.target)) {
                 return assumed_size.emitExprDiagnostic(self, assign.target, "upper bound in the last dimension");
@@ -418,6 +419,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try leaf_helpers.checkReadFormatPositiveWidths(self, read.format);
             if (read.rec) |rec| try expr_semantics.checkExpr(self, rec, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             for (read.args) |arg| {
+                try rejectReadListItemDefinition(self, arg);
                 try do_iterators.rejectActiveControlDefinition(self, arg);
                 try expr_semantics.checkExpr(self, arg, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
                 try derived_io.rejectProcedurePointerComponent(self, arg);
@@ -977,6 +979,54 @@ fn isLegacyDialectDoControlKind(kind: ast.TypeKind) bool {
         .integer, .real, .double_precision => true,
         else => false,
     };
+}
+
+fn rejectReadListItemDefinition(self: *context.Context, arg: *ast.Expr) CheckError!void {
+    const name = ioListItemName(arg) orelse return;
+    const idx = resolve_symbols.findSymbolIndex(self, name) orelse return;
+    const sym = self.symbols.items[idx];
+    if (sym.kind == .parameter) {
+        return emitExprConstraint(self, arg, "cannot be used in a variable definition context");
+    }
+    if (sym.is_protected and !resolve_symbols.ownerAccessibleFromCurrentUnit(self, sym.declaration_owner_name)) {
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "I/O list item at (1) contains the symbol '{s}' which may not be assigned",
+            .{name},
+        ) catch "I/O list item contains a symbol which may not be assigned";
+        return emitExprConstraint(self, arg, message);
+    }
+}
+
+fn ioListItemName(expr_node: *ast.Expr) ?[]const u8 {
+    return switch (expr_node.*) {
+        .identifier => |name| name,
+        .call_or_subscript => |call| call.name,
+        .substring => |sub| sub.name,
+        .component => |comp| ioListItemName(comp.base),
+        else => null,
+    };
+}
+
+fn rejectProcedureNameAssignment(self: *context.Context, target: *ast.Expr) CheckError!void {
+    const name = switch (target.*) {
+        .identifier => |ident| ident,
+        else => return,
+    };
+    const idx = resolve_symbols.findSymbolIndex(self, name) orelse return;
+    const sym = self.symbols.items[idx];
+    if (sym.kind != .function and sym.kind != .subroutine) return;
+    if (std.ascii.eqlIgnoreCase(name, self.unit.name)) return;
+    if (self.unit.result_name) |result_name| {
+        if (std.ascii.eqlIgnoreCase(name, result_name)) return;
+    }
+    const kind_text = if (sym.kind == .function) "Function" else "Subroutine";
+    const message = std.fmt.allocPrint(
+        self.arena,
+        "{s} '{s}' at (1) is not a variable; it is not a VALUE",
+        .{ kind_text, name },
+    ) catch "is not a variable";
+    return emitExprConstraint(self, target, message);
 }
 
 fn hollerithWithKindSelector(expr_node: *ast.Expr) bool {

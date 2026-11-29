@@ -506,7 +506,7 @@ Each diagnostic is identified by a stable `CFxxxx` code:
 ## CF3136
 
 - Stage: semantic
-- Default message: procedure has an explicit interface already; Expecting END PROGRAM statement after invalid contained definition
+- Default message: procedure at (1) has an explicit interface already; is already defined; Expecting END PROGRAM statement after invalid contained definition
 
 ## CF3137
 

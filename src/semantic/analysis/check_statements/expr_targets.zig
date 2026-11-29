@@ -86,7 +86,12 @@ pub fn isAssignmentTarget(self: *context.Context, expr: *ast.Expr) bool {
             const idx = resolve_symbols.findSymbolIndex(self, name) orelse break :blk true;
             const sym = self.symbols.items[idx];
             if (sym.kind == .parameter) {
-                expr_diagnostics.emitExprAssignmentMismatch(self, expr, "cannot be used in a variable definition context") catch {};
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "Named constant '{s}' in variable definition context; a named constant cannot be used in a variable definition context",
+                    .{name},
+                ) catch "cannot be used in a variable definition context";
+                expr_diagnostics.emitExprAssignmentMismatch(self, expr, message) catch {};
                 break :blk false;
             }
             if (sym.is_alias and !sym.alias_definable) {

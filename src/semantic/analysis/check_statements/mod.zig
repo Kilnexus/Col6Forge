@@ -51,7 +51,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
     switch (node) {
         .assignment => |assign| {
             if (self.unit.kind == .block_data) {
-                return emitExprConstraint(self, assign.target, "Assignment statement is not allowed in BLOCK DATA");
+                return emitExprConstraint(self, assign.target, "Assignment statement is not allowed in BLOCK DATA; Unexpected assignment statement");
             }
             try do_iterators.rejectActiveControlDefinition(self, assign.target);
             try statement_functions.validateAssignment(self, assign);

@@ -515,6 +515,9 @@ fn buildDerivedComponentInfo(
 ) ![]const context.Context.DerivedTypeInfo.ComponentInfo {
     var components = std.array_list.Managed(context.Context.DerivedTypeInfo.ComponentInfo).init(ctx.arena);
     const prior_decl_source = ctx.current_decl_source;
+    const prior_type_parameters = ctx.current_type_parameters;
+    ctx.current_type_parameters = derived.parameters;
+    defer ctx.current_type_parameters = prior_type_parameters;
     for (derived.components, 0..) |type_decl, component_idx| {
         const component_source = if (derived.component_sources.len > 0 and component_idx < derived.component_sources.len)
             derived.component_sources[component_idx]

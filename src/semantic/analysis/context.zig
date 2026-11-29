@@ -227,6 +227,11 @@ pub const Context = struct {
     current_decl_index: ?usize,
     current_decl_source: ?ast.DeclSource,
     current_source: ?ast.SourceRef,
+    /// Type parameters of the derived type definition currently being
+    /// analyzed. Their names are valid named constants inside component
+    /// specifications even though they only become known when the type is
+    /// instantiated.
+    current_type_parameters: []const ast.DerivedTypeParameter = &.{},
     current_stmt: ?ast.Stmt,
     active_do_controls: std.array_list.Managed(ActiveDoControl),
     local_diag_bag: diag.Bag,
@@ -335,6 +340,7 @@ pub const Context = struct {
             .current_decl_index = null,
             .current_decl_source = null,
             .current_source = null,
+            .current_type_parameters = &.{},
             .current_stmt = null,
             .active_do_controls = std.array_list.Managed(ActiveDoControl).init(arena),
             .local_diag_bag = diag.Bag.init(arena),

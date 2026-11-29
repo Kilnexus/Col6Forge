@@ -18,7 +18,7 @@ pub fn validateAssumedCharacterLengths(ctx: *context.Context) !void {
                         if (decl_source.line == 0) 1 else decl_source.line,
                         if (decl_source.column == 0) 1 else decl_source.column,
                         catalog.semantic.invalid_char_len.code,
-                        try std.fmt.allocPrint(ctx.arena, "assumed character length is not valid for a {s} result", .{owner_role}),
+                        try std.fmt.allocPrint(ctx.arena, "{s} result must not be assumed length", .{owner_role}),
                         decl_source.text,
                         &.{.{ .text = "Only external CHARACTER function results may use assumed length in this form." }},
                         &.{.{ .text = "Declare a constant CHARACTER length for the contained procedure result, or move the function out as an external procedure." }},
@@ -58,6 +58,18 @@ pub fn validateFunctionResultDeclConstraints(ctx: *context.Context) !void {
                 for (type_decl.items) |item| {
                     if (!std.ascii.eqlIgnoreCase(item.name, result_name)) continue;
                     const decl_source = if (decl_idx < ctx.unit.decl_sources.len) ctx.unit.decl_sources[decl_idx] else ast.DeclSource{};
+                    if (ctx.unit.elemental and (type_decl.allocatable or type_decl.pointer)) {
+                        ctx.setDiagnosticDetailed(
+                            if (decl_source.line == 0) 1 else decl_source.line,
+                            if (decl_source.column == 0) 1 else decl_source.column,
+                            catalog.semantic.duplicate_declaration.code,
+                            "elemental function result shall not have an ALLOCATABLE or POINTER attribute",
+                            decl_source.text,
+                            &.{.{ .text = "F2018 C15100: an elemental function result must be a scalar, non-allocatable, non-pointer entity." }},
+                            &.{.{ .text = "Remove ALLOCATABLE or POINTER from the elemental function result declaration." }},
+                        );
+                        return error.DuplicateDeclaration;
+                    }
                     if (hasDeferredShapeResult(item.dims) and !type_decl.allocatable and !type_decl.pointer) {
                         ctx.setDiagnosticDetailed(
                             if (decl_source.line == 0) 1 else decl_source.line,

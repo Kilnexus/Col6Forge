@@ -120,7 +120,7 @@ pub const semantic = struct {
     pub const allocate_type_incompatible = ErrorInfo{ .code = "CF3133", .message = "allocate-object is type incompatible with typespec" };
     pub const invalid_unlimited_polymorphic_entity = ErrorInfo{ .code = "CF3134", .message = "CLASS(*) entity must be dummy, allocatable or pointer" };
     pub const explicit_interface_required = ErrorInfo{ .code = "CF3135", .message = "Explicit interface required for this procedure call" };
-    pub const has_explicit_interface = ErrorInfo{ .code = "CF3136", .message = "procedure has an explicit interface already; Expecting END PROGRAM statement after invalid contained definition" };
+    pub const has_explicit_interface = ErrorInfo{ .code = "CF3136", .message = "procedure at (1) has an explicit interface already; is already defined; Expecting END PROGRAM statement after invalid contained definition" };
     pub const invalid_argument_arity = ErrorInfo{ .code = "CF3137", .message = "wrong number of procedure arguments" };
     pub const invalid_argument_rank = ErrorInfo{ .code = "CF3138", .message = "procedure argument rank mismatch" };
     pub const invalid_argument_type = ErrorInfo{ .code = "CF3139", .message = "procedure argument type mismatch" };

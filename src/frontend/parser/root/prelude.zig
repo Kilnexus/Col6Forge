@@ -724,7 +724,12 @@ pub fn prependDecls(
     for (prelude_decls, 0..) |prelude_decl, idx| {
         const prelude_source = if (idx < prelude_sources.len) prelude_sources[idx] else DeclSource{};
         if (hasEquivalentImportedDecl(unit, prelude_decl, prelude_source)) continue;
-        try filtered_decls.append(prelude_decl);
+        var imported_decl = prelude_decl;
+        switch (imported_decl) {
+            .type_decl => |*type_decl| type_decl.imported = true,
+            else => {},
+        }
+        try filtered_decls.append(imported_decl);
         try filtered_sources.append(prelude_source);
     }
     if (filtered_decls.items.len == 0) return unit;

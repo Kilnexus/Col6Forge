@@ -570,7 +570,16 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
         .do_infinite => {},
         .goto => {},
         .computed_goto => |cg| try expr_semantics.checkExpr(self, cg.selector, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible }),
-        .assigned_goto => {},
+        .assigned_goto => |gt| {
+            if (!unitAssignsStatementLabel(self, gt.var_name)) {
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "Variable '{s}' at (1) has not been assigned a target label",
+                    .{gt.var_name},
+                ) catch "Variable has not been assigned a target label";
+                return emitCurrentStmtConstraint(self, message);
+            }
+        },
         .if_single => |ifs| {
             try expr_semantics.checkLogicalConditionExpr(self, ifs.condition, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             if (ifs.stmt.* == .if_single or ifs.stmt.* == .if_block) {
@@ -724,11 +733,36 @@ fn isoCBindingHandleFamily(name: []const u8) ?enum { c_ptr, c_funptr } {
 fn checkFormatLabelReference(self: *context.Context, format_spec: ast.FormatSpec) CheckError!void {
     const label = switch (format_spec) {
         .label => |value| value,
+        .expr => |expr_node| switch (expr_node.*) {
+            .identifier => |name| name,
+            else => return,
+        },
         else => return,
     };
     if (label.len == 0) return;
+    var all_digits = true;
     for (label) |ch| {
-        if (!std.ascii.isDigit(ch)) return;
+        if (!std.ascii.isDigit(ch)) {
+            all_digits = false;
+            break;
+        }
+    }
+    if (!all_digits) {
+        // A bare identifier may name a character format expression or an
+        // integer variable assigned a statement label by ASSIGN.
+        const idx = resolve_symbols.findSymbolIndex(self, label) orelse return;
+        const sym = self.symbols.items[idx];
+        if (sym.isCharacter() or sym.is_intrinsic) return;
+        if (sym.loweredKind() != .integer or sym.dims.len != 0) return;
+        if (!unitAssignsStatementLabel(self, label)) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Variable '{s}' at (1) has not been assigned a format label",
+                .{label},
+            ) catch "Variable has not been assigned a format label";
+            return emitCurrentStmtConstraint(self, message);
+        }
+        return;
     }
     if (label.len > 5) return emitCurrentStmtConstraint(self, "Too many digits in statement label");
     var all_zero = true;
@@ -742,6 +776,46 @@ fn checkFormatLabelReference(self: *context.Context, format_spec: ast.FormatSpec
     if (!unitHasFormatLabel(self, label)) {
         const message = std.fmt.allocPrint(self.arena, "FORMAT label ({s}) not defined", .{label}) catch "FORMAT label not defined";
         return emitCurrentStmtConstraint(self, message);
+    }
+}
+
+fn unitAssignsStatementLabel(self: *context.Context, name: []const u8) bool {
+    return stmtsAssignStatementLabel(self.unit.stmts, name);
+}
+
+fn stmtsAssignStatementLabel(stmts: []const ast.Stmt, name: []const u8) bool {
+    for (stmts) |stmt| {
+        if (stmtNodeAssignsStatementLabel(stmt.node, name)) return true;
+    }
+    return false;
+}
+
+fn stmtNodeAssignsStatementLabel(node: ast.StmtNode, name: []const u8) bool {
+    switch (node) {
+        .assign_label => |assign| return std.ascii.eqlIgnoreCase(assign.target, name),
+        .if_single => |single| return stmtNodeAssignsStatementLabel(single.stmt.*, name),
+        .if_block => |blk| {
+            return stmtsAssignStatementLabel(blk.then_stmts, name) or
+                stmtsAssignStatementLabel(blk.else_stmts, name);
+        },
+        .associate_block => |blk| {
+            if (stmtsAssignStatementLabel(blk.stmts, name)) return true;
+            if (blk.select_rank) |select_rank| {
+                for (select_rank.clauses) |clause| {
+                    if (stmtsAssignStatementLabel(clause.stmts, name)) return true;
+                }
+            }
+            return false;
+        },
+        .select_type_block => |blk| {
+            if (stmtsAssignStatementLabel(blk.leading_stmts, name)) return true;
+            for (blk.clauses) |clause| {
+                if (stmtsAssignStatementLabel(clause.stmts, name)) return true;
+            }
+            return false;
+        },
+        .orphan_select_type_clause => |clause| return stmtsAssignStatementLabel(clause.stmts, name),
+        else => return false,
     }
 }
 

@@ -80,6 +80,7 @@ pub const parser = struct {
     pub const invalid_select_rank_syntax = ErrorInfo{ .code = "CF2050", .message = "invalid SELECT RANK syntax" };
     pub const invalid_procedure_decl_syntax = ErrorInfo{ .code = "CF2051", .message = "invalid PROCEDURE declaration syntax" };
     pub const invalid_derived_type_decl_syntax = ErrorInfo{ .code = "CF2052", .message = "invalid derived-type declaration syntax" };
+    pub const invalid_statement_label = ErrorInfo{ .code = "CF2053", .message = "invalid statement label" };
     pub const failed_to_understand = ErrorInfo{ .code = "CF2099", .message = "parser failed to understand source" };
 };
 
@@ -408,6 +409,7 @@ pub const doc_entries = [_]DocEntry{
     doc(parser.invalid_select_rank_syntax, "parser"),
     doc(parser.invalid_procedure_decl_syntax, "parser"),
     doc(parser.invalid_derived_type_decl_syntax, "parser"),
+    doc(parser.invalid_statement_label, "parser"),
     doc(parser.failed_to_understand, "parser"),
     doc(semantic.missing_unit_scope, "semantic"),
     doc(semantic.missing_scope, "semantic"),

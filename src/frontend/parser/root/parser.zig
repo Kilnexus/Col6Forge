@@ -91,6 +91,7 @@ pub fn parseProgramWithKnownModulesOptionsAndDiagnostics(
         .diag_bag = diag_bag,
         .lex_diag_bag = &lex_diag_bag,
     };
+    parser.validateStatementLabels();
     const program = try parser.parseProgram();
     const expanded = try root_expand.expandEntries(arena_allocator, program, diag_bag);
     root_identity_validation.validate(expanded, diag_bag);
@@ -180,6 +181,70 @@ pub const Parser = struct {
         const line = self.lines[line_index];
         const tokens = self.maybeTokensForIndex(line_index) orelse return false;
         return root_predicates.isInterfaceStartTokens(line, tokens);
+    }
+
+    fn validateStatementLabels(self: *Parser) void {
+        for (self.lines) |line| {
+            const label = line.label;
+            if (label == null) {
+                // Free-form normalization only extracts runs of at most five
+                // digits, so an overlong label reaches the parser as statement
+                // text. Diagnose it here before the statement parser trips over
+                // the leading digits.
+                var start: usize = 0;
+                while (start < line.text.len and (line.text[start] == ' ' or line.text[start] == '\t')) : (start += 1) {}
+                var end: usize = start;
+                while (end < line.text.len and std.ascii.isDigit(line.text[end])) : (end += 1) {}
+                if (end - start > 5 and end < line.text.len and
+                    (line.text[end] == ' ' or line.text[end] == '\t'))
+                {
+                    self.diag_bag.set(
+                        line.span.start_line,
+                        if (line.segments.len > 0) line.segments[0].column else 1,
+                        catalog.parser.invalid_statement_label.code,
+                        "Too many digits in statement label",
+                        line.text,
+                    );
+                }
+                continue;
+            }
+            if (label.?.len == 0) continue;
+            var all_digits = true;
+            for (label.?) |ch| {
+                if (!std.ascii.isDigit(ch)) {
+                    all_digits = false;
+                    break;
+                }
+            }
+            if (!all_digits) continue;
+            const column = if (line.segments.len > 0) line.segments[0].column else 1;
+            if (label.?.len > 5) {
+                self.diag_bag.set(
+                    line.span.start_line,
+                    column,
+                    catalog.parser.invalid_statement_label.code,
+                    "Too many digits in statement label",
+                    line.text,
+                );
+                continue;
+            }
+            var all_zero = true;
+            for (label.?) |ch| {
+                if (ch != '0') {
+                    all_zero = false;
+                    break;
+                }
+            }
+            if (all_zero) {
+                self.diag_bag.set(
+                    line.span.start_line,
+                    column,
+                    catalog.parser.invalid_statement_label.code,
+                    "Zero is not a valid statement label",
+                    line.text,
+                );
+            }
+        }
     }
 
     fn parseProgram(self: *Parser) !Program {

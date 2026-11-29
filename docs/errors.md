@@ -318,6 +318,11 @@ Each diagnostic is identified by a stable `CFxxxx` code:
 - Stage: parser
 - Default message: invalid derived-type declaration syntax
 
+## CF2053
+
+- Stage: parser
+- Default message: invalid statement label
+
 ## CF2099
 
 - Stage: parser

@@ -16,3 +16,5 @@
 /NUL
 /*.ll
 /perf_*.json
+/toolchain/zig/
+/.zig-global-cache/

@@ -215,7 +215,15 @@ pub fn resolvedDeclTypeSpec(
         .identifier => |name| kind_selector_validation.isTypeParameterName(self, name),
         else => false,
     };
-    const selector_value = if (selector_is_type_parameter) null else try constants.evalConst(self, kind_selector.?);
+    const selector_is_unresolved_parameter = switch (kind_selector.?.*) {
+        .identifier => |name| blk: {
+            const idx = symbols_mod.findSymbolIndex(self, name) orelse break :blk false;
+            const symbol = self.symbols.items[idx];
+            break :blk symbol.kind == .parameter and symbol.const_value == null;
+        },
+        else => false,
+    };
+    const selector_value = if (selector_is_type_parameter or selector_is_unresolved_parameter) null else try constants.evalConst(self, kind_selector.?);
     try kind_selector_validation.requireIntegerValue(self, selector_value);
     return type_kind_selector.resolveSpecWithConst(base_type_kind, kind_selector, selector_value);
 }

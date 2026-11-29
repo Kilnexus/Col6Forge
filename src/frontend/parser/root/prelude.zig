@@ -727,6 +727,7 @@ pub fn prependDecls(
         var imported_decl = prelude_decl;
         switch (imported_decl) {
             .type_decl => |*type_decl| type_decl.imported = true,
+            .derived_type_def => |*derived| derived.imported = true,
             else => {},
         }
         try filtered_decls.append(imported_decl);

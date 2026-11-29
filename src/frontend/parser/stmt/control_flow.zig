@@ -100,6 +100,21 @@ pub const DoContext = struct {
         return top.cycle_label;
     }
 
+    /// Keyword of the innermost open DO or BLOCK construct, if any. Used by
+    /// root-level recovery to report which END statement is still expected.
+    pub fn openConstructKeyword(self: *const DoContext) ?[]const u8 {
+        var i = self.scope_stack.items.len;
+        while (i > 0) {
+            i -= 1;
+            const frame = self.scope_stack.items[i];
+            switch (frame.kind) {
+                .block_construct => return "BLOCK",
+                .do_loop => return "DO",
+            }
+        }
+        return null;
+    }
+
     pub fn peekExitLabel(self: *const DoContext) ?[]const u8 {
         var i = self.scope_stack.items.len;
         while (i > 0) {

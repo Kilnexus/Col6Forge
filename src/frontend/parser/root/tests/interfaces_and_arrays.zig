@@ -242,7 +242,7 @@ test "parseProgramWithDiagnostics reports malformed operator interface end" {
 
     const third = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(third);
-    try testing.expectEqualStrings("Unexpected end of file", third.message);
+    try testing.expect(std.mem.indexOf(u8, third.message, "Unexpected end of file") != null);
 }
 
 test "parseProgramWithDiagnostics reports nested interface inside interface body" {
@@ -270,7 +270,7 @@ test "parseProgramWithDiagnostics reports nested interface inside interface body
 
     const second = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(second);
-    try testing.expectEqualStrings("Unexpected end of file", second.message);
+    try testing.expect(std.mem.indexOf(u8, second.message, "Unexpected end of file") != null);
 }
 
 test "parseProgramWithDiagnostics recovers bare call-like statement in implicit program" {
@@ -305,7 +305,7 @@ test "parseProgramWithDiagnostics recovers bare call-like statement in implicit 
     const third = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(third);
     try testing.expectEqual(@as(usize, 4), third.line);
-    try testing.expectEqualStrings("Unexpected end of file", third.message);
+    try testing.expect(std.mem.indexOf(u8, third.message, "Unexpected end of file") != null);
 }
 
 test "parseProgramWithDiagnostics reports declarator initializer shape mismatch before later parse errors" {

@@ -868,7 +868,34 @@ pub fn parseProgramUnitBody(
             if (!self.diag_bag.has()) {
                 const err_line = root_diagnostics.lineAtIndexOrLast(self.lines, self.index, line);
                 const err_col = if (err_line.segments.len > 0) err_line.segments[0].column else 1;
-                root_diagnostics.setParseDiagnosticForLine(self.diag_bag, err_line, err_line.span.start_line, err_col, err);
+                if (err == error.UnexpectedToken and lineBeginsWithEndKeyword(err_line.text)) {
+                    // An END statement that does not match any open construct is
+                    // recovered as the expected end of the enclosing unit, or of
+                    // the innermost still-open DO/BLOCK construct.
+                    const expected_end = if (lineBeginsWithEndBlock(err_line.text))
+                        "Syntax error in END BLOCK statement; Expecting END BLOCK statement; Unexpected end of file"
+                    else if (do_ctx.openConstructKeyword()) |keyword|
+                        std.fmt.allocPrint(self.arena, "Expecting END {s} statement; Unexpected end of file", .{keyword}) catch expectedEndStatementOnly(header.kind)
+                    else
+                        expectedEndStatementOnly(header.kind);
+                    self.diag_bag.set(
+                        err_line.span.start_line,
+                        err_col,
+                        catalog.parser.unexpected_token.code,
+                        expected_end,
+                        err_line.text,
+                    );
+                } else if (err == error.UnexpectedEOF) {
+                    self.diag_bag.set(
+                        err_line.span.start_line,
+                        err_col,
+                        catalog.parser.unexpected_eof.code,
+                        expectedEndStatementMessage(self.arena, header.kind),
+                        err_line.text,
+                    );
+                } else {
+                    root_diagnostics.setParseDiagnosticForLine(self.diag_bag, err_line, err_line.span.start_line, err_col, err);
+                }
             }
             if (self.index == stmt_start_index and self.diag_bag.has() and err == error.UnexpectedToken) {
                 recovered_stmt_error = true;
@@ -896,7 +923,7 @@ pub fn parseProgramUnitBody(
             eof_line.span.start_line,
             if (eof_line.segments.len > 0) eof_line.segments[0].column else 1,
             catalog.parser.unexpected_eof.code,
-            "Unexpected end of file",
+            expectedEndStatementMessage(self.arena, header.kind),
             eof_line.text,
         );
     }
@@ -906,7 +933,7 @@ pub fn parseProgramUnitBody(
             eof_line.span.start_line,
             if (eof_line.segments.len > 0) eof_line.segments[0].column else 1,
             catalog.parser.unexpected_eof.code,
-            "Unexpected end of file",
+            expectedEndStatementMessage(self.arena, header.kind),
             eof_line.text,
         );
     }
@@ -934,6 +961,44 @@ pub fn parseProgramUnitBody(
     };
     unit = try self.importUsedModulePreludes(unit);
     return unit;
+}
+
+fn expectedEndStatementOnly(kind: ast.ProgramUnitKind) []const u8 {
+    return switch (kind) {
+        .program => "Expecting END PROGRAM statement",
+        .subroutine => "Expecting END SUBROUTINE statement",
+        .function => "Expecting END FUNCTION statement",
+        .module => "Expecting END MODULE statement",
+        .block_data => "Expecting END BLOCK DATA statement",
+    };
+}
+
+fn lineBeginsWithEndBlock(text: []const u8) bool {
+    var idx: usize = 0;
+    while (idx < text.len and (text[idx] == ' ' or text[idx] == '\t')) : (idx += 1) {}
+    const rest = text[idx..];
+    if (rest.len < 9 or !std.ascii.eqlIgnoreCase(rest[0..9], "end block")) {
+        if (rest.len < 8 or !std.ascii.eqlIgnoreCase(rest[0..8], "endblock")) return false;
+    }
+    return true;
+}
+
+fn lineBeginsWithEndKeyword(text: []const u8) bool {
+    var idx: usize = 0;
+    while (idx < text.len and (text[idx] == ' ' or text[idx] == '\t')) : (idx += 1) {}
+    const rest = text[idx..];
+    if (rest.len < 3 or !std.ascii.eqlIgnoreCase(rest[0..3], "end")) return false;
+    if (rest.len == 3) return true;
+    if (!std.ascii.isAlphanumeric(rest[3]) and rest[3] != '_') return true;
+    for ([_][]const u8{ "endsubroutine", "endfunction", "endprogram", "endmodule", "endblock", "endinterface", "endtype", "enddo", "endif" }) |joined| {
+        if (rest.len >= joined.len and std.ascii.eqlIgnoreCase(rest[0..joined.len], joined)) return true;
+    }
+    return false;
+}
+
+fn expectedEndStatementMessage(arena: std.mem.Allocator, kind: ast.ProgramUnitKind) []const u8 {
+    const expected = expectedEndStatementOnly(kind);
+    return std.fmt.allocPrint(arena, "{s}; Unexpected end of file", .{expected}) catch "Unexpected end of file";
 }
 
 fn saveDeclSpecifiesCommonBlock(decl_node: Decl) bool {

@@ -11,8 +11,12 @@ pub fn rejectProcedurePointerComponent(self: *context.Context, expr_node: *ast.E
     const derived_name = spec.derived_type_name orelse return;
     const derived = resolve_symbols.lookupDerivedType(self, derived_name) orelse return;
     for (derived.components) |component| {
-        if (!component.procedure or !component.pointer) continue;
-        return diagnostics.emitExprConstraint(self, expr_node, "cannot have procedure pointer components");
+        if (!component.pointer) continue;
+        const message = if (component.procedure)
+            "cannot have procedure pointer components"
+        else
+            "Data transfer element at (1) cannot have pointer components";
+        return diagnostics.emitExprConstraint(self, expr_node, message);
     }
 }
 

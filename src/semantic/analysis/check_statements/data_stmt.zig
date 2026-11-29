@@ -52,6 +52,9 @@ pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void
     const name = rootDataTargetName(init.target) orelse return;
     const idx = resolve_symbols.findSymbolIndex(self, name) orelse return;
     const sym = self.symbols.items[idx];
+    if (self.unit.kind == .block_data and sym.storage != .common) {
+        return emitDataTargetDiagnostic(self, init.target, "must be in COMMON");
+    }
 
     if (declaratorHasInitializer(self, name)) return emitDataTargetDiagnostic(self, init.target, "already is initialized");
     if (sym.is_allocatable) return emitDataTargetDiagnostic(self, init.target, "Cannot change attributes: conflicts with ALLOCATABLE");

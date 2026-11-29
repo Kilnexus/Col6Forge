@@ -852,6 +852,54 @@ fn nonConstantEquivalenceObjectName(self: *context.Context, expr_node: *ast.Expr
     return null;
 }
 
+fn dimsAreImpliedShape(dims: []const *ast.Expr) bool {
+    if (dims.len == 0) return false;
+    for (dims) |dim| {
+        const is_implied = switch (dim.*) {
+            .literal => |lit| lit.kind == .assumed_size,
+            .dim_range => |range| range.lower == null and
+                range.upper.* == .literal and
+                range.upper.literal.kind == .assumed_size and
+                !range.assumed_shape,
+            else => false,
+        };
+        if (!is_implied) return false;
+    }
+    return true;
+}
+
+fn exprMentionsAssumedSizeSymbol(self: *context.Context, expr_node: *ast.Expr) bool {
+    return switch (expr_node.*) {
+        .identifier => |name| blk: {
+            const idx = symbols_mod.findSymbolIndex(self, name) orelse break :blk false;
+            break :blk assumed_size.hasAssumedSizeDims(self.symbols.items[idx].dims);
+        },
+        .literal, .complex_literal => false,
+        .call_or_subscript => |call| anyExprMentionsAssumedSize(self, call.args),
+        .substring => |sub| anyExprMentionsAssumedSize(self, sub.args) or
+            (sub.start != null and exprMentionsAssumedSizeSymbol(self, sub.start.?)) or
+            (sub.end != null and exprMentionsAssumedSizeSymbol(self, sub.end.?)),
+        .component => |comp| exprMentionsAssumedSizeSymbol(self, comp.base) or anyExprMentionsAssumedSize(self, comp.args),
+        .dim_range => |range| (range.lower != null and exprMentionsAssumedSizeSymbol(self, range.lower.?)) or
+            exprMentionsAssumedSizeSymbol(self, range.upper) or
+            (range.stride != null and exprMentionsAssumedSizeSymbol(self, range.stride.?)),
+        .unary => |un| exprMentionsAssumedSizeSymbol(self, un.expr),
+        .binary => |bin| exprMentionsAssumedSizeSymbol(self, bin.left) or exprMentionsAssumedSizeSymbol(self, bin.right),
+        .array_constructor => |ctor| anyExprMentionsAssumedSize(self, ctor.items),
+        .implied_do => |implied| anyExprMentionsAssumedSize(self, implied.items) or
+            exprMentionsAssumedSizeSymbol(self, implied.start) or
+            exprMentionsAssumedSizeSymbol(self, implied.end) or
+            (implied.step != null and exprMentionsAssumedSizeSymbol(self, implied.step.?)),
+    };
+}
+
+fn anyExprMentionsAssumedSize(self: *context.Context, items: []const *ast.Expr) bool {
+    for (items) |item| {
+        if (exprMentionsAssumedSizeSymbol(self, item)) return true;
+    }
+    return false;
+}
+
 fn isImportedPreludeDecl(self: *context.Context) bool {
     const decl_idx = self.current_decl_index orelse return false;
     if (decl_idx >= self.unit.prelude_decl_count) return false;
@@ -872,6 +920,22 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
         sym.kind = .parameter;
         sym.storage = .local;
         try initializer_array_limits.validate(self, item.name, init_expr);
+        if (sym.dims.len != 0 and dimsAreImpliedShape(sym.dims) and exprMentionsAssumedSizeSymbol(self, init_expr)) {
+            const source = self.current_decl_source orelse ast.DeclSource{};
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Bad shape for implied-shape parameter '{s}' at (1)",
+                .{item.name},
+            ) catch "Bad shape";
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.parameter_not_constant.code,
+                message,
+                source.text,
+            );
+            return error.ParameterNotConstant;
+        }
 
         if (sym.dims.len != 0) {
             if (sym.isCharacter() and sym.effectiveCharLenKind() != .constant) {

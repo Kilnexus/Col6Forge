@@ -14,3 +14,4 @@
 *.f03 text eol=lf
 *.f08 text eol=lf
 .gitignore text eol=lf
+*.cmd text eol=crlf

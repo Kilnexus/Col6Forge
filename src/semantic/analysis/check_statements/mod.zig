@@ -50,6 +50,9 @@ pub fn closeCompletedDoRanges(self: *context.Context, stmt: ast.Stmt) void {
 pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void {
     switch (node) {
         .assignment => |assign| {
+            if (self.unit.kind == .block_data) {
+                return emitExprConstraint(self, assign.target, "Assignment statement is not allowed in BLOCK DATA");
+            }
             try do_iterators.rejectActiveControlDefinition(self, assign.target);
             try statement_functions.validateAssignment(self, assign);
             try statement_functions.validateCalls(self, assign.value);
@@ -105,6 +108,13 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                 return emitExprConstraint(self, assign.value, "pure subprogram");
             }
             try rejectInvalidPolymorphicIntrinsicAssignment(self, assign.target, target_spec, defined_assignment_compatible);
+            if (target_spec.polymorphic and
+                assign.value.* == .literal and
+                assign.value.literal.kind == .string and
+                literal_utils.parseBozDigits(assign.value.literal.text) != null)
+            {
+                return emitExprConstraint(self, assign.value, "BOZ literal constant at (1) cannot appear in this context");
+            }
             if ((!intrinsicAssignmentTypeCompatible(self, target_ty, value_ty, target_spec, value_spec)) and
                 !defined_assignment_compatible)
             {
@@ -376,7 +386,10 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try leaf_helpers.checkFormatSpec(self, write.format);
             if (write.rec) |rec| try expr_semantics.checkExpr(self, rec, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             for (write.args) |arg| {
-                if (arg.* == .literal and arg.literal.kind == .string and literal_utils.parseBozDigits(arg.literal.text) != null) {
+                if (!self.allow_invalid_boz and
+                    arg.* == .literal and arg.literal.kind == .string and
+                    literal_utils.parseBozDigits(arg.literal.text) != null)
+                {
                     return emitExprConstraint(self, arg, "BOZ literal constant cannot appear in an output IO list");
                 }
                 try expr_semantics.checkExpr(self, arg, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
@@ -713,6 +726,9 @@ fn intrinsicAssignmentTypeCompatible(
     target_spec: symbols.TypeSpec,
     value_spec: symbols.TypeSpec,
 ) bool {
+    // Unlimited polymorphic targets (CLASS(*)) accept any intrinsic value; the
+    // dynamic type is established at run time by the assignment itself.
+    if (target_spec.polymorphic and target_spec.derived_type_name == null) return true;
     const logical_integer_extension =
         (target_ty == .logical and value_ty == .integer) or
         (target_ty == .integer and value_ty == .logical);

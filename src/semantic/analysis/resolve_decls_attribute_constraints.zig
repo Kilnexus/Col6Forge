@@ -5,6 +5,7 @@ const context = @import("context.zig");
 const diagnostics = @import("resolve_decls_diag_helpers.zig");
 
 pub fn validateTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
+    if (decl.imported) return;
     if (self.unit.kind != .module and (decl.public or decl.private)) {
         diagnostics.emitCurrentDeclSimpleDiagnostic(
             self,

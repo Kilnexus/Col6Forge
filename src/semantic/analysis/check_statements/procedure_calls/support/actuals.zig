@@ -464,6 +464,9 @@ pub fn checkDataActualArgCompatibility(
             return;
         }
     }
+    if (formal.rank != 0 and actual_rank == 0 and actualIsElementOfAssumedShapeOrPointerArray(self, actual_expr)) {
+        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Element of assumed-shape or pointer array");
+    }
     return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Rank mismatch in argument");
 }
 
@@ -537,6 +540,19 @@ fn checkAssumedRankDummyActualConstraints(
 fn actualIsAssumedShapeOrRank(self: *context.Context, expr_node: *ast.Expr) bool {
     const sym = rootActualSymbol(self, expr_node) orelse return false;
     return dimsRepresentAssumedRank(sym.dims) or dimsRepresentAssumedShape(sym.dims);
+}
+
+fn actualIsElementOfAssumedShapeOrPointerArray(self: *context.Context, expr_node: *ast.Expr) bool {
+    if (expr_node.* != .call_or_subscript) return false;
+    const call = expr_node.call_or_subscript;
+    if (call.args.len == 0) return false;
+    for (call.args) |arg| {
+        if (resolve_expr.exprRank(self, arg) != 0) return false;
+    }
+    const idx = resolve_symbols.findSymbolIndex(self, call.name) orelse return false;
+    const sym = self.symbols.items[idx];
+    if (sym.dims.len == 0) return false;
+    return sym.is_pointer or dimsRepresentAssumedShape(sym.dims);
 }
 
 fn actualIsAssumedSizeOrRestrictedAssumedRank(self: *context.Context, expr_node: *ast.Expr) bool {

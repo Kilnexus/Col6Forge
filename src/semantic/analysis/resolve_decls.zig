@@ -585,6 +585,14 @@ pub fn applyDeclarator(
     }
     if (item.char_len) |len_expr| {
         if (len_expr.* == .literal and len_expr.literal.kind == .assumed_size) {
+            if (sym.storage == .dummy and (sym.is_allocatable or sym.is_pointer) and sym.dims.len == 0) {
+                decl_diag.emitCurrentDeclSimpleDiagnostic(
+                    self,
+                    catalog.semantic.invalid_char_len.code,
+                    "Allocatable or pointer dummy argument at (1) cannot have assumed character length; use deferred length (:)",
+                );
+                return error.InvalidCharLen;
+            }
             sym.applyTypeSpec(sym.type_spec.withCharacterLength(.assumed, null));
             return;
         }

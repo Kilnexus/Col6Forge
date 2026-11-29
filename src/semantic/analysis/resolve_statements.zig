@@ -905,7 +905,14 @@ fn emitUseImportConflictDiagnostic(
     const line = if (source.line == 0) 1 else source.line;
     const col = if (source.column == 0) 1 else source.column;
     const conflict = if (std.ascii.eqlIgnoreCase(item.local_name, item.remote_name)) "current program unit" else "rename";
-    const message = std.fmt.allocPrint(self.arena, "'{s}' at (1) conflicts with the {s}", .{ item.local_name, conflict }) catch "conflicts with the current program unit";
+    const message = if (std.ascii.eqlIgnoreCase(conflict, "current program unit") and self.unit.kind == .subroutine)
+        std.fmt.allocPrint(
+            self.arena,
+            "'{s}' at (1) conflicts with the current program unit; this is an unexpected use of subroutine name in an expression",
+            .{item.local_name},
+        ) catch "conflicts with the current program unit"
+    else
+        std.fmt.allocPrint(self.arena, "'{s}' at (1) conflicts with the {s}", .{ item.local_name, conflict }) catch "conflicts with the current program unit";
     self.setDiagnostic(
         line,
         col,

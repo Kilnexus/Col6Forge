@@ -48,6 +48,7 @@ pub const Resolver = struct {
         try symbols_mod.installDummyArgs(ctx);
         emitHostDummyNameConflictDiagnostic(ctx);
         try statements.preinstallUseImports(ctx);
+        try preRegisterUnitParameters(ctx);
         for (ctx.unit.decls, 0..) |decl, decl_idx| {
             if (shouldSkipMirroredHostDecl(ctx, decl, decl_idx)) continue;
             if (decl == .derived_type_def) {
@@ -509,6 +510,24 @@ fn emitHostDummyNameConflictDiagnostic(ctx: *context.Context) void {
     }
 }
 
+fn preRegisterUnitParameters(ctx: *context.Context) !void {
+    for (ctx.unit.decls, 0..) |decl, decl_idx| {
+        if (shouldSkipMirroredHostDecl(ctx, decl, decl_idx)) continue;
+        const type_decl = switch (decl) {
+            .type_decl => |type_decl| type_decl,
+            else => continue,
+        };
+        if (!type_decl.parameter or type_decl.kind_selector != null) continue;
+        for (type_decl.items) |item| {
+            if (item.dims.len != 0) continue;
+            const idx = try symbols_mod.ensureDeclaredSymbol(ctx, item.name);
+            var sym = &ctx.symbols.items[idx];
+            if (sym.kind == .parameter) continue;
+            sym.kind = .parameter;
+        }
+    }
+}
+
 fn buildDerivedComponentInfo(
     ctx: *context.Context,
     derived: ast.DerivedTypeDef,
@@ -551,14 +570,21 @@ fn buildDerivedComponentInfo(
                 } else {
                     return error.UnexpectedTypeDecl;
                 }
-            } else try decls.resolvedDeclTypeSpec(
+            } else decls.resolvedDeclTypeSpec(
                 ctx,
                 type_decl.type_kind,
                 type_decl.derived_type_name,
                 type_decl.kind_selector,
                 type_decl.polymorphic,
                 type_decl.assumed_type,
-            );
+            ) catch |err| blk: {
+                // An imported prelude declaration is re-registered in the
+                // consumer unit, where private parameters of the defining
+                // module are not visible. Fall back to the base kind instead
+                // of rejecting the imported type.
+                if (!derived.imported) return err;
+                break :blk symbols.TypeSpec.fromResolvedKind(type_decl.type_kind, type_decl.type_kind, null);
+            };
             spec = spec.withPolymorphic(type_decl.polymorphic);
             if (!type_decl.pointer) try initializer_type_compatibility.validateKnownType(ctx, spec, item.dims.len, item.init);
             if (spec.lowered_kind == .derived and spec.polymorphic and !type_decl.allocatable and !type_decl.pointer) {

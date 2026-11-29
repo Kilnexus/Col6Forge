@@ -162,6 +162,9 @@ pub const DerivedTypeDef = struct {
     procedure_component_sources: []const @import("program.zig").DeclSource = &.{},
     bindings: []const TypeBoundProcedureBinding = &.{},
     final_subroutines: []const []const u8 = &.{},
+    /// True when the definition was imported from a used module's prelude and
+    /// therefore is not a declaration of the unit being analyzed.
+    imported: bool = false,
 };
 
 pub const TypeBoundProcedureBinding = struct {

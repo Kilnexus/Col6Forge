@@ -15,7 +15,10 @@ pub fn requireNamedConstant(self: *context.Context, selector: *ast.Expr) !void {
     };
     if (symbols_mod.findSymbolIndex(self, name)) |idx| {
         const symbol = self.symbols.items[idx];
-        if (symbol.kind == .parameter and symbol.const_value != null) return;
+        // The constant value may not be evaluated yet when a derived type
+        // component is registered; the declaration itself is enough to accept
+        // the selector name.
+        if (symbol.kind == .parameter) return;
     }
     if (symbols_mod.lookupHostAssociatedParameter(self, name)) |symbol| {
         if (symbol.kind == .parameter and symbol.const_value != null) return;

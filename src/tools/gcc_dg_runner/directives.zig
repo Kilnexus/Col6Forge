@@ -276,6 +276,13 @@ pub fn freeRunnableCases(allocator: std.mem.Allocator, cases: []TestCase) void {
     allocator.free(cases);
 }
 
+fn directiveIsNegated(line: []const u8, tag: []const u8) bool {
+    const idx = indexOfNoCase(line, tag) orelse return false;
+    var position = idx;
+    while (position > 0 and (line[position - 1] == ' ' or line[position - 1] == '\t')) position -= 1;
+    return position > 0 and line[position - 1] == '-';
+}
+
 fn testCaseLessThan(_: void, a: TestCase, b: TestCase) bool {
     return std.mem.order(u8, a.input_path, b.input_path) == .lt;
 }
@@ -453,7 +460,7 @@ fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDi
         if (directiveIsXfail(line)) continue;
         if (!directiveAppliesToHost(line)) continue;
 
-        if (containsNoCase(line, "dg-error")) {
+        if (containsNoCase(line, "dg-error") and !directiveIsNegated(line, "dg-error")) {
             has_error = true;
             const pattern_text = extractDirectivePattern(line, "dg-error") orelse "";
             const cleaned = try normalizeExpectedPattern(allocator, pattern_text);
@@ -468,7 +475,7 @@ fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDi
             has_should_fail = true;
             continue;
         }
-        if (containsNoCase(line, "dg-warning")) {
+        if (containsNoCase(line, "dg-warning") and !directiveIsNegated(line, "dg-warning")) {
             const pattern_text = extractDirectivePattern(line, "dg-warning") orelse "";
             const cleaned = try normalizeExpectedPattern(allocator, pattern_text);
             errdefer allocator.free(cleaned);
@@ -478,7 +485,7 @@ fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDi
             });
             continue;
         }
-        if (containsNoCase(line, "dg-message")) {
+        if (containsNoCase(line, "dg-message") and !directiveIsNegated(line, "dg-message")) {
             const pattern_text = extractDirectivePattern(line, "dg-message") orelse "";
             const cleaned = try normalizeExpectedPattern(allocator, pattern_text);
             errdefer allocator.free(cleaned);
@@ -489,7 +496,7 @@ fn parseDiagDirectives(allocator: std.mem.Allocator, text: []const u8) !ParsedDi
             });
             continue;
         }
-        if (containsNoCase(line, "dg-note")) {
+        if (containsNoCase(line, "dg-note") and !directiveIsNegated(line, "dg-note")) {
             const pattern_text = extractDirectivePattern(line, "dg-note") orelse "";
             const cleaned = try normalizeExpectedPattern(allocator, pattern_text);
             errdefer allocator.free(cleaned);

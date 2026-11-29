@@ -15,9 +15,9 @@ pub fn setParameterNotConstantDiagnostic(self: *context.Context, name: []const u
     var message_buf: [256]u8 = undefined;
     const message = std.fmt.bufPrint(
         &message_buf,
-        "PARAMETER '{s}' value is not a constant expression",
+        "PARAMETER '{s}' value is not a constant expression; non-constant initialization expression at (1)",
         .{name},
-    ) catch "PARAMETER value is not a constant expression";
+    ) catch "non-constant initialization expression at (1)";
     const loc = currentDeclLocation(self);
     self.setDiagnostic(loc.line, loc.column, catalog.semantic.parameter_not_constant.code, message, loc.text);
 }

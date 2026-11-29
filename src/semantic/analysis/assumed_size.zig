@@ -31,7 +31,7 @@ pub fn validateDeclaratorDims(
 ) !void {
     if (item.dims.len == 0) return;
 
-    if (storage != .dummy and allow_parameter_implied_shape and hasAnyAssumedSizeDim(item.dims)) {
+    if (storage != .dummy and allow_parameter_implied_shape and allDimsAssumedSize(item.dims)) {
         try normalizeParameterImpliedShapeDims(self, item.dims);
         return;
     }
@@ -48,7 +48,7 @@ pub fn validateDeclaratorDims(
 
     if (assumed_idx == null) return;
     if (storage != .dummy) {
-        return emitCurrentDeclDiagnostic(self, "must be a dummy argument");
+        return emitCurrentDeclDiagnostic(self, "Assumed size array at (1) must be a dummy argument");
     }
 }
 
@@ -64,6 +64,14 @@ fn normalizeParameterImpliedShapeDims(self: *context.Context, dims: []const *ast
             .assumed_shape = false,
         } };
     }
+}
+
+fn allDimsAssumedSize(dims: []const *ast.Expr) bool {
+    if (dims.len == 0) return false;
+    for (dims) |dim| {
+        if (!dimIsAssumedSize(dim)) return false;
+    }
+    return true;
 }
 
 fn hasAnyAssumedSizeDim(dims: []const *ast.Expr) bool {

@@ -602,6 +602,14 @@ pub fn validateProcedurePointerAssignmentValue(
     if (procedurePointerAssignmentValueSig(self, value_expr) != null) return;
     switch (value_expr.*) {
         .identifier => |name| {
+            if (std.ascii.eqlIgnoreCase(name, self.unit.name) and !self.unit.recursive) {
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "Function '{s}' at (1) is invalid as proc-target in procedure pointer assignment",
+                    .{name},
+                ) catch "is invalid as proc-target in procedure pointer assignment";
+                return emitProcedureActualDiagnostic(self, value_expr, error.InvalidArgumentCount, message);
+            }
             if (resolvedProcedureSig(self, name) != null) return;
             if (procedure_interfaces.hasVisibleProcedureReference(self, name)) return;
             if (resolve_symbols.isIntrinsicName(name)) return;

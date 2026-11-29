@@ -699,3 +699,57 @@ test "c_f_pointer rejects non-pointer fptr actual" {
     try testing.expectEqualStrings(catalog.semantic.invalid_argument_count.code, got.code);
     try testing.expect(std.mem.indexOf(u8, got.message, "must be a pointer") != null);
 }
+
+test "GOTO variable that was never ASSIGNed reports a missing target label" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "program p\n" ++
+        "  integer :: j\n" ++
+        "  goto j\n" ++
+        "end\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    var diag_bag = diag.Bag.init(arena.allocator());
+    defer diag_bag.deinit();
+
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_bag) catch {};
+    var found = false;
+    while (diag_bag.take()) |diag_item| {
+        defer diag_bag.release(diag_item);
+        if (std.mem.indexOf(u8, diag_item.message, "not been assigned a target label") != null) found = true;
+    }
+    try testing.expect(found);
+}
+
+test "integer format variable that was never ASSIGNed reports a missing format label" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "program p\n" ++
+        "  integer :: fmtvar\n" ++
+        "  write (*, fmtvar) 1\n" ++
+        "end\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    var diag_bag = diag.Bag.init(arena.allocator());
+    defer diag_bag.deinit();
+
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_bag) catch {};
+    var found = false;
+    while (diag_bag.take()) |diag_item| {
+        defer diag_bag.release(diag_item);
+        if (std.mem.indexOf(u8, diag_item.message, "not been assigned a format label") != null) found = true;
+    }
+    try testing.expect(found);
+}

@@ -209,6 +209,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                 );
                 return error.AssignmentTypeMismatch;
             }
+            if (!procedure_pointer_target) try rejectVectorSubscriptPointerValue(self, assign.value);
             if (procedure_pointer_target) {
                 try procedure_calls.validateProcedurePointerAssignmentValue(self, assign.value);
             } else if (!expr_semantics.isPointerValuedExpr(self, assign.value) and !expr_semantics.isAddressableDataTargetExpr(self, assign.value)) {
@@ -1038,6 +1039,18 @@ fn hollerithWithKindSelector(expr_node: *ast.Expr) bool {
         return std.mem.indexOfScalar(u8, text[0..idx], '_') != null;
     }
     return false;
+}
+
+fn rejectVectorSubscriptPointerValue(self: *context.Context, value: *ast.Expr) CheckError!void {
+    if (value.* != .call_or_subscript) return;
+    const call = value.call_or_subscript;
+    const idx = resolve_symbols.findSymbolIndex(self, call.name) orelse return;
+    const sym = self.symbols.items[idx];
+    if (sym.dims.len == 0 or call.args.len != sym.dims.len) return;
+    for (call.args) |arg| {
+        if (resolve_expr.exprRank(self, arg) == 0) continue;
+        return emitExprConstraint(self, value, "Array section with vector subscript is invalid in pointer assignment");
+    }
 }
 
 fn rejectCharacterPointerLengthMismatch(self: *context.Context, target: *ast.Expr, value: *ast.Expr) CheckError!void {

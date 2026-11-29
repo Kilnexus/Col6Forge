@@ -528,6 +528,74 @@ fn preRegisterUnitParameters(ctx: *context.Context) !void {
     }
 }
 
+fn lenParameterDependentInitializer(derived: ast.DerivedTypeDef, item: ast.Declarator) bool {
+    for (derived.components) |component| {
+        if (!component.len_parameter) continue;
+        for (component.items) |parameter_item| {
+            if (declaratorMentionsName(item, parameter_item.name)) return true;
+        }
+    }
+    return false;
+}
+
+fn declaratorMentionsName(item: ast.Declarator, name: []const u8) bool {
+    if (item.char_len) |len_expr| {
+        if (exprMentionsName(len_expr, name)) return true;
+    }
+    for (item.dims) |dim| {
+        if (exprMentionsName(dim, name)) return true;
+    }
+    return false;
+}
+
+fn exprMentionsName(expr_node: *ast.Expr, name: []const u8) bool {
+    return switch (expr_node.*) {
+        .identifier => |ident| std.ascii.eqlIgnoreCase(ident, name),
+        .literal, .complex_literal => false,
+        .call_or_subscript => |call| anyExprMentionsName(call.args, name),
+        .substring => |sub| blk: {
+            if (anyExprMentionsName(sub.args, name)) break :blk true;
+            if (sub.start) |start| {
+                if (exprMentionsName(start, name)) break :blk true;
+            }
+            if (sub.end) |end| {
+                if (exprMentionsName(end, name)) break :blk true;
+            }
+            break :blk false;
+        },
+        .component => |comp| exprMentionsName(comp.base, name) or anyExprMentionsName(comp.args, name),
+        .dim_range => |range| blk: {
+            if (range.lower) |lower| {
+                if (exprMentionsName(lower, name)) break :blk true;
+            }
+            if (exprMentionsName(range.upper, name)) break :blk true;
+            if (range.stride) |stride| {
+                if (exprMentionsName(stride, name)) break :blk true;
+            }
+            break :blk false;
+        },
+        .unary => |un| exprMentionsName(un.expr, name),
+        .binary => |bin| exprMentionsName(bin.left, name) or exprMentionsName(bin.right, name),
+        .array_constructor => |ctor| anyExprMentionsName(ctor.items, name),
+        .implied_do => |imp| blk: {
+            if (anyExprMentionsName(imp.items, name)) break :blk true;
+            if (exprMentionsName(imp.start, name)) break :blk true;
+            if (exprMentionsName(imp.end, name)) break :blk true;
+            if (imp.step) |step| {
+                if (exprMentionsName(step, name)) break :blk true;
+            }
+            break :blk false;
+        },
+    };
+}
+
+fn anyExprMentionsName(items: []*ast.Expr, name: []const u8) bool {
+    for (items) |item| {
+        if (exprMentionsName(item, name)) return true;
+    }
+    return false;
+}
+
 fn buildDerivedComponentInfo(
     ctx: *context.Context,
     derived: ast.DerivedTypeDef,
@@ -545,6 +613,22 @@ fn buildDerivedComponentInfo(
         ctx.setCurrentDeclSource(component_source);
         for (type_decl.items) |item| {
             if (!type_decl.pointer) try decls.validateDeclaratorInitializer(ctx, item.name, item.init);
+            if (item.init != null and lenParameterDependentInitializer(derived, item)) {
+                const source = ctx.current_decl_source orelse ast.DeclSource{};
+                const message = std.fmt.allocPrint(
+                    ctx.arena,
+                    "Component '{s}' at (1) is not compatible with a default initializer",
+                    .{item.name},
+                ) catch "is not compatible with a default initializer";
+                ctx.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.duplicate_declaration.code,
+                    message,
+                    source.text,
+                );
+                return error.InvalidInitializer;
+            }
             if (!type_decl.allocatable and !type_decl.pointer and item.dims.len != 0 and deferred_shape.hasDeferredShape(item.dims)) {
                 const source = ctx.current_decl_source orelse ast.DeclSource{};
                 ctx.setDiagnostic(

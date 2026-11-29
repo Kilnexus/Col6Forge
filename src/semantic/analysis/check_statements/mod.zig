@@ -115,6 +115,9 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             {
                 return emitExprConstraint(self, assign.value, "BOZ literal constant at (1) cannot appear in this context");
             }
+            if (hollerithWithKindSelector(assign.value)) {
+                return emitExprConstraint(self, assign.value, "Hollerith constant at (1) should be default kind");
+            }
             if ((!intrinsicAssignmentTypeCompatible(self, target_ty, value_ty, target_spec, value_spec)) and
                 !defined_assignment_compatible)
             {
@@ -974,6 +977,17 @@ fn isLegacyDialectDoControlKind(kind: ast.TypeKind) bool {
         .integer, .real, .double_precision => true,
         else => false,
     };
+}
+
+fn hollerithWithKindSelector(expr_node: *ast.Expr) bool {
+    if (expr_node.* != .literal or expr_node.literal.kind != .hollerith) return false;
+    const text = expr_node.literal.text;
+    for (text, 0..) |ch, idx| {
+        if (ch != 'h' and ch != 'H') continue;
+        if (idx == 0) return false;
+        return std.mem.indexOfScalar(u8, text[0..idx], '_') != null;
+    }
+    return false;
 }
 
 fn rejectCharacterPointerLengthMismatch(self: *context.Context, target: *ast.Expr, value: *ast.Expr) CheckError!void {

@@ -248,7 +248,12 @@ fn resolveIntegerActual(self: *context.Context, expr: *ast.Expr) !?i64 {
         setCurrentDiagnostic(self, message);
         return error.UnexpectedTypeDecl;
     }
-    return evalInteger(self, expr);
+    const value = evalInteger(self, expr);
+    if (value == null) {
+        setCurrentDiagnostic(self, "Type parameter does not simplify to an INTEGER constant");
+        return error.UnexpectedTypeDecl;
+    }
+    return value;
 }
 
 fn evalInteger(self: *context.Context, expr: *ast.Expr) ?i64 {

@@ -7,6 +7,7 @@ const context = @import("context.zig");
 const symbols_mod = @import("resolve_symbols.zig");
 const constants = @import("resolve_const.zig");
 const resolve_expr = @import("resolve_expr.zig");
+const assumed_size = @import("assumed_size.zig");
 const decl_scan = @import("decl_scan.zig");
 const static_shapes = @import("check_statements/static_shapes.zig");
 const reshape_intrinsic = @import("check_statements/procedure_calls/support/reshape_intrinsic.zig");
@@ -27,6 +28,10 @@ pub fn validateDeclaratorInitializer(self: *context.Context, target_name: []cons
         }
     }
     try initializer_array_limits.validate(self, target_name, expr);
+    if (assumed_size.exprHasAssumedSizeArray(self, expr)) {
+        emitDeclInitializerDiagnostic(self, "Assumed size array at (1) cannot appear in an initialization expression");
+        return error.InvalidInitializer;
+    }
     try validateArrayConstructorTypeSelector(self, expr);
     if (invalidInitializationExpressionMessage(self, expr)) |message| {
         const decl_source = self.current_decl_source orelse ast.DeclSource{};

@@ -91,6 +91,7 @@ pub fn checkIntrinsicCallConstraintsForExprArgs(
     name: []const u8,
     args: []*ast.Expr,
 ) CheckError!void {
+    try checkMinMaxKeywordArgs(self, name, args);
     if (leaf_helpers.lookupIntrinsicArity(self, name) == null) return;
     try checkIntrinsicSpecialActualRestrictionsForExprArgs(self, name, args);
     if (std.ascii.eqlIgnoreCase(name, "selected_char_kind")) {
@@ -282,6 +283,87 @@ fn checkComplexExprArgs(self: *context.Context, name: []const u8, args: []*ast.E
             .integer, .real, .double_precision, .complex, .complex_double => {},
             else => return emitIntrinsicArgDiagnostic(self, arg, "must be INTEGER or REAL"),
         }
+    }
+}
+
+const MinMaxFamily = enum { variadic, fixed_two };
+
+fn minMaxFamily(name: []const u8) ?MinMaxFamily {
+    if (std.ascii.eqlIgnoreCase(name, "max") or
+        std.ascii.eqlIgnoreCase(name, "min") or
+        std.ascii.eqlIgnoreCase(name, "max0") or
+        std.ascii.eqlIgnoreCase(name, "min0") or
+        std.ascii.eqlIgnoreCase(name, "amax0") or
+        std.ascii.eqlIgnoreCase(name, "amin0")) return .variadic;
+    if (std.ascii.eqlIgnoreCase(name, "max1") or
+        std.ascii.eqlIgnoreCase(name, "amax1") or
+        std.ascii.eqlIgnoreCase(name, "dmax1") or
+        std.ascii.eqlIgnoreCase(name, "min1") or
+        std.ascii.eqlIgnoreCase(name, "amin1") or
+        std.ascii.eqlIgnoreCase(name, "dmin1")) return .fixed_two;
+    return null;
+}
+
+fn minMaxKeywordNumber(keyword: []const u8) ?usize {
+    if (keyword.len < 2) return null;
+    if (keyword[0] != 'a' and keyword[0] != 'A') return null;
+    var value: usize = 0;
+    for (keyword[1..]) |ch| {
+        if (!std.ascii.isDigit(ch)) return null;
+        value = value * 10 + (ch - '0');
+    }
+    return if (value == 0) null else value;
+}
+
+fn checkMinMaxKeywordArgs(self: *context.Context, name: []const u8, args: []*ast.Expr) CheckError!void {
+    const family = minMaxFamily(name) orelse return;
+    if (args.len == 0) return;
+
+    var used: [256]bool = [_]bool{false} ** 256;
+    var positional: usize = 0;
+    var saw_keyword = false;
+    for (args) |arg| {
+        const keyword = ast.assignmentKeywordBefore(self.sourceForExpr(arg) orelse .{});
+        if (keyword) |kw| {
+            saw_keyword = true;
+            const number = minMaxKeywordNumber(kw) orelse {
+                const message = std.fmt.allocPrint(self.arena, "Unknown argument '{s}'", .{kw}) catch "Unknown argument";
+                return emitIntrinsicArgDiagnostic(self, arg, message);
+            };
+            if (number <= positional) {
+                const message = std.fmt.allocPrint(self.arena, "Duplicate argument 'a{d}'", .{number}) catch "Duplicate argument";
+                return emitIntrinsicArgDiagnostic(self, arg, message);
+            }
+            if (number < used.len and used[number]) {
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "Argument keyword '{s}' has already appeared in the current argument list",
+                    .{kw},
+                ) catch "has already appeared in the current argument list";
+                return emitIntrinsicArgDiagnostic(self, arg, message);
+            }
+            if (number < used.len) used[number] = true;
+        } else {
+            if (saw_keyword) {
+                return emitIntrinsicArgDiagnostic(self, arg, "Missing keyword name in actual argument list");
+            }
+            positional += 1;
+        }
+    }
+
+    const expected_count: usize = switch (family) {
+        .variadic => args.len,
+        .fixed_two => 2,
+    };
+    var number: usize = 1;
+    while (number <= expected_count and number < used.len) : (number += 1) {
+        if (number <= positional or used[number]) continue;
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Missing 'a{d}' argument to the {s} intrinsic",
+            .{ number, name },
+        ) catch "Missing argument to the intrinsic";
+        return emitIntrinsicArgDiagnostic(self, args[args.len - 1], message);
     }
 }
 

@@ -476,3 +476,31 @@ test "inferResultType uses array argument type for PACK and EOSHIFT" {
     try testing.expectEqual(ast.TypeKind.character, eoshift_inferred.lowered_kind);
     try testing.expectEqual(@as(?usize, 3), eoshift_inferred.char_len);
 }
+
+const IntrinsicSubroutineNames = std.StaticStringMap(void).initComptime(.{
+    .{ "CPU_TIME", {} },             .{ "SYSTEM_CLOCK", {} },
+    .{ "DATE_AND_TIME", {} },        .{ "RANDOM_NUMBER", {} },
+    .{ "RANDOM_SEED", {} },          .{ "RANDOM_INIT", {} },
+    .{ "MOVE_ALLOC", {} },           .{ "GET_COMMAND", {} },
+    .{ "GET_COMMAND_ARGUMENT", {} }, .{ "GET_ENVIRONMENT_VARIABLE", {} },
+    .{ "EXECUTE_COMMAND_LINE", {} }, .{ "FAIL_IMAGE", {} },
+    .{ "EVENT_POST", {} },           .{ "EVENT_QUERY", {} },
+    .{ "EVENT_WAIT", {} },           .{ "ATOMIC_DEFINE", {} },
+    .{ "ATOMIC_REF", {} },           .{ "CO_BROADCAST", {} },
+    .{ "CO_MAX", {} },               .{ "CO_MIN", {} },
+    .{ "CO_SUM", {} },               .{ "CO_REDUCE", {} },
+    .{ "SLEEP", {} },                .{ "GERROR", {} },
+    .{ "GETGID", {} },               .{ "GETLOG", {} },
+    .{ "GETPID", {} },               .{ "GETUID", {} },
+    .{ "UMASK", {} },                .{ "SECNDS", {} },
+    .{ "ITIME", {} },                .{ "IDATE", {} },
+    .{ "FDATE", {} },                .{ "MVBITS", {} },
+    .{ "SECOND", {} },
+});
+
+pub fn isIntrinsicSubroutine(name: []const u8) bool {
+    var upper_buf: [64]u8 = undefined;
+    if (name.len > upper_buf.len) return false;
+    for (name, 0..) |ch, idx| upper_buf[idx] = std.ascii.toUpper(ch);
+    return IntrinsicSubroutineNames.has(upper_buf[0..name.len]);
+}

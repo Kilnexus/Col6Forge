@@ -205,6 +205,14 @@ pub fn resolveCallOrSubscriptExpr(
             self.symbols.items[idx] = sym;
             resolved_spec = sym.type_spec;
         } else if (sym.is_external or sym.is_intrinsic or sym.kind == .function) {
+            if (sym.is_intrinsic and intrinsic_signature.isIntrinsicSubroutine(call.name)) {
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "'{s}' at (1) is not a function; INTRINSIC attribute conflicts with its use as a function",
+                    .{call.name},
+                ) catch "is not a function";
+                return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.actual_argument_not_function.code, message);
+            }
             if (sym.is_external and !sym.type_explicit and decl_scan.implicitNoneActive(self)) {
                 return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.unexpected_type_decl.code, "has no IMPLICIT type");
             }

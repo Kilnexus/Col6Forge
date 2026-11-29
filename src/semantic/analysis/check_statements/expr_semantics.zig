@@ -142,12 +142,19 @@ pub fn checkSpecialExprCallConstraints(
         }
     }
     if (std.ascii.eqlIgnoreCase(name, "c_associated")) {
-        if (args.len < 2) return;
+        if (args.len == 0) return;
         const first_spec = try resolve_expr.exprTypeSpec(self, args[0]);
-        const second_spec = try resolve_expr.exprTypeSpec(self, args[1]);
         const first_family = isoCBindingHandleFamily(first_spec);
+        if (first_family == null) {
+            return emitExprConstraintDiagnostic(self, args[0], "Argument shall have the type TYPE(C_PTR) or TYPE(C_FUNPTR)");
+        }
+        if (args.len < 2) return;
+        const second_spec = try resolve_expr.exprTypeSpec(self, args[1]);
         const second_family = isoCBindingHandleFamily(second_spec);
-        if (first_family == null or second_family == null or first_family.? == second_family.?) return;
+        if (second_family == null) {
+            return emitExprConstraintDiagnostic(self, args[1], "Argument shall have the type TYPE(C_PTR) or TYPE(C_FUNPTR)");
+        }
+        if (first_family.? == second_family.?) return;
 
         const expected_name = first_spec.derived_type_name orelse "c_ptr";
         const actual_name = second_spec.derived_type_name orelse "c_funptr";

@@ -125,6 +125,11 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
             if (first_err == null) first_err = err;
             continue;
         };
+        validateAutomaticObjectSave(self, decl, effective_item) catch |err| {
+            if (!self.usesExplicitDiagnosticBag()) return err;
+            if (first_err == null) first_err = err;
+            continue;
+        };
         validateFunctionResultSave(self, decl, effective_item) catch |err| {
             if (!self.usesExplicitDiagnosticBag()) return err;
             if (first_err == null) first_err = err;
@@ -1140,4 +1145,68 @@ fn anyExprReferencesDummy(self: *context.Context, items: []*ast.Expr) bool {
         if (exprReferencesDummy(self, item)) return true;
     }
     return false;
+}
+
+fn validateAutomaticObjectSave(self: *context.Context, decl: ast.TypeDecl, item: ast.Declarator) !void {
+    if (!decl.save) return;
+    if (!automaticObjectDependsOnDummy(self, item)) return;
+    const source = self.current_decl_source orelse ast.DeclSource{};
+    const message = std.fmt.allocPrint(
+        self.arena,
+        "Variable '{s}' at (1) is an automatic object and may not have the SAVE attribute",
+        .{item.name},
+    ) catch "automatic object may not have the SAVE attribute";
+    self.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.duplicate_declaration.code,
+        message,
+        source.text,
+    );
+    return error.DuplicateDeclaration;
+}
+
+fn automaticObjectDependsOnDummy(self: *context.Context, item: ast.Declarator) bool {
+    for (item.dims) |dim| {
+        if (expressionReferencesDummy(self, dim)) return true;
+    }
+    if (item.char_len) |len| {
+        if (expressionReferencesDummy(self, len)) return true;
+    }
+    return false;
+}
+
+fn expressionReferencesDummy(self: *context.Context, expr: *ast.Expr) bool {
+    switch (expr.*) {
+        .identifier => |name| {
+            const idx = symbols_mod.findSymbolIndex(self, name) orelse return false;
+            return self.symbols.items[idx].storage == .dummy;
+        },
+        .binary => |binary| return expressionReferencesDummy(self, binary.left) or expressionReferencesDummy(self, binary.right),
+        .unary => |unary| return expressionReferencesDummy(self, unary.expr),
+        .call_or_subscript => |call| {
+            for (call.args) |arg| {
+                if (expressionReferencesDummy(self, arg)) return true;
+            }
+            return false;
+        },
+        .dim_range => |range| {
+            if (range.lower) |lower| {
+                if (expressionReferencesDummy(self, lower)) return true;
+            }
+            if (expressionReferencesDummy(self, range.upper)) return true;
+            if (range.stride) |stride| {
+                if (expressionReferencesDummy(self, stride)) return true;
+            }
+            return false;
+        },
+        .component => |component| {
+            if (expressionReferencesDummy(self, component.base)) return true;
+            for (component.args) |arg| {
+                if (expressionReferencesDummy(self, arg)) return true;
+            }
+            return false;
+        },
+        else => return false,
+    }
 }

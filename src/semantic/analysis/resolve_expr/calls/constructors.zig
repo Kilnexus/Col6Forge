@@ -97,6 +97,19 @@ pub fn validateStructureConstructorActuals(
             );
             return error.ArgumentTypeMismatch;
         }
+        if (component.pointer and !component.procedure and self.unit.pure and
+            constructorPointerComponentActualIsTargetOnly(self, arg))
+        {
+            const source = self.sourceForExpr(arg) orelse ast.SourceRef{};
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.invalid_argument_type.code,
+                "Invalid expression in the structure constructor at (1)",
+                source.text,
+            );
+            return error.ArgumentTypeMismatch;
+        }
         if (component.dims.len == 0 and (constructorActualRank(self, arg) orelse 0) != 0) {
             const source = self.sourceForExpr(arg) orelse ast.SourceRef{};
             self.setDiagnostic(
@@ -169,6 +182,17 @@ fn constructorPointerComponentActualOk(self: *context.Context, arg: *ast.Expr) b
     const idx = symbols_mod.findSymbolIndex(self, name) orelse return true;
     const sym = self.symbols.items[idx];
     return sym.is_pointer or sym.is_target;
+}
+
+fn constructorPointerComponentActualIsTargetOnly(self: *context.Context, arg: *ast.Expr) bool {
+    const name = switch (arg.*) {
+        .identifier => |ident| ident,
+        .substring => |sub| sub.name,
+        else => return false,
+    };
+    const idx = symbols_mod.findSymbolIndex(self, name) orelse return false;
+    const sym = self.symbols.items[idx];
+    return sym.is_target and !sym.is_pointer;
 }
 
 fn rejectCharacterPointerLengthMismatch(

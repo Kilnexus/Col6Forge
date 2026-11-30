@@ -72,6 +72,15 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
         try applyDeclarator(self, effective_type, effective_item, .local, true, decl.allocatable, decl.pointer, decl.target, decl.contiguous, decl.parameter);
         const idx = symbols_mod.findSymbolIndex(self, item.name) orelse return error.UnknownSymbol;
         if (self.current_decl_source) |source| self.symbols.items[idx].declaration_owner_name = source.owner_name;
+        const decl_is_unit_result_name = std.ascii.eqlIgnoreCase(item.name, self.unit.name) or
+            (self.unit.result_name != null and std.ascii.eqlIgnoreCase(item.name, self.unit.result_name.?));
+        if (!decl.external and !decl_is_unit_result_name and declarationCharLenConflictsWithKnownFunction(self, item.name, effective_type)) {
+            decl_diag.emitCurrentDeclSimpleDiagnostic(
+                self,
+                catalog.semantic.invalid_char_len.code,
+                "Character length mismatch between declaration and function result",
+            );
+        }
         if (decl.parameter) self.symbols.items[idx].kind = .parameter;
         if (decl.protected) self.symbols.items[idx].is_protected = true;
         if (decl.parameter and
@@ -403,6 +412,7 @@ pub fn applyProcedureDecl(self: *context.Context, decl: ast.ProcedureDecl) !void
         const idx = symbols_mod.findSymbolIndex(self, item.name) orelse return error.UnknownSymbol;
         var sym = &self.symbols.items[idx];
         if (decl.interface != .none) sym.type_explicit = true;
+        if (decl.interface != .none) sym.type_explicit = true;
         if (sym.storage == .common) {
             const source = self.current_decl_source orelse ast.DeclSource{};
             self.setDiagnosticStructured(
@@ -678,6 +688,19 @@ fn emitContiguousArrayRequirementDiagnostic(
         &.{.{ .text = "CONTIGUOUS is only valid on array entities in the declaration model." }},
         &.{.{ .text = "Add an array declarator, or drop CONTIGUOUS from the scalar declaration." }},
     );
+}
+
+fn declarationCharLenConflictsWithKnownFunction(
+    self: *context.Context,
+    name: []const u8,
+    spec: symbols.TypeSpec,
+) bool {
+    if (spec.lowered_kind != .character or spec.char_len_kind != .constant) return false;
+    const declared_len = spec.char_len orelse return false;
+    const known = symbols_mod.lookupKnownFunctionResolvedSpec(self, name) orelse return false;
+    if (known.lowered_kind != .character or known.char_len_kind != .constant) return false;
+    const known_len = known.char_len orelse return false;
+    return declared_len != known_len;
 }
 
 fn validateConcreteAbstractTypeUse(self: *context.Context, type_spec: symbols.TypeSpec) !void {

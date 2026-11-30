@@ -155,6 +155,7 @@ pub fn parseInterfaceBlock(self: anytype) anyerror!Decl {
                 const end_line = self.lines[self.index - 1];
                 noteInvalidModuleProcedureInterfaceBodyLines(self, line_has_module_prefix, body_start_index, self.index - 1);
                 noteInvalidModuleProcedureInterfaceBodyDecls(self.diag_bag, proc_unit);
+                rejectInvalidInterfaceBodyStatements(self.diag_bag, proc_unit.stmts);
                 try procedures.append(proc_unit.name);
                 try procedure_sources.append(proc_source);
                 var proc_header = root_interface.interfaceProcedureFromUnit(proc_unit, proc_source, .{
@@ -171,4 +172,24 @@ pub fn parseInterfaceBlock(self: anytype) anyerror!Decl {
     }
     root_interface.noteUnexpectedInterfaceEof(self.diag_bag, self.lines[self.lines.len - 1]);
     return error.UnexpectedEOF;
+}
+
+fn rejectInvalidInterfaceBodyStatements(diag_bag: anytype, stmts: []const ast.Stmt) void {
+    for (stmts) |body_stmt| {
+        const message: []const u8 = switch (body_stmt.node) {
+            .assignment => |assign| if (assign.target.* == .call_or_subscript)
+                "Statement function cannot appear within an interface block"
+            else
+                continue,
+            .data, .format, .entry => "Statement cannot appear within an interface block",
+            else => continue,
+        };
+        diag_bag.set(
+            if (body_stmt.source_line == 0) 1 else body_stmt.source_line,
+            if (body_stmt.source_column == 0) 1 else body_stmt.source_column,
+            catalog.parser.unexpected_token.code,
+            message,
+            body_stmt.source_text,
+        );
+    }
 }

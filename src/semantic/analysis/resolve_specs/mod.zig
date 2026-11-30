@@ -131,6 +131,11 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                     if (first_error == null) first_error = err;
                     continue;
                 };
+                validateValueAttributeConflicts(self, name) catch |err| {
+                    if (!self.usesExplicitDiagnosticBag()) return err;
+                    if (first_error == null) first_error = err;
+                    continue;
+                };
             }
             if (first_error) |err| return err;
         },
@@ -1031,4 +1036,102 @@ fn inferCharacterParameterLength(self: *context.Context, expr: *ast.Expr) ?usize
 
 fn constStringLogicalLen(bytes: []const u8) usize {
     return std.unicode.utf8CountCodepoints(bytes) catch bytes.len;
+}
+
+fn validateValueAttributeConflicts(self: *context.Context, name: []const u8) !void {
+    const idx = symbols_mod.findSymbolIndex(self, name) orelse return;
+    const sym = self.symbols.items[idx];
+    const is_dummy = valueNameIsDummy(self, name);
+    const is_function_result = self.unit.kind == .function and
+        (std.ascii.eqlIgnoreCase(name, self.unit.name) or
+            (self.unit.result_name != null and std.ascii.eqlIgnoreCase(name, self.unit.result_name.?)));
+    if (!is_dummy) {
+        if (sym.kind == .parameter) return emitValueConflict(self, "PARAMETER attribute conflicts with VALUE");
+        if (sym.is_external) return emitValueConflict(self, "EXTERNAL attribute conflicts with VALUE");
+        if (valueNameHasIntent(self, name)) return emitValueConflict(self, "INTENT attribute conflicts with VALUE");
+        if (is_function_result) return emitValueConflict(self, "FUNCTION attribute conflicts with VALUE");
+        if (sym.is_pointer) return emitValueConflict(self, "POINTER attribute conflicts with VALUE");
+        if (sym.dims.len != 0) return emitValueConflict(self, "DIMENSION attribute conflicts with VALUE");
+        const source = valueNameDeclarationSource(self, name) orelse self.current_decl_source orelse ast.DeclSource{};
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Symbol '{s}' at (1) is not a dummy argument",
+            .{name},
+        ) catch "is not a dummy argument";
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.unexpected_type_decl.code,
+            message,
+            source.text,
+        );
+        return error.UnexpectedTypeDecl;
+    }
+    if (is_function_result) return emitValueConflict(self, "FUNCTION attribute conflicts with VALUE");
+    if (sym.dims.len != 0) return emitValueConflict(self, "DIMENSION attribute conflicts with VALUE");
+    if (sym.is_pointer) return emitValueConflict(self, "POINTER attribute conflicts with VALUE");
+    if (valueNameHasIntent(self, name)) return emitValueConflict(self, "INTENT attribute conflicts with VALUE");
+    if (sym.is_external) return emitValueConflict(self, "EXTERNAL attribute conflicts with VALUE");
+}
+
+fn valueNameIsDummy(self: *context.Context, name: []const u8) bool {
+    for (self.unit.args) |arg_name| {
+        if (std.ascii.eqlIgnoreCase(arg_name, name)) return true;
+    }
+    for (self.unit.procedure_dummy_names) |arg_name| {
+        if (std.ascii.eqlIgnoreCase(arg_name, name)) return true;
+    }
+    return false;
+}
+
+fn valueNameHasIntent(self: *context.Context, name: []const u8) bool {
+    for (self.unit.decls) |decl| {
+        switch (decl) {
+            .type_decl => |type_decl| {
+                if (type_decl.intent == null) continue;
+                for (type_decl.items) |item| {
+                    if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+                }
+            },
+            .intent => |intent_decl| {
+                for (intent_decl.names) |intent_name| {
+                    if (std.ascii.eqlIgnoreCase(intent_name, name)) return true;
+                }
+            },
+            else => {},
+        }
+    }
+    return false;
+}
+
+fn valueNameDeclarationSource(self: *context.Context, name: []const u8) ?ast.DeclSource {
+    for (self.unit.decls, 0..) |decl, idx| {
+        const source: ast.DeclSource = if (idx < self.unit.decl_sources.len) self.unit.decl_sources[idx] else .{};
+        switch (decl) {
+            .type_decl => |type_decl| {
+                for (type_decl.items) |item| {
+                    if (std.ascii.eqlIgnoreCase(item.name, name)) return source;
+                }
+            },
+            .dimension => |dimension| {
+                for (dimension.items) |item| {
+                    if (std.ascii.eqlIgnoreCase(item.name, name)) return source;
+                }
+            },
+            else => {},
+        }
+    }
+    return null;
+}
+
+fn emitValueConflict(self: *context.Context, detail: []const u8) anyerror {
+    const source = self.current_decl_source orelse ast.DeclSource{};
+    self.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.unexpected_type_decl.code,
+        detail,
+        source.text,
+    );
+    return error.UnexpectedTypeDecl;
 }

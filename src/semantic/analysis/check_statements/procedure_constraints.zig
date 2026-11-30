@@ -43,6 +43,8 @@ fn pureProcedureUsesImpureStorage(self: *context.Context, target: *ast.Expr) boo
     const idx = resolve_symbols.findSymbolIndex(self, name) orelse return false;
     const sym = self.symbols.items[idx];
     if (sym.storage == .common or sym.is_host_associated or sym.declaration_owner_name != null) return true;
+    // A VALUE dummy is a definable local copy even in a pure function.
+    if (sym.storage == .dummy and dummyHasValueAttribute(self, name)) return false;
     if (self.unit.kind == .function and sym.storage == .dummy) return true;
     return dummyHasIntentIn(self, name);
 }
@@ -101,6 +103,26 @@ fn dummyHasIntentIn(self: *context.Context, name: []const u8) bool {
                 if (intent_decl.kind != .in) continue;
                 for (intent_decl.names) |intent_name| {
                     if (std.ascii.eqlIgnoreCase(intent_name, name)) return true;
+                }
+            },
+            else => {},
+        }
+    }
+    return false;
+}
+
+fn dummyHasValueAttribute(self: *context.Context, name: []const u8) bool {
+    for (self.unit.decls) |decl| {
+        switch (decl) {
+            .type_decl => |type_decl| {
+                if (!type_decl.value_attr) continue;
+                for (type_decl.items) |item| {
+                    if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+                }
+            },
+            .value => |value_decl| {
+                for (value_decl.names) |value_name| {
+                    if (std.ascii.eqlIgnoreCase(value_name, name)) return true;
                 }
             },
             else => {},

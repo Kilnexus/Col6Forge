@@ -311,6 +311,35 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
         .call => |call| {
             const call_idx = resolve_symbols.findSymbolIndex(self, call.name);
             self.setCurrentSource(if (call.source.line != 0) call.source else null);
+            if (self.unit.kind == .program and std.ascii.eqlIgnoreCase(call.name, self.unit.name)) {
+                const header_source = self.unit.source;
+                const header_message = std.fmt.allocPrint(
+                    self.arena,
+                    "Global name '{s}' at (1) conflicts with a procedure name",
+                    .{self.unit.name},
+                ) catch "Global name conflicts with a procedure name";
+                self.setDiagnostic(
+                    if (header_source.line == 0) 1 else header_source.line,
+                    if (header_source.column == 0) 1 else header_source.column,
+                    catalog.semantic.duplicate_declaration.code,
+                    header_message,
+                    header_source.text,
+                );
+                const call_source = self.current_source orelse ast.SourceRef{};
+                const call_message = std.fmt.allocPrint(
+                    self.arena,
+                    "Symbol '{s}' at (1) is the name of the main program and cannot be called",
+                    .{call.name},
+                ) catch "cannot call the main program";
+                self.setDiagnostic(
+                    if (call_source.line == 0) 1 else call_source.line,
+                    if (call_source.column == 0) 1 else call_source.column,
+                    catalog.semantic.duplicate_declaration.code,
+                    call_message,
+                    call_source.text,
+                );
+                return error.DuplicateDeclaration;
+            }
             if (isCoarrayCollectiveName(call.name)) {
                 const source = self.current_source orelse ast.SourceRef{};
                 self.setDiagnostic(

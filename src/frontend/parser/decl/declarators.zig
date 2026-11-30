@@ -139,6 +139,7 @@ pub fn consumeDeclAttributes(lp: *LineParser, arena: std.mem.Allocator) !DeclAtt
             if (context.eqNoCase(attr_name, "TARGET")) attrs.target = true;
             if (context.eqNoCase(attr_name, "OPTIONAL")) attrs.optional = true;
             if (context.eqNoCase(attr_name, "NOPASS")) attrs.nopass = true;
+            if (context.eqNoCase(attr_name, "INTRINSIC")) attrs.intrinsic_named_constant = true;
             if (context.eqNoCase(attr_name, "PRIVATE")) {
                 attrs.private = true;
                 attrs.public = false;

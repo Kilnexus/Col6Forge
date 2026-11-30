@@ -294,6 +294,7 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
         .optional = attrs.optional,
         .intent = attrs.intent,
         .external = attrs.external,
+        .intrinsic_named_constant = attrs.intrinsic_named_constant,
         .asynchronous = attrs.asynchronous,
         .contiguous = attrs.contiguous,
         .value_attr = attrs.value_attr,

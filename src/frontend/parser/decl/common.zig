@@ -56,6 +56,7 @@ pub const DeclAttributes = struct {
     protected: bool = false,
     intent: ?ast.IntentKind = null,
     external: bool = false,
+    intrinsic_named_constant: bool = false,
     asynchronous: bool = false,
     contiguous: bool = false,
     value_attr: bool = false,

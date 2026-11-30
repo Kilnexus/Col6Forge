@@ -221,6 +221,12 @@ pub const Resolver = struct {
                 }
             }
         }
+        if (first_stmt_error == null) {
+            validateIntrinsicDeclarations(ctx) catch |err| {
+                if (!ctx.usesExplicitDiagnosticBag()) return err;
+                if (first_stmt_error == null) first_stmt_error = err;
+            };
+        }
         if (first_stmt_error) |err| return err;
         ctx.popScope();
     }
@@ -1040,4 +1046,77 @@ fn bindingOwnerKind(ctx: *context.Context, decl_source: ast.DeclSource) ?ast.Lex
     if (ctx.unit.kind == .module) return .module;
     if (ctx.unit.owner_name != null) return .procedure;
     return null;
+}
+
+fn validateIntrinsicDeclarations(ctx: *context.Context) !void {
+    var emitted = false;
+    for (ctx.unit.decls, 0..) |decl, decl_idx| {
+        if (decl_idx < ctx.unit.prelude_decl_count) continue;
+        const source = if (decl_idx < ctx.unit.decl_sources.len) ctx.unit.decl_sources[decl_idx] else ast.DeclSource{};
+        if (source.owner_name != null) continue;
+        switch (decl) {
+            .intrinsic => |intr| {
+                for (intr.names) |name| {
+                    if (symbols_mod.isIntrinsicName(name) or isIntrinsicSubroutineName(name)) continue;
+                    emitIntrinsicDeclarationDiagnostic(ctx, source, name, "does not exist");
+                    emitted = true;
+                }
+            },
+            .type_decl => |type_decl| {
+                if (!type_decl.intrinsic_named_constant) continue;
+                for (type_decl.items) |item| {
+                    if (isIntrinsicSubroutineName(item.name)) {
+                        emitIntrinsicDeclarationDiagnostic(ctx, source, item.name, "shall not have a type");
+                        emitted = true;
+                        continue;
+                    }
+                    if (!symbols_mod.isIntrinsicName(item.name)) {
+                        emitIntrinsicDeclarationDiagnostic(ctx, source, item.name, "does not exist");
+                        emitted = true;
+                    }
+                }
+            },
+            else => {},
+        }
+    }
+    if (emitted) return error.UnexpectedTypeDecl;
+}
+
+fn emitIntrinsicDeclarationDiagnostic(
+    ctx: *context.Context,
+    source: ast.DeclSource,
+    name: []const u8,
+    detail: []const u8,
+) void {
+    const message = std.fmt.allocPrint(
+        ctx.arena,
+        "Intrinsic '{s}' at (1) {s}",
+        .{ name, detail },
+    ) catch "invalid INTRINSIC declaration";
+    ctx.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.unexpected_type_decl.code,
+        message,
+        source.text,
+    );
+}
+
+fn isIntrinsicSubroutineName(name: []const u8) bool {
+    const subroutines = [_][]const u8{
+        "CPU_TIME",               "DATE_AND_TIME",        "SYSTEM_CLOCK",  "RANDOM_NUMBER",        "RANDOM_SEED",
+        "RANDOM_INIT",            "MVBITS",               "EXIT",          "ABORT",                "FLUSH",
+        "SLEEP",                  "SIGNAL",               "GET_COMMAND",   "GET_COMMAND_ARGUMENT", "GET_ENVIRONMENT_VARIABLE",
+        "COMMAND_ARGUMENT_COUNT", "EXECUTE_COMMAND_LINE", "EVENT_QUERY",   "IMAGE_INDEX",          "NUM_IMAGES",
+        "THIS_IMAGE",             "CO_BROADCAST",         "CO_MAX",        "CO_MIN",               "CO_REDUCE",
+        "CO_SUM",                 "ATOMIC_DEFINE",        "ATOMIC_REF",    "ATOMIC_CAS",           "ATOMIC_ADD",
+        "ATOMIC_AND",             "ATOMIC_OR",            "ATOMIC_XOR",    "ATOMIC_FETCH_ADD",     "ATOMIC_FETCH_AND",
+        "ATOMIC_FETCH_OR",        "ATOMIC_FETCH_XOR",     "FAILED_IMAGES", "STOPPED_IMAGES",       "SYNC_ALL",
+        "SYNC_IMAGES",            "SYNC_MEMORY",          "SYNC_TEAM",     "FORM_TEAM",            "CHANGE_TEAM",
+        "END_TEAM",
+    };
+    for (subroutines) |entry| {
+        if (std.ascii.eqlIgnoreCase(entry, name)) return true;
+    }
+    return false;
 }

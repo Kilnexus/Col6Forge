@@ -17,6 +17,7 @@ const deferred_shape = @import("deferred_shape.zig");
 const bind_c_validation = @import("resolve_units_bind_c.zig");
 const result_validation = @import("resolve_units_results.zig");
 const bind_entities = @import("resolve_specs/bind_entities.zig");
+const decl_scan = @import("decl_scan.zig");
 const generic_interface_ambiguity = @import("generic_interface_ambiguity.zig");
 const scope = @import("../scope.zig");
 const evaluator = @import("../evaluator.zig");
@@ -225,6 +226,12 @@ pub const Resolver = struct {
             validateIntrinsicDeclarations(ctx) catch |err| {
                 if (!ctx.usesExplicitDiagnosticBag()) return err;
                 if (first_stmt_error == null) first_stmt_error = err;
+            };
+        }
+        if (first_stmt_error == null) {
+            rejectUntypedFunctionResultImplicitNone(ctx) catch |err| {
+                if (!ctx.usesExplicitDiagnosticBag()) return err;
+                first_stmt_error = err;
             };
         }
         if (first_stmt_error) |err| return err;
@@ -1119,4 +1126,27 @@ fn isIntrinsicSubroutineName(name: []const u8) bool {
         if (std.ascii.eqlIgnoreCase(entry, name)) return true;
     }
     return false;
+}
+
+fn rejectUntypedFunctionResultImplicitNone(ctx: *context.Context) !void {
+    if (ctx.unit.kind != .function) return;
+    if (!decl_scan.implicitNoneActive(ctx)) return;
+    const result_name = ctx.unit.result_name orelse ctx.unit.name;
+    const idx = symbols_mod.findSymbolIndex(ctx, result_name) orelse return;
+    const sym = ctx.symbols.items[idx];
+    if (sym.type_explicit or sym.is_intrinsic) return;
+    const source = ctx.unit.source;
+    const message = std.fmt.allocPrint(
+        ctx.arena,
+        "Symbol '{s}' at (1) has no IMPLICIT type",
+        .{result_name},
+    ) catch "has no IMPLICIT type";
+    ctx.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.unexpected_type_decl.code,
+        message,
+        source.text,
+    );
+    return error.UnexpectedTypeDecl;
 }

@@ -57,11 +57,17 @@ const ConstCallKind = enum {
     ubound,
     index,
     extends_type_of,
+    is_iostat_end,
+    is_iostat_eor,
+    merge,
 };
 
 const ConstCallMap = std.StaticStringMap(ConstCallKind).initComptime(.{
     .{ "LEN", .len },
     .{ "TRANSFER", .transfer },
+    .{ "IS_IOSTAT_END", .is_iostat_end },
+    .{ "IS_IOSTAT_EOR", .is_iostat_eor },
+    .{ "MERGE", .merge },
     .{ "ACHAR", .achar },
     .{ "CHAR", .achar },
     .{ "ACOS", .acos },
@@ -136,6 +142,25 @@ pub fn evalConstCall(
             return .{ .integer = std.math.cast(i64, len) orelse return error.NumberTooLong };
         },
         .transfer => return transfer.evalConstTransfer(call.args, resolver, eval_const_fn),
+        .merge => {
+            if (call.args.len != 3) return null;
+            const mask = (try eval_const_fn(call.args[2], resolver)) orelse return null;
+            const choose_true = switch (mask) {
+                .logical => |value| value,
+                else => return null,
+            };
+            return try eval_const_fn(call.args[if (choose_true) 0 else 1], resolver);
+        },
+        .is_iostat_end, .is_iostat_eor => {
+            if (call.args.len != 1) return null;
+            const arg = (try eval_const_fn(call.args[0], resolver)) orelse return null;
+            const value = switch (arg) {
+                .integer => |integer| integer,
+                else => return null,
+            };
+            const target: i64 = if (kind == .is_iostat_end) -1 else -2;
+            return .{ .logical = value == target };
+        },
         .achar => {
             if (call.args.len == 0 or call.args.len > 2) return null;
             const first = (try eval_const_fn(call.args[0], resolver)) orelse return null;

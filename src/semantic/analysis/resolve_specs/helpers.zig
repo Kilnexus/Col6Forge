@@ -228,11 +228,18 @@ pub fn resolvedDeclTypeSpec(
     if (selector_value) |value| {
         if (value == .integer and !legacyKindSupported(base_type_kind, value.integer)) {
             const loc = currentDeclLocation(self);
-            const message = std.fmt.allocPrint(
-                self.arena,
-                "Kind {d} not supported at (1) for {s}",
-                .{ value.integer, typeKindName(base_type_kind) },
-            ) catch "not supported at (1)";
+            const message = if (value.integer <= 0)
+                std.fmt.allocPrint(
+                    self.arena,
+                    "Kind {d} not supported for type {s} at (1)",
+                    .{ value.integer, typeKindName(base_type_kind) },
+                ) catch "not supported for type"
+            else
+                std.fmt.allocPrint(
+                    self.arena,
+                    "Kind {d} not supported at (1) for {s}",
+                    .{ value.integer, typeKindName(base_type_kind) },
+                ) catch "not supported at (1)";
             self.setDiagnostic(
                 loc.line,
                 loc.column,

@@ -433,6 +433,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try checkFormatLabelReference(self, write.format);
             if (write.rec) |rec| try expr_semantics.checkExpr(self, rec, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             for (write.args) |arg| {
+                try rejectConstantEvaluationFailureInExpr(self, arg);
                 if (!self.allow_invalid_boz and
                     arg.* == .literal and arg.literal.kind == .string and
                     literal_utils.parseBozDigits(arg.literal.text) != null)
@@ -1300,4 +1301,32 @@ fn isCoarrayCollectiveName(name: []const u8) bool {
 fn assignCallExprSource(call: ast.CallStmt) *ast.Expr {
     _ = call;
     return undefined;
+}
+
+fn rejectConstantEvaluationFailureInExpr(self: *context.Context, expr: *ast.Expr) CheckError!void {
+    _ = resolve_const.evalConst(self, expr) catch |err| switch (err) {
+        error.ArithmeticOverflow => {
+            const source = self.sourceForExpr(expr) orelse ast.SourceRef{};
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.arithmetic_overflow.code,
+                "arithmetic overflow in constant expression",
+                source.text,
+            );
+            return error.ArithmeticOverflow;
+        },
+        error.DivisionByZero => {
+            const source = self.sourceForExpr(expr) orelse ast.SourceRef{};
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.division_by_zero.code,
+                "division by zero in constant expression",
+                source.text,
+            );
+            return error.DivisionByZero;
+        },
+        else => {},
+    };
 }

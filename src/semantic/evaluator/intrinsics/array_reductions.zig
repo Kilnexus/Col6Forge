@@ -21,7 +21,7 @@ pub fn evalConstSum(args: []const *ast.Expr, resolver: anytype, eval_const_fn: a
         if (item.* == .implied_do) return null;
         switch ((try eval_const_fn(item, resolver)) orelse return null) {
             .integer => |value| {
-                integer_sum = std.math.add(i64, integer_sum, value) catch return null;
+                integer_sum = std.math.add(i64, integer_sum, value) catch return error.ArithmeticOverflow;
                 real_sum += @floatFromInt(value);
             },
             .real => |value| {
@@ -32,6 +32,7 @@ pub fn evalConstSum(args: []const *ast.Expr, resolver: anytype, eval_const_fn: a
             else => return null,
         }
     }
+    if (has_real and !std.math.isFinite(real_sum)) return error.ArithmeticOverflow;
     return if (has_real)
         .{ .real = .{ .value = real_sum, .is_double = real_is_double } }
     else

@@ -292,6 +292,6 @@ fn unaryDefinedOperatorName(op: ast.UnaryOp) ?[]const u8 {
     return operator_names.unaryDefinedName(op);
 }
 
-fn binaryDefinedOperatorName(op: ast.BinaryOp) ?[]const u8 {
+pub fn binaryDefinedOperatorName(op: ast.BinaryOp) ?[]const u8 {
     return operator_names.binaryDefinedName(op);
 }

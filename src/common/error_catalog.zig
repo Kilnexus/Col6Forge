@@ -185,6 +185,7 @@ pub const semantic = struct {
     pub const assignment_pointer_designator_mismatch = ErrorInfo{ .code = "CF3200", .message = "pointer assignment designator mismatch" };
     pub const assignment_c_interop_pointer_mismatch = ErrorInfo{ .code = "CF3201", .message = "C interoperability pointer assignment mismatch" };
     pub const assignment_repeat_result_mismatch = ErrorInfo{ .code = "CF3202", .message = "REPEAT result assignment mismatch" };
+    pub const arithmetic_overflow = ErrorInfo{ .code = "CF3207", .message = "arithmetic overflow in constant expression" };
     pub const assignment_intrinsic_result_mismatch = ErrorInfo{ .code = "CF3203", .message = "intrinsic result assignment mismatch" };
     pub const invalid_data_stmt_reference = ErrorInfo{ .code = "CF3204", .message = "invalid DATA statement designator reference" };
     pub const invalid_component_data_reference = ErrorInfo{ .code = "CF3205", .message = "invalid derived-component data reference" };
@@ -266,6 +267,7 @@ pub fn semanticInfoFor(err: anyerror) ErrorInfo {
         error.PowerUnsupported => semantic.power_unsupported,
         error.UnsupportedImpliedDo => semantic.unsupported_implied_do,
         error.NumberTooLong => semantic.number_too_long,
+        error.ArithmeticOverflow => semantic.arithmetic_overflow,
         error.UnexpectedTypeDecl => semantic.unexpected_type_decl,
         error.AssignmentTypeMismatch => semantic.assignment_type_mismatch,
         error.InvalidSubscript => semantic.invalid_subscript,

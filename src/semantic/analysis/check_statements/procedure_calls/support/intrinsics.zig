@@ -119,6 +119,15 @@ pub fn checkIntrinsicCallConstraintsForExprArgs(
         try checkComplexExprArgs(self, name, args);
         return;
     }
+
+    if (std.ascii.eqlIgnoreCase(name, "sum") and args.len == 1) {
+        _ = constants.evalConst(self, args[0]) catch |err| switch (err) {
+            error.ArithmeticOverflow => {
+                return emitIntrinsicArgDiagnostic(self, args[0], "arithmetic overflow in constant expression while folding SUM");
+            },
+            else => {},
+        };
+    }
     if (std.ascii.eqlIgnoreCase(name, "transfer")) {
         try checkTransferExprArgs(self, args);
         return;
@@ -209,6 +218,7 @@ fn checkIntrinsicSpecialActualRestriction(
         if (std.ascii.eqlIgnoreCase(name, "ubound")) {
             return emitIntrinsicArgDiagnostic(self, expr_node, "Assumed-type argument at (1) is only permitted as first actual argument to the intrinsic ubound");
         }
+
         if (std.ascii.eqlIgnoreCase(name, "transfer")) {
             return emitIntrinsicArgDiagnostic(self, expr_node, "Assumed-type argument at (1) is not permitted as actual argument to the intrinsic transfer");
         }

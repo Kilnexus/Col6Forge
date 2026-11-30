@@ -32,6 +32,12 @@ pub fn apply(self: *context.Context, decl: ast.NameListDecl) !void {
             } else if (symbols_mod.lookupKnownProcedureSig(self, name) != null) {
                 return emit(self, "PROCEDURE attribute conflicts with NAMELIST attribute");
             }
+            if (existing_idx == null and
+                (symbols_mod.lookupDerivedType(self, name) != null or
+                    symbols_mod.lookupKnownHostDerivedType(self, name) != null))
+            {
+                return emit(self, "Symbol conflicts with namelist object; a derived type of the same name is visible");
+            }
 
             if (public_group and !objectIsPublic(self, name)) {
                 return emit(self, "was declared PRIVATE and cannot be member of PUBLIC namelist");

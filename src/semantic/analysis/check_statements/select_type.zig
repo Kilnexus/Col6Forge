@@ -12,6 +12,7 @@ const select_type_char_clause = @import("../select_type_char_clause.zig");
 const expr_semantics = @import("expr_semantics.zig");
 const expr_diagnostics = @import("../expr_diagnostics.zig");
 const source_shape = @import("source_shape.zig");
+const literal_utils = @import("../../evaluator/literals.zig");
 
 pub const CheckError = anyerror;
 
@@ -39,6 +40,18 @@ pub fn reportInvalidAssociateSelectorsBeforeLowering(self: *context.Context, ass
                 "Associate name '{s}' at (1) cannot be associated with a vector-indexed target; Invalid association target",
                 .{binding.name},
             ) catch "vector-indexed target";
+            emitAssociateSelectorRecovery(self, selector, message);
+            invalid = true;
+            continue;
+        }
+        if (selector.* == .literal and selector.literal.kind == .string and
+            literal_utils.parseBozDigits(selector.literal.text) != null)
+        {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Associate name '{s}' at (1) cannot be a BOZ literal constant; Invalid association target",
+                .{binding.name},
+            ) catch "cannot be a BOZ literal constant";
             emitAssociateSelectorRecovery(self, selector, message);
             invalid = true;
             continue;
@@ -84,6 +97,16 @@ pub fn reportInvalidAssociateSelectorsBeforeLowering(self: *context.Context, ass
             emitAssociateSelectorRecovery(self, selector, message);
             invalid = true;
         }
+    }
+    if (invalid and self.unit.kind == .program and associate.end_source.line != 0) {
+        const end_source = associate.end_source;
+        self.setDiagnostic(
+            end_source.line,
+            if (end_source.column == 0) 1 else end_source.column,
+            catalog.parser.unexpected_token.code,
+            "Expecting END PROGRAM statement",
+            end_source.text,
+        );
     }
     return invalid;
 }

@@ -76,6 +76,9 @@ pub const AssociateBlock = struct {
     bindings: []AssociateBinding,
     stmts: []Stmt,
     select_rank: ?SelectRankInfo = null,
+    /// Source of the END ASSOCIATE line, when the block has one. Recovery
+    /// diagnostics for an invalid selector point at this line.
+    end_source: SourceRef = .{},
 };
 
 pub const SelectRankClauseKind = enum {

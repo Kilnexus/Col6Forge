@@ -149,7 +149,26 @@ pub fn validateBindCDummyInteroperability(ctx: *context.Context) !void {
 
     for (ctx.unit.args) |arg_name| {
         const info = findDummyDeclInfo(ctx, arg_name) orelse continue;
-        if (!info.polymorphic) continue;
+        if (!info.polymorphic) {
+            if (info.type_kind == .derived) {
+                const derived_name = info.derived_type_name orelse continue;
+                const derived = symbols_mod.lookupDerivedType(ctx, derived_name) orelse continue;
+                if (derived.bind_c) continue;
+                if (info.source) |source| {
+                    ctx.setDiagnosticDetailed(
+                        if (source.line == 0) 1 else source.line,
+                        if (source.column == 0) 1 else source.column,
+                        catalog.semantic.invalid_char_len.code,
+                        std.fmt.allocPrint(ctx.arena, "'{s}' is not C interoperable", .{arg_name}) catch "is not C interoperable",
+                        source.text,
+                        &.{.{ .text = "A BIND(C) dummy argument of derived type must have an interoperable BIND(C) type." }},
+                        &.{.{ .text = "Add BIND(C) to the derived type, or remove BIND(C) from the procedure." }},
+                    );
+                    return error.InvalidCharLen;
+                }
+            }
+            continue;
+        }
 
         const source = info.source orelse continue;
         ctx.setDiagnosticDetailed(
@@ -229,6 +248,8 @@ const CharacterDummyDeclInfo = struct {
 const DummyDeclInfo = struct {
     source: ?ast.DeclSource = null,
     polymorphic: bool = false,
+    type_kind: ast.TypeKind = .real,
+    derived_type_name: ?[]const u8 = null,
 };
 
 const CharacterLengthForm = enum {
@@ -298,6 +319,8 @@ fn findDummyDeclInfo(ctx: *context.Context, target_name: []const u8) ?DummyDeclI
             return .{
                 .source = if (decl_idx < ctx.unit.decl_sources.len) ctx.unit.decl_sources[decl_idx] else null,
                 .polymorphic = decl.type_decl.polymorphic,
+                .type_kind = decl.type_decl.type_kind,
+                .derived_type_name = decl.type_decl.derived_type_name,
             };
         }
     }

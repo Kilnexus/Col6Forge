@@ -581,12 +581,22 @@ fn parseInheritedModuleProcedureUnit(self: anytype, available_decls: []const Dec
     if (!lp.consumeKeyword("PROCEDURE")) return null;
     _ = stmt.action_stmt.consumeDoubleColon(&lp);
     const procedure_name = lp.readName(self.arena) orelse return error.MissingName;
+    const has_argument_list = if (lp.peek()) |tok| tok.kind == .l_paren else false;
 
     const proc_header = findInheritedInterfaceProcedure(available_decls, procedure_name);
-    const missing_interface = proc_header == null;
-    const header: ProgramUnitHeader = if (proc_header) |proc|
-        try programUnitHeaderFromInterfaceProcedure(self.arena, proc)
-    else blk: {
+    const missing_interface = proc_header == null or has_argument_list;
+    const header: ProgramUnitHeader = if (proc_header) |proc| blk: {
+        if (has_argument_list) {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "must be in a generic module interface",
+                line.text,
+            );
+        }
+        break :blk try programUnitHeaderFromInterfaceProcedure(self.arena, proc);
+    } else blk: {
         self.diag_bag.set(
             line.span.start_line,
             if (line.segments.len > 0) line.segments[0].column else 1,

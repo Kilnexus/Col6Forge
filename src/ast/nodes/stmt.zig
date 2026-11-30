@@ -189,6 +189,7 @@ pub const EntryStmt = struct {
     args: []const []const u8,
     alt_return_dummy_count: usize = 0,
     result_name: ?[]const u8 = null,
+    has_arg_list: bool = false,
 };
 
 pub const WriteStmt = struct {

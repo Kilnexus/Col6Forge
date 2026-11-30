@@ -33,6 +33,10 @@ pub const DeclarationAspect = declaration_history.DeclarationAspect;
 pub const findPriorDeclaratorSource = declaration_history.findPriorDeclaratorSource;
 pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
     try attribute_constraints.validateTypeDecl(self, decl);
+    if (decl.parameter and decl.bind_c) {
+        emitCurrentDeclDiagnostic(self, "PARAMETER attribute conflicts with BIND(C) attribute");
+        return error.DuplicateDeclaration;
+    }
     if (decl.parameter and decl.save) {
         emitCurrentDeclDiagnostic(self, "PARAMETER attribute conflicts with SAVE");
         return error.DuplicateDeclaration;

@@ -88,6 +88,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             });
             const target_spec = try resolve_expr.exprTypeSpec(self, assign.target);
             const value_spec = try resolve_expr.exprTypeSpec(self, assign.value);
+            try rejectAssignmentLiteralOverflow(self, assign.target, assign.value, target_spec);
             try abstract_expr_use.rejectNonpolymorphicAbstractExprUse(self, assign.target, error.AssignmentTypeMismatch);
             try abstract_expr_use.rejectNonpolymorphicAbstractExprUse(self, assign.value, error.AssignmentTypeMismatch);
             if (!expr_semantics.isAssignmentTarget(self, assign.target)) {
@@ -1184,4 +1185,66 @@ fn pointerMoldTypeCompatible(self: *context.Context, target: symbols.TypeSpec, m
     if (!dummyArgTypeCompatible(self, target, mold)) return false;
     if (target.kind_value != null and mold.kind_value != null and target.kind_value.? != mold.kind_value.?) return false;
     return true;
+}
+
+fn rejectAssignmentLiteralOverflow(
+    self: *context.Context,
+    target: *ast.Expr,
+    value: *ast.Expr,
+    target_spec: symbols.TypeSpec,
+) !void {
+    if (target.* == .identifier and declarationUsesUnsigned(self, target.identifier)) return;
+    if (value.* != .literal) return;
+    const lit = value.literal;
+    if (target_spec.lowered_kind == .integer and lit.kind == .integer) {
+        const kind = target_spec.kind_value orelse 4;
+        if (kind >= 8) return;
+        const parsed = literal_utils.parseInt(lit.text) catch return;
+        const bits: u6 = @intCast(kind * 8);
+        const limit = std.math.shl(i64, 1, bits - 1);
+        if (parsed < -limit or parsed > limit - 1) {
+            const source = self.sourceForExpr(value) orelse ast.SourceRef{};
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Arithmetic overflow converting to INTEGER({d}) at (1)",
+                .{kind},
+            ) catch "Arithmetic overflow";
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.assignment_type_mismatch.code,
+                message,
+                source.text,
+            );
+            return error.AssignmentTypeMismatch;
+        }
+        return;
+    }
+    if ((target_spec.lowered_kind == .real or target_spec.lowered_kind == .double_precision) and lit.kind == .real) {
+        const parsed = literal_utils.parseReal(lit.text) catch return;
+        if (std.math.isFinite(parsed.value)) return;
+        const source = self.sourceForExpr(value) orelse ast.SourceRef{};
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Arithmetic overflow converting to REAL({d}) at (1)",
+            .{target_spec.kind_value orelse 4},
+        ) catch "Arithmetic overflow";
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.assignment_type_mismatch.code,
+            message,
+            source.text,
+        );
+        return error.AssignmentTypeMismatch;
+    }
+}
+fn declarationUsesUnsigned(self: *context.Context, name: []const u8) bool {
+    for (self.unit.decl_sources) |source| {
+        if (source.text.len == 0) continue;
+        if (std.ascii.indexOfIgnoreCase(source.text, "unsigned") == null) continue;
+        if (std.ascii.indexOfIgnoreCase(source.text, name) == null) continue;
+        return true;
+    }
+    return false;
 }

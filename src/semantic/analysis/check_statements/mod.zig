@@ -311,6 +311,17 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
         .call => |call| {
             const call_idx = resolve_symbols.findSymbolIndex(self, call.name);
             self.setCurrentSource(if (call.source.line != 0) call.source else null);
+            if (isCoarrayCollectiveName(call.name)) {
+                const source = self.current_source orelse ast.SourceRef{};
+                self.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.invalid_argument_count.code,
+                    "Coarrays disabled at (1), use '-fcoarray=' to enable",
+                    source.text,
+                );
+                return error.InvalidArgumentCount;
+            }
             if (call.binding_base) |base| {
                 try expr_semantics.checkExpr(self, base, .{
                     .dummyArgTypeCompatible = dummyArgTypeCompatible,
@@ -1247,4 +1258,17 @@ fn declarationUsesUnsigned(self: *context.Context, name: []const u8) bool {
         return true;
     }
     return false;
+}
+
+fn isCoarrayCollectiveName(name: []const u8) bool {
+    const collectives = [_][]const u8{ "CO_MAX", "CO_MIN", "CO_SUM", "CO_BROADCAST", "CO_REDUCE" };
+    for (collectives) |entry| {
+        if (std.ascii.eqlIgnoreCase(entry, name)) return true;
+    }
+    return false;
+}
+
+fn assignCallExprSource(call: ast.CallStmt) *ast.Expr {
+    _ = call;
+    return undefined;
 }

@@ -398,6 +398,9 @@ fn normalizeInput(
     if (diagnoseGccUnrollDirectives(input_path, contents, diag_bag)) {
         return error.UnexpectedToken;
     }
+    if (diagnoseGccWeakAttributes(input_path, contents, diag_bag)) {
+        return error.UnexpectedToken;
+    }
     return logical_lines;
 }
 
@@ -609,4 +612,214 @@ fn diagnoseGccUnrollDirectives(
         }
     }
     return reported;
+}
+
+const WeakScopeKind = enum { program, module, procedure, other };
+
+const WeakScope = struct {
+    kind: WeakScopeKind,
+    name: []const u8,
+    header_line: usize,
+    header_text: []const u8,
+    args_text: []const u8,
+    has_contains: bool = false,
+    parent_index: ?usize = null,
+};
+
+fn diagnoseGccWeakAttributes(
+    input_path: []const u8,
+    contents: []const u8,
+    diag_bag: *diag.Bag,
+) bool {
+    var scopes = std.array_list.Managed(WeakScope).init(std.heap.page_allocator);
+    defer scopes.deinit();
+    var pending_weak = std.array_list.Managed(WeakName).init(std.heap.page_allocator);
+    defer pending_weak.deinit();
+    var seen_decls = std.array_list.Managed(WeakName).init(std.heap.page_allocator);
+    defer seen_decls.deinit();
+    var reported = false;
+    var lines = std.mem.splitScalar(u8, contents, '\n');
+    var line_no: usize = 0;
+    while (lines.next()) |raw_line| {
+        line_no += 1;
+        const trimmed_all = std.mem.trim(u8, raw_line, " \t\r");
+        if (trimmed_all.len == 0) continue;
+        if (std.mem.startsWith(u8, trimmed_all, "!GCC$")) {
+            const after = std.mem.trim(u8, trimmed_all["!GCC$".len..], " \t");
+            if (!startsWithWordIgnoreCase(after, "attributes")) continue;
+            const rest = std.mem.trim(u8, after["attributes".len..], " \t");
+            if (!startsWithWordIgnoreCase(rest, "weak")) continue;
+            const names_text = std.mem.trim(u8, rest["weak".len..], " \t");
+            const names = if (std.mem.startsWith(u8, names_text, "::"))
+                std.mem.trim(u8, names_text[2..], " \t")
+            else
+                names_text;
+            var it = std.mem.splitScalar(u8, names, ',');
+            while (it.next()) |raw_name| {
+                const name = std.mem.trim(u8, raw_name, " \t");
+                if (name.len == 0) continue;
+                if (rejectWeakName(scopes.items, name)) |message_info| {
+                    const message = weakNamedMessage("weak declaration of '{s}' must be public", name);
+                    diag_bag.add(input_path, message_info.line, 1, catalog.parser.unexpected_token.code, message, message_info.text);
+                    reported = true;
+                    continue;
+                }
+                if (weakIsDummyArgument(scopes.items, name)) |scope_info| {
+                    const message = weakNamedMessage("Symbol '{s}' has the WEAK attribute but is a dummy argument", name);
+                    diag_bag.add(input_path, scope_info.line, 1, catalog.parser.unexpected_token.code, message, scope_info.text);
+                    reported = true;
+                    continue;
+                }
+                var matched_decl = false;
+                var scan_index = seen_decls.items.len;
+                while (scan_index > 0) {
+                    scan_index -= 1;
+                    const seen = seen_decls.items[scan_index];
+                    if (!nameInListText(seen.name, name)) continue;
+                    const message = weakNamedMessage("Symbol '{s}' has the WEAK attribute but is a local variable", name);
+                    diag_bag.add(input_path, seen.line, 1, catalog.parser.unexpected_token.code, message, seen.name);
+                    reported = true;
+                    matched_decl = true;
+                    break;
+                }
+                if (!matched_decl) pending_weak.append(.{ .name = name, .line = line_no }) catch {};
+            }
+            continue;
+        }
+        const code = std.mem.trim(u8, freeFormCodePart(raw_line).code, " \t");
+        if (code.len == 0) continue;
+        var lower_buf: [128]u8 = undefined;
+        const code_lower = toLowerAscii(code, &lower_buf);
+        if (std.mem.startsWith(u8, code_lower, "contains")) {
+            if (scopes.items.len != 0) scopes.items[scopes.items.len - 1].has_contains = true;
+            continue;
+        }
+        if (std.mem.startsWith(u8, code_lower, "end")) {
+            const tail = std.mem.trim(u8, code_lower["end".len..], " \t");
+            if (tail.len == 0 or std.mem.startsWith(u8, tail, "program") or std.mem.startsWith(u8, tail, "module") or
+                std.mem.startsWith(u8, tail, "subroutine") or std.mem.startsWith(u8, tail, "function") or
+                std.mem.startsWith(u8, tail, "interface") or std.mem.eql(u8, tail, "procedure"))
+            {
+                if (scopes.items.len != 0) _ = scopes.pop();
+                continue;
+            }
+        }
+        if (std.mem.startsWith(u8, code_lower, "interface")) {
+            var scope = WeakScope{ .kind = .other, .name = "", .header_line = line_no, .header_text = code, .args_text = "" };
+            scope.parent_index = if (scopes.items.len != 0) scopes.items.len - 1 else null;
+            scopes.append(scope) catch {};
+            continue;
+        }
+        const header_kind: ?WeakScopeKind = if (startsWithWordIgnoreCase(code, "program"))
+            .program
+        else if (startsWithWordIgnoreCase(code, "module") and !startsWithWordIgnoreCase(std.mem.trim(u8, code["module".len..], " \t"), "procedure") and !startsWithWordIgnoreCase(std.mem.trim(u8, code["module".len..], " \t"), "function") and !startsWithWordIgnoreCase(std.mem.trim(u8, code["module".len..], " \t"), "subroutine"))
+            .module
+        else if (findWordIgnoreCase(code, "subroutine") != null or findWordIgnoreCase(code, "function") != null)
+            .procedure
+        else
+            null;
+        if (scopes.items.len != 0 and scopes.items[scopes.items.len - 1].kind == .procedure) {
+            if (std.mem.indexOf(u8, code, "::")) |colon| {
+                const declared = std.mem.trim(u8, code[colon + 2 ..], " \t");
+                seen_decls.append(.{ .name = declared, .line = line_no }) catch {};
+                var pending_index: usize = 0;
+                while (pending_index < pending_weak.items.len) {
+                    const pending = pending_weak.items[pending_index];
+                    if (nameInListText(declared, pending.name)) {
+                        const message = weakNamedMessage("Symbol '{s}' has the WEAK attribute but is a local variable", pending.name);
+                        diag_bag.add(input_path, line_no, 1, catalog.parser.unexpected_token.code, message, code);
+                        reported = true;
+                        _ = pending_weak.swapRemove(pending_index);
+                        continue;
+                    }
+                    pending_index += 1;
+                }
+            }
+        }
+        const kind = header_kind orelse continue;
+        const keyword = switch (kind) {
+            .program => "program",
+            .module => "module",
+            else => if (findWordIgnoreCase(code, "subroutine") != null) "subroutine" else "function",
+        };
+        const keyword_index = (findWordIgnoreCase(code, keyword) orelse continue);
+        const after_keyword = std.mem.trim(u8, code[keyword_index + keyword.len ..], " \t");
+        const name_end = std.mem.indexOfAny(u8, after_keyword, " \t(") orelse after_keyword.len;
+        const name = after_keyword[0..name_end];
+        var scope = WeakScope{ .kind = kind, .name = name, .header_line = line_no, .header_text = code, .args_text = "" };
+        if (std.mem.indexOfScalar(u8, after_keyword, '(')) |paren| {
+            if (std.mem.indexOfScalarPos(u8, after_keyword, paren, ')')) |close| {
+                scope.args_text = after_keyword[paren + 1 .. close];
+            }
+        }
+        scope.parent_index = if (scopes.items.len != 0) scopes.items.len - 1 else null;
+        scopes.append(scope) catch {};
+    }
+    return reported;
+}
+
+const WeakDiagnostic = struct { line: usize, message: []const u8, text: []const u8 };
+const WeakName = struct { name: []const u8, line: usize };
+
+fn weakNamedMessage(comptime format: []const u8, name: []const u8) []const u8 {
+    return std.fmt.allocPrint(std.heap.page_allocator, format, .{name}) catch format;
+}
+
+fn rejectWeakName(scopes: []const WeakScope, name: []const u8) ?WeakDiagnostic {
+    for (scopes) |scope| {
+        if (scope.kind != .program and scope.kind != .procedure) continue;
+        if (!std.ascii.eqlIgnoreCase(scope.name, name)) continue;
+        if (scope.kind == .procedure) {
+            const parent = scope.parent_index orelse return null;
+            const parent_scope = scopes[parent];
+            if (parent_scope.kind != .module) {
+                if (parent_scope.kind == .program) {
+                    return .{ .line = scope.header_line, .message = "weak declaration must be public", .text = scope.header_text };
+                }
+                if (parent_scope.kind == .other) return null;
+                return .{ .line = scope.header_line, .message = "weak declaration must be public", .text = scope.header_text };
+            }
+            return null;
+        }
+        return .{ .line = scope.header_line, .message = "weak declaration must be public", .text = scope.header_text };
+    }
+    return null;
+}
+
+fn weakIsDummyArgument(scopes: []const WeakScope, name: []const u8) ?WeakDiagnostic {
+    for (scopes) |scope| {
+        if (scope.kind != .procedure) continue;
+        if (nameInListText(scope.args_text, name)) {
+            return .{ .line = scope.header_line, .message = "", .text = scope.header_text };
+        }
+    }
+    return null;
+}
+
+fn nameInListText(list_text: []const u8, name: []const u8) bool {
+    var it = std.mem.splitScalar(u8, list_text, ',');
+    while (it.next()) |raw| {
+        const item = std.mem.trim(u8, raw, " \t");
+        const cleaned = if (std.mem.indexOfScalar(u8, item, '*')) |star| std.mem.trim(u8, item[star + 1 ..], " \t") else item;
+        if (std.ascii.eqlIgnoreCase(cleaned, name)) return true;
+    }
+    return false;
+}
+
+fn findWordIgnoreCase(code: []const u8, word: []const u8) ?usize {
+    var i: usize = 0;
+    while (i + word.len <= code.len) : (i += 1) {
+        if (!std.ascii.eqlIgnoreCase(code[i .. i + word.len], word)) continue;
+        const before_ok = i == 0 or !(std.ascii.isAlphanumeric(code[i - 1]) or code[i - 1] == '_');
+        const after = i + word.len;
+        const after_ok = after >= code.len or !(std.ascii.isAlphanumeric(code[after]) or code[after] == '_');
+        if (before_ok and after_ok) return i;
+    }
+    return null;
+}
+
+fn toLowerAscii(text: []const u8, buffer: *[128]u8) []const u8 {
+    const len = @min(text.len, buffer.len);
+    for (0..len) |i| buffer[i] = std.ascii.toLower(text[i]);
+    return buffer[0..len];
 }

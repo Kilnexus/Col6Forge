@@ -986,6 +986,7 @@ pub fn parseProgramUnitBody(
         .kind = header.kind,
         .name = header.name,
         .source = root_diagnostics.sourceFromLine(header_line),
+        .end_source = if (self.index > 0) root_diagnostics.sourceFromLine(self.lines[self.index - 1]) else .{},
         .is_module_procedure = header.is_module_procedure,
         .pure = header.pure,
         .elemental = header.elemental,

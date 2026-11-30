@@ -44,6 +44,19 @@ pub fn validateConcurrentHeader(self: *context.Context, loop: ast.DoLoopStmt) !v
                 const message = try std.fmt.allocPrint(self.arena, "Variable '{s}' at (1) has already been specified in a locality-spec", .{name});
                 emitLocalityDiagnostic(self, spec.source, message);
                 invalid = true;
+                continue;
+            }
+            if (spec.kind == .local or spec.kind == .local_init) {
+                if (findDummyArraySymbol(self, name)) {
+                    const kind_text = if (spec.kind == .local) "LOCAL" else "LOCAL_INIT";
+                    const message = try std.fmt.allocPrint(
+                        self.arena,
+                        "Sorry, {s} specifier at (1) for assumed-size array '{s}' is not yet supported",
+                        .{ kind_text, name },
+                    );
+                    emitLocalityDiagnostic(self, spec.source, message);
+                    invalid = true;
+                }
             }
         }
     }
@@ -155,6 +168,14 @@ fn isConcurrentIndex(loop: ast.DoLoopStmt, name: []const u8) bool {
     if (loop.concurrent_controls.len == 0) return std.ascii.eqlIgnoreCase(loop.var_name, name);
     for (loop.concurrent_controls) |control| {
         if (std.ascii.eqlIgnoreCase(control.var_name, name)) return true;
+    }
+    return false;
+}
+
+fn findDummyArraySymbol(self: *context.Context, name: []const u8) bool {
+    for (self.symbols.items) |symbol| {
+        if (!std.ascii.eqlIgnoreCase(symbol.name, name)) continue;
+        return symbol.storage == .dummy and symbol.dims.len != 0;
     }
     return false;
 }

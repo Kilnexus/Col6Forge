@@ -243,7 +243,27 @@ pub fn componentAccessibleFromCurrentUnit(
     type_name: []const u8,
     component: context.Context.DerivedTypeInfo.ComponentInfo,
 ) bool {
-    return !component.private or !derivedTypeIsUseAssociated(self, type_name);
+    if (!component.private) return true;
+    // The privacy of an inherited component belongs to the type that declares
+    // it, which may live in a different (use-associated) module even when the
+    // extending type is local or part of an ancestor module.
+    const declaring_name = componentDeclaringTypeName(self, type_name, component.name) orelse type_name;
+    return !derivedTypeIsUseAssociated(self, declaring_name);
+}
+
+fn componentDeclaringTypeName(
+    self: *const context.Context,
+    type_name: []const u8,
+    component_name: []const u8,
+) ?[]const u8 {
+    var current = lookupDerivedType(self, type_name) orelse return null;
+    while (true) {
+        for (current.components) |component| {
+            if (std.ascii.eqlIgnoreCase(component.name, component_name)) return current.name;
+        }
+        const parent = current.parent_name orelse return null;
+        current = lookupDerivedType(self, parent) orelse return null;
+    }
 }
 
 pub fn isSameOrExtension(self: *const context.Context, candidate: []const u8, base: []const u8) bool {

@@ -10,6 +10,7 @@ pub fn expandEntries(arena: std.mem.Allocator, program: Program, diag_bag: *pars
     validateElementalEntries(program, diag_bag);
     validateFunctionEntryArgumentLists(program, diag_bag);
     validateEntryResultFamilies(program, diag_bag);
+    validateEntryDummyNameConflicts(program, diag_bag);
     try validateEntryDummyReferences(arena, program, diag_bag);
     var owner_entry_interfaces = std.StringHashMap(ast.InterfaceBlock).init(arena);
     for (program.units) |unit| {
@@ -595,4 +596,37 @@ fn nonEntryStatementsFrom(
         try out.append(stmt);
     }
     return out.toOwnedSlice();
+}
+
+fn validateEntryDummyNameConflicts(program: Program, diag_bag: *parse_diag.Bag) void {
+    for (program.units) |unit| {
+        if (unit.kind != .subroutine and unit.kind != .function) continue;
+        for (unit.stmts) |stmt_item| {
+            if (stmt_item.node != .entry) continue;
+            const entry = stmt_item.node.entry;
+            var conflicts = false;
+            for (unit.args) |arg_name| {
+                if (std.ascii.eqlIgnoreCase(arg_name, entry.name)) {
+                    conflicts = true;
+                    break;
+                }
+            }
+            if (!conflicts) {
+                for (unit.procedure_dummy_names) |arg_name| {
+                    if (std.ascii.eqlIgnoreCase(arg_name, entry.name)) {
+                        conflicts = true;
+                        break;
+                    }
+                }
+            }
+            if (!conflicts) continue;
+            diag_bag.set(
+                if (stmt_item.source_line == 0) 1 else stmt_item.source_line,
+                if (stmt_item.source_column == 0) 1 else stmt_item.source_column,
+                catalog.parser.unexpected_token.code,
+                "DUMMY attribute conflicts with ENTRY attribute",
+                stmt_item.source_text,
+            );
+        }
+    }
 }

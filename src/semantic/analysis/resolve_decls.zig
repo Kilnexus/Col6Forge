@@ -270,10 +270,11 @@ fn validateFunctionResultSave(self: *context.Context, decl: ast.TypeDecl, item: 
     if (self.unit.kind != .function) return;
     const result_name = self.unit.result_name orelse self.unit.name;
     if (!std.ascii.eqlIgnoreCase(item.name, result_name)) return;
-    emitCurrentDeclDiagnostic(
-        self,
-        if (self.unit.result_name != null) "RESULT attribute conflicts with SAVE" else "PROCEDURE attribute conflicts with SAVE attribute",
-    );
+    if (self.unit.result_name == null) {
+        emitSourceDiagnostic(self, self.unit.source, "PROCEDURE attribute conflicts with SAVE attribute");
+    } else {
+        emitCurrentDeclDiagnostic(self, "RESULT attribute conflicts with SAVE");
+    }
     return error.DuplicateDeclaration;
 }
 

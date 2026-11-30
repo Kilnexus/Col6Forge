@@ -284,6 +284,7 @@ pub fn checkProcedureActualArgsForCall(
         try checkKnownImplicitProcedureScalarActualArgsForCall(self, sig, args, deps);
         return;
     }
+    try rejectUnknownCallKeywords(self, sig, args);
     if (sig.args.len == 0) return;
     const bound_actuals = try bindCallActualsToFormals(self, sig, args);
     for (sig.args, 0..) |formal, formal_idx| {
@@ -332,6 +333,65 @@ pub fn checkProcedureActualArgsForExprCall(
         }
         try checkProcedureActualArg(self, callee_name, sig.args[idx], args[idx], deps);
     }
+}
+
+fn rejectUnknownCallKeywords(
+    self: *context.Context,
+    sig: context.Context.ProcedureSig,
+    args: []const ast.CallArg,
+) CheckError!void {
+    for (args) |arg| {
+        if (arg != .expr) continue;
+        const actual = arg.expr;
+        const keyword = actual.keyword orelse continue;
+        var found = false;
+        var best_name: ?[]const u8 = null;
+        var best_distance: usize = std.math.maxInt(usize);
+        for (sig.args) |formal| {
+            if (std.ascii.eqlIgnoreCase(formal.name, keyword)) {
+                found = true;
+                break;
+            }
+            const distance = keywordEditDistance(keyword, formal.name);
+            if (distance < best_distance) {
+                best_distance = distance;
+                best_name = formal.name;
+            }
+        }
+        if (found) continue;
+        const message = if (best_name != null and best_distance <= 2)
+            std.fmt.allocPrint(
+                self.arena,
+                "Keyword argument '{s}' at (1) is not in the procedure; did you mean '{s}'?",
+                .{ keyword, best_name.? },
+            ) catch "is not in the procedure"
+        else
+            std.fmt.allocPrint(
+                self.arena,
+                "Keyword argument '{s}' at (1) is not in the procedure",
+                .{keyword},
+            ) catch "is not in the procedure";
+        return emitProcedureActualDiagnostic(self, actual.value, error.InvalidArgumentCount, message);
+    }
+}
+
+fn keywordEditDistance(left: []const u8, right: []const u8) usize {
+    if (left.len == 0) return right.len;
+    if (right.len == 0) return left.len;
+    var row: [128]usize = undefined;
+    if (right.len >= row.len) return std.math.maxInt(usize);
+    for (0..right.len + 1) |j| row[j] = j;
+    for (left, 0..) |left_ch, i| {
+        var previous = row[0];
+        row[0] = i + 1;
+        for (right, 0..) |right_ch, j| {
+            const current = row[j + 1];
+            const substitution = previous + @intFromBool(std.ascii.toLower(left_ch) != std.ascii.toLower(right_ch));
+            row[j + 1] = @min(@min(row[j + 1] + 1, row[j] + 1), substitution);
+            previous = current;
+        }
+    }
+    return row[right.len];
 }
 
 fn exprIsBozLiteral(expr: *ast.Expr) bool {

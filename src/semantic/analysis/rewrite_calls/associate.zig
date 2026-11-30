@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../../../ast/nodes.zig");
 const context = @import("../context.zig");
 const resolve_expr = @import("../resolve_expr/mod.zig");
+const select_type_checks = @import("../check_statements/select_type.zig");
 const AssociateAlias = struct {
     name: []const u8,
     selector: *ast.Expr,
@@ -38,6 +39,9 @@ fn lowerAssociateStmtList(
                 if (assoc.select_rank != null) {
                     try out.append(stmt);
                     continue;
+                }
+                if (select_type_checks.reportInvalidAssociateSelectorsBeforeLowering(ctx, assoc)) {
+                    return error.AssignmentTypeMismatch;
                 }
                 var nested_aliases = std.array_list.Managed(AssociateAlias).init(ctx.arena);
                 defer nested_aliases.deinit();

@@ -234,6 +234,12 @@ pub const Resolver = struct {
                 first_stmt_error = err;
             };
         }
+        if (first_stmt_error == null) {
+            rejectDummyDerivedTypeConflict(ctx) catch |err| {
+                if (!ctx.usesExplicitDiagnosticBag()) return err;
+                first_stmt_error = err;
+            };
+        }
         if (first_stmt_error) |err| return err;
         ctx.popScope();
     }
@@ -1149,4 +1155,54 @@ fn rejectUntypedFunctionResultImplicitNone(ctx: *context.Context) !void {
         source.text,
     );
     return error.UnexpectedTypeDecl;
+}
+
+fn rejectDummyDerivedTypeConflict(ctx: *context.Context) !void {
+    if (ctx.unit.kind != .subroutine and ctx.unit.kind != .function) return;
+    for (ctx.unit.decls, 0..) |decl, decl_idx| {
+        if (decl != .derived_type_def) continue;
+        if (decl_idx < ctx.unit.prelude_decl_count) continue;
+        if (decl_idx < ctx.unit.decl_sources.len and ctx.unit.decl_sources[decl_idx].owner_name != null) continue;
+        const type_name = decl.derived_type_def.name;
+        var is_dummy = false;
+        for (ctx.unit.args) |arg_name| {
+            if (std.ascii.eqlIgnoreCase(arg_name, type_name)) is_dummy = true;
+        }
+        if (!is_dummy) continue;
+        const source = ctx.unit.source;
+        const message = std.fmt.allocPrint(
+            ctx.arena,
+            "Dummy argument '{s}' at (1) cannot be a derived type",
+            .{type_name},
+        ) catch "Dummy argument cannot be a derived type";
+        ctx.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.unexpected_type_decl.code,
+            message,
+            source.text,
+        );
+        const decl_source = if (decl_idx < ctx.unit.decl_sources.len) ctx.unit.decl_sources[decl_idx] else ast.DeclSource{};
+        ctx.setDiagnostic(
+            if (decl_source.line == 0) 1 else decl_source.line,
+            if (decl_source.column == 0) 1 else decl_source.column,
+            catalog.semantic.unexpected_type_decl.code,
+            "Symbol cannot be a derived type and a dummy argument",
+            decl_source.text,
+        );
+        const end_message = switch (ctx.unit.kind) {
+            .subroutine => "Expecting END SUBROUTINE statement",
+            .function => "Expecting END FUNCTION statement",
+            else => "Expecting END statement",
+        };
+        const end_source = ctx.unit.end_source;
+        ctx.setDiagnostic(
+            if (end_source.line == 0) 1 else end_source.line,
+            if (end_source.column == 0) 1 else end_source.column,
+            catalog.parser.unexpected_token.code,
+            end_message,
+            end_source.text,
+        );
+        return error.UnexpectedTypeDecl;
+    }
 }

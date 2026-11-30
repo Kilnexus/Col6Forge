@@ -502,6 +502,7 @@ pub const Parser = struct {
         var sequence = false;
         var component_default_private = false;
         var saw_binding_stmt = false;
+        var malformed_component_decl = false;
 
         while (self.index < self.lines.len) {
             const line = self.lines[self.index];
@@ -543,6 +544,15 @@ pub const Parser = struct {
                 noteInvalidSubmoduleVisibility(self.diag_bag, line, tokens);
             }
             if (root_predicates.isDerivedTypeEndTokens(line, tokens)) {
+                if (malformed_component_decl) {
+                    self.diag_bag.set(
+                        line.span.start_line,
+                        if (line.segments.len > 0) line.segments[0].column else 1,
+                        catalog.parser.unexpected_token.code,
+                        "Derived type component character length needs to be a constant specification",
+                        line.text,
+                    );
+                }
                 self.index += 1;
                 const owned_components = try components.toOwnedSlice();
                 const owned_component_sources = try component_sources.toOwnedSlice();
@@ -611,6 +621,29 @@ pub const Parser = struct {
                     self.index += 1;
                     continue;
                 };
+                while (body_lp.peekIs(.l_bracket) or body_lp.peekIs(.l_paren)) {
+                    const open_kind: lexer.TokenKind = body_lp.peek().?.kind;
+                    const close_kind: lexer.TokenKind = if (open_kind == .l_bracket) .r_bracket else .r_paren;
+                    _ = body_lp.next();
+                    var group_depth: usize = 1;
+                    while (group_depth > 0 and body_lp.peek() != null) {
+                        const group_tok = body_lp.next();
+                        if (group_tok.kind == open_kind) group_depth += 1;
+                        if (group_tok.kind == close_kind) group_depth -= 1;
+                    }
+                }
+                if (!in_contains and body_lp.peek() != null) {
+                    malformed_component_decl = true;
+                    self.diag_bag.set(
+                        line.span.start_line,
+                        if (line.segments.len > 0) line.segments[0].column else 1,
+                        catalog.parser.unexpected_token.code,
+                        "error in data declaration",
+                        line.text,
+                    );
+                    self.index += 1;
+                    continue;
+                }
                 if (component_decl == .type_decl) {
                     if (component_default_private and !component_decl.type_decl.public) component_decl.type_decl.private = true;
                     try components.append(component_decl.type_decl);

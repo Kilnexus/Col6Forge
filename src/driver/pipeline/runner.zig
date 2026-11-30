@@ -392,6 +392,9 @@ fn normalizeInput(
     if (diagnoseTokenSplitContinuations(input_path, contents, diag_bag)) {
         return error.InvalidCharacter;
     }
+    if (diagnoseMissingContinuationAtEof(input_path, contents, diag_bag)) {
+        return error.UnexpectedToken;
+    }
     return logical_lines;
 }
 
@@ -532,4 +535,29 @@ test "INCLUDE expansion enforces the nesting depth limit" {
     const diag_info = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(diag_info);
     try testing.expectEqualStrings(catalog.pipeline.include_depth_exceeded.code, diag_info.code);
+}
+
+fn diagnoseMissingContinuationAtEof(
+    input_path: []const u8,
+    contents: []const u8,
+    diag_bag: *diag.Bag,
+) bool {
+    const form = source_form.detect(input_path, contents);
+    if (form != .free) return false;
+    var lines = std.mem.splitScalar(u8, contents, '\n');
+    var last_code: ?[]const u8 = null;
+    var last_code_line: usize = 0;
+    var line_no: usize = 0;
+    while (lines.next()) |raw_line| {
+        line_no += 1;
+        const parsed = freeFormCodePart(raw_line);
+        const trimmed = std.mem.trim(u8, parsed.code, " \t");
+        if (trimmed.len == 0) continue;
+        last_code = trimmed;
+        last_code_line = line_no;
+    }
+    const code = last_code orelse return false;
+    if (code[code.len - 1] != '&') return false;
+    diag_bag.add(input_path, last_code_line, 1, catalog.parser.unexpected_eof.code, "Missing continuation line at end of file", code);
+    return true;
 }

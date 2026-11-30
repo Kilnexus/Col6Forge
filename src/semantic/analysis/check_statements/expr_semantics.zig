@@ -611,6 +611,7 @@ pub fn checkExprType(self: *context.Context, expr: *ast.Expr, comptime deps: any
             return try resolve_expr.exprType(self, expr);
         },
         .call_or_subscript => |call| {
+            if (call.args.len != 0) try rejectIntrinsicConversionOverflow(self, expr, call.name, call.args);
             if (literal_substring.isLiteralSubstringCall(call.name)) {
                 try literal_substring.checkBounds(self, call.args);
                 return try resolve_expr.exprType(self, expr);
@@ -855,4 +856,41 @@ fn maxMinCategory(ty: ast.TypeKind) ast.TypeKind {
         .complex, .complex_double => .complex,
         else => ty,
     };
+}
+
+fn rejectIntrinsicConversionOverflow(
+    self: *context.Context,
+    expr: *ast.Expr,
+    name: []const u8,
+    args: []const *ast.Expr,
+) !void {
+    const is_real = std.ascii.eqlIgnoreCase(name, "real");
+    const is_dble = std.ascii.eqlIgnoreCase(name, "dble");
+    if (!is_real and !is_dble) return;
+    const value = (resolve_const.evalConst(self, args[0]) catch null) orelse return;
+    const real = switch (value) {
+        .real => |real_value| real_value,
+        else => return,
+    };
+    var target_kind: i64 = if (is_dble) 8 else 4;
+    if (args.len >= 2) {
+        if (resolve_const.evalConst(self, args[1]) catch null) |kind_value| {
+            target_kind = switch (kind_value) {
+                .integer => |kind| kind,
+                else => target_kind,
+            };
+        }
+    }
+    if (target_kind > 4) return;
+    if (!std.math.isFinite(real.value)) return;
+    if (@abs(real.value) <= std.math.floatMax(f32)) return;
+    const source = self.sourceForExpr(expr) orelse ast.SourceRef{};
+    self.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.assignment_type_mismatch.code,
+        "Arithmetic overflow converting to REAL(4) at (1)",
+        source.text,
+    );
+    return error.AssignmentTypeMismatch;
 }

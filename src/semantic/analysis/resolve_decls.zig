@@ -33,6 +33,9 @@ pub const DeclarationAspect = declaration_history.DeclarationAspect;
 pub const findPriorDeclaratorSource = declaration_history.findPriorDeclaratorSource;
 pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
     try attribute_constraints.validateTypeDecl(self, decl);
+    if (decl.cray_pointee_names.len != 0) {
+        try validateCrayPointerPointeeConflicts(self, decl);
+    }
     if (decl.parameter and decl.bind_c) {
         emitCurrentDeclDiagnostic(self, "PARAMETER attribute conflicts with BIND(C) attribute");
         return error.DuplicateDeclaration;
@@ -1214,4 +1217,66 @@ fn expressionReferencesDummy(self: *context.Context, expr: *ast.Expr) bool {
         },
         else => return false,
     }
+}
+
+pub fn validateCrayPointerPointeeConflicts(self: *context.Context, decl: ast.TypeDecl) !void {
+    for (decl.cray_pointee_names) |pointee| {
+        if (commonBlockDeclaresName(self.unit, pointee)) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Cray pointee '{s}' at (1) conflicts with COMMON",
+                .{pointee},
+            ) catch "Cray pointee at (1) conflicts with COMMON";
+            emitCurrentDeclDiagnostic(self, message);
+            return error.DuplicateDeclaration;
+        }
+        if (equivalenceDeclaresName(self.unit, pointee)) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Cray pointee '{s}' at (1) conflicts with EQUIVALENCE",
+                .{pointee},
+            ) catch "Cray pointee at (1) conflicts with EQUIVALENCE";
+            emitCurrentDeclDiagnostic(self, message);
+            return error.DuplicateDeclaration;
+        }
+    }
+}
+
+pub fn unitDeclaresCrayPointee(self: *context.Context, name: []const u8) bool {
+    for (self.unit.decls) |decl| {
+        if (decl != .type_decl) continue;
+        for (decl.type_decl.cray_pointee_names) |pointee| {
+            if (std.ascii.eqlIgnoreCase(pointee, name)) return true;
+        }
+    }
+    return false;
+}
+
+fn commonBlockDeclaresName(unit: ast.ProgramUnit, name: []const u8) bool {
+    for (unit.decls) |decl| {
+        if (decl != .common) continue;
+        for (decl.common.blocks) |block| {
+            for (block.items) |item| {
+                if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+fn equivalenceDeclaresName(unit: ast.ProgramUnit, name: []const u8) bool {
+    for (unit.decls) |decl| {
+        if (decl != .equivalence) continue;
+        for (decl.equivalence.groups) |group| {
+            for (group.items) |item| {
+                switch (item.*) {
+                    .identifier => |ident| {
+                        if (std.ascii.eqlIgnoreCase(ident, name)) return true;
+                    },
+                    else => {},
+                }
+            }
+        }
+    }
+    return false;
 }

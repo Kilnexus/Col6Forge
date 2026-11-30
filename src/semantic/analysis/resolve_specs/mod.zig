@@ -290,6 +290,20 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
             var seen_common_items = std.StringHashMap(void).init(self.arena);
             var first_error: ?anyerror = null;
             for (common.blocks) |block| {
+                for (block.items) |item| {
+                    if (decls.unitDeclaresCrayPointee(self, item.name)) {
+                        const message = std.fmt.allocPrint(
+                            self.arena,
+                            "Cray pointee '{s}' at (1) conflicts with COMMON",
+                            .{item.name},
+                        ) catch "Cray pointee at (1) conflicts with COMMON";
+                        setAttributeConflictDiagnostic(self, message);
+                        if (!self.usesExplicitDiagnosticBag()) return error.DuplicateDeclaration;
+                        if (first_error == null) first_error = error.DuplicateDeclaration;
+                    }
+                }
+            }
+            for (common.blocks) |block| {
                 if (block.name) |block_name| {
                     if (symbols_mod.findSymbolIndex(self, block_name)) |idx| {
                         const sym = self.symbols.items[idx];
@@ -369,6 +383,18 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
         .equivalence => |eqv| {
             var first_error: ?anyerror = null;
             for (eqv.groups) |group| {
+                for (group.items) |expr_node| {
+                    if (expr_node.* != .identifier) continue;
+                    if (!decls.unitDeclaresCrayPointee(self, expr_node.identifier)) continue;
+                    const message = std.fmt.allocPrint(
+                        self.arena,
+                        "Cray pointee '{s}' at (1) conflicts with EQUIVALENCE",
+                        .{expr_node.identifier},
+                    ) catch "Cray pointee at (1) conflicts with EQUIVALENCE";
+                    setAttributeConflictDiagnostic(self, message);
+                    if (!self.usesExplicitDiagnosticBag()) return error.DuplicateDeclaration;
+                    if (first_error == null) first_error = error.DuplicateDeclaration;
+                }
                 var root: ?EquivalenceDesignator = null;
                 var seen = std.AutoHashMap(EquivalenceDesignatorKey, void).init(self.arena);
                 for (group.items) |expr_node| {

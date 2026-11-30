@@ -145,6 +145,23 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
         .dimension => |dim| {
             const standalone_attribute = dim.target or dim.asynchronous or dim.volatile_attr;
             for (dim.items) |item| {
+                if (std.ascii.eqlIgnoreCase(item.name, self.unit.name) and
+                    (self.unit.kind == .subroutine or self.unit.kind == .program or self.unit.kind == .block_data))
+                {
+                    const unit_kind = switch (self.unit.kind) {
+                        .program => "PROGRAM",
+                        .subroutine => "SUBROUTINE",
+                        .block_data => "BLOCK DATA",
+                        else => "PROCEDURE",
+                    };
+                    const message = std.fmt.allocPrint(
+                        self.arena,
+                        "{s} attribute conflicts with DIMENSION attribute",
+                        .{unit_kind},
+                    ) catch "program unit attribute conflicts with DIMENSION attribute";
+                    setAttributeConflictDiagnostic(self, message);
+                    return error.DuplicateDeclaration;
+                }
                 if (helpers.unitNameAttributeConflict(self, item.name, dim.asynchronous, dim.volatile_attr)) |message| {
                     setAttributeConflictDiagnostic(self, message);
                     return error.DuplicateDeclaration;
@@ -492,6 +509,10 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
         },
         .intrinsic => |intr| {
             for (intr.names) |name| {
+                if (currentUnitHasDummyArg(self, name)) {
+                    setAttributeConflictDiagnostic(self, "DUMMY attribute conflicts with INTRINSIC attribute");
+                    return error.DuplicateDeclaration;
+                }
                 if (hasCurrentUnitExplicitInterfaceProcedure(self, name)) {
                     setAttributeConflictDiagnostic(self, "EXTERNAL attribute conflicts with INTRINSIC attribute");
                     return error.DuplicateDeclaration;
@@ -509,6 +530,13 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                 for (save_decl.items) |save_item| {
                     switch (save_item) {
                         .name => |name| {
+                            if (self.unit.kind == .function and
+                                (std.ascii.eqlIgnoreCase(name, self.unit.name) or
+                                    (self.unit.result_name != null and std.ascii.eqlIgnoreCase(name, self.unit.result_name.?))))
+                            {
+                                setSourceDiagnostic(self, self.unit.source, "PROCEDURE attribute conflicts with SAVE attribute");
+                                return error.DuplicateDeclaration;
+                            }
                             if (implicitNoneActive(self) and symbols_mod.findSymbolIndex(self, name) == null and !decl_scan.declaresNameLaterInCurrentUnit(self, name)) {
                                 setAttributeConflictDiagnostic(self, "has no IMPLICIT type");
                                 return error.DuplicateDeclaration;

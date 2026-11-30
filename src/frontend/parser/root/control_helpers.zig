@@ -32,7 +32,7 @@ pub fn makeContainsStmt(line: logical_line.LogicalLine) Stmt {
 
 pub fn stmtKeepsSpecificationPartOpen(stmt_node: ast.Stmt) bool {
     return switch (stmt_node.node) {
-        .use_stmt, .data => true,
+        .use_stmt, .data, .entry => true,
         else => false,
     };
 }

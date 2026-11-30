@@ -605,7 +605,24 @@ fn validateEntryDummyNameConflicts(program: Program, diag_bag: *parse_diag.Bag) 
             if (stmt_item.node != .entry) continue;
             const entry = stmt_item.node.entry;
             var conflicts = false;
+            for (unit.decls) |decl| {
+                if (decl != .intrinsic) continue;
+                for (decl.intrinsic.names) |intrinsic_name| {
+                    if (std.ascii.eqlIgnoreCase(intrinsic_name, entry.name)) {
+                        diag_bag.set(
+                            if (stmt_item.source_line == 0) 1 else stmt_item.source_line,
+                            if (stmt_item.source_column == 0) 1 else stmt_item.source_column,
+                            catalog.parser.unexpected_token.code,
+                            "ENTRY attribute conflicts with INTRINSIC attribute",
+                            stmt_item.source_text,
+                        );
+                        conflicts = true;
+                        break;
+                    }
+                }
+            }
             for (unit.args) |arg_name| {
+                if (conflicts) break;
                 if (std.ascii.eqlIgnoreCase(arg_name, entry.name)) {
                     conflicts = true;
                     break;

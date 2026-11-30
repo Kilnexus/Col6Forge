@@ -50,7 +50,8 @@ pub fn checkExplicitShapeElementSufficiency(
     actual_expr: *ast.Expr,
 ) CheckError!void {
     const required = formalRequiredElementCount(formal) orelse return;
-    const available = actualWholeArrayElementCount(self, actual_expr) orelse return;
+    const available = actualWholeArrayElementCount(self, actual_expr) orelse
+        (try sequenceAssociationAvailableElements(self, actual_expr)) orelse return;
     if (available < required) {
         return emitTooFewActualElementsDiagnostic(self, actual_expr, formal.name);
     }
@@ -91,6 +92,18 @@ fn actualWholeArrayElementCount(self: *context.Context, expr: *ast.Expr) ?usize 
         .component => |comp| {
             const component = componentInfoForExpr(self, comp) orelse return null;
             return arrayElementCountForDims(self, component.dims);
+        },
+        .substring => |sub| {
+            if (sub.start != null or sub.end != null) return null;
+            const idx = resolve_symbols.findSymbolIndex(self, sub.name) orelse return null;
+            const dims = self.symbols.items[idx].dims;
+            if (dims.len == 0) return null;
+            if (sub.args.len != 0) {
+                if (sub.args.len != dims.len) return null;
+                if (!sectionHasArraySelection(self, sub.args)) return null;
+                return sectionElementCount(self, dims, sub.args);
+            }
+            return arrayElementCountForDims(self, dims);
         },
         else => return null,
     }

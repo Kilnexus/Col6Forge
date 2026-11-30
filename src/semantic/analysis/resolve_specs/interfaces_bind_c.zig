@@ -3,6 +3,7 @@ const ast = @import("../../../ast/nodes.zig");
 const catalog = @import("../../../common/error_catalog.zig");
 const context = @import("../context.zig");
 const bind_c_shared = @import("bind_c_shared.zig");
+const resolve_symbols = @import("../resolve_symbols.zig");
 
 pub fn validateBindCInterfaceProcedure(self: *context.Context, proc_header: ast.InterfaceProcedure) !void {
     if (!proc_header.bind_c and proc_header.bind_name == null) return;
@@ -51,6 +52,12 @@ fn validateBindCInterfaceDummies(self: *context.Context, proc_header: ast.Interf
             }
             if (type_decl.type_kind == .character and (type_decl.allocatable or type_decl.pointer) and !item.char_len_deferred) {
                 return emitInterfaceBindCDummyDiagnostic(self, source, "BIND(C) character dummy argument must have deferred length");
+            }
+            if (type_decl.type_kind == .derived and (type_decl.allocatable or type_decl.pointer)) {
+                const derived_name = type_decl.derived_type_name orelse continue;
+                if (derivedTypeHasDefaultInitializer(self, proc_header, derived_name)) {
+                    return emitInterfaceBindCDummyDiagnostic(self, source, "BIND(C) dummy argument cannot be ALLOCATABLE or POINTER when its type has default initialization");
+                }
             }
         }
     }
@@ -112,4 +119,27 @@ fn findCharacterResult(proc_header: ast.InterfaceProcedure) ?CharacterResultInfo
     }
 
     return info;
+}
+
+fn derivedTypeHasDefaultInitializer(
+    self: *context.Context,
+    proc_header: ast.InterfaceProcedure,
+    name: []const u8,
+) bool {
+    if (resolve_symbols.lookupDerivedType(self, name)) |derived| {
+        for (derived.components) |component| {
+            if (component.has_default_initializer) return true;
+        }
+    }
+    for (proc_header.decls) |decl| {
+        if (decl != .derived_type_def) continue;
+        const definition = decl.derived_type_def;
+        if (!std.ascii.eqlIgnoreCase(definition.name, name)) continue;
+        for (definition.components) |component| {
+            for (component.items) |item| {
+                if (item.init != null) return true;
+            }
+        }
+    }
+    return false;
 }

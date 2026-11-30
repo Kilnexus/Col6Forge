@@ -95,6 +95,7 @@ pub fn parseProgramWithKnownModulesOptionsAndDiagnostics(
     const program = try parser.parseProgram();
     const expanded = try root_expand.expandEntries(arena_allocator, program, diag_bag);
     root_identity_validation.validate(expanded, diag_bag);
+    validateModuleNameProcedureUses(expanded, diag_bag);
     return expanded;
 }
 
@@ -850,6 +851,55 @@ fn noteInvalidSubmoduleVisibility(
         if (std.ascii.eqlIgnoreCase(text, "PUBLIC")) {
             diag_bag.set(line.span.start_line, tok.column, catalog.parser.unexpected_token.code, "PUBLIC attribute", line.text);
             return;
+        }
+    }
+}
+
+fn hasContainedProcedureNamed(program: Program, name: []const u8) bool {
+    for (program.units) |unit| {
+        if (unit.owner_name == null) continue;
+        if (!std.ascii.eqlIgnoreCase(unit.name, name)) continue;
+        return true;
+    }
+    return false;
+}
+
+fn validateModuleNameProcedureUses(program: Program, diag_bag: *parse_diag.Bag) void {
+    for (program.units) |module_unit| {
+        if (module_unit.kind != .module) continue;
+        var mismatch_lines: [64]usize = undefined;
+        var mismatch_count: usize = 0;
+        for (program.units) |unit| {
+            if (unit.kind == .module) continue;
+            for (unit.stmts) |stmt| {
+                if (stmt.node != .call) continue;
+                const call = stmt.node.call;
+                if (!std.ascii.eqlIgnoreCase(call.name, module_unit.name)) continue;
+                if (hasContainedProcedureNamed(program, call.name)) continue;
+                const line = if (call.source.line != 0) call.source.line else stmt.source_line;
+                if (line == 0) continue;
+                var duplicate = false;
+                for (mismatch_lines[0..mismatch_count]) |seen| {
+                    if (seen == line) duplicate = true;
+                }
+                if (duplicate) continue;
+                if (mismatch_count >= mismatch_lines.len) break;
+                mismatch_lines[mismatch_count] = line;
+                mismatch_count += 1;
+            }
+        }
+        if (mismatch_count == 0) continue;
+        if (module_unit.source.line != 0) {
+            diag_bag.set(
+                module_unit.source.line,
+                if (module_unit.source.column == 0) 1 else module_unit.source.column,
+                catalog.semantic.duplicate_declaration.code,
+                "is already being used as a MODULE",
+                module_unit.source.text,
+            );
+        }
+        for (mismatch_lines[0..mismatch_count]) |line| {
+            diag_bag.set(line, 1, catalog.semantic.duplicate_declaration.code, "is already being used as a MODULE", "");
         }
     }
 }

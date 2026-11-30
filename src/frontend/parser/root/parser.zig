@@ -559,6 +559,11 @@ pub const Parser = struct {
                 const owned_component_sources = try component_sources.toOwnedSlice();
                 return .{ .derived_type_def = .{
                     .name = header.name,
+                    .source = .{
+                        .line = header_line.span.start_line,
+                        .column = if (header_line.segments.len > 0) header_line.segments[0].column else 1,
+                        .text = header_line.text,
+                    },
                     .parameters = try buildDerivedTypeParameters(
                         self.arena,
                         header.parameter_names,

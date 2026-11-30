@@ -156,6 +156,9 @@ pub const DerivedTypeDef = struct {
     abstract: bool = false,
     sequence: bool = false,
     bind_c: bool = false,
+    /// Source of the TYPE header line, used for diagnostics that belong to
+    /// the parameterized type declaration itself rather than a component.
+    source: @import("program.zig").DeclSource = .{},
     components: []const TypeDecl = &.{},
     component_sources: []const @import("program.zig").DeclSource = &.{},
     procedure_components: []const ProcedureDecl = &.{},

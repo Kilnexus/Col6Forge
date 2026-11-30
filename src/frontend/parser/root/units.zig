@@ -200,6 +200,14 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
             );
             try module_decls.append(decl_node);
             try module_decl_sources.append(root_diagnostics.sourceFromLine(line));
+        } else if (moduleSpecPartExecutableMessage(lp)) |message| {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                message,
+                line.text,
+            );
         }
         self.index += 1;
     }
@@ -1064,4 +1072,26 @@ pub fn moduleHeaderName(self: anytype, line_index: usize) ![]const u8 {
 
 pub fn parseInterfaceBlock(self: anytype) anyerror!Decl {
     return interface_block.parseInterfaceBlock(self);
+}
+
+fn moduleSpecPartExecutableMessage(lp: LineParser) ?[]const u8 {
+    const first = lp.peek() orelse return null;
+    if (first.kind != .identifier) return null;
+    const text = lp.tokenText(first);
+    if (std.ascii.eqlIgnoreCase(text, "STOP") or std.ascii.eqlIgnoreCase(text, "ERROR")) {
+        return "Unexpected STOP statement in MODULE";
+    }
+    const executable = [_][]const u8{
+        "SELECT", "ASSOCIATE", "DO",       "IF",       "WHERE",      "PRINT",
+        "READ",   "WRITE",     "CALL",     "RETURN",   "EXIT",       "CYCLE",
+        "GOTO",   "GO",        "ASSIGN",   "ALLOCATE", "DEALLOCATE", "NULLIFY",
+        "OPEN",   "CLOSE",     "INQUIRE",  "REWIND",   "BACKSPACE",  "ENDFILE",
+        "FLUSH",  "PAUSE",     "CONTINUE",
+    };
+    for (executable) |keyword| {
+        if (std.ascii.eqlIgnoreCase(text, keyword)) {
+            return "Executable statement cannot appear in this scope; a module specification part cannot contain executable constructs";
+        }
+    }
+    return null;
 }

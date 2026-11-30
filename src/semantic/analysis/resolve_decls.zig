@@ -9,6 +9,7 @@ const constants = @import("resolve_const.zig");
 const resolve_expr = @import("resolve_expr.zig");
 const type_kind_selector = @import("../type_kind_selector.zig");
 const kind_selector_validation = @import("kind_selector_validation.zig");
+const spec_helpers = @import("resolve_specs/helpers.zig");
 const procedure_interfaces = @import("check_statements/procedure_interfaces.zig");
 const common_entity_queries = @import("common_entity_queries.zig");
 const decl_diag = @import("resolve_decls_diag_helpers.zig");
@@ -965,6 +966,24 @@ pub fn resolvedDeclTypeSpec(
     try kind_selector_validation.requireIntegerIntrinsicResult(self, kind_selector.?);
     const selector_value = try constants.evalConst(self, kind_selector.?);
     try kind_selector_validation.requireIntegerValue(self, selector_value);
+    if (selector_value) |value| {
+        if (value == .integer and !spec_helpers.legacyKindSupported(base_type_kind, value.integer)) {
+            const current_source = self.current_decl_source orelse ast.DeclSource{};
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Kind {d} not supported at (1) for {s}",
+                .{ value.integer, spec_helpers.typeKindName(base_type_kind) },
+            ) catch "not supported at (1)";
+            self.setDiagnostic(
+                if (current_source.line == 0) 1 else current_source.line,
+                if (current_source.column == 0) 1 else current_source.column,
+                catalog.semantic.unexpected_type_decl.code,
+                message,
+                current_source.text,
+            );
+            return error.UnexpectedTypeDecl;
+        }
+    }
     if (selector_value == null) switch (kind_selector.?.*) {
         .call_or_subscript => |call| {
             if (!symbols_mod.isIntrinsicName(call.name)) {

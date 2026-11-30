@@ -9,6 +9,8 @@ const symbols = @import("../../../../symbol/mod.zig");
 const literal_utils = @import("../../../../evaluator/literals.zig");
 const procedure_inference = @import("../../../../split/api/procedure_inference.zig");
 const context = @import("../../../context.zig");
+const symbols_mod = @import("../../../resolve_symbols.zig");
+const procedure_interfaces = @import("../../procedure_interfaces.zig");
 const constants = @import("../../../resolve_const.zig");
 const resolve_expr = @import("../../../resolve_expr.zig");
 const resolve_symbols = @import("../../../resolve_symbols.zig");
@@ -109,6 +111,9 @@ pub fn checkIntrinsicCallConstraintsForExprArgs(
     if (std.ascii.eqlIgnoreCase(name, "achar") or std.ascii.eqlIgnoreCase(name, "char")) {
         try checkAcharExprArgs(self, args);
         return;
+    }
+    if (intrinsicRequiresCharacterFirstArg(name)) {
+        if (args.len >= 1) try checkCharacterFirstActual(self, name, args);
     }
     if (std.ascii.eqlIgnoreCase(name, "complex") or std.ascii.eqlIgnoreCase(name, "dcmplx")) {
         try checkComplexExprArgs(self, name, args);
@@ -1024,4 +1029,32 @@ fn emitIntrinsicArgDiagnostic(self: *context.Context, expr_node: *ast.Expr, mess
 
 fn exprHasPointerAttribute(self: *context.Context, expr_node: *ast.Expr) bool {
     return expr_attributes.isPointerEntity(self, expr_node);
+}
+
+fn intrinsicRequiresCharacterFirstArg(name: []const u8) bool {
+    const names = [_][]const u8{
+        "LEN", "LEN_TRIM", "TRIM", "ADJUSTL", "ADJUSTR", "INDEX", "SCAN", "VERIFY", "REPEAT",
+    };
+    for (names) |candidate| {
+        if (std.ascii.eqlIgnoreCase(candidate, name)) return true;
+    }
+    return false;
+}
+
+fn checkCharacterFirstActual(self: *context.Context, name: []const u8, args: []*ast.Expr) CheckError!void {
+    if (procedure_interfaces.hasVisibleGenericInterface(self, name)) return;
+    if (symbols_mod.lookupKnownProcedureSig(self, name) != null) return;
+    if (std.ascii.eqlIgnoreCase(name, "len") and args.len >= 2) {
+        const kind_spec = resolve_expr.exprTypeSpec(self, args[1]) catch return;
+        if (kind_spec.lowered_kind != .integer) return;
+    }
+    const arg = args[0];
+    const spec = resolve_expr.exprTypeSpec(self, arg) catch return;
+    if (spec.lowered_kind == .character) return;
+    const message = std.fmt.allocPrint(
+        self.arena,
+        "argument of '{s}' intrinsic at (1) must be CHARACTER",
+        .{name},
+    ) catch "argument of intrinsic at (1) must be CHARACTER";
+    return emitIntrinsicArgDiagnostic(self, arg, message);
 }

@@ -235,6 +235,12 @@ pub const Resolver = struct {
             };
         }
         if (first_stmt_error == null) {
+            rejectPureDummyWithoutIntent(ctx) catch |err| {
+                if (!ctx.usesExplicitDiagnosticBag()) return err;
+                first_stmt_error = err;
+            };
+        }
+        if (first_stmt_error == null) {
             rejectDummyDerivedTypeConflict(ctx) catch |err| {
                 if (!ctx.usesExplicitDiagnosticBag()) return err;
                 first_stmt_error = err;
@@ -1205,4 +1211,82 @@ fn rejectDummyDerivedTypeConflict(ctx: *context.Context) !void {
         );
         return error.UnexpectedTypeDecl;
     }
+}
+
+fn rejectPureDummyWithoutIntent(ctx: *context.Context) !void {
+    if (!ctx.unit.pure) return;
+    if (ctx.unit.kind != .function and ctx.unit.kind != .subroutine) return;
+    if (ctx.unit.is_module_procedure) return;
+    for (ctx.unit.args) |arg_name| {
+        if (dummyHasIntentOrValueDeclaration(ctx, arg_name)) continue;
+        if (dummyIsProcedureArgument(ctx, arg_name)) continue;
+        if (dummyDeclaredPointer(ctx, arg_name)) continue;
+        const source = ctx.unit.source;
+        const message = std.fmt.allocPrint(
+            ctx.arena,
+            "Dummy argument '{s}' at (1) of a PURE procedure must be INTENT(IN), INTENT(OUT) or INTENT(INOUT)",
+            .{arg_name},
+        ) catch "must be INTENT";
+        ctx.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.unexpected_type_decl.code,
+            message,
+            source.text,
+        );
+        return error.UnexpectedTypeDecl;
+    }
+}
+
+fn dummyHasIntentOrValueDeclaration(ctx: *context.Context, name: []const u8) bool {
+    for (ctx.unit.decls) |decl| {
+        switch (decl) {
+            .type_decl => |type_decl| {
+                for (type_decl.items) |item| {
+                    if (!std.ascii.eqlIgnoreCase(item.name, name)) continue;
+                    if (type_decl.intent != null or type_decl.value_attr) return true;
+                }
+            },
+            .intent => |intent_decl| {
+                for (intent_decl.names) |intent_name| {
+                    if (std.ascii.eqlIgnoreCase(intent_name, name)) return true;
+                }
+            },
+            .value => |value_decl| {
+                for (value_decl.names) |value_name| {
+                    if (std.ascii.eqlIgnoreCase(value_name, name)) return true;
+                }
+            },
+            else => {},
+        }
+    }
+    return false;
+}
+fn dummyIsProcedureArgument(ctx: *context.Context, name: []const u8) bool {
+    for (ctx.unit.decls) |decl| {
+        switch (decl) {
+            .procedure => |procedure_decl| {
+                for (procedure_decl.items) |item| {
+                    if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+                }
+            },
+            .interface_block => |interface_block| {
+                for (interface_block.procedure_headers) |header| {
+                    if (std.ascii.eqlIgnoreCase(header.name, name)) return true;
+                }
+            },
+            else => {},
+        }
+    }
+    return false;
+}
+fn dummyDeclaredPointer(ctx: *context.Context, name: []const u8) bool {
+    for (ctx.unit.decls) |decl| {
+        if (decl != .type_decl) continue;
+        if (!decl.type_decl.pointer) continue;
+        for (decl.type_decl.items) |item| {
+            if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+        }
+    }
+    return false;
 }

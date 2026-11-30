@@ -64,6 +64,19 @@ pub fn validateDefinition(self: *context.Context, derived: ast.DerivedTypeDef) ?
                 if (first_error == null) first_error = error.DuplicateDeclaration;
                 continue;
             }
+            if (item.init) |initializer| {
+                if (initializer.* == .literal and initializer.literal.kind == .hollerith) {
+                    setSourceDiagnostic(self, source, "Initialization of structure component with a HOLLERITH constant");
+                    const message = std.fmt.allocPrint(
+                        self.arena,
+                        "Parameterized type '{s}' does not have a component corresponding to parameter '{s}'",
+                        .{ derived.name, item.name },
+                    ) catch "does not have a component corresponding to parameter";
+                    setSourceDiagnostic(self, derived.source, message);
+                    if (first_error == null) first_error = error.UnexpectedTypeDecl;
+                    continue;
+                }
+            }
             if (component.private or component.allocatable or component.pointer or
                 (item.dims.len != 0 and hasEarlierParameterDecl(derived, component_idx, item.name)))
             {

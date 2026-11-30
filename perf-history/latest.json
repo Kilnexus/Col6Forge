@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_unix_ms": 1795433599196,
+  "generated_unix_ms": 1796042396976,
   "iterations": 3,
   "warmup": 1,
   "cases": [
@@ -9,24 +9,24 @@
       "step": "blas-verify",
       "filter": "xblat3d",
       "samples_ms": [
-        434,
-        432,
-        432
+        568,
+        564,
+        565
       ],
-      "median_ms": 432,
-      "mean_ms": 432.6666666666667
+      "median_ms": 565,
+      "mean_ms": 565.6666666666666
     },
     {
       "name": "lapack:xlintstds",
       "step": "lapack-verify",
       "filter": "xlintstds",
       "samples_ms": [
-        2423,
-        2472,
-        2374
+        3531,
+        3532,
+        3532
       ],
-      "median_ms": 2423,
-      "mean_ms": 2423
+      "median_ms": 3532,
+      "mean_ms": 3531.6666666666665
     }
   ]
 }

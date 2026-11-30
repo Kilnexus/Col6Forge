@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../../../ast/nodes.zig");
+const catalog = @import("../../../common/error_catalog.zig");
 const symbols = @import("../../symbol/mod.zig");
 const context = @import("../context.zig");
 const symbols_mod = @import("../resolve_symbols.zig");
@@ -130,6 +131,30 @@ pub fn resolveExpr(self: *context.Context, expr: *ast.Expr) ResolveError!void {
                 .exprTypeSpecCached = exprTypeSpecCached,
                 .dummyArgTypeCompatible = dummyArgTypeCompatible,
             });
+            if (defined_result != null) {
+                if (operators.binaryDefinedOperatorName(bin.op)) |op_name| {
+                    if (try operators.lookupDefinedOperatorSig(self, op_name, &.{ bin.left, bin.right }, .{
+                        .exprTypeSpecCached = exprTypeSpecCached,
+                        .dummyArgTypeCompatible = dummyArgTypeCompatible,
+                    })) |sig| {
+                        const left_rank = exprRank(self, bin.left);
+                        const right_rank = exprRank(self, bin.right);
+                        if (!sig.elemental and (left_rank > 0 or right_rank > 0) and
+                            sig.args.len == 2 and sig.args[0].rank == 0 and sig.args[1].rank == 0)
+                        {
+                            const source = self.sourceForExpr(expr) orelse ast.SourceRef{};
+                            self.setDiagnostic(
+                                if (source.line == 0) 1 else source.line,
+                                if (source.column == 0) 1 else source.column,
+                                catalog.semantic.invalid_arithmetic_operands.code,
+                                "Unexpected derived-type entities in binary intrinsic operator expression",
+                                source.text,
+                            );
+                            return error.InvalidArithmeticOperands;
+                        }
+                    }
+                }
+            }
             if (defined_result != null and !operators.binaryIntrinsicApplicable(bin.op, left_spec, right_spec, .{
                 .validateBinaryOperands = validateBinaryOperands,
             })) {

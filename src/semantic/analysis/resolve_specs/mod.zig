@@ -391,6 +391,24 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                         if (first_error == null) first_error = error.DuplicateDeclaration;
                         continue;
                     }
+                    if (sym.storage == .dummy) {
+                        setAttributeConflictDiagnostic(self, "EQUIVALENCE attribute conflicts with DUMMY attribute");
+                        if (!self.usesExplicitDiagnosticBag()) return error.DuplicateDeclaration;
+                        if (first_error == null) first_error = error.DuplicateDeclaration;
+                        continue;
+                    }
+                    if (sym.is_allocatable) {
+                        setAttributeConflictDiagnostic(self, "EQUIVALENCE attribute conflicts with ALLOCATABLE attribute");
+                        if (!self.usesExplicitDiagnosticBag()) return error.DuplicateDeclaration;
+                        if (first_error == null) first_error = error.DuplicateDeclaration;
+                        continue;
+                    }
+                    if (sym.is_pointer) {
+                        setAttributeConflictDiagnostic(self, "EQUIVALENCE attribute conflicts with POINTER attribute");
+                        if (!self.usesExplicitDiagnosticBag()) return error.DuplicateDeclaration;
+                        if (first_error == null) first_error = error.DuplicateDeclaration;
+                        continue;
+                    }
                     if (validation_helpers.equivalenceNameHasBindC(self.unit, designator.name)) {
                         setAttributeConflictDiagnostic(self, "EQUIVALENCE attribute conflicts with BIND");
                         if (!self.usesExplicitDiagnosticBag()) return error.DuplicateDeclaration;

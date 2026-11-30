@@ -148,9 +148,11 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
         // We materialize pointer variables as INTEGER declarations so they are
         // visible under IMPLICIT NONE and later semantic/type checks.
         if (lp.peekIs(.l_paren)) {
+            const cray = try parseCrayPointerDeclarators(lp, arena);
             return .{ .type_decl = .{
                 .type_kind = .integer,
-                .items = try parseCrayPointerDeclarators(lp, arena),
+                .items = cray.items,
+                .cray_pointee_names = cray.pointees,
             } };
         }
         _ = declarators.consumeDoubleColon(lp);
@@ -336,8 +338,14 @@ fn parseNamelistObjects(lp: *LineParser, arena: std.mem.Allocator) ![]const []co
     return objects.toOwnedSlice();
 }
 
-fn parseCrayPointerDeclarators(lp: *LineParser, arena: std.mem.Allocator) ![]ast.Declarator {
+const CrayPointerDeclarators = struct {
+    items: []ast.Declarator,
+    pointees: []const []const u8,
+};
+
+fn parseCrayPointerDeclarators(lp: *LineParser, arena: std.mem.Allocator) !CrayPointerDeclarators {
     var out = std.array_list.Managed(ast.Declarator).init(arena);
+    var pointees = std.array_list.Managed([]const u8).init(arena);
     while (true) {
         _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
         const pointer_name = lp.readName(arena) orelse return error.MissingName;
@@ -350,13 +358,14 @@ fn parseCrayPointerDeclarators(lp: *LineParser, arena: std.mem.Allocator) ![]ast
 
         // Pointee name is required, but pointee typing/shape is handled by the
         // regular declaration stream.
-        _ = lp.readName(arena) orelse return error.MissingName;
+        const pointee_name = lp.readName(arena) orelse return error.MissingName;
+        try pointees.append(pointee_name);
         if (lp.peekIs(.l_paren)) try consumeBalancedParens(lp);
 
         _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
         if (!lp.consume(.comma)) break;
     }
-    return out.toOwnedSlice();
+    return .{ .items = try out.toOwnedSlice(), .pointees = try pointees.toOwnedSlice() };
 }
 
 fn parseStandaloneAttributeItems(

@@ -88,6 +88,8 @@ pub const TypeDecl = struct {
     volatile_attr: bool = false,
     bind_c: bool = false,
     bind_name_expr: ?*Expr = null,
+    /// Pointee names declared through legacy Cray POINTER(pointer, pointee) syntax.
+    cray_pointee_names: []const []const u8 = &.{},
     /// True when the declaration was imported from a used module's prelude and
     /// therefore is not a declaration statement of the unit being analyzed.
     imported: bool = false,

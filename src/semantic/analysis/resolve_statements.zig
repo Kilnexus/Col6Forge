@@ -481,6 +481,22 @@ fn installUseImports(self: *context.Context, use_stmt: ast.UseStmt) ResolveError
             return error.DuplicateDeclaration;
         }
         if (may_have_builtin_consts) {
+            if (isUnsignedEnvKindName(item.remote_name)) {
+                const source = use_stmt.source;
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "Symbol '{s}' is not in the selected standard (F2018)",
+                    .{item.remote_name},
+                ) catch "is not in the selected standard";
+                self.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.unexpected_type_decl.code,
+                    message,
+                    source.text,
+                );
+                return error.UnexpectedTypeDecl;
+            }
             if (symbols_mod.findBuiltinModuleConstant(self, use_stmt.module_name, item.remote_name)) |builtin| {
                 if (unitAlreadyHasImportedUseDecl(self, use_stmt.module_name, item.local_name)) continue;
                 try bindBuiltinUseImport(self, item.local_name, builtin);
@@ -920,4 +936,12 @@ fn emitUseImportConflictDiagnostic(
         message,
         source.text,
     );
+}
+
+fn isUnsignedEnvKindName(name: []const u8) bool {
+    const names = [_][]const u8{ "uint8", "uint16", "uint32", "uint64" };
+    for (names) |candidate| {
+        if (std.ascii.eqlIgnoreCase(candidate, name)) return true;
+    }
+    return false;
 }

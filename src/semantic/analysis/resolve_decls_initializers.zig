@@ -13,6 +13,7 @@ const static_shapes = @import("check_statements/static_shapes.zig");
 const reshape_intrinsic = @import("check_statements/procedure_calls/support/reshape_intrinsic.zig");
 const initializer_array_limits = @import("initializer_array_limits.zig");
 const initializer_type_compatibility = @import("initializer_type_compatibility.zig");
+const subscript_bounds = @import("subscript_bounds.zig");
 
 pub fn validateDeclaratorInitializer(self: *context.Context, target_name: []const u8, init_expr: ?*ast.Expr) !void {
     const expr = init_expr orelse return;
@@ -28,6 +29,7 @@ pub fn validateDeclaratorInitializer(self: *context.Context, target_name: []cons
         }
     }
     try initializer_array_limits.validate(self, target_name, expr);
+    try subscript_bounds.validateExpr(self, expr);
     if (assumed_size.exprHasAssumedSizeArray(self, expr)) {
         emitDeclInitializerDiagnostic(self, "Assumed size array at (1) cannot appear in an initialization expression");
         return error.InvalidInitializer;

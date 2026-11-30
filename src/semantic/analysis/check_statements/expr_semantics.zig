@@ -8,6 +8,8 @@ const resolve_expr = @import("../resolve_expr.zig");
 const type_helpers = @import("../resolve_expr/type_helpers.zig");
 const resolve_calls = @import("../resolve_expr/calls.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
+const resolve_const = @import("../resolve_const.zig");
+const subscript_bounds = @import("../subscript_bounds.zig");
 const literal_utils = @import("../../evaluator/literals.zig");
 const leaf_helpers = @import("leaf_helpers.zig");
 const literal_substring = @import("literal_substring.zig");
@@ -666,6 +668,7 @@ pub fn checkExprType(self: *context.Context, expr: *ast.Expr, comptime deps: any
                         return error.InvalidSubscript;
                     }
                 }
+                try subscript_bounds.validateExpr(self, expr);
             } else {
                 const check_homogeneous = sym.is_intrinsic and leaf_helpers.isHomogeneousMaxMinIntrinsic(call.name);
                 if (procedure_interfaces.isAbstractInterfaceProcedure(self, call.name)) {

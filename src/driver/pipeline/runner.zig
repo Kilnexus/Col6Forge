@@ -395,6 +395,9 @@ fn normalizeInput(
     if (diagnoseMissingContinuationAtEof(input_path, contents, diag_bag)) {
         return error.UnexpectedToken;
     }
+    if (diagnoseGccUnrollDirectives(input_path, contents, diag_bag)) {
+        return error.UnexpectedToken;
+    }
     return logical_lines;
 }
 
@@ -560,4 +563,50 @@ fn diagnoseMissingContinuationAtEof(
     if (code[code.len - 1] != '&') return false;
     diag_bag.add(input_path, last_code_line, 1, catalog.parser.unexpected_eof.code, "Missing continuation line at end of file", code);
     return true;
+}
+
+fn diagnoseGccUnrollDirectives(
+    input_path: []const u8,
+    contents: []const u8,
+    diag_bag: *diag.Bag,
+) bool {
+    const max_unroll_count: i64 = 65536;
+    var lines = std.mem.splitScalar(u8, contents, '\n');
+    var pending_line_no: usize = 0;
+    var pending_value: ?[]const u8 = null;
+    var reported = false;
+    var line_no: usize = 0;
+    while (lines.next()) |raw_line| {
+        line_no += 1;
+        const trimmed_all = std.mem.trim(u8, raw_line, " \t\r");
+        const code = freeFormCodePart(raw_line).code;
+        const trimmed_code = std.mem.trim(u8, code, " \t");
+        if (pending_value) |value_text| {
+            if (trimmed_code.len == 0) continue;
+            const value = std.fmt.parseInt(i64, std.mem.trim(u8, value_text, " \t"), 10) catch -1;
+            if (value < 0 or value > max_unroll_count) {
+                diag_bag.add(input_path, pending_line_no, 1, catalog.parser.unexpected_token.code, "Argument of unroll directive must be a non-negative integral constant less than 65536", "");
+                reported = true;
+            } else if (!startsWithWordIgnoreCase(trimmed_code, "do")) {
+                diag_bag.add(input_path, line_no, 1, catalog.parser.unexpected_token.code, "Directive not at the start of a loop", trimmed_code);
+                reported = true;
+            }
+            pending_value = null;
+            continue;
+        }
+        if (!std.mem.startsWith(u8, trimmed_all, "!GCC$")) continue;
+        const after_prefix = std.mem.trim(u8, trimmed_all["!GCC$".len..], " \t");
+        if (!startsWithWordIgnoreCase(after_prefix, "unroll")) continue;
+        const value_text = std.mem.trim(u8, after_prefix["unroll".len..], " \t");
+        pending_line_no = line_no;
+        pending_value = value_text;
+    }
+    if (pending_value) |value_text| {
+        const value = std.fmt.parseInt(i64, std.mem.trim(u8, value_text, " \t"), 10) catch -1;
+        if (value < 0 or value > max_unroll_count) {
+            diag_bag.add(input_path, pending_line_no, 1, catalog.parser.unexpected_token.code, "Argument of unroll directive must be a non-negative integral constant less than 65536", "");
+            reported = true;
+        }
+    }
+    return reported;
 }

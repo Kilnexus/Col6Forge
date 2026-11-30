@@ -20,6 +20,7 @@ const bind_entities = @import("resolve_specs/bind_entities.zig");
 const decl_scan = @import("decl_scan.zig");
 const generic_interface_ambiguity = @import("generic_interface_ambiguity.zig");
 const duplicate_result_typing = @import("duplicate_result_typing.zig");
+const generic_statements = @import("generic_statements.zig");
 const scope = @import("../scope.zig");
 const evaluator = @import("../evaluator.zig");
 const derived_type_parameters = @import("derived_type_parameters.zig");
@@ -241,6 +242,12 @@ pub const Resolver = struct {
         }
         if (first_stmt_error == null) {
             rejectPureDummyWithoutIntent(ctx) catch |err| {
+                if (!ctx.usesExplicitDiagnosticBag()) return err;
+                first_stmt_error = err;
+            };
+        }
+        if (first_stmt_error == null) {
+            generic_statements.validateGenericStatements(ctx) catch |err| {
                 if (!ctx.usesExplicitDiagnosticBag()) return err;
                 first_stmt_error = err;
             };

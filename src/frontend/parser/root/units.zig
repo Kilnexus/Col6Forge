@@ -181,7 +181,7 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
                 "Unexpected STATEMENT FUNCTION",
                 line.text,
             );
-        } else if (decl.isDeclarationStart(lp)) {
+        } else if (decl.isDeclarationStart(lp) or lp.isKeywordSplit("GENERIC")) {
             const decl_node = decl.parseDecl(&lp, self.arena) catch {
                 self.index += 1;
                 continue;
@@ -824,7 +824,7 @@ pub fn parseProgramUnitBody(
             continue;
         }
         if ((spec_part_open or do_ctx.isInsideBlock()) and
-            decl.isDeclarationStart(stmt_lp) and
+            (decl.isDeclarationStart(stmt_lp) or stmt_lp.isKeywordSplit("GENERIC")) and
             !lineLooksLikeStatementFunction(stmt_lp))
         {
             var decl_node = decl.parseDecl(&stmt_lp, self.arena) catch |err| {

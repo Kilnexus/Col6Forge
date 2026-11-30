@@ -35,6 +35,26 @@ pub fn isDeclarationStart(lp: LineParser) bool {
 }
 
 pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
+    if (lp.isKeywordSplit("GENERIC")) {
+        _ = lp.consumeKeyword("GENERIC");
+        _ = declarators.consumeDoubleColon(lp);
+        const generic_name = lp.readName(arena) orelse return error.MissingName;
+        _ = lp.expect(.equals) orelse return error.UnexpectedToken;
+        _ = lp.expect(.greater) orelse return error.UnexpectedToken;
+        var names = std.array_list.Managed([]const u8).init(arena);
+        var name_sources = std.array_list.Managed(ast.DeclSource).init(arena);
+        while (true) {
+            const specific_name = lp.readName(arena) orelse return error.MissingName;
+            try names.append(specific_name);
+            try name_sources.append(.{});
+            if (!lp.consume(.comma)) break;
+        }
+        return .{ .interface_block = .{
+            .name = generic_name,
+            .specific_procedures = try names.toOwnedSlice(),
+            .specific_procedure_sources = try name_sources.toOwnedSlice(),
+        } };
+    }
     if (lp.isKeywordSplit("IMPORT")) {
         _ = lp.consumeKeyword("IMPORT");
         _ = declarators.consumeDoubleColon(lp);

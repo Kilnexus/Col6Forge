@@ -75,6 +75,15 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
         if (self.current_decl_source) |source| self.symbols.items[idx].declaration_owner_name = source.owner_name;
         const decl_is_unit_result_name = std.ascii.eqlIgnoreCase(item.name, self.unit.name) or
             (self.unit.result_name != null and std.ascii.eqlIgnoreCase(item.name, self.unit.result_name.?));
+        if (decl.external and declarationCharacterConflictsWithNonCharacterKnownFunction(self, item.name, effective_type)) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Return type mismatch of function '{s}'; the declared character type does not match the known result type",
+                .{item.name},
+            ) catch "Return type mismatch of function";
+            decl_diag.emitCurrentDeclSimpleDiagnostic(self, catalog.semantic.unexpected_type_decl.code, message);
+            return error.UnexpectedTypeDecl;
+        }
         if (!decl.external and !decl_is_unit_result_name and declarationCharLenConflictsWithKnownFunction(self, item.name, effective_type)) {
             decl_diag.emitCurrentDeclSimpleDiagnostic(
                 self,
@@ -689,6 +698,17 @@ fn emitContiguousArrayRequirementDiagnostic(
         &.{.{ .text = "CONTIGUOUS is only valid on array entities in the declaration model." }},
         &.{.{ .text = "Add an array declarator, or drop CONTIGUOUS from the scalar declaration." }},
     );
+}
+
+fn declarationCharacterConflictsWithNonCharacterKnownFunction(
+    self: *context.Context,
+    name: []const u8,
+    spec: symbols.TypeSpec,
+) bool {
+    const known = symbols_mod.lookupKnownFunctionResolvedSpec(self, name);
+    if (spec.lowered_kind != .character) return false;
+    const value = known orelse return false;
+    return value.lowered_kind != .character;
 }
 
 fn declarationCharLenConflictsWithKnownFunction(

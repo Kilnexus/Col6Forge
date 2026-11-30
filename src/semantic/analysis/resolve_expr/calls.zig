@@ -910,13 +910,13 @@ fn functionReferenceMismatchMessage(declared: symbols.TypeSpec, known: symbols.T
             return "Character length mismatch";
         }
     }
-    if (declared.lowered_kind != known.lowered_kind) return "Return type mismatch";
-    if (declared.kind_value != known.kind_value) return "Return type mismatch";
-    if (declared.polymorphic != known.polymorphic) return "Return type mismatch";
+    if (declared.lowered_kind != known.lowered_kind) return "Return type mismatch of function";
+    if (declared.kind_value != known.kind_value) return "Return type mismatch of function";
+    if (declared.polymorphic != known.polymorphic) return "Return type mismatch of function";
     if (declared.lowered_kind == .derived) {
-        const declared_name = declared.derived_type_name orelse return "Return type mismatch";
-        const known_name = known.derived_type_name orelse return "Return type mismatch";
-        if (!std.ascii.eqlIgnoreCase(declared_name, known_name)) return "Return type mismatch";
+        const declared_name = declared.derived_type_name orelse return "Return type mismatch of function";
+        const known_name = known.derived_type_name orelse return "Return type mismatch of function";
+        if (!std.ascii.eqlIgnoreCase(declared_name, known_name)) return "Return type mismatch of function";
     }
     return null;
 }

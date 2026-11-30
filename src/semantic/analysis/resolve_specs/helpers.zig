@@ -225,6 +225,24 @@ pub fn resolvedDeclTypeSpec(
     };
     const selector_value = if (selector_is_type_parameter or selector_is_unresolved_parameter) null else try constants.evalConst(self, kind_selector.?);
     try kind_selector_validation.requireIntegerValue(self, selector_value);
+    if (selector_value) |value| {
+        if (value == .integer and !legacyKindSupported(base_type_kind, value.integer)) {
+            const loc = currentDeclLocation(self);
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Kind {d} not supported at (1) for {s}",
+                .{ value.integer, typeKindName(base_type_kind) },
+            ) catch "not supported at (1)";
+            self.setDiagnostic(
+                loc.line,
+                loc.column,
+                catalog.semantic.unexpected_type_decl.code,
+                message,
+                loc.text,
+            );
+            return error.UnexpectedTypeDecl;
+        }
+    }
     return type_kind_selector.resolveSpecWithConst(base_type_kind, kind_selector, selector_value);
 }
 
@@ -240,6 +258,15 @@ fn kindSelectorMustBeIntrinsic(self: *context.Context, kind_selector: ?*ast.Expr
         },
         else => {},
     }
+}
+
+pub fn legacyKindSupported(kind: ast.TypeKind, value: i64) bool {
+    return switch (kind) {
+        .integer => value == 1 or value == 2 or value == 4 or value == 8 or value == 16,
+        .real, .complex => value == 4 or value == 8 or value == 10 or value == 16,
+        .logical => value == 1 or value == 2 or value == 4 or value == 8,
+        else => true,
+    };
 }
 
 pub fn applyImplicitRuleToExistingSymbols(self: *context.Context, rule: symbols.ImplicitRule) void {

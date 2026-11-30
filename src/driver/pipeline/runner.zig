@@ -389,7 +389,67 @@ fn normalizeInput(
         return err;
     };
     profile.normalize_ns = elapsedNs(normalize_start);
+    if (diagnoseTokenSplitContinuations(input_path, contents, diag_bag)) {
+        return error.InvalidCharacter;
+    }
     return logical_lines;
+}
+
+fn diagnoseTokenSplitContinuations(
+    input_path: []const u8,
+    contents: []const u8,
+    diag_bag: *diag.Bag,
+) bool {
+    const form = source_form.detect(input_path, contents);
+    if (form != .free) return false;
+    var lines = std.mem.splitScalar(u8, contents, '\n');
+    var previous_code: ?[]const u8 = null;
+    var previous_open_quote = false;
+    var previous_line_no: usize = 0;
+    var line_no: usize = 0;
+    while (lines.next()) |raw_line| {
+        line_no += 1;
+        const parsed = freeFormCodePart(raw_line);
+        const code = parsed.code;
+        if (previous_code) |previous| {
+            if (!previous_open_quote and previous.len > 0 and previous[previous.len - 1] == '&') {
+                const before = std.mem.trimEnd(u8, previous[0 .. previous.len - 1], " \t");
+                const next_trimmed = std.mem.trimStart(u8, code, " \t");
+                const splits_token = before.len > 0 and next_trimmed.len > 0 and
+                    next_trimmed[0] != '&' and isNameCharacter(before[before.len - 1]) and isNameCharacter(next_trimmed[0]);
+                if (splits_token) {
+                    diag_bag.add(input_path, previous_line_no, 1, catalog.parser.unexpected_token.code, "Unclassifiable statement", previous);
+                    return true;
+                }
+            }
+        }
+        previous_code = code;
+        previous_open_quote = parsed.open_quote;
+        previous_line_no = line_no;
+    }
+    return false;
+}
+
+fn freeFormCodePart(raw_line: []const u8) struct { code: []const u8, open_quote: bool } {
+    var quote: u8 = 0;
+    var i: usize = 0;
+    while (i < raw_line.len) : (i += 1) {
+        const ch = raw_line[i];
+        if (quote != 0) {
+            if (ch == quote) quote = 0;
+            continue;
+        }
+        if (ch == '"' or ch == '\'') {
+            quote = ch;
+            continue;
+        }
+        if (ch == '!') return .{ .code = std.mem.trimEnd(u8, raw_line[0..i], " \t"), .open_quote = quote != 0 };
+    }
+    return .{ .code = std.mem.trimEnd(u8, raw_line, " \t"), .open_quote = quote != 0 };
+}
+
+fn isNameCharacter(ch: u8) bool {
+    return std.ascii.isAlphanumeric(ch) or ch == '_';
 }
 
 fn writeIncludeTestFile(

@@ -15,6 +15,94 @@ const source_shape = @import("source_shape.zig");
 
 pub const CheckError = anyerror;
 
+/// ASSOCIATE blocks are spliced into the enclosing statement list by the
+/// rewrite pipeline, so the selector checks in `checkAssociateBlock` cannot
+/// observe them afterwards. Validate the selectors at the rewriting boundary
+/// while the alias symbols and resolved reference kinds are still available.
+pub fn reportInvalidAssociateSelectorsBeforeLowering(self: *context.Context, associate: ast.AssociateBlock) bool {
+    var invalid = false;
+    for (associate.bindings) |binding| {
+        const selector = binding.selector;
+        if (selectorIsNullCall(selector)) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Associate name '{s}' at (1) cannot be NULL(); Invalid association target",
+                .{binding.name},
+            ) catch "cannot be NULL()";
+            emitAssociateSelectorRecovery(self, selector, message);
+            invalid = true;
+            continue;
+        }
+        if (selectorUsesVectorIndex(self, selector)) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Associate name '{s}' at (1) cannot be associated with a vector-indexed target; Invalid association target",
+                .{binding.name},
+            ) catch "vector-indexed target";
+            emitAssociateSelectorRecovery(self, selector, message);
+            invalid = true;
+            continue;
+        }
+        if (selectorIsDerivedTypeName(self, selector)) |type_name| {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Derived type '{s}' cannot be used as a variable; Invalid association target at (1)",
+                .{type_name},
+            ) catch "Derived type cannot be used as a variable";
+            emitAssociateSelectorRecovery(self, selector, message);
+            invalid = true;
+            continue;
+        }
+        if (selectorProcedureName(self, selector)) |name| {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Associating entity '{s}' at (1) is a procedure name; Invalid association target",
+                .{name},
+            ) catch "is a procedure name";
+            emitAssociateSelectorRecovery(self, selector, message);
+            invalid = true;
+            continue;
+        }
+        if (selector.* == .identifier and isIntrinsicModuleProcedureName(selector.identifier)) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Associating entity '{s}' at (1) is a procedure name; Invalid association target",
+                .{selector.identifier},
+            ) catch "is a procedure name";
+            emitAssociateSelectorRecovery(self, selector, message);
+            invalid = true;
+            continue;
+        }
+        if (self.unit.kind == .program and selector.* == .identifier and
+            std.ascii.eqlIgnoreCase(selector.identifier, self.unit.name))
+        {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Associate selector '{s}' at (1) is the current program name; Invalid association target",
+                .{selector.identifier},
+            ) catch "Invalid association target";
+            emitAssociateSelectorRecovery(self, selector, message);
+            invalid = true;
+        }
+    }
+    return invalid;
+}
+
+fn isIntrinsicModuleProcedureName(name: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(name, "compiler_version") or
+        std.ascii.eqlIgnoreCase(name, "compiler_options");
+}
+fn emitAssociateSelectorRecovery(self: *context.Context, selector: *ast.Expr, message: []const u8) void {
+    const source = self.sourceForExpr(selector) orelse ast.SourceRef{};
+    self.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.invalid_associate_selector_subscript.code,
+        message,
+        source.text,
+    );
+}
+
 pub fn checkAssociateBlock(self: *context.Context, associate: ast.AssociateBlock, comptime deps: anytype) CheckError!void {
     if (associate.select_rank) |select_rank| {
         try checkSelectRankAssociateBlock(self, associate, select_rank, deps);
@@ -531,6 +619,7 @@ fn validateSelectTypeSelector(
     has_associate_name: bool,
     selector_spec: symbols.TypeSpec,
 ) CheckError!void {
+    const source = self.sourceForExpr(selector) orelse ast.SourceRef{};
     if (has_associate_name and selector.* == .component) {
         const base_rank = resolve_expr.exprRank(self, selector.component.base);
         if (base_rank != 0) {
@@ -539,7 +628,6 @@ fn validateSelectTypeSelector(
                 const derived_name = base_spec.derived_type_name orelse "";
                 if (resolve_symbols.lookupDerivedComponent(self, derived_name, selector.component.name)) |component| {
                     if (component.type_spec.polymorphic) {
-                        const source = self.sourceForExpr(selector) orelse ast.SourceRef{};
                         self.setDiagnostic(
                             if (source.line == 0) 1 else source.line,
                             if (source.column == 0) 1 else source.column,
@@ -554,7 +642,6 @@ fn validateSelectTypeSelector(
         }
     }
     if (!has_associate_name and selector.* != .identifier) {
-        const source = self.sourceForExpr(selector) orelse ast.SourceRef{};
         self.setDiagnostic(
             if (source.line == 0) 1 else source.line,
             if (source.column == 0) 1 else source.column,
@@ -565,7 +652,6 @@ fn validateSelectTypeSelector(
         return error.AssignmentTypeMismatch;
     }
     if (selector_spec.lowered_kind != .derived or !selector_spec.polymorphic) {
-        const source = self.sourceForExpr(selector) orelse ast.SourceRef{};
         self.setDiagnostic(
             if (source.line == 0) 1 else source.line,
             if (source.column == 0) 1 else source.column,

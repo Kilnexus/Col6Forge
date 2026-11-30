@@ -19,6 +19,7 @@ const result_validation = @import("resolve_units_results.zig");
 const bind_entities = @import("resolve_specs/bind_entities.zig");
 const decl_scan = @import("decl_scan.zig");
 const generic_interface_ambiguity = @import("generic_interface_ambiguity.zig");
+const duplicate_result_typing = @import("duplicate_result_typing.zig");
 const scope = @import("../scope.zig");
 const evaluator = @import("../evaluator.zig");
 const derived_type_parameters = @import("derived_type_parameters.zig");
@@ -84,6 +85,10 @@ pub const Resolver = struct {
             }
         }
         maybeEmitImplicitFunctionResultDiagnostic(ctx);
+        duplicate_result_typing.validate(ctx) catch |err| {
+            if (!ctx.usesExplicitDiagnosticBag()) return err;
+            if (first_stmt_error == null) first_stmt_error = err;
+        };
         if (ctx.unit.decl_sources.len != 0) {
             std.debug.assert(ctx.unit.decl_sources.len == ctx.unit.decls.len);
         }

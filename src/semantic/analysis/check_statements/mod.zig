@@ -571,6 +571,12 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                     }
                 }
             }
+            if (loop_sym.loweredKind() == .integer) {
+                const kind_bytes = loop_sym.type_spec.kind_value orelse 4;
+                try rejectDoControlValueOverflow(self, loop.start, kind_bytes);
+                try rejectDoControlValueOverflow(self, loop.end, kind_bytes);
+                if (loop.step) |step| try rejectDoControlValueOverflow(self, step, kind_bytes);
+            }
         },
         .do_while => |loop| try expr_semantics.checkLogicalConditionExpr(self, loop.condition, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible }),
         .do_infinite => {},
@@ -973,6 +979,28 @@ fn characterExprLogicalLen(self: *context.Context, expr_node: *ast.Expr) ?usize 
             };
         },
     };
+}
+
+fn rejectDoControlValueOverflow(self: *context.Context, expr: *ast.Expr, kind_bytes: i64) CheckError!void {
+    if (kind_bytes <= 0 or kind_bytes >= 8) return;
+    const value = (try resolve_const.evalConst(self, expr)) orelse return;
+    const v = switch (value) {
+        .integer => |int_value| int_value,
+        else => return,
+    };
+    const fits = switch (kind_bytes) {
+        1 => v >= -128 and v <= 127,
+        2 => v >= -32768 and v <= 32767,
+        4 => v >= std.math.minInt(i32) and v <= std.math.maxInt(i32),
+        else => true,
+    };
+    if (fits) return;
+    const message = std.fmt.allocPrint(
+        self.arena,
+        "overflow converting DO control value to INTEGER({d}) at (1)",
+        .{kind_bytes},
+    ) catch "overflow converting DO control value";
+    return emitExprConstraint(self, expr, message);
 }
 
 fn isLegacyDialectDoControlKind(kind: ast.TypeKind) bool {

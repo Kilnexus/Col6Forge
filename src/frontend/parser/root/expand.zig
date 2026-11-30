@@ -8,6 +8,7 @@ const ProgramUnit = ast.ProgramUnit;
 
 pub fn expandEntries(arena: std.mem.Allocator, program: Program, diag_bag: *parse_diag.Bag) !Program {
     validateElementalEntries(program, diag_bag);
+    validateFunctionEntryArgumentLists(program, diag_bag);
     validateEntryResultFamilies(program, diag_bag);
     try validateEntryDummyReferences(arena, program, diag_bag);
     var owner_entry_interfaces = std.StringHashMap(ast.InterfaceBlock).init(arena);
@@ -278,6 +279,25 @@ fn collectProcedureDummyNames(arena: std.mem.Allocator, unit: ProgramUnit) ![]co
         for (stmt_item.node.entry.args) |arg| try appendUniqueName(&out, arg);
     }
     return out.toOwnedSlice();
+}
+
+fn validateFunctionEntryArgumentLists(program: Program, diag_bag: *parse_diag.Bag) void {
+    for (program.units) |unit| {
+        if (unit.kind != .function) continue;
+        for (unit.stmts) |stmt| {
+            if (stmt.node != .entry) continue;
+            const entry = stmt.node.entry;
+            if (entry.has_arg_list) continue;
+            if (entry.result_name == null) continue;
+            diag_bag.set(
+                if (stmt.source_line == 0) 1 else stmt.source_line,
+                if (stmt.source_column == 0) 1 else stmt.source_column,
+                catalog.parser.unexpected_token.code,
+                "Unclassifiable statement: an ENTRY of a function requires an argument list",
+                stmt.source_text,
+            );
+        }
+    }
 }
 
 fn validateElementalEntries(program: Program, diag_bag: *parse_diag.Bag) void {

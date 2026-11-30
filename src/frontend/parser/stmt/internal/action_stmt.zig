@@ -200,10 +200,12 @@ pub fn parseActionStmtNode(
             if (lp.isKeywordSplit("ENTRY")) {
                 if (mode != .top_level) return error.UnexpectedToken;
                 _ = lp.consumeKeyword("ENTRY");
-                const name = lp.readName(arena) orelse return error.MissingName;
+                const name = readEntryName(lp, arena) orelse return error.MissingName;
                 var args = std.array_list.Managed([]const u8).init(arena);
                 var alt_return_dummy_count: usize = 0;
+                var has_arg_list = false;
                 if (lp.consume(.l_paren)) {
+                    has_arg_list = true;
                     while (!lp.peekIs(.r_paren)) {
                         if (lp.consume(.star)) {
                             alt_return_dummy_count += 1;
@@ -231,6 +233,7 @@ pub fn parseActionStmtNode(
                         .args = try args.toOwnedSlice(),
                         .alt_return_dummy_count = alt_return_dummy_count,
                         .result_name = result_name,
+                        .has_arg_list = has_arg_list,
                     },
                 };
             }
@@ -765,6 +768,22 @@ fn consumeUseRenameArrow(lp: *LineParser) bool {
     if (!scan.consume(.greater)) return false;
     lp.* = scan;
     return true;
+}
+
+fn readEntryName(lp: *LineParser, arena: std.mem.Allocator) ?[]const u8 {
+    const first = lp.peek() orelse return null;
+    if (first.kind != .identifier) return null;
+    _ = lp.next();
+    var buf = std.array_list.Managed(u8).init(arena);
+    buf.appendSlice(lp.tokenText(first)) catch return null;
+    while (lp.peek()) |tok| {
+        if (tok.kind != .identifier and tok.kind != .integer) break;
+        const text = lp.tokenText(tok);
+        if (std.ascii.eqlIgnoreCase(text, "RESULT") or std.ascii.eqlIgnoreCase(text, "BIND")) break;
+        buf.appendSlice(text) catch return null;
+        _ = lp.next();
+    }
+    return buf.toOwnedSlice() catch null;
 }
 
 fn isErrorStopStart(lp: LineParser) bool {

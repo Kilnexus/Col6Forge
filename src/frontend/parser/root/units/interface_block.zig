@@ -164,6 +164,7 @@ pub fn parseInterfaceBlock(self: anytype) anyerror!Decl {
                     .text = end_line.text,
                 });
                 proc_header.module_prefix = line_has_module_prefix;
+                rejectDuplicateInterfaceProcedure(self.diag_bag, procedure_headers.items, proc_header, end_line);
                 try procedure_headers.append(proc_header);
                 continue;
             }
@@ -191,5 +192,42 @@ fn rejectInvalidInterfaceBodyStatements(diag_bag: anytype, stmts: []const ast.St
             message,
             body_stmt.source_text,
         );
+    }
+}
+
+fn rejectDuplicateInterfaceProcedure(
+    diag_bag: anytype,
+    prior_headers: []const ast.InterfaceProcedure,
+    header: ast.InterfaceProcedure,
+    end_line: @import("../../../logical_line.zig").LogicalLine,
+) void {
+    for (prior_headers) |prior| {
+        if (!std.ascii.eqlIgnoreCase(prior.name, header.name)) continue;
+        if (prior.module_prefix == header.module_prefix and !prior.bind_c and !header.bind_c) return;
+        if (header.kind == .subroutine) {
+            diag_bag.set(
+                if (header.source.line == 0) 1 else header.source.line,
+                if (header.source.column == 0) 1 else header.source.column,
+                catalog.parser.unexpected_token.code,
+                "EXTERNAL attribute conflicts with a previous declaration",
+                header.source.text,
+            );
+            diag_bag.set(
+                end_line.span.start_line,
+                if (end_line.segments.len > 0) end_line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Expecting END INTERFACE statement",
+                end_line.text,
+            );
+        } else {
+            diag_bag.set(
+                end_line.span.start_line,
+                if (end_line.segments.len > 0) end_line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Duplicate EXTERNAL attribute",
+                end_line.text,
+            );
+        }
+        return;
     }
 }

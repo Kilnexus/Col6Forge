@@ -11,6 +11,8 @@ const context = @import("context.zig");
 pub fn validate(ctx: *context.Context) !void {
     var interface_typed = std.StringHashMap(void).init(ctx.arena);
     defer interface_typed.deinit();
+    var prelude_interface_typed = std.StringHashMap(void).init(ctx.arena);
+    defer prelude_interface_typed.deinit();
     var decl_typed = std.StringHashMap(void).init(ctx.arena);
     defer decl_typed.deinit();
     var first_error: ?anyerror = null;
@@ -18,6 +20,7 @@ pub fn validate(ctx: *context.Context) !void {
     for (ctx.unit.decls, 0..) |decl, decl_idx| {
         switch (decl) {
             .interface_block => |interface_block| {
+                const imported_here = decl_idx < ctx.unit.prelude_decl_count;
                 for (interface_block.procedure_headers) |header| {
                     if (header.kind != .function) continue;
                     const key = lowerKey(ctx, header.name) catch header.name;
@@ -35,7 +38,15 @@ pub fn validate(ctx: *context.Context) !void {
                             emitExpectingEndInterface(ctx, end_source);
                             if (first_error == null) first_error = error.DuplicateDeclaration;
                         }
-                        interface_typed.put(key, {}) catch {};
+                        if (imported_here) {
+                            prelude_interface_typed.put(key, {}) catch {};
+                        } else {
+                            if (imported_here) {
+                                prelude_interface_typed.put(key, {}) catch {};
+                            } else {
+                                interface_typed.put(key, {}) catch {};
+                            }
+                        }
                     }
                     for (header.decls, 0..) |header_decl, header_decl_idx| {
                         if (header_decl != .type_decl) continue;
@@ -53,7 +64,11 @@ pub fn validate(ctx: *context.Context) !void {
                                 emitDuplicate(ctx, source, item.name, type_decl.type_kind);
                                 if (first_error == null) first_error = error.DuplicateDeclaration;
                             }
-                            interface_typed.put(key, {}) catch {};
+                            if (imported_here) {
+                                prelude_interface_typed.put(key, {}) catch {};
+                            } else {
+                                interface_typed.put(key, {}) catch {};
+                            }
                         }
                     }
                 }
@@ -65,7 +80,17 @@ pub fn validate(ctx: *context.Context) !void {
                     .{};
                 for (type_decl.items) |item| {
                     const key = lowerKey(ctx, item.name) catch item.name;
-                    if (interface_typed.contains(key) and !isOwnFunctionResultDeclaration(ctx, item.name)) {
+                    if (declaresEnumerableSubroutine(ctx, item.name)) {
+                        emitCannotHaveType(ctx, source, item.name);
+                        if (first_error == null) first_error = error.DuplicateDeclaration;
+                        continue;
+                    }
+                    const is_own_result = isOwnFunctionResultDeclaration(ctx, item.name);
+                    const typed_elsewhere = if (is_own_result)
+                        interface_typed.contains(key)
+                    else
+                        interface_typed.contains(key) or prelude_interface_typed.contains(key);
+                    if (typed_elsewhere) {
                         emitDuplicate(ctx, source, item.name, type_decl.type_kind);
                         if (first_error == null) first_error = error.DuplicateDeclaration;
                     }
@@ -146,6 +171,33 @@ fn emitExpectingEndInterface(ctx: *context.Context, source: ast.DeclSource) void
         if (source.column == 0) 1 else source.column,
         catalog.parser.unexpected_token.code,
         "Expecting END INTERFACE statement after invalid function result typing",
+        source.text,
+    );
+}
+
+fn declaresEnumerableSubroutine(ctx: *context.Context, name: []const u8) bool {
+    for (ctx.unit.decls) |decl| {
+        if (decl != .interface_block) continue;
+        for (decl.interface_block.procedure_headers) |header| {
+            if (header.kind != .subroutine) continue;
+            if (!std.ascii.eqlIgnoreCase(header.name, name)) continue;
+            return true;
+        }
+    }
+    return false;
+}
+
+fn emitCannotHaveType(ctx: *context.Context, source: ast.DeclSource, name: []const u8) void {
+    const message = std.fmt.allocPrint(
+        ctx.arena,
+        "Symbol '{s}' at (1) cannot have a type; the name is an interface procedure",
+        .{name},
+    ) catch "cannot have a type";
+    ctx.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.duplicate_declaration.code,
+        message,
         source.text,
     );
 }

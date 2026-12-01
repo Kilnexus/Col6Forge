@@ -40,6 +40,17 @@ pub fn declaresNameLaterInCurrentUnit(self: *const context.Context, name: []cons
                     if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
                 }
             },
+            .interface_block => |block| {
+                for (block.procedure_headers) |header| {
+                    if (std.ascii.eqlIgnoreCase(header.name, name)) return true;
+                }
+                for (block.module_procedures) |proc_name| {
+                    if (std.ascii.eqlIgnoreCase(proc_name, name)) return true;
+                }
+                for (block.specific_procedures) |proc_name| {
+                    if (std.ascii.eqlIgnoreCase(proc_name, name)) return true;
+                }
+            },
             else => {},
         }
     }

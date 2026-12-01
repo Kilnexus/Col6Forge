@@ -81,6 +81,28 @@ pub fn validateStructureConstructorActuals(
     for (args, 0..) |arg, idx| {
         const actual_spec = try deps.exprTypeSpecCached(self, arg);
         const component = actual_components.items[idx];
+        if (component.pointer and component.dims.len != (constructorActualRank(self, arg) orelse 0)) {
+            const source = self.sourceForExpr(arg) orelse ast.SourceRef{};
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.invalid_argument_type.code,
+                "The rank of the element in the structure constructor does not match the component rank",
+                source.text,
+            );
+            return error.ArgumentTypeMismatch;
+        }
+        if (component.pointer and !component.procedure and constructorActualHasVectorSubscript(self, arg)) {
+            const source = self.sourceForExpr(arg) orelse ast.SourceRef{};
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.invalid_argument_type.code,
+                "Actual argument for a pointer component at (1) has a vector subscript",
+                source.text,
+            );
+            return error.ArgumentTypeMismatch;
+        }
         if (component.pointer and !component.procedure and !constructorPointerComponentActualOk(self, arg)) {
             const source = self.sourceForExpr(arg) orelse ast.SourceRef{};
             const message = std.fmt.allocPrint(
@@ -221,4 +243,13 @@ fn rejectCharacterPointerLengthMismatch(
         source.text,
     );
     return error.ArgumentTypeMismatch;
+}
+
+fn constructorActualHasVectorSubscript(self: *context.Context, arg: *ast.Expr) bool {
+    if (arg.* != .call_or_subscript) return false;
+    for (arg.call_or_subscript.args) |index| {
+        if (index.* == .dim_range) continue;
+        if ((constructorActualRank(self, index) orelse 0) != 0) return true;
+    }
+    return false;
 }

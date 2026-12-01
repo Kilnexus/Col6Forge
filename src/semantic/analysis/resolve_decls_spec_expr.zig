@@ -105,6 +105,7 @@ fn validateDimensionExprType(self: *context.Context, expr: *ast.Expr) !void {
         else => {
             const spec = try resolvedDimensionExprTypeSpec(self, expr);
             if (spec.lowered_kind == .integer) return;
+            if (exprIsForwardDummy(self, expr)) return;
             emitDimensionIntegerTypeDiagnostic(self, expr);
             return error.InvalidArgumentCount;
         },
@@ -453,4 +454,11 @@ fn isOptionalDummy(self: *context.Context, name: []const u8) bool {
         }
     }
     return false;
+}
+
+fn exprIsForwardDummy(self: *context.Context, expr: *ast.Expr) bool {
+    if (expr.* != .identifier) return false;
+    const idx = symbols_mod.findSymbolIndex(self, expr.identifier) orelse return false;
+    const sym = self.symbols.items[idx];
+    return sym.storage == .dummy and !sym.type_explicit;
 }

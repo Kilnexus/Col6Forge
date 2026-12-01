@@ -174,6 +174,10 @@ const IntrinsicTag = enum {
     index,
     size,
     sizeof_,
+    bit_size,
+    precision,
+    range,
+    digits,
     c_sizeof,
     storage_size,
     command_argument_count,
@@ -323,6 +327,10 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "index", .index },
     .{ "size", .size },
     .{ "sizeof", .sizeof_ },
+    .{ "bit_size", .bit_size },
+    .{ "precision", .precision },
+    .{ "range", .range },
+    .{ "digits", .digits },
     .{ "c_sizeof", .c_sizeof },
     .{ "storage_size", .storage_size },
     .{ "command_argument_count", .command_argument_count },
@@ -502,6 +510,8 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .index => return emitIntrinsicIndex(ctx, builder, args, .index),
         .size => return emitIntrinsicSize(ctx, builder, args),
         .sizeof_, .c_sizeof => return emitIntrinsicSizeof(ctx, args),
+        .bit_size => return emitIntrinsicBitSize(ctx, args),
+        .precision, .range, .digits => return emitIntrinsicNumericModel(ctx, args, tag),
         .storage_size => return emitIntrinsicStorageSize(ctx, args),
         .command_argument_count => return emitIntrinsicCommandArgumentCount(ctx, args),
         .etime => return emitIntrinsicEtime(ctx, args),
@@ -968,4 +978,51 @@ fn containsIgnoreCase(haystack: []const u8, needle: []const u8) bool {
         if (std.ascii.eqlIgnoreCase(haystack[start .. start + needle.len], needle)) return true;
     }
     return false;
+}
+
+fn emitIntrinsicBitSize(ctx: *Context, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 1) return error.InvalidIntrinsicCall;
+    const arg_ty = try casting.exprType(ctx, args[0]);
+    const bits: i64 = switch (arg_ty) {
+        .i1, .i8, .i32 => 32,
+        .i64 => 64,
+        .f32 => 32,
+        .f64 => 64,
+        .complex_f32 => 64,
+        .complex_f64 => 128,
+        else => return error.UnsupportedIntrinsicType,
+    };
+    return ctx.constDefaultInteger(bits);
+}
+fn emitIntrinsicNumericModel(ctx: *Context, args: []*Expr, tag: IntrinsicTag) EmitError!ValueRef {
+    if (args.len != 1) return error.InvalidIntrinsicCall;
+    const arg_ty = try casting.exprType(ctx, args[0]);
+    const value: i64 = switch (arg_ty) {
+        .i1, .i32 => switch (tag) {
+            .precision => 9,
+            .range => 9,
+            .digits => 31,
+            else => 0,
+        },
+        .i64 => switch (tag) {
+            .precision => 18,
+            .range => 18,
+            .digits => 63,
+            else => 0,
+        },
+        .f32 => switch (tag) {
+            .precision => 6,
+            .range => 37,
+            .digits => 24,
+            else => 0,
+        },
+        .f64 => switch (tag) {
+            .precision => 15,
+            .range => 307,
+            .digits => 53,
+            else => 0,
+        },
+        else => return error.UnsupportedIntrinsicType,
+    };
+    return ctx.constDefaultInteger(value);
 }

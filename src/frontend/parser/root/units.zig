@@ -813,7 +813,29 @@ pub fn parseProgramUnitBody(
             try decl_sources.append(root_diagnostics.sourceFromLine(line));
             continue;
         }
-        if (spec_part_open and root_predicates.isInterfaceStartTokens(line, tokens)) {
+        if ((spec_part_open or header.kind == .block_data) and root_predicates.isInterfaceStartTokens(line, tokens)) {
+            if (header.kind == .block_data) {
+                self.diag_bag.set(
+                    line.span.start_line,
+                    if (line.segments.len > 0) line.segments[0].column else 1,
+                    catalog.parser.unexpected_token.code,
+                    "INTERFACE statement is not allowed inside of BLOCK DATA",
+                    line.text,
+                );
+                self.index += 1;
+                while (self.index < self.lines.len) {
+                    const inner_line = self.lines[self.index];
+                    const inner_tokens = self.tokensForIndex(self.index) catch {
+                        self.index += 1;
+                        continue;
+                    };
+                    self.index += 1;
+                    var inner_lp = LineParser.init(inner_line, inner_tokens);
+                    if (inner_lp.isKeywordSplit("ENDINTERFACE")) break;
+                    if (inner_lp.consumeKeyword("END") and inner_lp.consumeKeyword("INTERFACE")) break;
+                }
+                continue;
+            }
             implicit_part_closed = true;
             const decl_node = self.parseInterfaceBlock() catch |err| {
                 root_diagnostics.setParseDiagnosticFromStream(self.diag_bag, line, stmt_lp, err);

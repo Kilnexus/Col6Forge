@@ -109,7 +109,11 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                     }
                 }
                 const resolved_rule_kind = resolved_rule_type.lowered_kind;
-                try ensureImplicitRuleNoOverlap(self, rule.start, rule.end);
+                const imported_prelude = if (self.current_decl_index) |decl_idx|
+                    decl_idx < self.unit.prelude_decl_count
+                else
+                    false;
+                if (!imported_prelude) try ensureImplicitRuleNoOverlap(self, rule.start, rule.end);
                 var char_len: ?usize = null;
                 if (resolved_rule_kind == .character) {
                     char_len = 1;
@@ -140,7 +144,8 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                     if (resolved_rule_kind == .character) .constant else .none,
                     if (resolved_rule_kind == .character) char_len orelse 1 else null,
                 );
-                const implicit_rule = symbols.ImplicitRule.init(rule.start, rule.end, implicit_spec);
+                var implicit_rule = symbols.ImplicitRule.init(rule.start, rule.end, implicit_spec);
+                implicit_rule.imported = imported_prelude;
                 try self.implicit.append(implicit_rule);
                 applyImplicitRuleToExistingSymbols(self, implicit_rule);
             }

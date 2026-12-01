@@ -324,6 +324,7 @@ pub const lowerDup = case_insensitive.lowerDup;
 
 pub fn ensureImplicitRuleNoOverlap(self: *context.Context, start: u8, end: u8) !void {
     for (self.implicit.items) |existing| {
+        if (existing.imported) continue;
         if (isDefaultImplicitRule(existing)) continue;
         if (!rangesOverlap(start, end, existing.start, existing.end)) continue;
         return error.InvalidImplicitRule;

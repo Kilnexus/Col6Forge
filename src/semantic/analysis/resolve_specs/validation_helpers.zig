@@ -42,6 +42,7 @@ pub fn validateDerivedTypeDef(self: *context.Context, derived: ast.DerivedTypeDe
 
     if (finalizers.validate(self, derived)) |err| first_error = err;
     if (component_character_lengths.validate(self, derived)) |err| first_error = err;
+    emitComponentArrayBoundScalarDiagnostics(self, derived);
     if (validateComponentCharacterLengthConstness(self, derived)) |err| first_error = err;
 
     if (derived_type_parameters.validateDefinition(self, derived)) |err| {
@@ -899,4 +900,29 @@ fn validateComponentCharacterLengthConstness(self: *context.Context, derived: as
         }
     }
     return null;
+}
+
+fn emitComponentArrayBoundScalarDiagnostics(self: *context.Context, derived: ast.DerivedTypeDef) void {
+    for (derived.components, 0..) |component, idx| {
+        const source = if (idx < derived.component_sources.len) derived.component_sources[idx] else ast.DeclSource{};
+        for (component.items) |item| {
+            for (item.dims) |dim| {
+                const bounds: []const ?*ast.Expr = switch (dim.*) {
+                    .dim_range => |range| &.{ range.lower, range.upper, range.stride },
+                    else => &.{dim},
+                };
+                for (bounds) |bound| {
+                    const expr = bound orelse continue;
+                    if (expr.* != .array_constructor) continue;
+                    self.setDiagnostic(
+                        if (source.line == 0) 1 else source.line,
+                        if (source.column == 0) 1 else source.column,
+                        catalog.semantic.invalid_argument_count.code,
+                        "Array bound at (1) must be scalar",
+                        source.text,
+                    );
+                }
+            }
+        }
+    }
 }

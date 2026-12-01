@@ -123,6 +123,16 @@ pub fn setParseDiagnosticForLine(
         );
         return;
     }
+    if (err == error.UnexpectedToken and isUnclassifiableDeclLine(line.text)) {
+        diag_bag.set(
+            line_no,
+            column,
+            catalog.parser.unexpected_token.code,
+            "Unclassifiable statement at (1)",
+            line.text,
+        );
+        return;
+    }
     if (err == error.MissingArgumentList) {
         diag_bag.set(
             line_no,
@@ -222,4 +232,13 @@ fn startsWithSpecWord(text: []const u8, word: []const u8) bool {
     if (text.len == word.len) return true;
     const next = text[word.len];
     return !(std.ascii.isAlphanumeric(next) or next == '_');
+}
+
+pub fn isUnclassifiableDeclLine(text: []const u8) bool {
+    if (std.mem.indexOf(u8, text, "::") == null) return false;
+    const trimmed = std.mem.trim(u8, text, " \t");
+    if (trimmed.len == 0) return false;
+    const first = trimmed[0];
+    if (!std.ascii.isAlphabetic(first)) return false;
+    return std.mem.indexOfAny(u8, trimmed, "=(&") == null;
 }

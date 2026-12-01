@@ -909,6 +909,10 @@ pub fn parseProgramUnitBody(
                     self.index += 1;
                     continue;
                 }
+                if (err == error.UnexpectedToken and root_diagnostics.isUnclassifiableDeclLine(line.text)) {
+                    self.index += 1;
+                    continue;
+                }
                 if (err == error.UnexpectedToken and containsUnclosedTypeSpec(line.text)) {
                     self.index += 1;
                     continue;

@@ -447,6 +447,9 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                 {
                     return emitExprConstraint(self, arg, "BOZ literal constant cannot appear in an output IO list");
                 }
+                if (arg.* == .identifier and writeItemNamesProcedure(self, arg.identifier)) {
+                    return emitExprConstraint(self, arg, "Procedure name at (1) is not a floating constant; a procedure reference needs an argument list");
+                }
                 try expr_semantics.checkExpr(self, arg, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
                 try derived_io.rejectProcedurePointerComponent(self, arg);
                 try derived_io.rejectAllocatableComponent(self, arg);
@@ -477,6 +480,9 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             for (read.args) |arg| {
                 try rejectReadListItemDefinition(self, arg);
                 try do_iterators.rejectActiveControlDefinition(self, arg);
+                if (arg.* == .identifier and writeItemNamesProcedure(self, arg.identifier)) {
+                    return emitExprConstraint(self, arg, "Procedure name at (1) is not a floating constant; a procedure reference needs an argument list");
+                }
                 try expr_semantics.checkExpr(self, arg, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
                 try derived_io.rejectProcedurePointerComponent(self, arg);
                 try derived_io.rejectAllocatableComponent(self, arg);
@@ -1454,4 +1460,12 @@ fn validateIomsgSpecifier(self: *context.Context, expr: *ast.Expr) CheckError!vo
     if (resolve_expr.exprRank(self, expr) != 0) {
         return emitExprConstraint(self, expr, "IOMSG= variable must be scalar");
     }
+}
+
+fn writeItemNamesProcedure(self: *context.Context, name: []const u8) bool {
+    if (resolve_symbols.findSymbolIndex(self, name)) |idx| {
+        const sym = self.symbols.items[idx];
+        if (!sym.is_pointer and (sym.kind == .function or sym.kind == .subroutine)) return true;
+    }
+    return resolve_symbols.lookupKnownProcedureSig(self, name) != null;
 }

@@ -366,7 +366,28 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                 }
             }
             for (common.blocks) |block| {
+                for (block.items) |item| {
+                    validateCommonDerivedConstraint(self, item.name);
+                }
                 if (block.name) |block_name| {
+                    if (symbols_mod.findSymbolIndex(self, block_name)) |name_idx| {
+                        if (self.symbols.items[name_idx].kind == .parameter) {
+                            const message = std.fmt.allocPrint(
+                                self.arena,
+                                "COMMON block '{s}' at (1) is used as PARAMETER at (2)",
+                                .{block_name},
+                            ) catch "COMMON block is used as PARAMETER";
+                            setAttributeConflictDiagnostic(self, message);
+                        }
+                    }
+                    if (symbols_mod.isIntrinsicName(block_name)) {
+                        const message = std.fmt.allocPrint(
+                            self.arena,
+                            "COMMON block '{s}' at (1) is also an intrinsic procedure",
+                            .{block_name},
+                        ) catch "COMMON block is also an intrinsic procedure";
+                        setAttributeConflictDiagnostic(self, message);
+                    }
                     if (symbols_mod.findSymbolIndex(self, block_name)) |idx| {
                         const sym = self.symbols.items[idx];
                         if (sym.kind == .parameter or sym.is_intrinsic) {
@@ -1297,4 +1318,69 @@ fn characterParameterInitializerKindMismatch(self: *context.Context, sym: symbol
     };
     const declared_kind = sym.type_spec.kind_value orelse 1;
     return kind_value != declared_kind;
+}
+
+fn validateCommonDerivedConstraint(self: *context.Context, name: []const u8) void {
+    const idx = symbols_mod.findSymbolIndex(self, name) orelse return;
+    const sym = self.symbols.items[idx];
+    if (sym.type_spec.lowered_kind != .derived) return;
+    const derived_name = sym.type_spec.derived_type_name orelse return;
+    const info = symbols_mod.lookupDerivedType(self, derived_name) orelse return;
+    const source = commonItemDeclarationSource(self, name) orelse self.current_decl_source orelse ast.DeclSource{};
+    const line = if (source.line == 0) 1 else source.line;
+    const column = if (source.column == 0) 1 else source.column;
+    if (derivedComponentHasDefaultInitializer(info.components, 0)) {
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Derived type variable '{s}' in COMMON at (1) may not have default initializer",
+            .{name},
+        ) catch "may not have default initializer";
+        self.setDiagnostic(line, column, catalog.semantic.duplicate_declaration.code, message, source.text);
+        return;
+    }
+    if (!info.sequence and !info.bind_c) {
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Derived type variable '{s}' in COMMON at (1) has neither the SEQUENCE nor the BIND(C) attribute",
+            .{name},
+        ) catch "has neither the SEQUENCE nor the BIND(C) attribute";
+        self.setDiagnostic(line, column, catalog.semantic.duplicate_declaration.code, message, source.text);
+        return;
+    }
+    if (derivedComponentHasAllocatable(info.components, 0)) {
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Derived type variable '{s}' in COMMON at (1) has an ultimate component that is allocatable",
+            .{name},
+        ) catch "has an ultimate component that is allocatable";
+        self.setDiagnostic(line, column, catalog.semantic.duplicate_declaration.code, message, source.text);
+    }
+}
+
+fn derivedComponentHasDefaultInitializer(components: []const context.Context.DerivedTypeInfo.ComponentInfo, depth: usize) bool {
+    if (depth > 8) return false;
+    for (components) |component| {
+        if (component.has_default_initializer) return true;
+    }
+    return false;
+}
+
+fn derivedComponentHasAllocatable(components: []const context.Context.DerivedTypeInfo.ComponentInfo, depth: usize) bool {
+    if (depth > 8) return false;
+    for (components) |component| {
+        if (component.allocatable) return true;
+    }
+    return false;
+}
+
+fn commonItemDeclarationSource(self: *context.Context, name: []const u8) ?ast.DeclSource {
+    for (self.unit.decls, 0..) |decl, idx| {
+        if (decl != .type_decl) continue;
+        for (decl.type_decl.items) |item| {
+            if (!std.ascii.eqlIgnoreCase(item.name, name)) continue;
+            if (idx < self.unit.decl_sources.len) return self.unit.decl_sources[idx];
+            return .{};
+        }
+    }
+    return null;
 }

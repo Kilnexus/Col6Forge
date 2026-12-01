@@ -2,8 +2,8 @@
   "schema_version": 1,
   "note": "Accepted failure counts for tests/gcc-tests/gfortran.dg. A category must never grow; shrinking it is allowed. Regenerate only after eliminating the underlying failures.",
   "categories": {
-    "ok": 3049,
-    "wrong_reject": 178,
+    "ok": 3051,
+    "wrong_reject": 176,
     "diag_mismatch": 95,
     "missed_reject": 125,
     "backend_failure": 0,

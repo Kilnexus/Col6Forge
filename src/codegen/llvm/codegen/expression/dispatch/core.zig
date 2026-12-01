@@ -586,6 +586,10 @@ pub fn emitStructureConstructorComponentStore(
     }
 
     if (component.type_spec.lowered_kind == .character) {
+        if (component.allocatable and component.dims.len != 0 and component.type_spec.char_len != null) {
+            try emitStructureConstructorCharacterArrayComponentStore(ctx, builder, component_ptr, component, value_expr);
+            return;
+        }
         if (component.allocatable and component.type_spec.char_len == null) {
             if (component.dims.len != 0) return error.UnsupportedCharacterArgumentLength;
             try emitStructureConstructorDeferredCharacterAllocatableStore(ctx, builder, component_ptr, value_expr);
@@ -970,4 +974,39 @@ fn emitStatementFunctionCall(
         value = try casting.coerce(ctx, builder, value, target_ty);
     }
     return value;
+}
+
+fn emitStructureConstructorCharacterArrayComponentStore(
+    ctx: *Context,
+    builder: anytype,
+    component_ptr: ValueRef,
+    component: context.DerivedComponentLayout,
+    value_expr: *Expr,
+) EmitError!void {
+    if (component.dims.len != 1) return error.UnsupportedArrayConstructor;
+    const items = try flattenStructureConstructorArrayItems(ctx, value_expr) orelse return error.UnsupportedArrayConstructor;
+    const count = constI64(ctx, @intCast(items.len));
+    const alloc_count = if (items.len == 0) constI64(ctx, 1) else count;
+    const total_bytes = try binary.emitMul(ctx, builder, alloc_count, constI64(ctx, @intCast(component.elem_size)));
+    const malloc_name = try ctx.ensureDeclRaw("malloc", .ptr, &.{.i64}, false);
+    const data_ptr_name = try ctx.nextTemp();
+    try builder.callTyped(data_ptr_name, .ptr, malloc_name, &.{total_bytes});
+    const data_ptr = ValueRef{ .name = data_ptr_name, .ty = .ptr, .is_ptr = true };
+    try builder.store(data_ptr, component_ptr);
+    try storeStructureConstructorDescriptorSlot(ctx, builder, component_ptr, component, .lower, 0, constI64(ctx, 1));
+    try storeStructureConstructorDescriptorSlot(ctx, builder, component_ptr, component, .extent, 0, count);
+    try storeStructureConstructorDescriptorSlot(ctx, builder, component_ptr, component, .multiplier, 0, constI64(ctx, 1));
+    for (items, 0..) |item, idx| {
+        const elem_ptr_name = try ctx.nextTemp();
+        try builder.gep(elem_ptr_name, .i8, data_ptr, try ctx.constI64(@intCast(idx * component.elem_size)));
+        const plan = (try character.emitCharacterValuePlan(ctx, builder, item)) orelse return error.UnsupportedCharacterArgumentLength;
+        try character_buffers.emitCopyCharacterBytesPadded(
+            ctx,
+            builder,
+            .{ .name = elem_ptr_name, .ty = .ptr, .is_ptr = true },
+            constI64(ctx, @intCast(component.elem_size)),
+            plan.ptr,
+            plan.logical_len,
+        );
+    }
 }

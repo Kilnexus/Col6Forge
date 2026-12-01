@@ -1279,7 +1279,7 @@ fn assignmentTargetHasNoImplicitType(self: *context.Context, target: *ast.Expr) 
     const idx = resolve_symbols.findSymbolIndex(self, target.identifier) orelse return false;
     const sym = self.symbols.items[idx];
     if (sym.type_explicit or sym.storage == .dummy or sym.storage == .common or sym.is_host_associated) return false;
-    const source = self.sourceForExpr(target) orelse ast.SourceRef{};
+    const source = self.sourceForExpr(target) orelse self.current_source orelse ast.SourceRef{};
     self.setDiagnostic(
         if (source.line == 0) 1 else source.line,
         if (source.column == 0) 1 else source.column,

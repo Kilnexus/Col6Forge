@@ -49,6 +49,26 @@ pub fn resolveCallOrSubscriptExpr(
     for (call.args) |arg| {
         try deps.resolveExpr(self, arg);
     }
+    if (isDefinedOperatorName(call.name) and !definedOperatorIsDeclared(self, call.name)) {
+        const display = definedOperatorDisplayName(call.name);
+        const message = if (spelling.suggestOperator(self, call.name)) |suggestion|
+            std.fmt.allocPrint(
+                self.arena,
+                "Unknown operator {s} at (1); did you mean {s}?",
+                .{ display, definedOperatorDisplayName(suggestion) },
+            ) catch "Unknown operator"
+        else
+            std.fmt.allocPrint(self.arena, "Unknown operator {s} at (1)", .{display}) catch "Unknown operator";
+        const source = self.sourceForExpr(expr_node) orelse ast.SourceRef{};
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.invalid_arithmetic_operands.code,
+            message,
+            source.text,
+        );
+        return error.UnknownSymbol;
+    }
     if (isRemovedIntrinsicName(call.name)) {
         const message = std.fmt.allocPrint(
             self.arena,
@@ -944,4 +964,65 @@ fn functionReferenceMismatchMessage(declared: symbols.TypeSpec, known: symbols.T
 
 fn isArraySectionSubstring(sym: symbols.Symbol, sub: ast.SubstringExpr) bool {
     return sym.dims.len != 0 and sub.args.len == 0;
+}
+
+fn isDefinedOperatorName(name: []const u8) bool {
+    return std.ascii.startsWithIgnoreCase(name, "operator(.") and std.mem.endsWith(u8, name, ".)");
+}
+
+fn definedOperatorDisplayName(name: []const u8) []const u8 {
+    if (name.len > 10 and std.ascii.startsWithIgnoreCase(name, "operator(")) return name["operator(".len .. name.len - 1];
+    return name;
+}
+
+fn definedOperatorIsDeclared(self: *context.Context, name: []const u8) bool {
+    const wanted = canonicalDefinedOperator(name);
+    for (self.unit.decls) |decl| {
+        switch (decl) {
+            .interface_block => |block| {
+                const interface_name = block.name orelse continue;
+                if (definedOperatorNamesMatch(wanted, interface_name)) return true;
+            },
+            .derived_type_def => |derived| {
+                for (derived.bindings) |binding| {
+                    if (!binding.is_generic) continue;
+                    if (definedOperatorNamesMatch(wanted, binding.name)) return true;
+                    if (binding.interface_name) |interface_name| {
+                        if (definedOperatorNamesMatch(wanted, interface_name)) return true;
+                    }
+                }
+            },
+            else => {},
+        }
+    }
+    if (symbols_mod.lookupKnownProcedureSig(self, name) != null) return true;
+    return false;
+}
+
+fn definedOperatorNamesMatch(wanted: []const u8, candidate: []const u8) bool {
+    return std.mem.eql(u8, wanted, canonicalDefinedOperator(candidate));
+}
+
+/// Normalizes an operator name to "op(<core>)" so that the symbolic and
+/// keyword spellings (operator(==) and operator(.eq.)) compare equal.
+fn canonicalDefinedOperator(name: []const u8) []const u8 {
+    var core: []const u8 = name;
+    if (std.ascii.startsWithIgnoreCase(name, "operator(") and std.mem.endsWith(u8, name, ")")) {
+        core = std.mem.trim(u8, name["operator(".len .. name.len - 1], " \t");
+    }
+    if (core.len >= 3 and core[0] == '.' and core[core.len - 1] == '.') {
+        core = std.mem.trim(u8, core[1 .. core.len - 1], " \t");
+    }
+    if (std.ascii.eqlIgnoreCase(core, "eq") or std.mem.eql(u8, core, "==")) return "op(==)";
+    if (std.ascii.eqlIgnoreCase(core, "ne") or std.mem.eql(u8, core, "/=")) return "op(/=)";
+    if (std.ascii.eqlIgnoreCase(core, "lt") or std.mem.eql(u8, core, "<")) return "op(<)";
+    if (std.ascii.eqlIgnoreCase(core, "le") or std.mem.eql(u8, core, "<=")) return "op(<=)";
+    if (std.ascii.eqlIgnoreCase(core, "gt") or std.mem.eql(u8, core, ">")) return "op(>)";
+    if (std.ascii.eqlIgnoreCase(core, "ge") or std.mem.eql(u8, core, ">=")) return "op(>=)";
+    if (std.ascii.eqlIgnoreCase(core, "and") or std.mem.eql(u8, core, ".and.")) return "op(.and.)";
+    if (std.ascii.eqlIgnoreCase(core, "or") or std.mem.eql(u8, core, ".or.")) return "op(.or.)";
+    if (std.ascii.eqlIgnoreCase(core, "eqv") or std.mem.eql(u8, core, ".eqv.")) return "op(.eqv.)";
+    if (std.ascii.eqlIgnoreCase(core, "neqv") or std.mem.eql(u8, core, ".neqv.")) return "op(.neqv.)";
+    if (std.ascii.eqlIgnoreCase(core, "not") or std.mem.eql(u8, core, ".not.")) return "op(.not.)";
+    return if (core.len != 0 and core[0] == '.') core else name;
 }

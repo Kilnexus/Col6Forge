@@ -33,6 +33,11 @@ pub const DeclarationAspect = declaration_history.DeclarationAspect;
 pub const findPriorDeclaratorSource = declaration_history.findPriorDeclaratorSource;
 pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
     try attribute_constraints.validateTypeDecl(self, decl);
+    if (decl.kind_selector) |selector| {
+        if (selector.* == .substring) {
+            emitCurrentDeclDiagnostic(self, "Unclassifiable statement at (1)");
+        }
+    }
     if (self.unit.kind == .function and self.unit.elemental and (decl.allocatable or decl.pointer)) {
         const result_name = self.unit.result_name orelse self.unit.name;
         for (decl.items) |item| {

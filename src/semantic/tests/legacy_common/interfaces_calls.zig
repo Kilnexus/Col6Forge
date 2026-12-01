@@ -111,7 +111,7 @@ test "semantic reports ambiguous interfaces with related location" {
     const diag = try diag_capture.take();
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
-    try testing.expect(std.mem.eql(u8, diag.message, "Ambiguous interfaces"));
+    try testing.expect(std.mem.eql(u8, diag.message, "Ambiguous interfaces in generic interface at (1)"));
     try testing.expect(std.mem.eql(u8, diag.line_text, "module procedure sub_b"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "ambiguous specific here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
@@ -209,7 +209,7 @@ test "semantic reports declaration-side ambiguous interfaces with multiple relat
     const diag = try diag_capture.take();
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
-    try testing.expect(std.mem.eql(u8, diag.message, "Ambiguous interfaces"));
+    try testing.expect(std.mem.eql(u8, diag.message, "Ambiguous interfaces in generic interface at (1)"));
     try testing.expect(std.mem.eql(u8, diag.line_text, "module procedure sub_c"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "ambiguous specific here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);
@@ -592,7 +592,7 @@ test "semantic reports call-site ambiguous interfaces with related location" {
     const diag = try diag_capture.take();
     defer diag_capture.release(diag);
     try testing.expect(std.mem.eql(u8, diag.code, "CF3116"));
-    try testing.expect(std.mem.eql(u8, diag.message, "Ambiguous interfaces"));
+    try testing.expect(std.mem.eql(u8, diag.message, "Ambiguous interfaces in generic interface at (1)"));
     try testing.expect(std.mem.eql(u8, diag.line_text, "call foo(1)"));
     try testing.expect(std.mem.eql(u8, diag.primary_label, "call site conflicts here"));
     try testing.expectEqual(@as(usize, 1), diag.notes.len);

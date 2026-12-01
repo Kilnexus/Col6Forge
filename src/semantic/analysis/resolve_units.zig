@@ -317,7 +317,7 @@ fn validateHostGenericSpecificAmbiguity(ctx: *context.Context) ?anyerror {
         if (source.line == 0) 1 else source.line,
         if (source.column == 0) 1 else source.column,
         catalog.semantic.duplicate_declaration.code,
-        "Ambiguous interfaces",
+        "Ambiguous interfaces in generic interface at (1)",
         source.text,
         "ambiguous specific here",
         &.{.{ .text = "generic interface specifics must be distinguishable by their required dummy arguments" }},

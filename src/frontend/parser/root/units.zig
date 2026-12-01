@@ -909,6 +909,10 @@ pub fn parseProgramUnitBody(
                     self.index += 1;
                     continue;
                 }
+                if (err == error.UnexpectedToken and containsUnclosedTypeSpec(line.text)) {
+                    self.index += 1;
+                    continue;
+                }
                 return err;
             };
             if (decl_node == .implicit and implicit_part_closed) {
@@ -1224,4 +1228,11 @@ fn secondTokenKind(lp: LineParser) ?lexer.TokenKind {
     const next_index = lp.index + 1;
     if (next_index >= lp.tokens.len) return null;
     return lp.tokens[next_index].kind;
+}
+
+fn containsUnclosedTypeSpec(text: []const u8) bool {
+    const trimmed = std.mem.trim(u8, text, " \t");
+    if (!std.ascii.startsWithIgnoreCase(trimmed, "type") and !std.ascii.startsWithIgnoreCase(trimmed, "class")) return false;
+    const open = std.mem.indexOfScalar(u8, trimmed, '(') orelse return false;
+    return std.mem.indexOfScalar(u8, trimmed[open..], ')') == null;
 }

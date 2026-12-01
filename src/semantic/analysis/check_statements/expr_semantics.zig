@@ -5,6 +5,7 @@ const symbols = @import("../../symbol/mod.zig");
 const context = @import("../context.zig");
 const constants = @import("../resolve_const.zig");
 const resolve_expr = @import("../resolve_expr.zig");
+const operators = @import("../resolve_expr/operators.zig");
 const type_helpers = @import("../resolve_expr/type_helpers.zig");
 const resolve_calls = @import("../resolve_expr/calls.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
@@ -253,6 +254,7 @@ fn checkStaticElementalBinaryConformance(
     expr_node: *ast.Expr,
     bin: ast.BinaryExpr,
 ) CheckError!void {
+    if (definedBinaryOperatorApplies(self, bin)) return;
     const left_shape = static_shapes.staticShapeForExpr(self, bin.left) orelse return;
     const right_shape = static_shapes.staticShapeForExpr(self, bin.right) orelse return;
     if (left_shape.len != right_shape.len) {
@@ -893,4 +895,14 @@ fn rejectIntrinsicConversionOverflow(
         source.text,
     );
     return error.AssignmentTypeMismatch;
+}
+
+fn definedBinaryOperatorApplies(self: *context.Context, bin: ast.BinaryExpr) bool {
+    const op_name = operators.binaryDefinedOperatorName(bin.op) orelse return false;
+    const sig = resolve_symbols.lookupKnownProcedureSig(self, op_name) orelse return false;
+    if (sig.kind != .function or sig.args.len != 2) return false;
+    const left_spec = resolve_expr.exprTypeSpec(self, bin.left) catch return false;
+    const right_spec = resolve_expr.exprTypeSpec(self, bin.right) catch return false;
+    return sig.args[0].type_spec.lowered_kind == left_spec.lowered_kind and
+        sig.args[1].type_spec.lowered_kind == right_spec.lowered_kind;
 }

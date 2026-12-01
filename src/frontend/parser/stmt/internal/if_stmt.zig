@@ -330,6 +330,11 @@ pub fn parseWhereStatement(
                 masked_else = try expr.parseExpr(&body_lp, arena, 0);
                 _ = body_lp.expect(.r_paren) orelse return error.UnexpectedToken;
             }
+            if (body_lp.peek()) |trailing| {
+                if (trailing.kind == .identifier) {
+                    _ = body_lp.next();
+                }
+            }
             if (body_lp.peek() != null) return error.UnexpectedToken;
             if (masked_else != null and saw_unmasked_elsewhere) {
                 diag_bag.set(

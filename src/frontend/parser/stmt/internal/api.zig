@@ -135,6 +135,7 @@ pub fn parseStatementWithDiagnostics(
     const tokens = try lexLine(arena, line, diag_bag, lex_diag_bag);
     defer arena.free(tokens);
     var lp = LineParser.init(line, tokens);
+    consumeConstructPrefix(&lp, tokens);
     const label = line.label;
     const is_end_do = helpers.isEndDo(lp);
     if (!is_end_do) try control_flow_bridge.closeCompletedLabeledDoLoops(do_ctx, label);
@@ -664,4 +665,25 @@ fn arrayInfoForName(array_names: *const std.StringHashMap(array_info.ArrayInfo),
         if (std.ascii.eqlIgnoreCase(entry.key_ptr.*, name)) return entry.value_ptr.*;
     }
     return null;
+}
+
+fn consumeConstructPrefix(lp: anytype, tokens: anytype) void {
+    if (lp.index + 2 >= tokens.len) return;
+    if (tokens[lp.index].kind != .identifier) return;
+    if (tokens[lp.index + 1].kind != .colon) return;
+    const keyword = lp.tokenText(tokens[lp.index + 2]);
+    const names = [_][]const u8{ "if", "where", "select", "associate", "forall", "critical" };
+    for (names) |name| {
+        if (std.ascii.eqlIgnoreCase(keyword, name)) {
+            if (std.ascii.eqlIgnoreCase(keyword, "select")) {
+                const after = lp.index + 3;
+                if (after < tokens.len) {
+                    const next_text = lp.tokenText(tokens[after]);
+                    if (std.ascii.eqlIgnoreCase(next_text, "type") or std.ascii.eqlIgnoreCase(next_text, "rank")) return;
+                }
+            }
+            lp.index += 2;
+            return;
+        }
+    }
 }

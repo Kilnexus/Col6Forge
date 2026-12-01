@@ -103,6 +103,16 @@ pub fn setParseDiagnosticForLine(
     column: usize,
     err: anyerror,
 ) void {
+    if (err == error.MissingArgumentList) {
+        diag_bag.set(
+            line_no,
+            column,
+            catalog.parser.invalid_procedure_decl_syntax.code,
+            "Expected formal argument list",
+            line.text,
+        );
+        return;
+    }
     if (err == error.DuplicateAttribute) {
         diag_bag.set(
             line_no,

@@ -446,7 +446,11 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                 try derived_io.rejectPolymorphic(self, arg);
                 try derived_io.rejectInaccessiblePrivateComponent(self, arg);
             }
-            if (write.iostat) |io| try expr_semantics.checkExpr(self, io, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            if (write.iostat) |io| {
+                try expr_semantics.checkExpr(self, io, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+                try rejectProtectedOutputSpecifier(self, io);
+            }
+            try rejectProtectedIoControls(self, write.controls);
             for (write.controls) |ctrl| if (ctrl.name == null or !std.ascii.eqlIgnoreCase(ctrl.name.?, "NML"))
                 try expr_semantics.checkExpr(self, ctrl.value, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             try leaf_helpers.rejectNamedIoControl(self, write.controls, "END", "END tag is not allowed in output statement");
@@ -487,6 +491,24 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
         .endfile => |endfile| try expr_semantics.checkExpr(self, endfile.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible }),
         .open => |open_stmt| {
             try expr_semantics.checkExpr(self, open_stmt.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            if (open_stmt.newunit) |newunit_expr| {
+                try expr_semantics.checkExpr(self, newunit_expr, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+                try rejectProtectedOutputSpecifier(self, newunit_expr);
+                const newunit_spec = try resolve_expr.exprTypeSpec(self, newunit_expr);
+                if (newunit_spec.lowered_kind != .integer or resolve_expr.exprRank(self, newunit_expr) != 0) {
+                    return emitExprConstraint(self, newunit_expr, "NEWUNIT specifier must be an INTEGER scalar variable");
+                }
+                if (open_stmt.file == null and !openStatusIsScratch(open_stmt.status)) {
+                    return stmt_diagnostics.emitCurrentStmtConstraint(self, "NEWUNIT specifier must have either FILE or STATUS='SCRATCH' provided");
+                }
+            }
+            if (open_stmt.status) |status_expr| {
+                try expr_semantics.checkExpr(self, status_expr, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+                const status_spec = try resolve_expr.exprTypeSpec(self, status_expr);
+                if (status_spec.lowered_kind != .character) {
+                    return stmt_diagnostics.emitCurrentStmtConstraint(self, "STATUS= specifier must be of type CHARACTER");
+                }
+            }
             if (open_stmt.recl) |recl| try expr_semantics.checkExpr(self, recl, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             if (open_stmt.file) |file_expr| try expr_semantics.checkExpr(self, file_expr, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             if (open_stmt.access) |access| try expr_semantics.checkExpr(self, access, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
@@ -1329,4 +1351,31 @@ fn rejectConstantEvaluationFailureInExpr(self: *context.Context, expr: *ast.Expr
         },
         else => {},
     };
+}
+
+fn openStatusIsScratch(status_expr: ?*ast.Expr) bool {
+    const expr = status_expr orelse return false;
+    if (expr.* != .literal or expr.literal.kind != .string) return false;
+    const text = std.mem.trim(u8, expr.literal.text, " '\"");
+    return std.ascii.eqlIgnoreCase(text, "SCRATCH");
+}
+fn rejectProtectedOutputSpecifier(self: *context.Context, expr: *ast.Expr) CheckError!void {
+    if (!expr_semantics.protectedDefinitionProhibited(self, expr, true)) return;
+    return stmt_diagnostics.emitCurrentStmtConstraint(self, "cannot be used in a variable definition context");
+}
+
+fn rejectProtectedIoControls(self: *context.Context, controls: []const ast.ControlItem) CheckError!void {
+    const definition_specifiers = [_][]const u8{ "IOMSG", "SIZE", "NUMBER", "ENCODING", "FORMATTED", "UNFORMATTED", "NEXTREC", "NAME", "STREAM", "ACCESS", "SEQUENTIAL", "DIRECT", "FORM", "ACTION", "READWRITE", "READ", "WRITE" };
+    for (controls) |ctrl| {
+        const name = ctrl.name orelse continue;
+        var is_definition_output = false;
+        for (definition_specifiers) |specifier| {
+            if (std.ascii.eqlIgnoreCase(name, specifier)) {
+                is_definition_output = true;
+                break;
+            }
+        }
+        if (!is_definition_output) continue;
+        try rejectProtectedOutputSpecifier(self, ctrl.value);
+    }
 }

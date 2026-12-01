@@ -63,6 +63,7 @@ pub const Resolver = struct {
                 try symbols_mod.registerDerivedType(ctx, .{
                     .name = decl.derived_type_def.name,
                     .source = decl_source,
+                    .end_source = decl.derived_type_def.end_source,
                     .parent_name = decl.derived_type_def.parent_name,
                     .private = if (decl_source.owner_name != null and
                         std.ascii.eqlIgnoreCase(decl_source.owner_name.?, ctx.unit.name))

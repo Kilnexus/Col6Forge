@@ -652,6 +652,7 @@ pub const Parser = struct {
                         .column = if (header_line.segments.len > 0) header_line.segments[0].column else 1,
                         .text = header_line.text,
                     },
+                    .end_source = root_diagnostics.sourceFromLine(line),
                     .parameters = try buildDerivedTypeParameters(
                         self.arena,
                         header.parameter_names,

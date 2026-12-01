@@ -175,10 +175,12 @@ fn validateDerivedParent(self: *context.Context, derived: ast.DerivedTypeDef) ?a
     };
     if (parent.sequence) {
         setSourceDiagnostic(self, source, "Cannot extend type because it is a SEQUENCE type");
+        emitDerivedTypeEndRecovery(self, derived.end_source);
         return error.UnexpectedTypeDecl;
     }
     if (parent.bind_c) {
         setSourceDiagnostic(self, source, "Cannot extend type because it is BIND(C)");
+        emitDerivedTypeEndRecovery(self, derived.end_source);
         return error.UnexpectedTypeDecl;
     }
     return null;
@@ -860,4 +862,16 @@ fn findAncestorComponentSource(
         current_name = parent.parent_name;
     }
     return null;
+}
+
+fn emitDerivedTypeEndRecovery(self: *context.Context, end_source: ast.DeclSource) void {
+    if (self.unit.kind != .program) return;
+    if (end_source.line == 0) return;
+    self.setDiagnostic(
+        end_source.line,
+        if (end_source.column == 0) 1 else end_source.column,
+        catalog.parser.unexpected_token.code,
+        "Expecting END PROGRAM statement",
+        end_source.text,
+    );
 }

@@ -236,6 +236,9 @@ pub fn exprReferencesInvalidDimensions(self: *context.Context, expr: *ast.Expr) 
             break :blk self.symbols.items[idx].invalid_dimensions;
         },
         .call_or_subscript => |call| blk: {
+            for (call.args) |arg| {
+                if (exprReferencesInvalidDimensions(self, arg)) break :blk true;
+            }
             const idx = resolve_symbols.findSymbolIndex(self, call.name) orelse break :blk false;
             break :blk self.symbols.items[idx].invalid_dimensions;
         },

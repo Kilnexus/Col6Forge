@@ -576,7 +576,10 @@ pub fn applyDeclarator(
         }
         try assumed_size.validateDeclaratorDims(self, item, if (sym.storage == .dummy or isProcedureDummyName(self, item.name)) .dummy else storage, allow_parameter_implied_shape);
         sym.dims = item.dims;
-        try spec_expr.validateDeclaratorDimensionExprs(self, item.dims);
+        spec_expr.validateDeclaratorDimensionExprs(self, item.dims) catch |err| {
+            if (symbols_mod.findSymbolIndex(self, item.name)) |invalid_idx| self.symbols.items[invalid_idx].invalid_dimensions = true;
+            return err;
+        };
     }
     if (storage == .common) {
         sym.storage = .common;

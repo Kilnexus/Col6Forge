@@ -11,6 +11,7 @@ pub fn expandEntries(arena: std.mem.Allocator, program: Program, diag_bag: *pars
     validateFunctionEntryArgumentLists(program, diag_bag);
     validateEntryResultFamilies(program, diag_bag);
     validateEntryDummyNameConflicts(program, diag_bag);
+    validateContainedUnitNameConflicts(program, diag_bag);
     try validateEntryDummyReferences(arena, program, diag_bag);
     var owner_entry_interfaces = std.StringHashMap(ast.InterfaceBlock).init(arena);
     for (program.units) |unit| {
@@ -645,5 +646,42 @@ fn validateEntryDummyNameConflicts(program: Program, diag_bag: *parse_diag.Bag) 
                 stmt_item.source_text,
             );
         }
+    }
+}
+
+fn validateContainedUnitNameConflicts(program: Program, diag_bag: *parse_diag.Bag) void {
+    for (program.units) |unit| {
+        const owner_name = unit.owner_name orelse continue;
+        if (!std.ascii.eqlIgnoreCase(owner_name, unit.name)) continue;
+        const header_message = std.fmt.allocPrint(
+            std.heap.page_allocator,
+            "Unit '{s}' at (1) conflicts with PROCEDURE '{s}'",
+            .{ unit.name, owner_name },
+        ) catch "conflicts with PROCEDURE";
+        diag_bag.set(
+            if (unit.source.line == 0) 1 else unit.source.line,
+            if (unit.source.column == 0) 1 else unit.source.column,
+            catalog.parser.unexpected_token.code,
+            header_message,
+            unit.source.text,
+        );
+        for (unit.decl_sources) |decl_source| {
+            if (decl_source.line == 0) continue;
+            diag_bag.set(
+                decl_source.line,
+                if (decl_source.column == 0) 1 else decl_source.column,
+                catalog.parser.unexpected_token.code,
+                "Statement at (1) is a data declaration statement following a conflicting procedure definition",
+                decl_source.text,
+            );
+        }
+        const end_message = if (unit.owner_kind == .module) "Expecting END MODULE statement" else "Expecting END PROGRAM statement";
+        diag_bag.set(
+            if (unit.end_source.line == 0) 1 else unit.end_source.line,
+            if (unit.end_source.column == 0) 1 else unit.end_source.column,
+            catalog.parser.unexpected_token.code,
+            end_message,
+            unit.end_source.text,
+        );
     }
 }

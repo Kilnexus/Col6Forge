@@ -94,6 +94,15 @@ pub fn isAssignmentTarget(self: *context.Context, expr: *ast.Expr) bool {
                 expr_diagnostics.emitExprAssignmentMismatch(self, expr, message) catch {};
                 break :blk false;
             }
+            if (!sym.is_pointer and dummyIntentIsInDeclaration(self, name)) {
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "Dummy argument '{s}' at (1) with INTENT(IN) in variable definition context",
+                    .{name},
+                ) catch "with INTENT(IN) in variable definition context";
+                expr_diagnostics.emitExprAssignmentMismatch(self, expr, message) catch {};
+                break :blk false;
+            }
             if (sym.is_alias and !sym.alias_definable) {
                 expr_diagnostics.emitExprAssignmentMismatch(self, expr, "cannot be used in a variable definition context") catch {};
                 break :blk false;
@@ -311,4 +320,34 @@ fn procedureSigMatchesActuals(
         actual_index += 1;
     }
     return actual_index == actuals.len;
+}
+
+fn dummyIntentIsInDeclaration(self: *context.Context, name: []const u8) bool {
+    var is_dummy = false;
+    for (self.unit.args) |arg_name| {
+        if (std.ascii.eqlIgnoreCase(arg_name, name)) {
+            is_dummy = true;
+            break;
+        }
+    }
+    if (!is_dummy) return false;
+    for (self.unit.decls) |decl| {
+        switch (decl) {
+            .intent => |intent_decl| {
+                if (intent_decl.kind != .in) continue;
+                for (intent_decl.names) |declared| {
+                    if (std.ascii.eqlIgnoreCase(declared, name)) return true;
+                }
+            },
+            .type_decl => |type_decl| {
+                const intent_kind = type_decl.intent orelse continue;
+                if (intent_kind != .in) continue;
+                for (type_decl.items) |item| {
+                    if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+                }
+            },
+            else => {},
+        }
+    }
+    return false;
 }

@@ -573,6 +573,10 @@ fn diagnoseMissingContinuationAtEof(
     }
     const code = last_code orelse return false;
     if (code[code.len - 1] != '&') return false;
+    if (hasUnterminatedCharacterConstant(code)) {
+        diag_bag.add(input_path, last_code_line, 1, catalog.parser.unexpected_eof.code, "Unterminated character constant at end of file; Unexpected end of file", code);
+        return true;
+    }
     diag_bag.add(input_path, last_code_line, 1, catalog.parser.unexpected_eof.code, "Missing continuation line at end of file", code);
     return true;
 }
@@ -984,4 +988,23 @@ fn firstWordOf(text: []const u8) ?[]const u8 {
     while (end < text.len and (std.ascii.isAlphanumeric(text[end]) or text[end] == '_')) : (end += 1) {}
     if (start == end) return null;
     return text[start..end];
+}
+
+fn hasUnterminatedCharacterConstant(code: []const u8) bool {
+    var quote: u8 = 0;
+    var idx: usize = 0;
+    while (idx < code.len) : (idx += 1) {
+        const ch = code[idx];
+        if (quote == 0) {
+            if (ch == '\'' or ch == '"') quote = ch;
+            continue;
+        }
+        if (ch != quote) continue;
+        if (idx + 1 < code.len and code[idx + 1] == quote) {
+            idx += 1;
+            continue;
+        }
+        quote = 0;
+    }
+    return quote != 0;
 }

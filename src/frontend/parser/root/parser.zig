@@ -248,6 +248,65 @@ pub const Parser = struct {
                 );
             }
         }
+        self.validateReferencedStatementLabels();
+    }
+
+    fn validateReferencedStatementLabels(self: *Parser) void {
+        var defined = std.StringHashMap(void).init(self.arena);
+        for (self.lines) |line| {
+            const label = line.label orelse continue;
+            if (label.len == 0 or label.len > 5) continue;
+            var all_digits = true;
+            var all_zero = true;
+            for (label) |ch| {
+                if (!std.ascii.isDigit(ch)) all_digits = false;
+                if (ch != '0') all_zero = false;
+            }
+            if (!all_digits or all_zero) continue;
+            defined.put(label, {}) catch return;
+        }
+        for (self.lines) |line| {
+            const trimmed = std.mem.trimStart(u8, line.text, " \t");
+            const rest = gotoStatementTargets(trimmed) orelse continue;
+            if (rest.len == 0) continue;
+            if (!std.ascii.isDigit(rest[0]) and rest[0] != '(') continue;
+            var index: usize = 0;
+            while (index < rest.len) {
+                while (index < rest.len and !std.ascii.isDigit(rest[index])) : (index += 1) {}
+                const start = index;
+                while (index < rest.len and std.ascii.isDigit(rest[index])) : (index += 1) {}
+                if (start == index) break;
+                const label = rest[start..index];
+                if (label.len > 5) continue;
+                var all_zero = true;
+                for (label) |ch| {
+                    if (ch != '0') all_zero = false;
+                }
+                if (all_zero) continue;
+                if (defined.contains(label)) continue;
+                const message = std.fmt.allocPrint(self.arena, "Label {s} referenced but not defined", .{label}) catch "Label referenced but not defined";
+                self.diag_bag.set(
+                    line.span.start_line,
+                    if (line.segments.len > 0) line.segments[0].column else 1,
+                    catalog.parser.invalid_statement_label.code,
+                    message,
+                    line.text,
+                );
+            }
+        }
+    }
+
+    fn gotoStatementTargets(trimmed: []const u8) ?[]const u8 {
+        if (std.ascii.startsWithIgnoreCase(trimmed, "goto")) {
+            return std.mem.trimStart(u8, trimmed[4..], " \t");
+        }
+        if (std.ascii.startsWithIgnoreCase(trimmed, "go")) {
+            var rest = std.mem.trimStart(u8, trimmed[2..], " \t");
+            if (!std.ascii.startsWithIgnoreCase(rest, "to")) return null;
+            rest = rest[2..];
+            return std.mem.trimStart(u8, rest, " \t");
+        }
+        return null;
     }
 
     fn parseProgram(self: *Parser) !Program {

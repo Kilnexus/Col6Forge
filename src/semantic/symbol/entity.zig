@@ -45,6 +45,7 @@ pub const Symbol = struct {
     const_value: ?ConstValue,
     type_explicit: bool,
     initializer_invalid: bool = false,
+    invalid_dimensions: bool = false,
     is_host_associated: bool = false,
     host_owner_name: ?[]const u8 = null,
     declaration_owner_name: ?[]const u8 = null,

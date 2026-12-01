@@ -1421,7 +1421,15 @@ fn initializerShapeIsKnown(self: *context.Context, init_expr: *ast.Expr) bool {
         },
         .identifier => |name| blk: {
             const idx = symbols_mod.findSymbolIndex(self, name) orelse break :blk true;
-            break :blk symbolDimsAreConstant(self, self.symbols.items[idx].dims);
+            const sym = self.symbols.items[idx];
+            if (sym.invalid_dimensions) break :blk false;
+            break :blk symbolDimsAreConstant(self, sym.dims);
+        },
+        .call_or_subscript => |call| blk: {
+            for (call.args) |arg| {
+                if (!initializerShapeIsKnown(self, arg)) break :blk false;
+            }
+            break :blk true;
         },
         else => true,
     };

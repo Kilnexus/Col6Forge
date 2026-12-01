@@ -103,6 +103,9 @@ pub fn parseProgramUnitHeader(arena: std.mem.Allocator, lp: *LineParser, block_d
         }
         _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
     }
+    if (kind == .function and !saw_arg_parens and !lp.peekIs(.l_paren)) {
+        return error.MissingArgumentList;
+    }
     var result_name: ?[]const u8 = null;
     var bind_spec: ParsedBindSpec = .{};
     while (true) {

@@ -48,6 +48,7 @@ pub fn validateDeclaratorDims(
 
     if (assumed_idx == null) return;
     if (storage != .dummy and !unitDeclaresCrayPointeeName(self, item.name)) {
+        if (resolve_symbols.findSymbolIndex(self, item.name)) |idx| self.symbols.items[idx].invalid_dimensions = true;
         return emitCurrentDeclDiagnostic(self, "Assumed size array at (1) must be a dummy argument");
     }
 }
@@ -221,4 +222,23 @@ fn unitDeclaresCrayPointeeName(self: *context.Context, name: []const u8) bool {
         }
     }
     return false;
+}
+
+pub fn exprReferencesInvalidDimensions(self: *context.Context, expr: *ast.Expr) bool {
+    return switch (expr.*) {
+        .identifier => |name| blk: {
+            const idx = resolve_symbols.findSymbolIndex(self, name) orelse break :blk false;
+            break :blk self.symbols.items[idx].invalid_dimensions;
+        },
+        .component => |comp| exprReferencesInvalidDimensions(self, comp.base),
+        .substring => |sub| blk: {
+            const idx = resolve_symbols.findSymbolIndex(self, sub.name) orelse break :blk false;
+            break :blk self.symbols.items[idx].invalid_dimensions;
+        },
+        .call_or_subscript => |call| blk: {
+            const idx = resolve_symbols.findSymbolIndex(self, call.name) orelse break :blk false;
+            break :blk self.symbols.items[idx].invalid_dimensions;
+        },
+        else => false,
+    };
 }

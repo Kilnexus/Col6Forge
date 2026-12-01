@@ -65,7 +65,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             if (assumed_size.exprNeedsExplicitLastUpperBound(self, assign.target)) {
                 return assumed_size.emitExprDiagnostic(self, assign.target, "upper bound in the last dimension");
             }
-            if (assumed_size.exprNeedsExplicitLastUpperBound(self, assign.value)) {
+            if (assumed_size.exprNeedsExplicitLastUpperBound(self, assign.value) or assumed_size.exprReferencesInvalidDimensions(self, assign.value)) {
                 return assumed_size.emitExprDiagnostic(self, assign.value, "upper bound in the last dimension");
             }
             if (procedure_calls.isCurrentUnitAmbiguousResultRef(self, assign.target)) return error.DuplicateDeclaration;
@@ -135,7 +135,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try rejectStaticShapeMismatch(self, assign.target, assign.value);
         },
         .pointer_assignment => |assign| {
-            if (assumed_size.exprNeedsExplicitLastUpperBound(self, assign.value)) {
+            if (assumed_size.exprNeedsExplicitLastUpperBound(self, assign.value) or assumed_size.exprReferencesInvalidDimensions(self, assign.value)) {
                 return assumed_size.emitExprDiagnostic(self, assign.value, "upper bound in the last dimension");
             }
             if (pointerAssignmentTargetIsAbstractInterfaceName(self, assign.target)) {

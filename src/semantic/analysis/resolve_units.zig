@@ -1070,6 +1070,19 @@ fn buildDerivedBindingInfo(
     const owner_name = decl_source.owner_name orelse if (ctx.unit.kind == .module) ctx.unit.name else ctx.unit.owner_name;
     const owner_kind = bindingOwnerKind(ctx, decl_source);
     for (derived.bindings) |binding| {
+        if (binding.is_generic and binding.implementation_name != null) {
+            if (genericBindingAlreadyBound(ctx, derived, binding)) {
+                const source = binding.source;
+                ctx.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.duplicate_declaration.code,
+                    "is already present in the interface",
+                    source.text,
+                );
+                return error.DuplicateDeclaration;
+            }
+        }
         try bindings.append(.{
             .name = binding.name,
             .source = binding.source,
@@ -1358,4 +1371,50 @@ fn findBindCDeclarationSourceForName(ctx: *context.Context, name: []const u8) ?a
         }
     }
     return null;
+}
+
+fn genericBindingAlreadyBound(ctx: *context.Context, derived: ast.DerivedTypeDef, binding: ast.TypeBoundProcedureBinding) bool {
+    const interface_name = binding.interface_name orelse binding.name;
+    const is_operator_generic = std.ascii.startsWithIgnoreCase(interface_name, "operator(") or
+        std.ascii.startsWithIgnoreCase(interface_name, "assignment(");
+    if (!is_operator_generic) return false;
+    const implementation = resolvedGenericImplementation(derived, binding) orelse return false;
+    for (ctx.unit.decls) |decl| {
+        if (decl != .derived_type_def) continue;
+        const other = decl.derived_type_def;
+        for (other.bindings) |candidate| {
+            if (!candidate.is_generic) continue;
+            if (candidate.source.line >= binding.source.line) continue;
+            const candidate_interface = candidate.interface_name orelse candidate.name;
+            if (!operatorNamesSame(interface_name, candidate_interface)) continue;
+            const candidate_impl = resolvedGenericImplementation(other, candidate) orelse continue;
+            if (std.ascii.eqlIgnoreCase(implementation, candidate_impl)) return true;
+        }
+    }
+    return false;
+}
+
+fn resolvedGenericImplementation(derived: ast.DerivedTypeDef, binding: ast.TypeBoundProcedureBinding) ?[]const u8 {
+    const target_name = binding.implementation_name orelse return null;
+    for (derived.bindings) |candidate| {
+        if (candidate.is_generic) continue;
+        if (!std.ascii.eqlIgnoreCase(candidate.name, target_name)) continue;
+        return candidate.implementation_name orelse candidate.interface_name orelse candidate.name;
+    }
+    return target_name;
+}
+
+fn operatorNamesSame(a: []const u8, b: []const u8) bool {
+    if (std.ascii.eqlIgnoreCase(a, b)) return true;
+    return std.ascii.eqlIgnoreCase(canonicalOperatorSpelling(a), canonicalOperatorSpelling(b));
+}
+
+fn canonicalOperatorSpelling(name: []const u8) []const u8 {
+    if (std.ascii.eqlIgnoreCase(name, "operator(==)") or std.ascii.eqlIgnoreCase(name, "operator(.eq.)")) return "operator(==)";
+    if (std.ascii.eqlIgnoreCase(name, "operator(/=)") or std.ascii.eqlIgnoreCase(name, "operator(.ne.)")) return "operator(/=)";
+    if (std.ascii.eqlIgnoreCase(name, "operator(<)") or std.ascii.eqlIgnoreCase(name, "operator(.lt.)")) return "operator(<)";
+    if (std.ascii.eqlIgnoreCase(name, "operator(<=)") or std.ascii.eqlIgnoreCase(name, "operator(.le.)")) return "operator(<=)";
+    if (std.ascii.eqlIgnoreCase(name, "operator(>)") or std.ascii.eqlIgnoreCase(name, "operator(.gt.)")) return "operator(>)";
+    if (std.ascii.eqlIgnoreCase(name, "operator(>=)") or std.ascii.eqlIgnoreCase(name, "operator(.ge.)")) return "operator(>=)";
+    return name;
 }

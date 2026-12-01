@@ -63,6 +63,7 @@ pub fn validate(self: *context.Context, interface_block: ast.InterfaceBlock) ?an
         }
         if (!eligibleModuleProcedure(self, interface_name, procedure_name)) {
             helpers.setSourceDiagnostic(self, source, moduleProcedureDiagnostic(self, procedure_name));
+            if (self.invalid_generic_names) |names| names.put(interface_name, {}) catch {};
             return error.DuplicateDeclaration;
         }
         const sig = symbols_mod.lookupKnownProcedureSig(self, procedure_name) orelse continue;

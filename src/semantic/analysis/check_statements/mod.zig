@@ -51,6 +51,9 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
     switch (node) {
         .assignment => |assign| {
             if (self.unit.kind == .block_data) {
+                if (assign.target.* == .call_or_subscript) {
+                    return emitExprConstraint(self, assign.target, "STATEMENT FUNCTION statement is not allowed inside of BLOCK DATA");
+                }
                 return emitExprConstraint(self, assign.target, "Assignment statement is not allowed in BLOCK DATA; Unexpected assignment statement");
             }
             try do_iterators.rejectActiveControlDefinition(self, assign.target);
@@ -573,6 +576,9 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             }
         },
         .format => {
+            if (self.unit.kind == .block_data) {
+                return stmt_diagnostics.emitCurrentStmtConstraint(self, "FORMAT statement is not allowed inside of BLOCK DATA");
+            }
             if (self.current_stmt == null or self.current_stmt.?.label == null) {
                 return error.InvalidFormatStatement;
             }

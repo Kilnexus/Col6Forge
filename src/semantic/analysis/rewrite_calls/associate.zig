@@ -201,6 +201,7 @@ fn substituteStmtAliases(
                 changed = changed or result.changed;
             }
         },
+        .flush, .wait => {},
         .rewind => |*rewind| {
             const result = try substituteExprAliases(ctx, rewind.unit, aliases);
             rewind.unit = result.expr;

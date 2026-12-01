@@ -431,6 +431,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
         },
         .write => |write| {
             try expr_semantics.checkExpr(self, write.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            try validateIomsgControls(self, write.controls);
             try leaf_helpers.checkDataTransferUnit(self, write.unit);
             try leaf_helpers.checkFormatSpec(self, write.format);
             try checkFormatLabelReference(self, write.format);
@@ -464,6 +465,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
         },
         .read => |read| {
             try expr_semantics.checkExpr(self, read.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            try validateIomsgControls(self, read.controls);
             try leaf_helpers.checkDataTransferUnit(self, read.unit);
             try leaf_helpers.checkFormatSpec(self, read.format);
             try checkFormatLabelReference(self, read.format);
@@ -490,11 +492,31 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try leaf_helpers.checkDataTransferAsyncControls(self, read.controls);
             try leaf_helpers.checkNamedDefaultCharacterControls(self, read.controls, &.{ "BLANK", "DELIM", "PAD", "ROUND", "SIGN" });
         },
-        .rewind => |rewind| try expr_semantics.checkExpr(self, rewind.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible }),
-        .backspace => |backspace| try expr_semantics.checkExpr(self, backspace.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible }),
-        .endfile => |endfile| try expr_semantics.checkExpr(self, endfile.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible }),
+        .rewind => |rewind| {
+            try expr_semantics.checkExpr(self, rewind.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            if (rewind.iomsg) |iomsg_expr| try validateIomsgSpecifier(self, iomsg_expr);
+        },
+        .backspace => |backspace| {
+            try expr_semantics.checkExpr(self, backspace.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            if (backspace.iomsg) |iomsg_expr| try validateIomsgSpecifier(self, iomsg_expr);
+        },
+        .endfile => |endfile| {
+            try expr_semantics.checkExpr(self, endfile.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            if (endfile.iomsg) |iomsg_expr| try validateIomsgSpecifier(self, iomsg_expr);
+        },
+        .flush => |flush_stmt| {
+            try expr_semantics.checkExpr(self, flush_stmt.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            if (flush_stmt.iomsg) |iomsg_expr| try validateIomsgSpecifier(self, iomsg_expr);
+        },
+        .wait => |wait_stmt| {
+            if (wait_stmt.unit) |unit_expr| {
+                try expr_semantics.checkExpr(self, unit_expr, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            }
+            if (wait_stmt.iomsg) |iomsg_expr| try validateIomsgSpecifier(self, iomsg_expr);
+        },
         .open => |open_stmt| {
             try expr_semantics.checkExpr(self, open_stmt.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            try validateIomsgControls(self, open_stmt.controls);
             if (open_stmt.newunit) |newunit_expr| {
                 try expr_semantics.checkExpr(self, newunit_expr, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
                 try rejectProtectedOutputSpecifier(self, newunit_expr);
@@ -534,6 +556,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try leaf_helpers.checkInquireControls(self, inq.controls);
         },
         .close => |cls| {
+            try validateIomsgControls(self, cls.controls);
             for (cls.controls) |ctrl| {
                 try expr_semantics.checkExpr(self, ctrl.value, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
                 if (ctrl.name) |name| {
@@ -1406,5 +1429,26 @@ fn validateDataTransferPosControls(
     const unit_spec = resolve_expr.exprTypeSpec(self, unit_expr) catch return;
     if (unit_spec.lowered_kind == .character) {
         return stmt_diagnostics.emitCurrentStmtConstraint(self, "POS= specifier is incompatible with internal unit");
+    }
+}
+
+fn validateIomsgControls(self: *context.Context, controls: []const ast.ControlItem) CheckError!void {
+    for (controls) |ctrl| {
+        const name = ctrl.name orelse continue;
+        if (!std.ascii.eqlIgnoreCase(name, "IOMSG")) continue;
+        try validateIomsgSpecifier(self, ctrl.value);
+    }
+}
+
+fn validateIomsgSpecifier(self: *context.Context, expr: *ast.Expr) CheckError!void {
+    if (expr.* == .literal and expr.literal.kind == .string) {
+        return emitExprConstraint(self, expr, "Non-variable expression in IOMSG= specifier");
+    }
+    const spec = try resolve_expr.exprTypeSpec(self, expr);
+    if (spec.lowered_kind != .character) {
+        return emitExprConstraint(self, expr, "IOMSG= variable must be of type CHARACTER");
+    }
+    if (resolve_expr.exprRank(self, expr) != 0) {
+        return emitExprConstraint(self, expr, "IOMSG= variable must be scalar");
     }
 }

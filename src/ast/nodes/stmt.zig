@@ -32,6 +32,8 @@ pub const StmtNode = union(enum) {
     rewind: RewindStmt,
     backspace: BackspaceStmt,
     endfile: EndfileStmt,
+    flush: FlushStmt,
+    wait: WaitStmt,
     open: OpenStmt,
     inquire: InquireStmt,
     close: CloseStmt,
@@ -292,18 +294,35 @@ pub const RewindStmt = struct {
     unit: *Expr,
     err_label: ?[]const u8,
     iostat: ?*Expr,
+    iomsg: ?*Expr = null,
+};
+
+pub const FlushStmt = struct {
+    unit: *Expr,
+    err_label: ?[]const u8,
+    iostat: ?*Expr,
+    iomsg: ?*Expr = null,
+};
+
+pub const WaitStmt = struct {
+    unit: ?*Expr = null,
+    err_label: ?[]const u8 = null,
+    iostat: ?*Expr = null,
+    iomsg: ?*Expr = null,
 };
 
 pub const BackspaceStmt = struct {
     unit: *Expr,
     err_label: ?[]const u8,
     iostat: ?*Expr,
+    iomsg: ?*Expr = null,
 };
 
 pub const EndfileStmt = struct {
     unit: *Expr,
     err_label: ?[]const u8,
     iostat: ?*Expr,
+    iomsg: ?*Expr = null,
 };
 
 pub const DataInit = struct {

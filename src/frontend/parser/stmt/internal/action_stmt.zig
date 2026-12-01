@@ -242,6 +242,7 @@ pub fn parseActionStmtNode(
             }
         },
         'F' => {
+            if (lp.isKeywordSplit("FLUSH")) return try io.parseFlushStatement(arena, lp);
             if (mode == .top_level and lp.isKeywordSplit("FORMAT")) {
                 const items = try format.parseFormatItems(arena, line.text);
                 lp.index = lp.tokens.len;
@@ -289,6 +290,7 @@ pub fn parseActionStmtNode(
             }
         },
         'W' => {
+            if (lp.isKeywordSplit("WAIT")) return try io.parseWaitStatement(arena, lp);
             if (lp.isKeywordSplit("WRITE")) return try io.parseWriteStatement(arena, lp);
             if (lp.isKeywordSplit("WHERE")) return try callbacks.parseWhereAsIfSingleFn(arena, lp);
         },

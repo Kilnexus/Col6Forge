@@ -161,6 +161,7 @@ pub fn resolveStmtNode(self: *context.Context, node: ast.StmtNode) ResolveError!
                 try expressions.resolveExpr(self, ctrl.value);
             }
         },
+        .flush, .wait => {},
         .rewind => |rewind| {
             try expressions.resolveExpr(self, rewind.unit);
         },

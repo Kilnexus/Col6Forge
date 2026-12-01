@@ -813,6 +813,17 @@ pub fn parseProgramUnitBody(
             self.index += 1;
             continue;
         }
+        if (firstTokenEquals(stmt_lp, "BLOCK") and stmt_lp.tokens.len -| stmt_lp.index == 2 and secondTokenKind(stmt_lp) == .identifier) {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Unclassifiable statement at (1)",
+                line.text,
+            );
+            self.index += 1;
+            continue;
+        }
         if (mangledDerivedTypeHeader(stmt_lp)) {
             self.diag_bag.set(
                 line.span.start_line,
@@ -1203,4 +1214,10 @@ fn mangledDerivedTypeHeader(lp: LineParser) bool {
     const text = lp.tokenText(tok);
     if (text.len <= 4) return false;
     return std.ascii.startsWithIgnoreCase(text, "type");
+}
+
+fn secondTokenKind(lp: LineParser) ?lexer.TokenKind {
+    const next_index = lp.index + 1;
+    if (next_index >= lp.tokens.len) return null;
+    return lp.tokens[next_index].kind;
 }

@@ -1081,6 +1081,23 @@ pub fn resolvedDeclTypeSpec(
         .call_or_subscript => |call| {
             if (!symbols_mod.isIntrinsicName(call.name)) {
                 const current_source = self.current_decl_source orelse ast.DeclSource{};
+                if (findDerivedTypeDefSourceForName(self, call.name)) |def_source| {
+                    self.setDiagnostic(
+                        if (current_source.line == 0) 1 else current_source.line,
+                        if (current_source.column == 0) 1 else current_source.column,
+                        catalog.semantic.unexpected_type_decl.code,
+                        "empty type specification in kind selector",
+                        current_source.text,
+                    );
+                    self.setDiagnostic(
+                        if (def_source.line == 0) 1 else def_source.line,
+                        if (def_source.column == 0) 1 else def_source.column,
+                        catalog.semantic.unexpected_type_decl.code,
+                        "derived type does not have a component in the type specification",
+                        def_source.text,
+                    );
+                    return error.UnexpectedTypeDecl;
+                }
                 if (procedure_interfaces.findVisibleProcedureSource(self, call.name)) |proc_source| {
                     const related = [_]common_diag.DiagnosticSpan{
                         declaration_history.declSourceToSecondarySpan(proc_source, "visible procedure selected here"),
@@ -1403,4 +1420,14 @@ fn emitUndeclaredDummyImplicitTypeDiagnostics(self: *context.Context) void {
             source.text,
         );
     }
+}
+
+fn findDerivedTypeDefSourceForName(self: *context.Context, name: []const u8) ?ast.DeclSource {
+    for (self.unit.decls, 0..) |decl, idx| {
+        if (decl != .derived_type_def) continue;
+        if (!std.ascii.eqlIgnoreCase(decl.derived_type_def.name, name)) continue;
+        if (idx < self.unit.decl_sources.len) return self.unit.decl_sources[idx];
+        return ast.DeclSource{};
+    }
+    return null;
 }

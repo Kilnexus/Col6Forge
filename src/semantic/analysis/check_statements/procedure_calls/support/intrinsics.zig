@@ -97,6 +97,9 @@ pub fn checkIntrinsicCallConstraintsForExprArgs(
         try checkUnpackExprArgs(self, args);
         return;
     }
+    if (std.ascii.eqlIgnoreCase(name, "eoshift")) {
+        try checkEoshiftExprArgs(self, args);
+    }
     try checkMinMaxKeywordArgs(self, name, args);
     if (leaf_helpers.lookupIntrinsicArity(self, name) == null) return;
     try checkIntrinsicSpecialActualRestrictionsForExprArgs(self, name, args);
@@ -1154,4 +1157,31 @@ fn constructorElementCount(expr: *ast.Expr) ?usize {
         if (item.* == .implied_do) return null;
     }
     return expr.array_constructor.items.len;
+}
+
+fn checkEoshiftExprArgs(self: *context.Context, args: []*ast.Expr) CheckError!void {
+    if (args.len < 3) return;
+    const array_shape = static_shapes.staticShapeForExpr(self, args[0]) orelse return;
+    const array_spec = resolve_expr.exprTypeSpec(self, args[0]) catch return;
+    const boundary_rank = resolve_expr.exprRank(self, args[2]);
+    if (boundary_rank == 0) {
+        const boundary_spec = resolve_expr.exprTypeSpec(self, args[2]) catch return;
+        if (boundary_spec.lowered_kind != array_spec.lowered_kind or
+            (array_spec.lowered_kind == .character and boundary_spec.char_len != array_spec.char_len))
+        {
+            return emitIntrinsicArgDiagnostic(self, args[2], "BOUNDARY argument of EOSHIFT at (1) must be of the same type and kind as ARRAY");
+        }
+        return;
+    }
+    const boundary_shape = static_shapes.staticShapeForExpr(self, args[2]) orelse return;
+    if (array_shape.len == 0) return;
+    const expected = array_shape[0 .. array_shape.len - 1];
+    if (boundary_shape.len != expected.len) {
+        return emitIntrinsicArgDiagnostic(self, args[2], "BOUNDARY argument of EOSHIFT at (1) has invalid shape");
+    }
+    for (boundary_shape, expected) |actual, wanted| {
+        if (actual != wanted) {
+            return emitIntrinsicArgDiagnostic(self, args[2], "BOUNDARY argument of EOSHIFT at (1) has invalid shape");
+        }
+    }
 }

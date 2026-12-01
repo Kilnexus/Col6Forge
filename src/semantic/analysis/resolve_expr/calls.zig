@@ -5,6 +5,7 @@ const symbols = @import("../../symbol/mod.zig");
 const intrinsic_signature = @import("../../intrinsic_signature.zig");
 const context = @import("../context.zig");
 const decl_scan = @import("../decl_scan.zig");
+const spelling = @import("../spelling.zig");
 const actual_keywords = @import("../check_statements/actual_keywords.zig");
 const bound_helpers = @import("calls/bound_helpers.zig");
 const components = @import("calls/components.zig");
@@ -238,7 +239,11 @@ pub fn resolveCallOrSubscriptExpr(
                 return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.actual_argument_not_function.code, message);
             }
             if (sym.is_external and !sym.type_explicit and decl_scan.implicitNoneActive(self)) {
-                return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.unexpected_type_decl.code, "has no IMPLICIT type; the symbol has no type");
+                const message = if (spelling.suggestSymbol(self, call.name)) |suggestion|
+                    std.fmt.allocPrint(self.arena, "Symbol '{s}' at (1) has no IMPLICIT type; did you mean '{s}'?", .{ call.name, suggestion }) catch "has no IMPLICIT type; the symbol has no type"
+                else
+                    "has no IMPLICIT type; the symbol has no type";
+                return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.unexpected_type_decl.code, message);
             }
             kind = .call;
         } else if (self.unit.owner_name != null and sym.type_explicit and sym.kind == .variable and sym.dims.len == 0 and call.args.len == 0) {
@@ -405,7 +410,10 @@ pub fn resolveComponentExpr(
         return;
     }
     const binding = symbols_mod.lookupDerivedBinding(self, derived_name, comp.name) orelse {
-        const message = std.fmt.allocPrint(self.arena, "'{s}' is not a member of the '{s}' structure", .{ comp.name, derived_name }) catch "component or binding is not a member of the structure";
+        const message = if (spelling.suggestComponent(self, derived_name, comp.name)) |suggestion|
+            std.fmt.allocPrint(self.arena, "'{s}' is not a member of the '{s}' structure; did you mean '{s}'?", .{ comp.name, derived_name, suggestion }) catch "component or binding is not a member of the structure"
+        else
+            std.fmt.allocPrint(self.arena, "'{s}' is not a member of the '{s}' structure", .{ comp.name, derived_name }) catch "component or binding is not a member of the structure";
         return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_component_reference.code, message);
     };
     if (!symbols_mod.bindingAccessibleFromCurrentUnit(self, binding)) {

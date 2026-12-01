@@ -6,6 +6,7 @@ const context = @import("../context.zig");
 const resolve_const = @import("../resolve_const.zig");
 const resolve_expr = @import("../resolve_expr.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
+const spelling = @import("../spelling.zig");
 const literal_utils = @import("../../evaluator/literals.zig");
 const leaf_helpers = @import("leaf_helpers.zig");
 const procedure_interfaces = @import("procedure_interfaces.zig");
@@ -1283,7 +1284,10 @@ fn assignmentTargetHasNoImplicitType(self: *context.Context, target: *ast.Expr) 
         if (source.line == 0) 1 else source.line,
         if (source.column == 0) 1 else source.column,
         catalog.semantic.unexpected_type_decl.code,
-        std.fmt.allocPrint(self.arena, "Symbol '{s}' at (1) has no IMPLICIT type", .{target.identifier}) catch "has no IMPLICIT type",
+        (if (spelling.suggestSymbol(self, target.identifier)) |suggestion|
+            std.fmt.allocPrint(self.arena, "Symbol '{s}' at (1) has no IMPLICIT type; did you mean '{s}'?", .{ target.identifier, suggestion }) catch "has no IMPLICIT type"
+        else
+            std.fmt.allocPrint(self.arena, "Symbol '{s}' at (1) has no IMPLICIT type", .{target.identifier}) catch "has no IMPLICIT type"),
         source.text,
     );
     return true;

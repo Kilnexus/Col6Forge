@@ -414,6 +414,17 @@ pub fn applyProcedureDecl(self: *context.Context, decl: ast.ProcedureDecl) !void
     }
     var first_err: ?anyerror = null;
     for (decl.items) |item| {
+        if (decl.pointer and self.unit.kind == .function and self.unit.result_name == null and
+            std.ascii.eqlIgnoreCase(item.name, self.unit.name) and procedureInterfaceNamesIntrinsic(decl.interface))
+        {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Procedure pointer '{s}' is a function result without a RESULT clause",
+                .{item.name},
+            ) catch "Procedure pointer is a function result";
+            emitCurrentDeclDiagnostic(self, message);
+            return error.DuplicateDeclaration;
+        }
         if (common_entity_queries.currentUnitDeclaresCommonEntity(self.unit, item.name)) {
             const source = self.current_decl_source orelse ast.DeclSource{};
             self.setDiagnosticStructured(
@@ -1333,4 +1344,11 @@ fn characterKindSelectorValue(self: *context.Context, expr_maybe: ?*ast.Expr) ?i
 fn initializerIsNullIntrinsic(expr: *ast.Expr) bool {
     if (expr.* != .call_or_subscript) return false;
     return std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "null");
+}
+
+fn procedureInterfaceNamesIntrinsic(interface: ast.ProcedureInterface) bool {
+    return switch (interface) {
+        .name => |name| symbols_mod.isIntrinsicName(name),
+        else => false,
+    };
 }

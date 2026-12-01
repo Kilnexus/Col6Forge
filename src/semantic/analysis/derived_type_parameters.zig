@@ -39,6 +39,13 @@ pub fn validateDefinition(self: *context.Context, derived: ast.DerivedTypeDef) ?
     var first_error: ?anyerror = null;
     for (derived.components, 0..) |component, component_idx| {
         const source = componentSource(self, derived, component_idx);
+        if (component.kind_parameter or component.len_parameter) {
+            if (component.public or component.private) {
+                setSourceDiagnostic(self, source, "PUBLIC attribute on a type parameter is not allowed");
+                setSourceDiagnostic(self, source, "A type parameter must come before a PRIVATE statement");
+                if (first_error == null) first_error = error.DuplicateDeclaration;
+            }
+        }
         for (component.items) |item| {
             const header_count = parameterNameCount(derived.parameters, item.name);
             if (!component.kind_parameter and !component.len_parameter) {

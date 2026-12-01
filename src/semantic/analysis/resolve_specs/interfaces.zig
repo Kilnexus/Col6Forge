@@ -54,8 +54,32 @@ pub fn validateExplicitInterfaceBlock(self: *context.Context, interface_block: a
                 continue;
             }
         }
-        if (!imported_prelude_decl and self.unit.owner_name == null and self.unit.kind != .module and std.ascii.eqlIgnoreCase(proc_header.name, self.unit.name)) {
+        if (!imported_prelude_decl and self.unit.owner_name == null and self.unit.kind == .subroutine and std.ascii.eqlIgnoreCase(proc_header.name, self.unit.name)) {
             setEnclosingProcedureDiagnostic(self, proc_header.source);
+            if (first_error == null) first_error = error.DuplicateDeclaration;
+            continue;
+        }
+        if (!imported_prelude_decl and self.unit.kind == .function and
+            (std.ascii.eqlIgnoreCase(proc_header.name, self.unit.name) or
+                (self.unit.result_name != null and std.ascii.eqlIgnoreCase(proc_header.name, self.unit.result_name.?))))
+        {
+            if (!interfaceArgsMatchEnclosing(self, proc_header.args)) {
+                setEnclosingProcedureDiagnostic(self, proc_header.source);
+                if (first_error == null) first_error = error.DuplicateDeclaration;
+                continue;
+            }
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "RESULT attribute in '{s}' conflicts with an interface procedure of the same name",
+                .{proc_header.name},
+            ) catch "RESULT attribute conflicts with an interface procedure";
+            self.setDiagnostic(
+                if (proc_header.source.line == 0) 1 else proc_header.source.line,
+                if (proc_header.source.column == 0) 1 else proc_header.source.column,
+                catalog.semantic.duplicate_declaration.code,
+                message,
+                proc_header.source.text,
+            );
             if (first_error == null) first_error = error.DuplicateDeclaration;
             continue;
         }
@@ -94,7 +118,7 @@ pub fn validateExplicitInterfaceBlock(self: *context.Context, interface_block: a
                 continue;
             }
         }
-        if (!imported_prelude_decl and self.unit.kind != .module) {
+        if (!imported_prelude_decl and self.unit.kind != .module and !std.ascii.eqlIgnoreCase(proc_header.name, self.unit.name)) {
             if (!interfaceProcedureDeclaresCurrentDummy(self, proc_header.name)) {
                 if (validateKnownProcedureCompatibility(self, proc_header)) |err| {
                     if (!self.usesExplicitDiagnosticBag()) return err;
@@ -858,4 +882,12 @@ fn interfaceResultIsPointer(proc_header: ast.InterfaceProcedure) bool {
         }
     }
     return false;
+}
+
+fn interfaceArgsMatchEnclosing(self: *context.Context, args: []const []const u8) bool {
+    if (args.len != self.unit.args.len) return false;
+    for (args, self.unit.args) |left, right| {
+        if (!std.ascii.eqlIgnoreCase(left, right)) return false;
+    }
+    return true;
 }

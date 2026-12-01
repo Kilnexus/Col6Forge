@@ -920,3 +920,30 @@ fn findDisallowedInitializationIntrinsic(expr: *ast.Expr) ?[]const u8 {
         else => null,
     };
 }
+
+pub fn validateStructureConstructorComponentSpecs(self: *context.Context, item: ast.Declarator) !void {
+    const init = item.init orelse return;
+    if (init.* != .call_or_subscript) return;
+    const info = symbols_mod.lookupDerivedType(self, init.call_or_subscript.name) orelse return;
+    for (info.components) |component| {
+        for (component.dims) |dim| {
+            const bounds: []const ?*ast.Expr = switch (dim.*) {
+                .dim_range => |range| &.{ range.lower, range.upper, range.stride },
+                else => &.{dim},
+            };
+            for (bounds) |bound| {
+                const expr = bound orelse continue;
+                if (expr.* != .array_constructor) continue;
+                const source = self.sourceForExpr(init) orelse ast.SourceRef{};
+                self.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.invalid_argument_type.code,
+                    "Bad array spec of component in the structure constructor",
+                    source.text,
+                );
+                return error.ArgumentTypeMismatch;
+            }
+        }
+    }
+}

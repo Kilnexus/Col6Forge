@@ -433,6 +433,9 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try expr_semantics.checkExpr(self, write.unit, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             try validateIomsgControls(self, write.controls);
             try leaf_helpers.checkDataTransferUnit(self, write.unit);
+            if (write.unit.* == .literal and write.unit.literal.kind == .string) {
+                return emitExprConstraint(self, write.unit, "Invalid form of WRITE statement; the internal file unit must be a variable");
+            }
             try leaf_helpers.checkFormatSpec(self, write.format);
             try checkFormatLabelReference(self, write.format);
             if (write.rec) |rec| try expr_semantics.checkExpr(self, rec, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });

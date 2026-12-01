@@ -1067,7 +1067,7 @@ pub fn parseProgramUnitBody(
             eof_line.text,
         );
     }
-    if (!implicit_program_recovery and !saw_program_unit_end and !deferred_contains_section and self.lines.len != 0) {
+    if (!saw_program_unit_end and !deferred_contains_section and self.lines.len != 0) {
         const eof_line = self.lines[self.lines.len - 1];
         self.diag_bag.set(
             eof_line.span.start_line,

@@ -591,6 +591,17 @@ fn validateKnownProcedureCompatibility(self: *context.Context, proc_header: ast.
         );
         return error.InvalidArgumentCount;
     }
+    if (interfaceResultIsPointer(proc_header) != known_sig.is_pointer) {
+        setKnownProcedureCompatibilityDiagnostic(
+            self,
+            proc_header,
+            "POINTER attribute mismatch in function result",
+            "function result POINTER attribute conflicts here",
+            "the explicit INTERFACE body disagrees with the visibility of the known function result POINTER attribute",
+            "match the POINTER attribute of the function result between the INTERFACE body and the visible procedure",
+        );
+        return error.InvalidArgumentCount;
+    }
     if (expected_type.lowered_kind == .derived) {
         if (expected_type.derived_type_name != null and actual_type.derived_type_name != null and
             !std.ascii.eqlIgnoreCase(expected_type.derived_type_name.?, actual_type.derived_type_name.?))
@@ -832,6 +843,18 @@ fn hasDeferredShape(dims: []const *ast.Expr) bool {
                 if (range.assumed_shape and range.lower == null) return true;
             },
             else => {},
+        }
+    }
+    return false;
+}
+
+fn interfaceResultIsPointer(proc_header: ast.InterfaceProcedure) bool {
+    for (proc_header.decls) |decl| {
+        if (decl != .type_decl) continue;
+        if (!decl.type_decl.pointer) continue;
+        for (decl.type_decl.items) |item| {
+            if (std.ascii.eqlIgnoreCase(item.name, proc_header.name)) return true;
+            if (proc_header.result_name != null and std.ascii.eqlIgnoreCase(item.name, proc_header.result_name.?)) return true;
         }
     }
     return false;

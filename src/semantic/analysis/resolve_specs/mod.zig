@@ -45,6 +45,39 @@ const subNoOverflow = equivalence.subNoOverflow;
 pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
     switch (decl) {
         .implicit => |imp| {
+            if (decl_scan.currentImplicitNoneIsDuplicate(self)) {
+                const source = self.current_decl_source orelse ast.DeclSource{};
+                self.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.duplicate_declaration.code,
+                    "Duplicate IMPLICIT NONE statement",
+                    source.text,
+                );
+                return error.DuplicateDeclaration;
+            }
+            if (decl_scan.currentImplicitNoneTypeFollowsMapping(self)) {
+                const source = self.current_decl_source orelse ast.DeclSource{};
+                self.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.duplicate_declaration.code,
+                    "IMPLICIT NONE (type) statement at (1) following an IMPLICIT statement",
+                    source.text,
+                );
+                return error.DuplicateDeclaration;
+            }
+            if (decl_scan.currentImplicitMappingFollowsImplicitNoneType(self)) {
+                const source = self.current_decl_source orelse ast.DeclSource{};
+                self.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.duplicate_declaration.code,
+                    "IMPLICIT statement at (1) following an IMPLICIT NONE (type) statement",
+                    source.text,
+                );
+                return error.DuplicateDeclaration;
+            }
             if (decl_scan.currentImplicitNoneExternalIsDuplicate(self)) {
                 const source = self.current_decl_source orelse ast.DeclSource{};
                 self.setDiagnostic(

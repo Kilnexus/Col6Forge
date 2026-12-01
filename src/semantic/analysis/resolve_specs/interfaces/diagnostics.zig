@@ -59,7 +59,7 @@ pub fn setAmbiguousGenericSpecificDiagnostic(
         if (current_source.line == 0) 1 else current_source.line,
         if (current_source.column == 0) 1 else current_source.column,
         catalog.semantic.duplicate_declaration.code,
-        "Ambiguous interfaces",
+        "Ambiguous interfaces in generic interface at (1)",
         current_source.text,
         "ambiguous specific here",
         notes[0..],

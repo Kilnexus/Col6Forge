@@ -1,4 +1,4 @@
-error[CF3116]: Ambiguous interfaces
+error[CF3116]: Ambiguous interfaces in generic interface at (1)
   --> tests/diagnostic_golden_cc/semantic_ambiguous_interfaces_multi.f90:5:1
    = stage: semantic
    = help: see docs/errors.md#CF3116

@@ -254,6 +254,12 @@ fn exprIsBozLiteral(expr_node: *ast.Expr) bool {
 
 fn checkTransferExprArgs(self: *context.Context, args: []*ast.Expr) CheckError!void {
     if (args.len < 2) return;
+    if (exprNamesProcedure(self, args[0])) {
+        return emitIntrinsicArgDiagnostic(self, args[0], "'SOURCE' argument of 'TRANSFER' at (1) must be a variable");
+    }
+    if (exprNamesProcedure(self, args[1])) {
+        return emitIntrinsicArgDiagnostic(self, args[1], "'MOLD' argument of 'TRANSFER' at (1) must be a variable");
+    }
     if (resolve_expr.exprRank(self, args[1]) == 0) return;
     const mold_storage_bits = constants.exprMeasure(self, args[1], .storage_size_bits) orelse return;
     if (mold_storage_bits != 0) return;
@@ -1067,4 +1073,20 @@ fn checkCharacterFirstActual(self: *context.Context, name: []const u8, args: []*
         .{name},
     ) catch "argument of intrinsic at (1) must be CHARACTER";
     return emitIntrinsicArgDiagnostic(self, arg, message);
+}
+
+fn exprNamesProcedure(self: *context.Context, expr: *ast.Expr) bool {
+    if (expr.* != .identifier) return false;
+    const name = expr.identifier;
+    if (self.unit.kind == .function) {
+        if (std.ascii.eqlIgnoreCase(name, self.unit.name)) return false;
+        if (self.unit.result_name) |result_name| {
+            if (std.ascii.eqlIgnoreCase(name, result_name)) return false;
+        }
+    }
+    if (symbols_mod.findSymbolIndex(self, name)) |idx| {
+        const sym = self.symbols.items[idx];
+        return (sym.kind == .function or sym.kind == .subroutine) and !sym.is_pointer;
+    }
+    return symbols_mod.lookupKnownProcedureSig(self, name) != null;
 }

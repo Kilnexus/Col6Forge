@@ -17,6 +17,25 @@ pub fn checkTypedItems(
     comptime deps: anytype,
 ) CheckError!void {
     if (ctor.type_spec == null) return;
+    if (ctor.type_spec.?.kind_selector) |kind_expr| {
+        const evaluated = constants.evalConst(self, kind_expr) catch null;
+        if (evaluated) |const_value| {
+            if (const_value == .integer) {
+                const kind_value = const_value.integer;
+                if (kind_value <= 0 or kind_value > 16) {
+                    const source = self.sourceForExpr(ctor.items[0]) orelse self.sourceForExpr(expr_node) orelse ast.SourceRef{};
+                    self.setDiagnostic(
+                        if (source.line == 0) 1 else source.line,
+                        if (source.column == 0) 1 else source.column,
+                        catalog.semantic.invalid_char_len.code,
+                        "Invalid type-spec in array constructor: kind value is not supported",
+                        source.text,
+                    );
+                    return error.InvalidArgumentCount;
+                }
+            }
+        }
+    }
     const target_spec = try resolve_expr.exprTypeSpec(self, expr_node);
     for (ctor.items) |item| {
         const actual_spec = try resolve_expr.exprTypeSpec(self, item);

@@ -13,12 +13,14 @@ pub fn requireNamedConstant(self: *context.Context, selector: *ast.Expr) !void {
         .identifier => |name| name,
         else => return,
     };
+    var is_variable = false;
     if (symbols_mod.findSymbolIndex(self, name)) |idx| {
         const symbol = self.symbols.items[idx];
         // The constant value may not be evaluated yet when a derived type
         // component is registered; the declaration itself is enough to accept
         // the selector name.
         if (symbol.kind == .parameter) return;
+        if (symbol.type_explicit or symbol.storage == .dummy) is_variable = true;
     }
     if (symbols_mod.lookupHostAssociatedParameter(self, name)) |symbol| {
         if (symbol.kind == .parameter and symbol.const_value != null) return;
@@ -30,11 +32,18 @@ pub fn requireNamedConstant(self: *context.Context, selector: *ast.Expr) !void {
     if (decl_scan.priorParameterInitializer(self, name) != null) return;
     if (isTypeParameterName(self, name)) return;
     const source = self.current_decl_source orelse ast.DeclSource{};
-    const message = std.fmt.allocPrint(
-        self.arena,
-        "Parameter '{s}' at (1) has not been declared",
-        .{name},
-    ) catch "Parameter at (1) has not been declared";
+    const message = if (is_variable)
+        std.fmt.allocPrint(
+            self.arena,
+            "Symbol '{s}' at (1) has not been declared or is a variable, which does not reduce to a constant expression",
+            .{name},
+        ) catch "has not been declared or is a variable"
+    else
+        std.fmt.allocPrint(
+            self.arena,
+            "Parameter '{s}' at (1) has not been declared",
+            .{name},
+        ) catch "Parameter at (1) has not been declared";
     self.setDiagnostic(
         if (source.line == 0) 1 else source.line,
         if (source.column == 0) 1 else source.column,

@@ -42,6 +42,9 @@ pub fn validateExplicitInterfaceBlock(self: *context.Context, interface_block: a
     }
     var first_error: ?anyerror = null;
     for (interface_block.procedure_headers) |proc_header| {
+        if (validateHeaderTypeSpecs(self, proc_header)) |err| {
+            if (first_error == null) first_error = err;
+        }
         if (interfaceProcedureDeclaresCurrentDummy(self, proc_header.name)) {
             if (self.unit.elemental) {
                 setDummyProcedureDiagnostic(self, proc_header, "Dummy procedure '{s}' not allowed in elemental procedure", "Dummy procedure not allowed in elemental procedure");
@@ -890,4 +893,61 @@ fn interfaceArgsMatchEnclosing(self: *context.Context, args: []const []const u8)
         if (!std.ascii.eqlIgnoreCase(left, right)) return false;
     }
     return true;
+}
+
+fn validateHeaderTypeSpecs(self: *context.Context, proc_header: ast.InterfaceProcedure) ?anyerror {
+    for (proc_header.decls, 0..) |decl, idx| {
+        if (decl != .type_decl) continue;
+        const selector = decl.type_decl.kind_selector orelse continue;
+        if (selector.* != .identifier) continue;
+        if (symbols_mod.findSymbolIndex(self, selector.identifier)) |symbol_idx| {
+            const symbol = self.symbols.items[symbol_idx];
+            if (symbol.kind == .parameter) continue;
+            if (!symbol.type_explicit and symbol.storage != .dummy) continue;
+        } else if (headerDeclaresNamedConstant(proc_header, selector.identifier)) {
+            continue;
+        } else if (symbols_mod.findBuiltinConstant(self, selector.identifier) != null or
+            symbols_mod.lookupUseAssociatedBuiltinConstant(self, selector.identifier) != null or
+            symbols_mod.lookupHostAssociatedParameter(self, selector.identifier) != null or
+            symbols_mod.isIntrinsicName(selector.identifier))
+        {
+            continue;
+        } else if (self.unit.use_imports.len != 0) {
+            continue;
+        }
+        const source = if (idx < proc_header.decl_sources.len) proc_header.decl_sources[idx] else ast.DeclSource{};
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Symbol '{s}' at (1) has not been declared or is a variable, which does not reduce to a constant expression",
+            .{selector.identifier},
+        ) catch "has not been declared or is a variable";
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.unexpected_type_decl.code,
+            message,
+            source.text,
+        );
+        return error.UnexpectedTypeDecl;
+    }
+    return null;
+}
+fn headerDeclaresNamedConstant(proc_header: ast.InterfaceProcedure, name: []const u8) bool {
+    for (proc_header.decls) |decl| {
+        switch (decl) {
+            .parameter => |parameter| {
+                for (parameter.assigns) |assign| {
+                    if (std.ascii.eqlIgnoreCase(assign.name, name)) return true;
+                }
+            },
+            .type_decl => |type_decl| {
+                if (!type_decl.parameter) continue;
+                for (type_decl.items) |item| {
+                    if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+                }
+            },
+            else => {},
+        }
+    }
+    return false;
 }

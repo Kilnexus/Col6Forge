@@ -993,6 +993,17 @@ pub fn parseProgramUnitBody(
             self.index += 1;
             continue;
         }
+        if (root_diagnostics.isUnclassifiableDeclLine(line.text) and !decl.isDeclarationStart(stmt_lp)) {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Unclassifiable statement at (1)",
+                line.text,
+            );
+            self.index += 1;
+            continue;
+        }
         const stmt_start_index = self.index;
         var stmt_node = stmt.parseStatementWithDiagnostics(
             self.arena,
@@ -1031,6 +1042,14 @@ pub fn parseProgramUnitBody(
                         err_col,
                         catalog.parser.unexpected_eof.code,
                         expectedEndStatementMessage(self.arena, header.kind),
+                        err_line.text,
+                    );
+                } else if (err == error.UnexpectedToken and root_diagnostics.isUnclassifiableDeclLine(err_line.text)) {
+                    self.diag_bag.set(
+                        err_line.span.start_line,
+                        err_col,
+                        catalog.parser.unexpected_token.code,
+                        "Unclassifiable statement at (1)",
                         err_line.text,
                     );
                 } else {

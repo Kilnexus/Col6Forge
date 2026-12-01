@@ -240,5 +240,21 @@ pub fn isUnclassifiableDeclLine(text: []const u8) bool {
     if (trimmed.len == 0) return false;
     const first = trimmed[0];
     if (!std.ascii.isAlphabetic(first)) return false;
-    return std.mem.indexOfAny(u8, trimmed, "=(&") == null;
+    if (std.mem.indexOfAny(u8, trimmed, "=(&") != null) return false;
+    var word_end: usize = 0;
+    while (word_end < trimmed.len and (std.ascii.isAlphabetic(trimmed[word_end]) or trimmed[word_end] == '_')) : (word_end += 1) {}
+    const keywords = [_][]const u8{
+        "use",      "import",        "implicit",  "parameter", "data",      "common",      "equivalence",
+        "namelist", "external",      "intrinsic", "save",      "dimension", "allocatable", "pointer",
+        "target",   "optional",      "intent",    "public",    "private",   "procedure",   "generic",
+        "sequence", "bind",          "module",    "contains",  "end",       "if",          "do",
+        "while",    "select",        "case",      "where",     "forall",    "call",        "print",
+        "write",    "read",          "open",      "close",     "allocate",  "deallocate",  "return",
+        "stop",     "block",         "associate", "entry",     "interface", "subroutine",  "function",
+        "program",  "implicit_none",
+    };
+    for (keywords) |keyword| {
+        if (std.ascii.eqlIgnoreCase(trimmed[0..word_end], keyword)) return false;
+    }
+    return true;
 }

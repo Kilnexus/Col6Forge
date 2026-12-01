@@ -271,6 +271,12 @@ pub fn parseStatementWithDiagnostics(
         index.* += 1;
         return stmt;
     }
+    if (lp.isKeywordSplit("TYPEIS")) {
+        const tok = lp.peek() orelse tokens[tokens.len - 1];
+        diag_bag.set(tok.line, tok.column, catalog.parser.unexpected_token.code, "Mangled derived type definition; TYPE IS requires a separating blank", line.text);
+        index.* += 1;
+        return error.UnexpectedToken;
+    }
     const action_node = action_stmt.parseActionStmtNode(arena, line, &lp, do_ctx, .top_level, actionCallbacks()) catch |err| {
         if (control_flow.doConcurrentParseErrorMessage(err) != null) {
             setParseDiagnosticFromStream(diag_bag, line, lp, err);

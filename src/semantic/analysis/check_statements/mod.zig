@@ -993,6 +993,17 @@ fn rejectInvalidPolymorphicIntrinsicAssignment(
     if (defined_assignment_compatible) return;
     if (target_spec.lowered_kind != .derived or !target_spec.polymorphic) return;
     if (assignmentTargetAllowsPolymorphicIntrinsicAssignment(self, target)) return;
+    if (self.current_stmt) |stmt| {
+        if (stmt.source_line != 0) {
+            self.setDiagnostic(
+                stmt.source_line,
+                if (stmt.source_column == 0) 1 else stmt.source_column,
+                catalog.semantic.invalid_arithmetic_operands.code,
+                "Nonallocatable variable must not be polymorphic in intrinsic assignment; check that there is a matching specific subroutine for this type bound generic call",
+                stmt.source_text,
+            );
+        }
+    }
     return emitExprConstraint(self, target, "Nonallocatable variable must not be polymorphic in intrinsic assignment");
 }
 

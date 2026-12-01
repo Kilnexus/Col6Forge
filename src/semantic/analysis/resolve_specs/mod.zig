@@ -1088,6 +1088,21 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
         sym.kind = .parameter;
         sym.storage = .local;
         try initializer_array_limits.validate(self, item.name, init_expr);
+        if (sym.dims.len != 0 and dimsAreImpliedShape(sym.dims) and !initializerShapeIsKnown(self, init_expr)) {
+            const source = self.current_decl_source orelse ast.DeclSource{};
+            const message = if (init_expr.* == .array_constructor)
+                "Cannot determine shape of array constructor initializer"
+            else
+                "Bad shape of initializer for implied-shape parameter array";
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.parameter_not_constant.code,
+                message,
+                source.text,
+            );
+            return error.ParameterNotConstant;
+        }
         if (sym.dims.len != 0 and dimsAreImpliedShape(sym.dims) and exprMentionsAssumedSizeSymbol(self, init_expr)) {
             const source = self.current_decl_source orelse ast.DeclSource{};
             const message = std.fmt.allocPrint(
@@ -1391,4 +1406,43 @@ fn commonItemDeclarationSource(self: *context.Context, name: []const u8) ?ast.De
         }
     }
     return null;
+}
+
+fn initializerShapeIsKnown(self: *context.Context, init_expr: *ast.Expr) bool {
+    return switch (init_expr.*) {
+        .array_constructor => |constructor| blk: {
+            for (constructor.items) |item| {
+                if (item.* == .identifier) {
+                    const idx = symbols_mod.findSymbolIndex(self, item.identifier) orelse continue;
+                    if (!symbolDimsAreConstant(self, self.symbols.items[idx].dims)) break :blk false;
+                }
+            }
+            break :blk true;
+        },
+        .identifier => |name| blk: {
+            const idx = symbols_mod.findSymbolIndex(self, name) orelse break :blk true;
+            break :blk symbolDimsAreConstant(self, self.symbols.items[idx].dims);
+        },
+        else => true,
+    };
+}
+
+fn symbolDimsAreConstant(self: *context.Context, dims: []*ast.Expr) bool {
+    for (dims) |dim| {
+        switch (dim.*) {
+            .dim_range => |range| {
+                if (range.assumed_shape or range.from_dotdot) return false;
+                if (range.lower) |lower| {
+                    if ((constants.evalConst(self, lower) catch null) == null) return false;
+                }
+                if (range.upper.* == .literal and range.upper.literal.kind == .assumed_size) return false;
+                if ((constants.evalConst(self, range.upper) catch null) == null) return false;
+            },
+            .literal => |lit| {
+                if (lit.kind == .assumed_size) return false;
+            },
+            else => {},
+        }
+    }
+    return true;
 }

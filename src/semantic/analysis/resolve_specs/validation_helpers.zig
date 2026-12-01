@@ -42,6 +42,7 @@ pub fn validateDerivedTypeDef(self: *context.Context, derived: ast.DerivedTypeDe
 
     if (finalizers.validate(self, derived)) |err| first_error = err;
     if (component_character_lengths.validate(self, derived)) |err| first_error = err;
+    if (validateComponentCharacterLengthConstness(self, derived)) |err| first_error = err;
 
     if (derived_type_parameters.validateDefinition(self, derived)) |err| {
         if (!self.usesExplicitDiagnosticBag()) return err;
@@ -874,4 +875,28 @@ fn emitDerivedTypeEndRecovery(self: *context.Context, end_source: ast.DeclSource
         "Expecting END PROGRAM statement",
         end_source.text,
     );
+}
+
+fn validateComponentCharacterLengthConstness(self: *context.Context, derived: ast.DerivedTypeDef) ?anyerror {
+    if (derived.parameters.len != 0) return null;
+    for (derived.components, 0..) |component, idx| {
+        if (component.type_kind != .character) continue;
+        if (component.allocatable or component.pointer) continue;
+        const source = if (idx < derived.component_sources.len) derived.component_sources[idx] else ast.DeclSource{};
+        for (component.items) |item| {
+            if (item.char_len_deferred) continue;
+            const len_expr = item.char_len orelse continue;
+            if (len_expr.* == .literal) continue;
+            if ((constants.evalConst(self, len_expr) catch null) != null) continue;
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.duplicate_declaration.code,
+                "Invalid character length in the expression; a specification expression is required",
+                source.text,
+            );
+            return error.DuplicateDeclaration;
+        }
+    }
+    return null;
 }

@@ -43,6 +43,11 @@ Each diagnostic is identified by a stable `CFxxxx` code:
 - Stage: pipeline
 - Default message: INCLUDE file not found
 
+## CF0007
+
+- Stage: pipeline
+- Default message: is not a regular file
+
 ## CF1001
 
 - Stage: lexer

@@ -802,6 +802,17 @@ pub fn parseProgramUnitBody(
             self.index += 1;
             continue;
         }
+        if (misplacedUnitKeywordMessage(stmt_lp)) |misplaced_message| {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                misplaced_message,
+                line.text,
+            );
+            self.index += 1;
+            continue;
+        }
         if (spec_part_open and root_predicates.isDerivedTypeStartTokens(line, tokens)) {
             implicit_part_closed = true;
             const decl_node = self.parseDerivedTypeDef() catch |err| {
@@ -1127,4 +1138,28 @@ fn moduleSpecPartExecutableMessage(lp: LineParser) ?[]const u8 {
         }
     }
     return null;
+}
+
+fn misplacedUnitKeywordMessage(lp: LineParser) ?[]const u8 {
+    if (firstTokenEquals(lp, "SEQUENCE")) return "Unexpected SEQUENCE statement";
+    if (firstTokenEquals(lp, "ELSE") or firstTokenEquals(lp, "ELSEIF")) return "Unexpected ELSE statement";
+    if (firstTokenEquals(lp, "BLOCKDATA")) return "Unexpected BLOCK DATA statement";
+    if (firstTokenEquals(lp, "BLOCK") and secondTokenEquals(lp, "DATA")) return "Unexpected BLOCK DATA statement";
+    if (firstTokenEquals(lp, "PROGRAM")) return "Unexpected PROGRAM statement";
+    return null;
+}
+
+fn firstTokenEquals(lp: LineParser, keyword: []const u8) bool {
+    if (lp.index >= lp.tokens.len) return false;
+    const tok = lp.tokens[lp.index];
+    if (tok.kind != .identifier) return false;
+    return std.ascii.eqlIgnoreCase(lp.tokenText(tok), keyword);
+}
+
+fn secondTokenEquals(lp: LineParser, keyword: []const u8) bool {
+    const next_index = lp.index + 1;
+    if (next_index >= lp.tokens.len) return false;
+    const tok = lp.tokens[next_index];
+    if (tok.kind != .identifier) return false;
+    return std.ascii.eqlIgnoreCase(lp.tokenText(tok), keyword);
 }

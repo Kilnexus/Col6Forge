@@ -467,6 +467,31 @@ fn installUseImports(self: *context.Context, use_stmt: ast.UseStmt) ResolveError
 
     if (use_stmt.has_only and use_stmt.only_items.len == 0) return;
 
+    if (!use_stmt.has_only and (symbols_mod.findBuiltinModuleConstant(self, use_stmt.module_name, self.unit.name) != null or
+        isIsoEnvironmentKindArrayName(use_stmt.module_name, self.unit.name)))
+    {
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Symbol '{s}' at (1) is already declared at (2)",
+            .{self.unit.name},
+        ) catch "already declared at";
+        self.setDiagnostic(
+            if (use_stmt.source.line == 0) 1 else use_stmt.source.line,
+            if (use_stmt.source.column == 0) 1 else use_stmt.source.column,
+            catalog.semantic.duplicate_declaration.code,
+            message,
+            use_stmt.source.text,
+        );
+        self.setDiagnostic(
+            if (self.unit.source.line == 0) 1 else self.unit.source.line,
+            if (self.unit.source.column == 0) 1 else self.unit.source.column,
+            catalog.semantic.duplicate_declaration.code,
+            message,
+            self.unit.source.text,
+        );
+        return error.DuplicateDeclaration;
+    }
+
     if (!use_stmt.has_only and use_stmt.only_items.len == 0) {
         try bindKnownModuleUseImports(self, use_stmt.module_name);
         return;
@@ -477,6 +502,30 @@ fn installUseImports(self: *context.Context, use_stmt: ast.UseStmt) ResolveError
     const may_have_builtin_consts = isIsoFortranEnvModule(use_stmt.module_name);
     for (use_stmt.only_items) |item| {
         if (item.generic_spec) continue;
+        if (std.ascii.eqlIgnoreCase(item.local_name, self.unit.name) and
+            std.ascii.eqlIgnoreCase(item.remote_name, self.unit.name))
+        {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Symbol '{s}' at (1) conflicts with the program unit name declared at (2)",
+                .{item.local_name},
+            ) catch "conflicts with the program unit name";
+            self.setDiagnostic(
+                if (use_stmt.source.line == 0) 1 else use_stmt.source.line,
+                if (use_stmt.source.column == 0) 1 else use_stmt.source.column,
+                catalog.semantic.duplicate_declaration.code,
+                message,
+                use_stmt.source.text,
+            );
+            self.setDiagnostic(
+                if (self.unit.source.line == 0) 1 else self.unit.source.line,
+                if (self.unit.source.column == 0) 1 else self.unit.source.column,
+                catalog.semantic.duplicate_declaration.code,
+                message,
+                self.unit.source.text,
+            );
+            continue;
+        }
         if (useImportConflictsWithCurrentUnit(self, item.local_name)) {
             emitUseImportConflictDiagnostic(self, use_stmt, item);
             return error.DuplicateDeclaration;
@@ -943,6 +992,16 @@ fn isUnsignedEnvKindName(name: []const u8) bool {
     const names = [_][]const u8{ "uint8", "uint16", "uint32", "uint64" };
     for (names) |candidate| {
         if (std.ascii.eqlIgnoreCase(candidate, name)) return true;
+    }
+    return false;
+}
+
+fn isIsoEnvironmentKindArrayName(module_name: []const u8, name: []const u8) bool {
+    if (!std.ascii.eqlIgnoreCase(module_name, "iso_fortran_env") and
+        !std.ascii.eqlIgnoreCase(module_name, "iso_fortran_env")) return false;
+    const names = [_][]const u8{ "integer_kinds", "real_kinds", "character_kinds", "logical_kinds" };
+    for (names) |candidate| {
+        if (std.ascii.eqlIgnoreCase(name, candidate)) return true;
     }
     return false;
 }

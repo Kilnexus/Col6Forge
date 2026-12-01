@@ -899,10 +899,20 @@ pub fn parseProgramUnitBody(
             try decl_sources.append(root_diagnostics.sourceFromLine(line));
             continue;
         }
-        if ((spec_part_open or do_ctx.isInsideBlock()) and
+        if ((spec_part_open or do_ctx.isInsideBlock() or
+            (header.kind == .program and spec_part_open == false and looksLikeTypeDeclaration(stmt_lp))) and
             (decl.isDeclarationStart(stmt_lp) or stmt_lp.isKeywordSplit("GENERIC")) and
             !lineLooksLikeStatementFunction(stmt_lp))
         {
+            if (!spec_part_open and header.kind == .program and looksLikeObsolescentStarLengthDeclaration(stmt_lp)) {
+                self.diag_bag.set(
+                    line.span.start_line,
+                    if (line.segments.len > 0) line.segments[0].column else 1,
+                    catalog.parser.unexpected_token.code,
+                    "data declaration statement at (1) cannot appear after executable statements",
+                    line.text,
+                );
+            }
             var decl_node = decl.parseDecl(&stmt_lp, self.arena) catch |err| {
                 root_diagnostics.setParseDiagnosticFromStream(self.diag_bag, line, stmt_lp, err);
                 if (err == error.MissingName and std.mem.indexOfScalar(u8, line.text, '%') != null) {
@@ -1239,4 +1249,38 @@ fn containsUnclosedTypeSpec(text: []const u8) bool {
     if (!std.ascii.startsWithIgnoreCase(trimmed, "type") and !std.ascii.startsWithIgnoreCase(trimmed, "class")) return false;
     const open = std.mem.indexOfScalar(u8, trimmed, '(') orelse return false;
     return std.mem.indexOfScalar(u8, trimmed[open..], ')') == null;
+}
+
+fn looksLikeTypeDeclaration(lp: anytype) bool {
+    var probe = lp;
+    const tok = probe.peek() orelse return false;
+    if (tok.kind != .identifier) return false;
+    const text = probe.tokenText(tok);
+    const names = [_][]const u8{ "integer", "real", "character", "logical", "complex", "double", "type", "class", "byte" };
+    for (names) |name| {
+        if (std.ascii.eqlIgnoreCase(text, name)) return true;
+    }
+    return false;
+}
+fn looksLikeObsolescentStarLengthDeclaration(lp: anytype) bool {
+    var probe = lp;
+    const first = probe.peek() orelse return false;
+    if (first.kind != .identifier) return false;
+    const text = probe.tokenText(first);
+    const names = [_][]const u8{ "integer", "real", "character", "logical", "complex", "double" };
+    var known = false;
+    for (names) |name| {
+        if (std.ascii.eqlIgnoreCase(text, name)) {
+            known = true;
+            break;
+        }
+    }
+    if (!known) return false;
+    _ = probe.next();
+    if (std.ascii.eqlIgnoreCase(text, "double")) {
+        const second = probe.peek() orelse return false;
+        if (second.kind == .identifier and std.ascii.eqlIgnoreCase(probe.tokenText(second), "precision")) _ = probe.next();
+    }
+    const next = probe.peek() orelse return false;
+    return next.kind == .star;
 }

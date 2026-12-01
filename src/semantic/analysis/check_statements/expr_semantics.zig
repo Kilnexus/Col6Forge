@@ -5,6 +5,7 @@ const symbols = @import("../../symbol/mod.zig");
 const context = @import("../context.zig");
 const constants = @import("../resolve_const.zig");
 const resolve_expr = @import("../resolve_expr.zig");
+const spelling = @import("../spelling.zig");
 const operators = @import("../resolve_expr/operators.zig");
 const type_helpers = @import("../resolve_expr/type_helpers.zig");
 const resolve_calls = @import("../resolve_expr/calls.zig");
@@ -747,11 +748,10 @@ fn rejectNoImplicitType(
     if (sym.type_explicit or sym.is_host_associated or sym.is_intrinsic) return;
 
     const source = self.sourceForExpr(expr) orelse ast.SourceRef{};
-    const message = std.fmt.allocPrint(
-        self.arena,
-        "Symbol '{s}' at (1) has no IMPLICIT type",
-        .{name},
-    ) catch "has no IMPLICIT type";
+    const message = if (spelling.suggestSymbol(self, name)) |suggestion|
+        std.fmt.allocPrint(self.arena, "Symbol '{s}' at (1) has no IMPLICIT type; did you mean '{s}'?", .{ name, suggestion }) catch "has no IMPLICIT type"
+    else
+        std.fmt.allocPrint(self.arena, "Symbol '{s}' at (1) has no IMPLICIT type", .{name}) catch "has no IMPLICIT type";
     self.setDiagnostic(
         if (source.line == 0) 1 else source.line,
         if (source.column == 0) 1 else source.column,

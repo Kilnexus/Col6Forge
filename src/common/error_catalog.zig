@@ -18,6 +18,7 @@ pub const pipeline = struct {
     pub const include_depth_exceeded = ErrorInfo{ .code = "CF0004", .message = "INCLUDE nesting exceeds pipeline limit" };
     pub const include_expansion_too_large = ErrorInfo{ .code = "CF0005", .message = "expanded INCLUDE content exceeds pipeline limit" };
     pub const include_not_found = ErrorInfo{ .code = "CF0006", .message = "INCLUDE file not found" };
+    pub const include_not_regular_file = ErrorInfo{ .code = "CF0007", .message = "is not a regular file" };
 };
 
 pub const lexer = struct {
@@ -356,6 +357,7 @@ pub const doc_entries = [_]DocEntry{
     doc(pipeline.include_depth_exceeded, "pipeline"),
     doc(pipeline.include_expansion_too_large, "pipeline"),
     doc(pipeline.include_not_found, "pipeline"),
+    doc(pipeline.include_not_regular_file, "pipeline"),
     doc(lexer.unexpected_character, "lexer"),
     doc(lexer.invalid_hollerith, "lexer"),
     doc(lexer.hollerith_length_overflow, "lexer"),

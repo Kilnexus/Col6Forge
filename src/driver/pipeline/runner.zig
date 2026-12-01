@@ -242,6 +242,12 @@ fn appendIncludeStatements(
                     ctx.fail(input_path, line_no, line, catalog.pipeline.include_expansion_too_large, catalog.pipeline.include_expansion_too_large.message);
                     return error.IncludeExpansionTooLarge;
                 },
+                error.IsDir => {
+                    const message = try std.fmt.allocPrint(allocator, "'{s}' {s}", .{ include_name, catalog.pipeline.include_not_regular_file.message });
+                    defer allocator.free(message);
+                    ctx.fail(input_path, line_no, line, catalog.pipeline.include_not_regular_file, message);
+                    return error.IncludeFileNotFound;
+                },
                 else => return err,
             } orelse {
                 const message = try std.fmt.allocPrint(allocator, "{s}: {s}", .{ catalog.pipeline.include_not_found.message, include_name });

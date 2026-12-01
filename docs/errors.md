@@ -333,6 +333,11 @@ Each diagnostic is identified by a stable `CFxxxx` code:
 - Stage: parser
 - Default message: parser failed to understand source
 
+## CF2100
+
+- Stage: parser
+- Default message: Syntax error in END BLOCK statement
+
 ## CF3101
 
 - Stage: semantic

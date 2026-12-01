@@ -169,14 +169,26 @@ pub fn parseStatementWithDiagnostics(
     if (control_flow_bridge.isEndBlockLine(lp)) {
         const end_block_name = try control_flow_bridge.parseEndBlockName(&lp, arena);
         const frame = do_ctx.popBlock() orelse return error.UnexpectedToken;
+        const end_label: ?[]const u8 = frame.end_label;
+        var name_conflict = false;
         if (end_block_name) |name| {
-            if (frame.name == null or !context.eqNoCase(name, frame.name.?)) return error.UnexpectedToken;
+            if (frame.name == null or !context.eqNoCase(name, frame.name.?)) name_conflict = true;
+        }
+        if (name_conflict) {
+            diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.invalid_end_block_name.code,
+                "Syntax error in END BLOCK statement",
+                line.text,
+            );
+            try do_ctx.pushBlock(frame.name, frame.end_label);
         }
         if (label) |line_label| {
             try do_ctx.pushPending(.{ .label = line_label, .node = .{ .cont = {} } });
         }
         index.* += 1;
-        return makeStmtWithSource(line, frame.end_label, .{ .cont = {} });
+        return makeStmtWithSource(line, end_label, .{ .cont = {} });
     }
     if (control_flow_bridge.isBlockStartLine(lp)) {
         const block_name = try control_flow_bridge.parseBlockStartName(&lp, arena);

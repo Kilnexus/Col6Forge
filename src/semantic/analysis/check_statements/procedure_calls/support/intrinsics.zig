@@ -1100,6 +1100,13 @@ fn exprNamesProcedure(self: *context.Context, expr: *ast.Expr) bool {
 
 fn checkUnpackExprArgs(self: *context.Context, args: []*ast.Expr) CheckError!void {
     if (args.len < 3) return;
+    if (static_shapes.staticElementCountForExpr(self, args[1])) |mask_elements| {
+        if (static_shapes.staticElementCountForExpr(self, args[2])) |field_elements| {
+            if (mask_elements != field_elements) {
+                return emitIntrinsicArgDiagnostic(self, args[2], "MASK and FIELD arguments of UNPACK at (1) must have identical shape");
+            }
+        }
+    }
     const mask_count = parameterLogicalTrueCount(self, args[1]) orelse return;
     const vector_size = constructorElementCount(args[0]) orelse return;
     if (vector_size >= mask_count) return;

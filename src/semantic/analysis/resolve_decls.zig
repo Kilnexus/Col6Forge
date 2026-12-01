@@ -33,6 +33,19 @@ pub const DeclarationAspect = declaration_history.DeclarationAspect;
 pub const findPriorDeclaratorSource = declaration_history.findPriorDeclaratorSource;
 pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
     try attribute_constraints.validateTypeDecl(self, decl);
+    if (self.unit.kind == .function and self.unit.elemental and (decl.allocatable or decl.pointer)) {
+        const result_name = self.unit.result_name orelse self.unit.name;
+        for (decl.items) |item| {
+            if (!std.ascii.eqlIgnoreCase(item.name, result_name)) continue;
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Elemental function result '{s}' at (1) shall not have an ALLOCATABLE or POINTER attribute",
+                .{item.name},
+            ) catch "shall not have an ALLOCATABLE or POINTER attribute";
+            emitSourceDiagnostic(self, self.unit.source, message);
+            return error.DuplicateDeclaration;
+        }
+    }
     if (decl.cray_pointee_names.len != 0) {
         try validateCrayPointerPointeeConflicts(self, decl);
     }

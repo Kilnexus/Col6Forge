@@ -905,6 +905,10 @@ pub fn parseProgramUnitBody(
         {
             var decl_node = decl.parseDecl(&stmt_lp, self.arena) catch |err| {
                 root_diagnostics.setParseDiagnosticFromStream(self.diag_bag, line, stmt_lp, err);
+                if (err == error.MissingName and std.mem.indexOfScalar(u8, line.text, '%') != null) {
+                    self.index += 1;
+                    continue;
+                }
                 return err;
             };
             if (decl_node == .implicit and implicit_part_closed) {

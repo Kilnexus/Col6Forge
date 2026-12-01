@@ -113,6 +113,16 @@ pub fn setParseDiagnosticForLine(
         );
         return;
     }
+    if (err == error.UnexpectedToken and isMalformedTypeSpecLine(line.text)) {
+        diag_bag.set(
+            line_no,
+            column,
+            catalog.parser.invalid_derived_type_decl_syntax.code,
+            "Malformed type-spec",
+            line.text,
+        );
+        return;
+    }
     if (err == error.MissingArgumentList) {
         diag_bag.set(
             line_no,
@@ -199,4 +209,17 @@ pub fn lineAtIndexOrLast(
     if (lines.len == 0) return fallback;
     if (idx < lines.len) return lines[idx];
     return lines[lines.len - 1];
+}
+
+fn isMalformedTypeSpecLine(text: []const u8) bool {
+    const trimmed = std.mem.trim(u8, text, " \t");
+    if (!startsWithSpecWord(trimmed, "type") and !startsWithSpecWord(trimmed, "class")) return false;
+    const open = std.mem.indexOfScalar(u8, trimmed, '(') orelse return false;
+    return std.mem.indexOfScalar(u8, trimmed[open..], ')') == null;
+}
+fn startsWithSpecWord(text: []const u8, word: []const u8) bool {
+    if (!std.ascii.startsWithIgnoreCase(text, word)) return false;
+    if (text.len == word.len) return true;
+    const next = text[word.len];
+    return !(std.ascii.isAlphanumeric(next) or next == '_');
 }

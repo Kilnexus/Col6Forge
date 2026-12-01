@@ -47,7 +47,7 @@ pub fn validateDeclaratorDims(
     }
 
     if (assumed_idx == null) return;
-    if (storage != .dummy) {
+    if (storage != .dummy and !unitDeclaresCrayPointeeName(self, item.name)) {
         return emitCurrentDeclDiagnostic(self, "Assumed size array at (1) must be a dummy argument");
     }
 }
@@ -209,6 +209,16 @@ pub fn derivedTypeHasDefaultInitializer(self: *context.Context, derived_name: []
             }
         }
         return false;
+    }
+    return false;
+}
+
+fn unitDeclaresCrayPointeeName(self: *context.Context, name: []const u8) bool {
+    for (self.unit.decls) |decl| {
+        if (decl != .type_decl) continue;
+        for (decl.type_decl.cray_pointee_names) |pointee| {
+            if (std.ascii.eqlIgnoreCase(pointee, name)) return true;
+        }
     }
     return false;
 }

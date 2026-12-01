@@ -265,6 +265,9 @@ fn emitReadFormatWidthDiagnostic(self: *context.Context) CheckError!void {
 pub fn checkDataTransferUnit(self: *context.Context, expr_node: *ast.Expr) CheckError!void {
     const spec = try resolve_expr.exprTypeSpec(self, expr_node);
     if (spec.lowered_kind == .integer) return;
+    if (spec.lowered_kind == .character and internalUnitHasVectorSubscript(self, expr_node)) {
+        return emitVectorSubscriptUnitDiagnostic(self, expr_node);
+    }
     if (spec.lowered_kind == .character and !exprReferencesParameter(self, expr_node)) return;
     const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
     const message = if (spec.lowered_kind == .character)
@@ -444,4 +447,25 @@ pub fn textInSet(text: []const u8, allowed: []const []const u8) bool {
         if (std.ascii.eqlIgnoreCase(text, candidate)) return true;
     }
     return false;
+}
+
+fn internalUnitHasVectorSubscript(self: *context.Context, expr_node: *ast.Expr) bool {
+    if (expr_node.* != .call_or_subscript) return false;
+    for (expr_node.call_or_subscript.args) |arg| {
+        if (arg.* == .dim_range) continue;
+        if (resolve_expr.exprRank(self, arg) != 0) return true;
+    }
+    return false;
+}
+
+fn emitVectorSubscriptUnitDiagnostic(self: *context.Context, expr_node: *ast.Expr) CheckError {
+    const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
+    self.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.invalid_io_control_type.code,
+        "Internal unit at (1) with vector subscript is not allowed",
+        source.text,
+    );
+    return error.InvalidIoControlType;
 }

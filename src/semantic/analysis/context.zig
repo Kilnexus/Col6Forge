@@ -49,6 +49,7 @@ pub const Context = struct {
 
         name: []const u8,
         source: ast.DeclSource = .{},
+        end_source: ast.DeclSource = .{},
         parent_name: ?[]const u8 = null,
         private: bool = false,
         abstract: bool = false,

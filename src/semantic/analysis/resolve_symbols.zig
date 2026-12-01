@@ -80,6 +80,7 @@ fn emitDuplicateDerivedTypeDiagnostic(
         std.fmt.allocPrint(self.arena, "Type name '{s}' at .1. is ambiguous", .{incoming.name}) catch "Type name is ambiguous"
     else
         std.fmt.allocPrint(self.arena, "Derived type definition of '{s}' at .1. has already been defined", .{incoming.name}) catch "Derived type definition has already been defined";
+    emitDerivedTypeRecoveryDiagnostic(self, incoming);
     self.setDiagnosticStructured(
         line,
         column,
@@ -962,4 +963,17 @@ fn getLowercaseMapValue(
         if (std.ascii.eqlIgnoreCase(key, name)) return entry.value_ptr.*;
     }
     return null;
+}
+
+fn emitDerivedTypeRecoveryDiagnostic(self: *context.Context, incoming: context.Context.DerivedTypeInfo) void {
+    if (self.unit.kind != .program) return;
+    const end_source = incoming.end_source;
+    if (end_source.line == 0 or end_source.line == incoming.source.line) return;
+    self.setDiagnostic(
+        end_source.line,
+        if (end_source.column == 0) 1 else end_source.column,
+        catalog.parser.unexpected_token.code,
+        "Expecting END PROGRAM statement",
+        end_source.text,
+    );
 }

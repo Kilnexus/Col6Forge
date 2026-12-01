@@ -813,6 +813,38 @@ pub fn parseProgramUnitBody(
             self.index += 1;
             continue;
         }
+        if (mangledDerivedTypeHeader(stmt_lp)) {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Mangled derived type definition at (1)",
+                line.text,
+            );
+            self.index += 1;
+            while (self.index < self.lines.len) {
+                const end_line = self.lines[self.index];
+                const end_tokens = self.tokensForIndex(self.index) catch {
+                    self.index += 1;
+                    continue;
+                };
+                const is_end = root_predicates.isDerivedTypeEndTokens(end_line, end_tokens);
+                self.index += 1;
+                if (is_end) {
+                    if (header.kind == .program) {
+                        self.diag_bag.set(
+                            end_line.span.start_line,
+                            if (end_line.segments.len > 0) end_line.segments[0].column else 1,
+                            catalog.parser.unexpected_token.code,
+                            "Expecting END PROGRAM statement",
+                            end_line.text,
+                        );
+                    }
+                    break;
+                }
+            }
+            continue;
+        }
         if (spec_part_open and root_predicates.isDerivedTypeStartTokens(line, tokens)) {
             implicit_part_closed = true;
             const decl_node = self.parseDerivedTypeDef() catch |err| {
@@ -1162,4 +1194,13 @@ fn secondTokenEquals(lp: LineParser, keyword: []const u8) bool {
     const tok = lp.tokens[next_index];
     if (tok.kind != .identifier) return false;
     return std.ascii.eqlIgnoreCase(lp.tokenText(tok), keyword);
+}
+
+fn mangledDerivedTypeHeader(lp: LineParser) bool {
+    if (lp.tokens.len -| lp.index != 1) return false;
+    const tok = lp.tokens[lp.index];
+    if (tok.kind != .identifier) return false;
+    const text = lp.tokenText(tok);
+    if (text.len <= 4) return false;
+    return std.ascii.startsWithIgnoreCase(text, "type");
 }

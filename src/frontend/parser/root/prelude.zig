@@ -327,7 +327,7 @@ fn renameFullPreludeDecls(
         if (prelude.decls.len == 0) continue;
         if (preludeHasAccessibleExport(prelude, item.remote_name)) continue;
         noteMissingUseImport(diag_bag, use_stmt, item);
-        return error.UnexpectedToken;
+        continue;
     }
 
     for (prelude.decls) |decl_node| {

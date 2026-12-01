@@ -59,7 +59,20 @@ pub fn suggestSymbol(self: *context.Context, name: []const u8) ?[]const u8 {
         if (std.mem.indexOfScalar(u8, sym.name, '%') != null) continue;
         candidates.append(sym.name) catch continue;
     }
+    if (self.program_unit_sources) |sources| {
+        var unit_keys = sources.keyIterator();
+        while (unit_keys.next()) |key| candidates.append(key.*) catch continue;
+    }
+    var sig_keys = self.known_procedure_sigs.keyIterator();
+    while (sig_keys.next()) |key| candidates.append(stripOwnerPrefix(key.*)) catch continue;
+    var type_keys = self.known_function_type_specs.keyIterator();
+    while (type_keys.next()) |key| candidates.append(stripOwnerPrefix(key.*)) catch continue;
     return closest(name, candidates.items);
+}
+
+fn stripOwnerPrefix(name: []const u8) []const u8 {
+    if (std.mem.lastIndexOf(u8, name, "::")) |idx| return name[idx + 2 ..];
+    return name;
 }
 
 /// Suggests a component or type-bound binding of the given derived type.

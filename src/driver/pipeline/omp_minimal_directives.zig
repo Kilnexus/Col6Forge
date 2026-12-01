@@ -295,6 +295,17 @@ fn validatePreSemanticClauseDirective(
         }
     }
 
+    if (findClauseBody(directive.full_text, "linear")) |body| {
+        const entities = try collectLinearEntities(arena, body);
+        for (entities) |entity| {
+            if (!entityIsProcedurePointer(program, current_top_owner, current_owner, current_procedure, entity)) continue;
+            const clause_line = findClauseLine(directive, "linear", entity);
+            const message = try std.fmt.allocPrint(arena, "'{s}' in LINEAR clause must be INTEGER", .{entity});
+            omp_declare_variant.addDirectiveDiagnostic(diag_bag, input_path, clause_line.line, 1, clause_line.raw_text, message);
+            had_error = true;
+        }
+    }
+
     if (findClauseBody(directive.full_text, "firstprivate")) |body| {
         const entities = try collectClauseEntityNames(arena, body);
         for (entities) |entity| {

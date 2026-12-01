@@ -78,6 +78,10 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
         }
         try validateDeclaratorDoesNotRedeclareLocalDerivedType(self, item.name);
         try applyDeclarator(self, effective_type, effective_item, .local, true, decl.allocatable, decl.pointer, decl.target, decl.contiguous, decl.parameter);
+        if (decl.type_kind == .character and item.init != null and characterInitializerKindMismatch(self, decl, item)) {
+            emitCurrentDeclDiagnostic(self, "Character initializer cannot be converted to the declared CHARACTER kind");
+            return error.InvalidInitializer;
+        }
         if (decl.intent != null and !declarationNameIsDummy(self, item.name)) {
             const message = std.fmt.allocPrint(
                 self.arena,
@@ -1299,4 +1303,25 @@ pub fn declarationNameIsDummy(self: *context.Context, name: []const u8) bool {
         if (std.ascii.eqlIgnoreCase(arg_name, name)) return true;
     }
     return false;
+}
+
+fn characterInitializerKindMismatch(self: *context.Context, decl: ast.TypeDecl, item: ast.Declarator) bool {
+    const init_expr = item.init orelse return false;
+    if (init_expr.* != .call_or_subscript) return false;
+    const call = init_expr.call_or_subscript;
+    if (!std.ascii.eqlIgnoreCase(call.name, "char") and !std.ascii.eqlIgnoreCase(call.name, "achar")) return false;
+    if (call.args.len != 2) return false;
+    const kind_value = characterKindSelectorValue(self, call.args[1]) orelse return false;
+    const declared_kind = characterKindSelectorValue(self, decl.kind_selector) orelse 1;
+    return kind_value != declared_kind;
+}
+
+fn characterKindSelectorValue(self: *context.Context, expr_maybe: ?*ast.Expr) ?i64 {
+    const expr = expr_maybe orelse return null;
+    const value = constants.evalConst(self, expr) catch return null;
+    const const_value = value orelse return null;
+    return switch (const_value) {
+        .integer => |v| v,
+        else => null,
+    };
 }

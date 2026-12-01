@@ -254,6 +254,10 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                 var sym = &self.symbols.items[idx];
                 sym.kind = .parameter;
                 sym.storage = .local;
+                if (sym.isCharacter() and characterParameterInitializerKindMismatch(self, sym.*, assign.value)) {
+                    setAttributeConflictDiagnostic(self, "Character parameter initializer cannot be converted to the declared CHARACTER kind");
+                    return error.InvalidArgumentCount;
+                }
                 try initializer_array_limits.validate(self, assign.name, assign.value);
                 if (sym.dims.len != 0) {
                     if (sym.isCharacter() and sym.effectiveCharLenKind() != .constant) {
@@ -1246,4 +1250,18 @@ fn commonCharacterLengthIsConstant(self: *context.Context, name: []const u8) boo
         }
     }
     return true;
+}
+
+fn characterParameterInitializerKindMismatch(self: *context.Context, sym: symbols.Symbol, value: *ast.Expr) bool {
+    if (value.* != .call_or_subscript) return false;
+    const call = value.call_or_subscript;
+    if (!std.ascii.eqlIgnoreCase(call.name, "char") and !std.ascii.eqlIgnoreCase(call.name, "achar")) return false;
+    if (call.args.len != 2) return false;
+    const kind_result = constants.evalConst(self, call.args[1]) catch return false;
+    const kind_value = switch (kind_result orelse return false) {
+        .integer => |v| v,
+        else => return false,
+    };
+    const declared_kind = sym.type_spec.kind_value orelse 1;
+    return kind_value != declared_kind;
 }

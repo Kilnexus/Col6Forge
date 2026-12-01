@@ -453,6 +453,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try rejectProtectedIoControls(self, write.controls);
             for (write.controls) |ctrl| if (ctrl.name == null or !std.ascii.eqlIgnoreCase(ctrl.name.?, "NML"))
                 try expr_semantics.checkExpr(self, ctrl.value, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            try validateDataTransferPosControls(self, write.unit, write.rec, write.controls);
             try leaf_helpers.rejectNamedIoControl(self, write.controls, "END", "END tag is not allowed in output statement");
             try leaf_helpers.checkAdvanceControls(self, write.controls);
             try leaf_helpers.checkDataTransferAsyncControls(self, write.controls);
@@ -1377,5 +1378,27 @@ fn rejectProtectedIoControls(self: *context.Context, controls: []const ast.Contr
         }
         if (!is_definition_output) continue;
         try rejectProtectedOutputSpecifier(self, ctrl.value);
+    }
+}
+
+fn validateDataTransferPosControls(
+    self: *context.Context,
+    unit_expr: *ast.Expr,
+    rec_expr: ?*ast.Expr,
+    controls: []const ast.ControlItem,
+) CheckError!void {
+    var has_pos = false;
+    for (controls) |ctrl| {
+        if (ctrl.name) |name| {
+            if (std.ascii.eqlIgnoreCase(name, "POS")) has_pos = true;
+        }
+    }
+    if (!has_pos) return;
+    if (rec_expr != null) {
+        return stmt_diagnostics.emitCurrentStmtConstraint(self, "POS= is not allowed with REC=");
+    }
+    const unit_spec = resolve_expr.exprTypeSpec(self, unit_expr) catch return;
+    if (unit_spec.lowered_kind == .character) {
+        return stmt_diagnostics.emitCurrentStmtConstraint(self, "POS= specifier is incompatible with internal unit");
     }
 }

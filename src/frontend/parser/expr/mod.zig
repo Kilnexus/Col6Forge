@@ -136,6 +136,18 @@ fn isDimRangeTerminator(lp: LineParser) bool {
 fn parsePrimary(lp: *LineParser, arena: std.mem.Allocator, depth: usize) ParseExprError!*Expr {
     const tok = lp.peek() orelse return error.UnexpectedEOF;
     const start_source = shared.currentSource(lp.*);
+    if (tok.kind == .percent) {
+        if (!statementIsCall(lp.*)) return error.UnexpectedToken;
+        _ = lp.next();
+        const extension = lp.readName(arena) orelse return error.UnexpectedToken;
+        if (!std.ascii.eqlIgnoreCase(extension, "VAL") and
+            !std.ascii.eqlIgnoreCase(extension, "REF") and
+            !std.ascii.eqlIgnoreCase(extension, "LOC")) return error.UnexpectedToken;
+        _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
+        const inner = try parseExprDepth(lp, arena, 0, depth + 1);
+        _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+        return inner;
+    }
     switch (tok.kind) {
         .identifier => {
             if (arrays.adjacentKindPrefixedString(lp.*)) |string_tok| {
@@ -457,4 +469,15 @@ fn logicalLiteralText(arena: std.mem.Allocator, source_text: []const u8, base: [
     const suffix = source_text[close_dot + 1 ..];
     if (suffix.len == 0 or suffix[0] != '_') return base;
     return try std.fmt.allocPrint(arena, "{s}{s}", .{ base, suffix });
+}
+
+fn statementIsCall(lp: LineParser) bool {
+    var text = std.mem.trimStart(u8, lp.line.text, " \t");
+    while (text.len > 0 and std.ascii.isDigit(text[0])) : (text = text[1..]) {}
+    text = std.mem.trimStart(u8, text, " \t");
+    const keyword = "CALL";
+    if (text.len < keyword.len) return false;
+    if (!std.ascii.eqlIgnoreCase(text[0..keyword.len], keyword)) return false;
+    if (text.len == keyword.len) return true;
+    return text[keyword.len] == ' ' or text[keyword.len] == '\t' or text[keyword.len] == '(';
 }

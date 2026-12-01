@@ -663,6 +663,23 @@ fn parseUseOnlyName(arena: std.mem.Allocator, lp: *LineParser) !ParsedUseOnlyNam
             .generic_display_name = parsed.display_name,
         };
     }
+    if (lp.isKeywordSplit("WRITE") or lp.isKeywordSplit("READ")) {
+        const keyword = if (lp.isKeywordSplit("WRITE")) "write" else "read";
+        _ = if (std.mem.eql(u8, keyword, "write")) lp.consumeKeyword("WRITE") else lp.consumeKeyword("READ");
+        if (lp.consume(.l_paren)) {
+            const mode = lp.readName(arena) orelse return error.MissingName;
+            _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+            if (std.ascii.eqlIgnoreCase(mode, "formatted") or std.ascii.eqlIgnoreCase(mode, "unformatted")) {
+                const normalized = try std.fmt.allocPrint(arena, "{s}({s})", .{ keyword, mode });
+                return .{
+                    .name = normalized,
+                    .generic_spec = true,
+                    .generic_display_name = normalized,
+                };
+            }
+            return error.UnexpectedToken;
+        }
+    }
     return .{
         .name = lp.readName(arena) orelse return error.MissingName,
         .generic_spec = false,

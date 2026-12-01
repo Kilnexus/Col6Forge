@@ -269,6 +269,7 @@ pub fn parseOpenStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtEr
     var status_expr: ?*Expr = null;
     var err_label: ?[]const u8 = null;
     var iostat_expr: ?*Expr = null;
+    var newunit_expr: ?*Expr = null;
     var controls = std.array_list.Managed(ast.ControlItem).init(arena);
     var first = true;
     while (!lp.peekIs(.r_paren)) {
@@ -309,6 +310,10 @@ pub fn parseOpenStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtEr
             status_expr = try expr.parseExpr(lp, arena, 0);
             continue;
         }
+        if (context.eqNoCase(name, "NEWUNIT")) {
+            newunit_expr = try expr.parseExpr(lp, arena, 0);
+            continue;
+        }
         if (context.eqNoCase(name, "ERR")) {
             const err_tok = lp.peek() orelse return error.UnexpectedToken;
             if (err_tok.kind == .integer or err_tok.kind == .identifier) {
@@ -330,7 +335,7 @@ pub fn parseOpenStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtEr
         try appendControlItem(&controls, name, try expr.parseExpr(lp, arena, 0), value_source);
     }
     _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
-    const unit_final = unit_expr orelse return error.UnexpectedToken;
+    const unit_final = unit_expr orelse newunit_expr orelse return error.UnexpectedToken;
     return .{ .open = .{
         .unit = unit_final,
         .recl = recl_expr,
@@ -341,6 +346,7 @@ pub fn parseOpenStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtEr
         .status = status_expr,
         .err_label = err_label,
         .iostat = iostat_expr,
+        .newunit = newunit_expr,
         .controls = try controls.toOwnedSlice(),
     } };
 }

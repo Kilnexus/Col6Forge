@@ -223,6 +223,7 @@ pub const OpenStmt = struct {
     status: ?*Expr,
     err_label: ?[]const u8,
     iostat: ?*Expr,
+    newunit: ?*Expr = null,
     controls: []ControlItem = &.{},
 };
 

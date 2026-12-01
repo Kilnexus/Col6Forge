@@ -78,6 +78,10 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
         }
         try validateDeclaratorDoesNotRedeclareLocalDerivedType(self, item.name);
         try applyDeclarator(self, effective_type, effective_item, .local, true, decl.allocatable, decl.pointer, decl.target, decl.contiguous, decl.parameter);
+        if (item.init != null and !decl.pointer and initializerIsNullIntrinsic(item.init.?)) {
+            emitCurrentDeclDiagnostic(self, "NULL appears on right-hand side of assignment");
+            return error.InvalidInitializer;
+        }
         if (decl.type_kind == .character and item.init != null and characterInitializerKindMismatch(self, decl, item)) {
             emitCurrentDeclDiagnostic(self, "Character initializer cannot be converted to the declared CHARACTER kind");
             return error.InvalidInitializer;
@@ -1324,4 +1328,9 @@ fn characterKindSelectorValue(self: *context.Context, expr_maybe: ?*ast.Expr) ?i
         .integer => |v| v,
         else => null,
     };
+}
+
+fn initializerIsNullIntrinsic(expr: *ast.Expr) bool {
+    if (expr.* != .call_or_subscript) return false;
+    return std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "null");
 }

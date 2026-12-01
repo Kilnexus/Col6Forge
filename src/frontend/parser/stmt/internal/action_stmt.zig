@@ -169,7 +169,7 @@ pub fn parseActionStmtNode(
         },
         'D' => {
             if (lp.isKeywordSplit("DEALLOCATE")) return try parseDeallocateStatement(arena, lp);
-            if (mode == .top_level and lp.isKeywordSplit("DATA") and !lineHasPointerAssignmentArrow(lp.*)) {
+            if (mode == .top_level and lp.isKeywordSplit("DATA") and !lineHasPointerAssignmentArrow(lp.*) and !dataKeywordIsVariableReference(lp.*)) {
                 return try data_stmt.parseDataStatement(arena, lp);
             }
             if (lp.isKeywordSplit("DO")) {
@@ -794,4 +794,14 @@ fn isErrorStopStart(lp: LineParser) bool {
     var scan = lp;
     _ = scan.consumeKeyword("ERROR");
     return scan.isKeywordSplit("STOP");
+}
+
+fn dataKeywordIsVariableReference(lp: LineParser) bool {
+    var probe = lp;
+    if (!probe.consumeKeyword("DATA")) return false;
+    const tok = probe.peek() orelse return false;
+    return switch (tok.kind) {
+        .percent, .equals, .plus, .minus, .star, .slash, .power, .comma => true,
+        else => false,
+    };
 }

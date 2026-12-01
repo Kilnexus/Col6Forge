@@ -258,7 +258,7 @@ fn validateClauseDirective(
     if (findClauseBody(directive.full_text, "linear")) |body| {
         const entities = try collectLinearEntities(arena, body);
         for (entities) |entity| {
-            if (entityIsInteger(sem, current_top_owner, current_owner, current_procedure, entity)) continue;
+            if (linearBodyHasModifier(body) or entityIsInteger(sem, current_top_owner, current_owner, current_procedure, entity)) continue;
             const clause_line = findClauseLine(directive, "linear", entity);
             const message = try std.fmt.allocPrint(arena, "'{s}' in LINEAR clause must be INTEGER", .{entity});
             omp_declare_variant.addDirectiveDiagnostic(diag_bag, input_path, clause_line.line, 1, clause_line.raw_text, message);
@@ -298,6 +298,7 @@ fn validatePreSemanticClauseDirective(
     if (findClauseBody(directive.full_text, "linear")) |body| {
         const entities = try collectLinearEntities(arena, body);
         for (entities) |entity| {
+            if (linearBodyHasModifier(body)) continue;
             if (!entityIsProcedurePointer(program, current_top_owner, current_owner, current_procedure, entity)) continue;
             const clause_line = findClauseLine(directive, "linear", entity);
             const message = try std.fmt.allocPrint(arena, "'{s}' in LINEAR clause must be INTEGER", .{entity});
@@ -550,4 +551,10 @@ fn findClauseLine(directive: ClauseDirective, clause_name: []const u8, body: []c
         if (body.len == 0 or omp_declare_variant.containsCaseInsensitive(line.payload_text, body)) return line;
     }
     return directive.lines[directive.lines.len - 1];
+}
+
+fn linearBodyHasModifier(body: []const u8) bool {
+    return omp_declare_variant.indexOfNoCase(body, "ref(") != null or
+        omp_declare_variant.indexOfNoCase(body, "val(") != null or
+        omp_declare_variant.indexOfNoCase(body, "uval(") != null;
 }

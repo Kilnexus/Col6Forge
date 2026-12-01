@@ -447,6 +447,9 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                 {
                     return emitExprConstraint(self, arg, "BOZ literal constant cannot appear in an output IO list");
                 }
+                if (assumed_size.exprReferencesInvalidDimensions(self, arg)) {
+                    return emitExprConstraint(self, arg, "has no IMPLICIT type; the symbol has no type");
+                }
                 if (arg.* == .identifier and writeItemNamesProcedure(self, arg.identifier)) {
                     return emitExprConstraint(self, arg, "Procedure name at (1) is not a floating constant; a procedure reference needs an argument list");
                 }
@@ -480,6 +483,9 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             for (read.args) |arg| {
                 try rejectReadListItemDefinition(self, arg);
                 try do_iterators.rejectActiveControlDefinition(self, arg);
+                if (assumed_size.exprReferencesInvalidDimensions(self, arg)) {
+                    return emitExprConstraint(self, arg, "has no IMPLICIT type; the symbol has no type");
+                }
                 if (arg.* == .identifier and writeItemNamesProcedure(self, arg.identifier)) {
                     return emitExprConstraint(self, arg, "Procedure name at (1) is not a floating constant; a procedure reference needs an argument list");
                 }

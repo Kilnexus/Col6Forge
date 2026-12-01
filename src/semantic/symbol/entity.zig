@@ -136,6 +136,7 @@ pub const ImplicitRule = struct {
     start: u8,
     end: u8,
     type_spec: TypeSpec = TypeSpec.fromKind(.real),
+    imported: bool = false,
 
     pub fn init(start: u8, end: u8, spec: TypeSpec) ImplicitRule {
         return .{

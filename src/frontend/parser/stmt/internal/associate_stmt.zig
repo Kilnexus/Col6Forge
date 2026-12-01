@@ -140,6 +140,9 @@ pub fn parseAssociateStatement(
     } else if (!isUnitTerminatorLine(end_lp)) {
         return error.UnexpectedToken;
     }
+    if (end_line.label) |end_label| {
+        try do_ctx.pushPending(.{ .label = end_label, .node = .{ .cont = {} } });
+    }
 
     return .{
         .label = label,

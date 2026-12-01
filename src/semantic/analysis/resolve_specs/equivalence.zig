@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../../../ast/nodes.zig");
+const catalog = @import("../../../common/error_catalog.zig");
 const case_insensitive = @import("../../../common/case_insensitive.zig");
 const context = @import("../context.zig");
 const symbols = @import("../../symbol/mod.zig");
@@ -54,8 +55,32 @@ pub fn equivalenceDesignator(self: *context.Context, expr_node: *ast.Expr) !Equi
             const sym = self.symbols.items[idx];
             const kind: ResolvedRefKind = resolvedKindFor(self, expr_node) orelse
                 (if (sym.dims.len > 0) ResolvedRefKind.subscript else ResolvedRefKind.call);
-            if (kind != .subscript) return error.InvalidEquivalence;
-            const byte_offset = (try designatorArrayByteOffset(self, sym, call.args)) orelse return error.InvalidEquivalence;
+            if (kind != .subscript) {
+                if (call.args.len != 0 and subscriptUsesVariable(self, call.args)) {
+                    const source = self.current_decl_source orelse ast.DeclSource{};
+                    self.setDiagnostic(
+                        if (source.line == 0) 1 else source.line,
+                        if (source.column == 0) 1 else source.column,
+                        catalog.semantic.invalid_equivalence.code,
+                        "Subscript in EQUIVALENCE statement at (1) is a variable; a constant subscript is required",
+                        source.text,
+                    );
+                }
+                return error.InvalidEquivalence;
+            }
+            const byte_offset = (try designatorArrayByteOffset(self, sym, call.args)) orelse {
+                if (subscriptUsesVariable(self, call.args)) {
+                    const source = self.current_decl_source orelse ast.DeclSource{};
+                    self.setDiagnostic(
+                        if (source.line == 0) 1 else source.line,
+                        if (source.column == 0) 1 else source.column,
+                        catalog.semantic.invalid_equivalence.code,
+                        "Subscript in EQUIVALENCE statement at (1) is a variable; a constant subscript is required",
+                        source.text,
+                    );
+                }
+                return error.InvalidEquivalence;
+            };
             return .{
                 .name = call.name,
                 .symbol_idx = idx,
@@ -282,4 +307,23 @@ fn tripletExtent(lower: i64, upper: i64, stride: i64) ?i64 {
     const delta = subNoOverflow(upper, lower) orelse return null;
     const steps = divTruncNoOverflow(delta, stride) orelse return null;
     return addNoOverflow(steps, 1);
+}
+
+fn subscriptUsesVariable(self: *context.Context, args: []const *ast.Expr) bool {
+    for (args) |arg| {
+        switch (arg.*) {
+            .identifier => |name| {
+                const idx = symbols_mod.findSymbolIndex(self, name) orelse continue;
+                if (self.symbols.items[idx].kind != .parameter) return true;
+            },
+            .binary => |bin| {
+                if (subscriptUsesVariable(self, &.{ bin.left, bin.right })) return true;
+            },
+            .unary => |un| {
+                if (subscriptUsesVariable(self, &.{un.expr})) return true;
+            },
+            else => {},
+        }
+    }
+    return false;
 }

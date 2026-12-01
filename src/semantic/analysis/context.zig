@@ -243,6 +243,8 @@ pub const Context = struct {
     known_host_derived_types: *const std.StringHashMap(DerivedTypeInfo),
     known_host_interface_sources: *const std.StringHashMap(ast.DeclSource),
     known_host_abstract_interfaces: *const std.StringHashMap(void),
+    /// Definition source of every program unit in the file, keyed by name.
+    program_unit_sources: ?*const std.StringHashMap(ast.DeclSource) = null,
     known_host_owner: ?[]const u8,
     known_host_implicit_call_sigs: ?*std.StringHashMap(ImplicitCallSig),
     known_program_implicit_call_sigs: ?*std.StringHashMap(ImplicitCallSig),

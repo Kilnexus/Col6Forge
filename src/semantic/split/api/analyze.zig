@@ -132,6 +132,10 @@ fn analyzeProgramInternal(
     var host_symbols_active = false;
     var active_host_owner: ?[]const u8 = null;
 
+    var unit_source_map = std.StringHashMap(ast.DeclSource).init(arena);
+    for (program.units) |unit| {
+        unit_source_map.put(unit.name, unit.source) catch {};
+    }
     try seedKnownProcedures(arena, known_fn_types, known_proc_sigs, &known_function_type_specs, &known_procedure_sigs);
     var first_error: ?anyerror = null;
     polymorphic_component_validation.validateProgram(mutable_program, diag_bag) catch |err| {
@@ -192,6 +196,7 @@ fn analyzeProgramInternal(
         unit_analyzer.ctx.declare_variant_adjust_args = options.declare_variant_adjust_args;
         unit_analyzer.ctx.known_host_implicit_call_sigs = &known_host_implicit_call_sigs;
         unit_analyzer.ctx.known_program_implicit_call_sigs = &known_program_implicit_call_sigs;
+        unit_analyzer.ctx.program_unit_sources = &unit_source_map;
         const sem_unit = (if (lower_to_hir)
             unit_analyzer.analyzeForHir()
         else

@@ -217,6 +217,14 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                 if (self.unit.elemental and self.unit.kind == .function) {
                     const result_name = self.unit.result_name orelse self.unit.name;
                     if (std.ascii.eqlIgnoreCase(item.name, result_name)) {
+                        if (dim.pointer or dim.allocatable) {
+                            const message = std.fmt.allocPrint(
+                                self.arena,
+                                "Elemental function result '{s}' at (1) shall not have an ALLOCATABLE or POINTER attribute",
+                                .{item.name},
+                            ) catch "shall not have an ALLOCATABLE or POINTER attribute";
+                            setSourceDiagnostic(self, self.unit.source, message);
+                        }
                         if (dim.pointer) {
                             setAttributeConflictDiagnostic(self, "POINTER attribute conflicts with ELEMENTAL attribute");
                             return error.DuplicateDeclaration;

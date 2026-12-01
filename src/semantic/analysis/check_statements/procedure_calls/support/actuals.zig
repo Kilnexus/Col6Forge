@@ -454,6 +454,9 @@ pub fn checkDataActualArgCompatibility(
         try checkExplicitShapeElementSufficiency(self, formal, actual_expr);
         return;
     }
+    if (formal.rank != 0 and actual_rank == 0 and actualIsElementOfAssumedShapeOrPointerArray(self, actual_expr)) {
+        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Element of assumed-shape or pointer array");
+    }
     if (formal.rank == 1 and !formal.requires_descriptor) {
         if (try sequenceAssociationAvailableElements(self, actual_expr)) |available_elements| {
             if (formalRequiredElementCount(formal)) |required_elements| {

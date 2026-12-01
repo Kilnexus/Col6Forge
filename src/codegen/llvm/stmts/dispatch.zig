@@ -352,6 +352,7 @@ fn emitStmtInner(
             try brIfNeeded(builder, next_block);
             return true;
         },
+        .flush, .wait => return false,
         .rewind => |rewind| {
             const terminated = try io.emitRewind(ctx, builder, rewind, next_block, local_label_map);
             if (!terminated) {

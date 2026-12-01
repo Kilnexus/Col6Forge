@@ -153,6 +153,15 @@ pub const Resolver = struct {
             if (decl != .parameter) continue;
             if (decl_idx < ctx.unit.decl_sources.len) ctx.setCurrentDeclSource(ctx.unit.decl_sources[decl_idx]);
             for (decl.parameter.assigns) |assign| {
+                if (findBindCDeclarationSourceForName(ctx, assign.name)) |bind_source| {
+                    ctx.setDiagnostic(
+                        if (bind_source.line == 0) 1 else bind_source.line,
+                        if (bind_source.column == 0) 1 else bind_source.column,
+                        catalog.semantic.unexpected_type_decl.code,
+                        "PARAMETER attribute conflicts with BIND(C) attribute",
+                        bind_source.text,
+                    );
+                }
                 const idx = symbols_mod.findSymbolIndex(ctx, assign.name) orelse continue;
                 const sym = ctx.symbols.items[idx];
                 // Keep going after a mismatch so later declarations are still
@@ -1336,4 +1345,17 @@ fn dummyDeclaredPointer(ctx: *context.Context, name: []const u8) bool {
         }
     }
     return false;
+}
+
+fn findBindCDeclarationSourceForName(ctx: *context.Context, name: []const u8) ?ast.DeclSource {
+    for (ctx.unit.decls, 0..) |decl, idx| {
+        if (decl != .type_decl) continue;
+        if (!decl.type_decl.bind_c) continue;
+        for (decl.type_decl.items) |item| {
+            if (!std.ascii.eqlIgnoreCase(item.name, name)) continue;
+            if (idx < ctx.unit.decl_sources.len) return ctx.unit.decl_sources[idx];
+            return ast.DeclSource{};
+        }
+    }
+    return null;
 }

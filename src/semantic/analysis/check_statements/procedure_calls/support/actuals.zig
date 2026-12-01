@@ -434,6 +434,9 @@ pub fn checkDataActualArgCompatibility(
         return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "must be simply contiguous");
     }
     try pointer_dummy.checkActual(self, callee_name, formal, actual_expr);
+    if (formal.pointer and (formal.intent == .out or formal.intent == .inout) and formal.type_spec.polymorphic and actual_spec.lowered_kind == .derived and !actual_spec.polymorphic) {
+        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "must be polymorphic");
+    }
     if (formal.pointer and characterPointerLengthMismatch(formal.type_spec, actual_spec)) {
         return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Character length mismatch");
     }

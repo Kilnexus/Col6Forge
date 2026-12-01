@@ -93,6 +93,10 @@ pub fn checkIntrinsicCallConstraintsForExprArgs(
     name: []const u8,
     args: []*ast.Expr,
 ) CheckError!void {
+    if (std.ascii.eqlIgnoreCase(name, "unpack")) {
+        try checkUnpackExprArgs(self, args);
+        return;
+    }
     try checkMinMaxKeywordArgs(self, name, args);
     if (leaf_helpers.lookupIntrinsicArity(self, name) == null) return;
     try checkIntrinsicSpecialActualRestrictionsForExprArgs(self, name, args);
@@ -1089,4 +1093,65 @@ fn exprNamesProcedure(self: *context.Context, expr: *ast.Expr) bool {
         return (sym.kind == .function or sym.kind == .subroutine) and !sym.is_pointer;
     }
     return symbols_mod.lookupKnownProcedureSig(self, name) != null;
+}
+
+fn checkUnpackExprArgs(self: *context.Context, args: []*ast.Expr) CheckError!void {
+    if (args.len < 3) return;
+    const mask_count = parameterLogicalTrueCount(self, args[1]) orelse return;
+    const vector_size = constructorElementCount(args[0]) orelse return;
+    if (vector_size >= mask_count) return;
+    const message = std.fmt.allocPrint(
+        self.arena,
+        "Field argument of UNPACK must provide at least {d} elements",
+        .{mask_count},
+    ) catch "Field argument of UNPACK must provide at least enough elements";
+    return emitIntrinsicArgDiagnostic(self, args[0], message);
+}
+
+fn parameterLogicalTrueCount(self: *context.Context, mask: *ast.Expr) ?usize {
+    if (mask.* != .identifier) return null;
+    const name = mask.identifier;
+    for (self.unit.decls) |decl| {
+        switch (decl) {
+            .type_decl => |type_decl| {
+                for (type_decl.items) |item| {
+                    if (!std.ascii.eqlIgnoreCase(item.name, name)) continue;
+                    const init_expr = item.init orelse return null;
+                    return logicalTrueCountInExpr(init_expr);
+                }
+            },
+            else => {},
+        }
+    }
+    return null;
+}
+
+fn logicalTrueCountInExpr(expr: *ast.Expr) ?usize {
+    return switch (expr.*) {
+        .array_constructor => |constructor| blk: {
+            var count: usize = 0;
+            for (constructor.items) |item| {
+                if (item.* == .implied_do) break :blk null;
+                count += logicalTrueCountInExpr(item) orelse break :blk null;
+            }
+            break :blk count;
+        },
+        .call_or_subscript => |call| blk: {
+            if (!std.ascii.eqlIgnoreCase(call.name, "reshape") or call.args.len == 0) break :blk null;
+            break :blk logicalTrueCountInExpr(call.args[0]);
+        },
+        .literal => |lit| if (lit.kind == .logical)
+            (if (lit.text.len > 0 and (lit.text[0] == '1' or std.mem.indexOfAny(u8, lit.text, "TtRr") != null)) @as(?usize, 1) else @as(?usize, 0))
+        else
+            null,
+        else => null,
+    };
+}
+
+fn constructorElementCount(expr: *ast.Expr) ?usize {
+    if (expr.* != .array_constructor) return null;
+    for (expr.array_constructor.items) |item| {
+        if (item.* == .implied_do) return null;
+    }
+    return expr.array_constructor.items.len;
 }

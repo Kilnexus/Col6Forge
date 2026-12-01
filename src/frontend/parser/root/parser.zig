@@ -85,6 +85,7 @@ pub fn parseProgramWithKnownModulesOptionsAndDiagnostics(
         .pending_owner_decl_sources = null,
         .pending_owner_args = null,
         .in_submodule_spec_part = false,
+        .orphan_contains_section = false,
         .default_module_private = options.default_module_private,
         .module_preludes = module_preludes,
         .expr_capture = &expr_capture,
@@ -112,6 +113,7 @@ pub const Parser = struct {
     pending_owner_decl_sources: ?[]const DeclSource,
     pending_owner_args: ?[]const []const u8,
     in_submodule_spec_part: bool,
+    orphan_contains_section: bool,
     default_module_private: bool,
     module_preludes: ModulePreludeMap,
     expr_capture: *expr.SourceCapture,
@@ -284,6 +286,20 @@ pub const Parser = struct {
                 self.index += 1;
                 continue;
             }
+            if (self.orphan_contains_section) {
+                if (try orphanContainsMisplacedMessage(self, self.index)) |misplaced_message| {
+                    const misplaced_line = self.lines[self.index];
+                    self.diag_bag.set(
+                        misplaced_line.span.start_line,
+                        if (misplaced_line.segments.len > 0) misplaced_line.segments[0].column else 1,
+                        catalog.parser.unexpected_token.code,
+                        misplaced_message,
+                        misplaced_line.text,
+                    );
+                    self.index += 1;
+                    continue;
+                }
+            }
             if (self.isModuleHeaderAt(self.index)) {
                 try self.parseModuleContainer(&units);
                 continue;
@@ -305,11 +321,14 @@ pub const Parser = struct {
                 continue;
             }
             if (self.isContainsAt(self.index)) {
+                self.orphan_contains_section = true;
                 self.index += 1;
                 continue;
             }
+
             const unit_start_index = self.index;
             const unit = try self.parseProgramUnit();
+            self.orphan_contains_section = false;
             try self.validateContainedProcedureNameAgainstHostDummies(unit);
             try self.validateContainedProcedureNameAgainstHostGenerics(unit);
             if (unit.is_module_procedure and self.pending_owner_name == null) {
@@ -352,6 +371,16 @@ pub const Parser = struct {
                 self.pending_owner_decl_sources = unit.decl_sources;
                 self.pending_owner_args = unit.args;
             }
+        }
+        if (self.orphan_contains_section and self.lines.len != 0) {
+            const eof_line = self.lines[self.lines.len - 1];
+            self.diag_bag.set(
+                eof_line.span.start_line,
+                if (eof_line.segments.len > 0) eof_line.segments[0].column else 1,
+                catalog.parser.unexpected_eof.code,
+                "Unexpected end of file",
+                eof_line.text,
+            );
         }
         return .{ .units = try units.toOwnedSlice() };
     }
@@ -907,4 +936,24 @@ fn validateModuleNameProcedureUses(program: Program, diag_bag: *parse_diag.Bag) 
             diag_bag.set(line, 1, catalog.semantic.duplicate_declaration.code, "is already being used as a MODULE", "");
         }
     }
+}
+
+fn orphanContainsMisplacedMessage(self: *Parser, line_index: usize) !?[]const u8 {
+    const line = self.lines[line_index];
+    const tokens = try self.tokensForIndex(line_index);
+    var lp = LineParser.init(line, tokens);
+    if (lp.isKeywordSplit("USE")) return "Unexpected USE statement in CONTAINS section";
+    if (lp.isKeywordSplit("IMPLICIT")) {
+        if (std.ascii.indexOfIgnoreCase(line.text, "none") != null) {
+            return "Unexpected IMPLICIT NONE statement in CONTAINS section";
+        }
+        return "Unexpected IMPLICIT statement in CONTAINS section";
+    }
+    if (lp.isKeywordSplit("MODULE") or root_predicates.isModuleHeaderTokens(line, tokens)) {
+        var scan = lp;
+        _ = scan.consumeKeyword("MODULE");
+        if (scan.isKeywordSplit("PROCEDURE") or scan.isKeywordSplit("SUBROUTINE") or scan.isKeywordSplit("FUNCTION")) return null;
+        return "Unexpected MODULE statement in CONTAINS section";
+    }
+    return null;
 }

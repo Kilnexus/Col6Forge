@@ -75,7 +75,8 @@ pub fn currentImplicitNoneExternalIsDuplicate(self: *const context.Context) bool
     const current_idx = self.current_decl_index orelse return false;
     const current_source = self.current_decl_source orelse return false;
     if (!implicitNoneSourceMentionsExternal(current_source.text)) return false;
-    var idx: usize = 0;
+    var idx: usize = self.unit.prelude_decl_count;
+    if (idx > current_idx) idx = 0;
     while (idx < current_idx and idx < self.unit.decls.len) : (idx += 1) {
         if (self.unit.decls[idx] != .implicit) continue;
         const source = if (idx < self.unit.decl_sources.len) self.unit.decl_sources[idx] else continue;
@@ -88,4 +89,67 @@ fn implicitNoneSourceMentionsExternal(text: []const u8) bool {
     return std.ascii.indexOfIgnoreCase(text, "implicit") != null and
         std.ascii.indexOfIgnoreCase(text, "none") != null and
         std.ascii.indexOfIgnoreCase(text, "external") != null;
+}
+
+pub fn currentImplicitNoneIsDuplicate(self: *const context.Context) bool {
+    const current_idx = self.current_decl_index orelse return false;
+    const current_source = self.current_decl_source orelse return false;
+    if (!implicitSourceMentionsNone(current_source.text)) return false;
+    var idx: usize = self.unit.prelude_decl_count;
+    if (idx > current_idx) idx = 0;
+    while (idx < current_idx and idx < self.unit.decls.len) : (idx += 1) {
+        if (self.unit.decls[idx] != .implicit) continue;
+        const source = if (idx < self.unit.decl_sources.len) self.unit.decl_sources[idx] else continue;
+        if (!implicitSourcesShareOwner(source, current_source)) continue;
+        if (implicitSourceMentionsNone(source.text)) return true;
+    }
+    return false;
+}
+
+pub fn currentImplicitNoneTypeFollowsMapping(self: *const context.Context) bool {
+    const current_idx = self.current_decl_index orelse return false;
+    const current_source = self.current_decl_source orelse return false;
+    if (!implicitSourceMentionsNone(current_source.text)) return false;
+    var idx: usize = self.unit.prelude_decl_count;
+    if (idx > current_idx) idx = 0;
+    while (idx < current_idx and idx < self.unit.decls.len) : (idx += 1) {
+        if (self.unit.decls[idx] != .implicit) continue;
+        const source = if (idx < self.unit.decl_sources.len) self.unit.decl_sources[idx] else continue;
+        if (!implicitSourcesShareOwner(source, current_source)) continue;
+        if (!implicitSourceMentionsNone(source.text)) return true;
+    }
+    return false;
+}
+
+pub fn currentImplicitMappingFollowsImplicitNoneType(self: *const context.Context) bool {
+    const current_idx = self.current_decl_index orelse return false;
+    const current_source = self.current_decl_source orelse return false;
+    if (implicitSourceMentionsNone(current_source.text)) return false;
+    var idx: usize = self.unit.prelude_decl_count;
+    if (idx > current_idx) idx = 0;
+    while (idx < current_idx and idx < self.unit.decls.len) : (idx += 1) {
+        if (self.unit.decls[idx] != .implicit) continue;
+        const source = if (idx < self.unit.decl_sources.len) self.unit.decl_sources[idx] else continue;
+        if (!implicitSourcesShareOwner(source, current_source)) continue;
+        if (!implicitSourceMentionsNone(source.text)) continue;
+        if (implicitNoneMentionsTypeOrPlain(source.text)) return true;
+    }
+    return false;
+}
+
+fn implicitSourceMentionsNone(text: []const u8) bool {
+    return std.ascii.indexOfIgnoreCase(text, "implicit") != null and
+        std.ascii.indexOfIgnoreCase(text, "none") != null;
+}
+
+fn implicitNoneMentionsTypeOrPlain(text: []const u8) bool {
+    if (std.ascii.indexOfIgnoreCase(text, "type") != null) return true;
+    const open = std.ascii.indexOfIgnoreCase(text, "none");
+    const rest = if (open) |idx| text[idx + 4 ..] else return true;
+    return std.mem.indexOfAny(u8, rest, "(\t ") == null;
+}
+fn implicitSourcesShareOwner(previous: ast.DeclSource, current: ast.DeclSource) bool {
+    const previous_owner = previous.owner_name orelse return current.owner_name == null;
+    const current_owner = current.owner_name orelse return false;
+    return std.ascii.eqlIgnoreCase(previous_owner, current_owner);
 }

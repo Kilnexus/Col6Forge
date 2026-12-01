@@ -22,7 +22,7 @@ pub const pipeline = struct {
 };
 
 pub const lexer = struct {
-    pub const unexpected_character = ErrorInfo{ .code = "CF1001", .message = "unexpected character" };
+    pub const unexpected_character = ErrorInfo{ .code = "CF1001", .message = "Invalid character" };
     pub const invalid_hollerith = ErrorInfo{ .code = "CF1002", .message = "invalid Hollerith literal" };
     pub const hollerith_length_overflow = ErrorInfo{ .code = "CF1003", .message = "Hollerith length overflow" };
 };

@@ -51,7 +51,7 @@ Each diagnostic is identified by a stable `CFxxxx` code:
 ## CF1001
 
 - Stage: lexer
-- Default message: unexpected character
+- Default message: Invalid character
 
 ## CF1002
 

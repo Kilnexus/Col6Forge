@@ -348,7 +348,11 @@ fn lexLogicalLineImpl(
                 i += 1;
             },
             else => {
-                setLexDiagnostic(line, i, catalog.lexer.unexpected_character.code, catalog.lexer.unexpected_character.message, diag_bag);
+                const invalid_message = if (text[i] == 0xFF or text[i] == 0xFE or text[i] == 0xEF)
+                    "Invalid character; Unexpected end of file"
+                else
+                    catalog.lexer.unexpected_character.message;
+                setLexDiagnostic(line, i, catalog.lexer.unexpected_character.code, invalid_message, diag_bag);
                 return error.UnexpectedCharacter;
             },
         }

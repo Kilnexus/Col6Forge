@@ -145,6 +145,7 @@ pub fn validateDataPointerInitializer(
         return error.AssignmentTypeMismatch;
     }
     if (!target.target or target.pointer) {
+        emitDeclInitializerDiagnostic(self, "Different types in pointer assignment");
         emitDeclInitializerDiagnostic(self, "Pointer assignment target in initialization expression does not have the TARGET attribute");
         return error.AssignmentTypeMismatch;
     }

@@ -78,6 +78,15 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
         }
         try validateDeclaratorDoesNotRedeclareLocalDerivedType(self, item.name);
         try applyDeclarator(self, effective_type, effective_item, .local, true, decl.allocatable, decl.pointer, decl.target, decl.contiguous, decl.parameter);
+        if (decl.intent != null and !declarationNameIsDummy(self, item.name)) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Symbol '{s}' at (1) is not a DUMMY variable",
+                .{item.name},
+            ) catch "is not a DUMMY variable";
+            emitCurrentDeclDiagnostic(self, message);
+            return error.InvalidArgumentCount;
+        }
         const idx = symbols_mod.findSymbolIndex(self, item.name) orelse return error.UnknownSymbol;
         if (self.current_decl_source) |source| self.symbols.items[idx].declaration_owner_name = source.owner_name;
         const decl_is_unit_result_name = std.ascii.eqlIgnoreCase(item.name, self.unit.name) or
@@ -1277,6 +1286,17 @@ fn equivalenceDeclaresName(unit: ast.ProgramUnit, name: []const u8) bool {
                 }
             }
         }
+    }
+    return false;
+}
+
+pub fn declarationNameIsDummy(self: *context.Context, name: []const u8) bool {
+    if (self.unit.is_module_procedure) return true;
+    for (self.unit.args) |arg_name| {
+        if (std.ascii.eqlIgnoreCase(arg_name, name)) return true;
+    }
+    for (self.unit.procedure_dummy_names) |arg_name| {
+        if (std.ascii.eqlIgnoreCase(arg_name, name)) return true;
     }
     return false;
 }

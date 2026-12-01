@@ -121,7 +121,18 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
             try validation_helpers.validateDerivedTypeDef(self, derived);
         },
         .import => |import_decl| try namelist.apply(self, import_decl),
-        .intent => {},
+        .intent => |intent_decl| {
+            for (intent_decl.names) |name| {
+                if (decls.declarationNameIsDummy(self, name)) continue;
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "Symbol '{s}' at (1) is not a DUMMY variable",
+                    .{name},
+                ) catch "is not a DUMMY variable";
+                setAttributeConflictDiagnostic(self, message);
+                return error.InvalidArgumentCount;
+            }
+        },
         .optional => {},
         .value => |value_decl| {
             var first_error: ?anyerror = null;

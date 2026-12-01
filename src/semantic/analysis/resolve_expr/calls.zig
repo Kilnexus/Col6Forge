@@ -97,6 +97,25 @@ pub fn resolveCallOrSubscriptExpr(
     var kind: ResolvedRefKind = .unknown;
     var resolved_spec = sym.type_spec;
     const visible_generic_sig = try effectiveVisibleGenericSig(self, call.name, call.args, deps);
+    if (decl_scan.implicitNoneActive(self) and
+        !sym.type_explicit and !sym.is_intrinsic and !sym.is_host_associated and
+        sym.storage != .dummy and visible_generic_sig == null and
+        symbols_mod.lookupKnownProcedureSig(self, call.name) == null and
+        symbols_mod.lookupKnownFunctionResolvedSpec(self, call.name) == null and
+        !symbols_mod.isIntrinsicName(call.name) and
+        !std.ascii.startsWithIgnoreCase(call.name, "operator(") and
+        !decl_scan.declaresNameLaterInCurrentUnit(self, call.name) and
+        !unitDeclaresDerivedType(self, call.name))
+    {
+        if (spelling.suggestSymbol(self, call.name)) |suggestion| {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Symbol '{s}' at (1) has no IMPLICIT type; did you mean '{s}'?",
+                .{ call.name, suggestion },
+            ) catch "has no IMPLICIT type; the symbol has no type";
+            return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.unexpected_type_decl.code, message);
+        }
+    }
     const structure_ctor_spec = if (visible_generic_sig == null)
         constructors.structureConstructorTypeSpec(self, call.name, sym)
     else
@@ -1025,4 +1044,12 @@ fn canonicalDefinedOperator(name: []const u8) []const u8 {
     if (std.ascii.eqlIgnoreCase(core, "neqv") or std.mem.eql(u8, core, ".neqv.")) return "op(.neqv.)";
     if (std.ascii.eqlIgnoreCase(core, "not") or std.mem.eql(u8, core, ".not.")) return "op(.not.)";
     return if (core.len != 0 and core[0] == '.') core else name;
+}
+
+fn unitDeclaresDerivedType(self: *context.Context, name: []const u8) bool {
+    for (self.unit.decls) |decl| {
+        if (decl != .derived_type_def) continue;
+        if (std.ascii.eqlIgnoreCase(decl.derived_type_def.name, name)) return true;
+    }
+    return false;
 }

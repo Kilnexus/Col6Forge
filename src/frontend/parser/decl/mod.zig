@@ -15,6 +15,13 @@ const ImplicitRule = common.ImplicitRule;
 pub const ParsedCharacterLen = common.ParsedCharacterLen;
 
 pub fn isDeclarationStart(lp: LineParser) bool {
+    {
+        var head = lp;
+        if (head.peek() != null) {
+            _ = head.next();
+            if (head.peekIs(.equals)) return false;
+        }
+    }
     if (lp.isKeywordSplit("TYPE")) {
         var scan = lp;
         _ = scan.consumeKeyword("TYPE");

@@ -248,6 +248,12 @@ pub const Resolver = struct {
             };
         }
         if (first_stmt_error == null) {
+            rejectUndeclaredDummyWithImplicitNone(ctx) catch |err| {
+                if (!ctx.usesExplicitDiagnosticBag()) return err;
+                first_stmt_error = err;
+            };
+        }
+        if (first_stmt_error == null) {
             generic_statements.validateGenericStatements(ctx) catch |err| {
                 if (!ctx.usesExplicitDiagnosticBag()) return err;
                 first_stmt_error = err;
@@ -1221,6 +1227,34 @@ fn rejectDummyDerivedTypeConflict(ctx: *context.Context) !void {
             catalog.parser.unexpected_token.code,
             end_message,
             end_source.text,
+        );
+        return error.UnexpectedTypeDecl;
+    }
+}
+
+fn rejectUndeclaredDummyWithImplicitNone(ctx: *context.Context) !void {
+    if (ctx.unit.kind != .subroutine and ctx.unit.kind != .function) return;
+    if (!decl_scan.implicitNoneActive(ctx)) return;
+    for (ctx.unit.args) |arg_name| {
+        const idx = symbols_mod.findSymbolIndex(ctx, arg_name) orelse continue;
+        const sym = ctx.symbols.items[idx];
+        if (sym.type_explicit or sym.storage != .dummy) continue;
+        if (sym.is_external or sym.is_pointer) continue;
+        if (sym.kind == .function or sym.kind == .subroutine) continue;
+        if (dummyIsProcedureArgument(ctx, arg_name)) continue;
+        if (decl_scan.declaresNameLaterInCurrentUnit(ctx, arg_name)) continue;
+        const source = ctx.unit.source;
+        const message = std.fmt.allocPrint(
+            ctx.arena,
+            "Dummy argument '{s}' at (1) has no IMPLICIT type",
+            .{arg_name},
+        ) catch "has no IMPLICIT type";
+        ctx.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.unexpected_type_decl.code,
+            message,
+            source.text,
         );
         return error.UnexpectedTypeDecl;
     }

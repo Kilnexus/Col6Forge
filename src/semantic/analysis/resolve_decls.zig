@@ -100,6 +100,7 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
             return error.InvalidInitializer;
         }
         if (decl.intent != null and !declarationNameIsDummy(self, item.name)) {
+            emitUndeclaredDummyImplicitTypeDiagnostics(self);
             const message = std.fmt.allocPrint(
                 self.arena,
                 "Symbol '{s}' at (1) is not a DUMMY variable",
@@ -1364,4 +1365,29 @@ fn procedureInterfaceNamesIntrinsic(interface: ast.ProcedureInterface) bool {
         .name => |name| symbols_mod.isIntrinsicName(name),
         else => false,
     };
+}
+
+fn emitUndeclaredDummyImplicitTypeDiagnostics(self: *context.Context) void {
+    if (self.unit.kind != .subroutine and self.unit.kind != .function) return;
+    for (self.unit.args) |arg_name| {
+        const idx = symbols_mod.findSymbolIndex(self, arg_name) orelse continue;
+        const sym = self.symbols.items[idx];
+        if (sym.type_explicit or sym.storage != .dummy) continue;
+        if (sym.is_external or sym.is_pointer) continue;
+        if (sym.kind == .function or sym.kind == .subroutine) continue;
+        if (decl_scan.declaresNameLaterInCurrentUnit(self, arg_name)) continue;
+        const source = self.unit.source;
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Dummy argument '{s}' at (1) has no IMPLICIT type",
+            .{arg_name},
+        ) catch "has no IMPLICIT type";
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.unexpected_type_decl.code,
+            message,
+            source.text,
+        );
+    }
 }

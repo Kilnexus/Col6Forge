@@ -302,6 +302,20 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
             var first_error: ?anyerror = null;
             for (common.blocks) |block| {
                 for (block.items) |item| {
+                    if (!commonCharacterLengthIsConstant(self, item.name)) {
+                        const message = std.fmt.allocPrint(
+                            self.arena,
+                            "COMMON object '{s}' at (1) must have constant character length",
+                            .{item.name},
+                        ) catch "COMMON object at (1) must have constant character length";
+                        setAttributeConflictDiagnostic(self, message);
+                        if (!self.usesExplicitDiagnosticBag()) return error.InvalidArgumentCount;
+                        if (first_error == null) first_error = error.InvalidArgumentCount;
+                    }
+                }
+            }
+            for (common.blocks) |block| {
+                for (block.items) |item| {
                     if (decls.unitDeclaresCrayPointee(self, item.name)) {
                         const message = std.fmt.allocPrint(
                             self.arena,
@@ -1217,4 +1231,19 @@ fn emitValueConflict(self: *context.Context, detail: []const u8) anyerror {
         source.text,
     );
     return error.UnexpectedTypeDecl;
+}
+
+fn commonCharacterLengthIsConstant(self: *context.Context, name: []const u8) bool {
+    for (self.unit.decls) |decl| {
+        if (decl != .type_decl) continue;
+        const type_decl = decl.type_decl;
+        if (type_decl.type_kind != .character) continue;
+        for (type_decl.items) |item| {
+            if (!std.ascii.eqlIgnoreCase(item.name, name)) continue;
+            const len_expr = item.char_len orelse return true;
+            const value = constants.evalConst(self, len_expr) catch return false;
+            return value != null;
+        }
+    }
+    return true;
 }

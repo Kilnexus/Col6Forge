@@ -84,6 +84,7 @@ pub fn validateExplicitInterfaceBlock(self: *context.Context, interface_block: a
                 proc_header.source.text,
             );
             if (first_error == null) first_error = error.DuplicateDeclaration;
+            emitIllegalAssignmentForConflictingResult(self, proc_header.name);
             continue;
         }
         if (interface_block.abstract) {
@@ -950,4 +951,23 @@ fn headerDeclaresNamedConstant(proc_header: ast.InterfaceProcedure, name: []cons
         }
     }
     return false;
+}
+
+fn emitIllegalAssignmentForConflictingResult(self: *context.Context, result_name: []const u8) void {
+    for (self.unit.stmts) |stmt| {
+        switch (stmt.node) {
+            .assignment => |assign| {
+                if (assign.target.* != .identifier) continue;
+                if (!std.ascii.eqlIgnoreCase(assign.target.identifier, result_name)) continue;
+                self.setDiagnostic(
+                    if (stmt.source_line == 0) 1 else stmt.source_line,
+                    if (stmt.source_column == 0) 1 else stmt.source_column,
+                    catalog.semantic.invalid_arithmetic_operands.code,
+                    "Illegal assignment at (1): the function result conflicts with an interface procedure of the same name",
+                    stmt.source_text,
+                );
+            },
+            else => {},
+        }
+    }
 }

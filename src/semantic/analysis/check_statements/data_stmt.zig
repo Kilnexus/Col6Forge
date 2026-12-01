@@ -5,10 +5,14 @@ const context = @import("../context.zig");
 const resolve_const = @import("../resolve_const.zig");
 const resolve_expr = @import("../resolve_expr.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
+const assumed_size = @import("../assumed_size.zig");
 
 pub const CheckError = anyerror;
 
 pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void {
+    if (exprContainsComponentReference(init.value) and assumed_size.exprReferencesInvalidDimensions(self, init.value)) {
+        return emitDataTargetDiagnostic(self, init.value, "Syntax error in DATA statement; a data value shall not be a component reference");
+    }
     if (dataTargetHasCoindex(init.target)) {
         return emitDataTargetDiagnostic(self, init.target, "cannot have a coindex");
     }
@@ -76,6 +80,9 @@ pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void
         return emitDataTargetDiagnostic(self, init.target, "non-constant array in DATA");
     }
     if ((try resolve_const.evalConst(self, init.value)) == null) {
+        if (exprContainsComponentReference(init.value)) {
+            return emitDataTargetDiagnostic(self, init.value, "Syntax error in DATA statement; a data value shall not be a non-constant component reference");
+        }
         return emitDataTargetDiagnostic(self, init.value, "non-constant initialization");
     }
 }
@@ -200,4 +207,19 @@ fn emitDataTargetDiagnostic(self: *context.Context, expr: *ast.Expr, message: []
         source.text,
     );
     return error.InvalidArgumentCount;
+}
+
+fn exprContainsComponentReference(expr: *ast.Expr) bool {
+    return switch (expr.*) {
+        .component => true,
+        .binary => |bin| exprContainsComponentReference(bin.left) or exprContainsComponentReference(bin.right),
+        .unary => |un| exprContainsComponentReference(un.expr),
+        .call_or_subscript => |call| blk: {
+            for (call.args) |arg| {
+                if (exprContainsComponentReference(arg)) break :blk true;
+            }
+            break :blk false;
+        },
+        else => false,
+    };
 }

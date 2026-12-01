@@ -90,6 +90,19 @@ pub fn resolveCallOrSubscriptExpr(
         sym.is_intrinsic = true;
         self.symbols.items[idx] = sym;
     } else if (structure_ctor_spec) |ctor_spec| {
+        if (self.invalid_generic_names) |names| {
+            if (names.contains(call.name)) {
+                const source = self.sourceForExpr(expr_node) orelse ast.SourceRef{};
+                self.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.invalid_argument_count.code,
+                    "Cannot convert a reference to the invalid generic interface into a structure constructor",
+                    source.text,
+                );
+                return error.InvalidArgumentCount;
+            }
+        }
         const type_name = ctor_spec.derived_type_name orelse call.name;
         if (isAbstractDerivedType(self, type_name)) {
             const source = self.sourceForExpr(expr_node) orelse ast.SourceRef{};

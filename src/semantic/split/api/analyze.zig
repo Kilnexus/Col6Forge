@@ -132,6 +132,7 @@ fn analyzeProgramInternal(
     var host_symbols_active = false;
     var active_host_owner: ?[]const u8 = null;
 
+    var invalid_generic_names = std.StringHashMap(void).init(arena);
     var unit_source_map = std.StringHashMap(ast.DeclSource).init(arena);
     for (program.units) |unit| {
         unit_source_map.put(unit.name, unit.source) catch {};
@@ -197,6 +198,7 @@ fn analyzeProgramInternal(
         unit_analyzer.ctx.known_host_implicit_call_sigs = &known_host_implicit_call_sigs;
         unit_analyzer.ctx.known_program_implicit_call_sigs = &known_program_implicit_call_sigs;
         unit_analyzer.ctx.program_unit_sources = &unit_source_map;
+        unit_analyzer.ctx.invalid_generic_names = &invalid_generic_names;
         const sem_unit = (if (lower_to_hir)
             unit_analyzer.analyzeForHir()
         else

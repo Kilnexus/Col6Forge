@@ -25,6 +25,9 @@ pub fn validate(self: *context.Context, interface_block: ast.InterfaceBlock) ?an
         }
     }
     const interface_name = interface_block.name orelse return null;
+    if (isDefinedIoInterfaceName(interface_name)) {
+        if (validateDefinedIoInterface(self, interface_block)) |err| return err;
+    }
     if (duplicateSpecificSource(self, interface_name)) |source| {
         helpers.setSourceDiagnostic(self, source, "is already present in the interface; Ambiguous interfaces");
         return error.DuplicateDeclaration;
@@ -53,6 +56,7 @@ pub fn validate(self: *context.Context, interface_block: ast.InterfaceBlock) ?an
 
     for (interface_block.module_procedures, 0..) |procedure_name, idx| {
         const source = interface_block.module_procedure_sources[idx];
+
         if (symbols_mod.isIntrinsicName(procedure_name)) {
             helpers.setSourceDiagnostic(self, source, "Intrinsic procedure cannot be a MODULE PROCEDURE");
             return error.DuplicateDeclaration;
@@ -208,6 +212,7 @@ fn moduleProcedureDiagnostic(self: *context.Context, name: []const u8) []const u
     for (self.unit.use_imports) |use_stmt| {
         if (use_association.remoteNameForLocal(use_stmt, name) != null) return "Cannot change attributes";
     }
+    if (symbols_mod.findSymbolIndex(self, name) == null) return "is neither function nor subroutine";
     return "has no explicit interface";
 }
 
@@ -258,4 +263,40 @@ fn operatorNameIs(name: []const u8, candidates: []const []const u8) bool {
         if (std.ascii.eqlIgnoreCase(name, candidate)) return true;
     }
     return false;
+}
+
+fn isDefinedIoInterfaceName(name: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(name, "write") or std.ascii.eqlIgnoreCase(name, "read");
+}
+
+fn validateDefinedIoInterface(self: *context.Context, interface_block: ast.InterfaceBlock) ?anyerror {
+    for (interface_block.specific_procedures, 0..) |procedure_name, idx| {
+        const sig = symbols_mod.lookupKnownProcedureSig(self, procedure_name) orelse continue;
+        if (sig.args.len != 6) continue;
+        const iomsg = sig.args[5];
+        if (iomsg.type_spec.lowered_kind != .character) continue;
+        if (iomsg.type_spec.char_len_kind == .assumed) continue;
+        const source = definedProcedureSource(self, procedure_name) orelse
+            (if (idx < interface_block.specific_procedure_sources.len)
+                interface_block.specific_procedure_sources[idx]
+            else
+                ast.DeclSource{});
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Character dummy argument '{s}' at (1) must have assumed length",
+            .{iomsg.name},
+        ) catch "must have assumed length";
+        helpers.setSourceDiagnostic(self, source, message);
+        continue;
+    }
+    return null;
+}
+
+fn definedProcedureSource(self: *context.Context, name: []const u8) ?ast.DeclSource {
+    if (self.program_unit_sources) |sources| {
+        if (sources.get(name)) |source| {
+            if (source.line != 0) return source;
+        }
+    }
+    return procedure_interfaces.findVisibleProcedureSource(self, name);
 }

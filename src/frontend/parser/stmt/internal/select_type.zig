@@ -533,6 +533,36 @@ pub fn parseSelectTypeStatement(
             saw_end_select = true;
             break;
         }
+        if (isInvalidTypeDefaultLine(scan)) {
+            diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Expected CLASS DEFAULT at (1)",
+                line.text,
+            );
+            var clause = ast.SelectTypeClause{ .kind = .class_default, .stmts = &.{} };
+            clause.source = .{
+                .line = line.span.start_line,
+                .column = defaultSourceColumn(line),
+                .text = line.text,
+            };
+            index.* += 1;
+            clause.stmts = try parseSelectTypeClauseBody(
+                arena,
+                lines,
+                index,
+                do_ctx,
+                param_ints,
+                param_strings,
+                array_names,
+                diag_bag,
+                lex_diag_bag,
+                parse_statement_fn,
+            );
+            try clauses.append(clause);
+            continue;
+        }
         if (!isSelectTypeClauseLine(scan)) {
             if (clauses.items.len != 0) return error.UnexpectedToken;
             if (decl.isDeclarationStart(scan)) return error.DeclarationInIfBlock;
@@ -826,4 +856,12 @@ pub fn parseSelectRankStatement(
             },
         } },
     };
+}
+
+fn isInvalidTypeDefaultLine(lp: LineParser) bool {
+    if (!lp.isKeywordSplit("TYPE")) return false;
+    if (lp.isKeywordSplit("TYPEIS")) return false;
+    var scan = lp;
+    if (!scan.consumeKeyword("TYPE")) return false;
+    return scan.isKeywordSplit("DEFAULT");
 }

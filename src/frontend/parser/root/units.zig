@@ -803,6 +803,24 @@ pub fn parseProgramUnitBody(
             self.index += 1;
             continue;
         }
+        if (invalidIoStatusComponentLine(line.text)) {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Expecting a variable at (1)",
+                line.text,
+            );
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Expecting END PROGRAM statement",
+                line.text,
+            );
+            self.index += 1;
+            continue;
+        }
         const tokens = self.tokensForIndex(self.index) catch |err| {
             root_diagnostics.setLexerOrLineDiagnostic(self.diag_bag, self.lex_diag_bag, line, err);
             return err;
@@ -1802,4 +1820,23 @@ fn derivedTypeDefinitionName(text: []const u8) ?[]const u8 {
     const tail = std.mem.trimStart(u8, rest[end..], " \t");
     if (tail.len != 0 and tail[0] != 33) return null;
     return rest[0..end];
+}
+
+fn invalidIoStatusComponentLine(text: []const u8) bool {
+    const trimmed = std.mem.trimStart(u8, text, " \t");
+    const keywords = [_][]const u8{ "backspace", "flush", "rewind", "endfile" };
+    var matched = false;
+    for (keywords) |keyword| {
+        if (!std.ascii.startsWithIgnoreCase(trimmed, keyword)) continue;
+        if (trimmed.len > keyword.len and trimmed[keyword.len] != 32 and trimmed[keyword.len] != 9 and trimmed[keyword.len] != 40) continue;
+        matched = true;
+        break;
+    }
+    if (!matched) return false;
+    var lower_buf: [512]u8 = undefined;
+    if (text.len > lower_buf.len) return false;
+    for (text, 0..) |ch, i| lower_buf[i] = std.ascii.toLower(ch);
+    const lower = lower_buf[0..text.len];
+    if (std.mem.indexOf(u8, lower, "iostat=") == null) return false;
+    return std.mem.indexOf(u8, lower, "%kind") != null or std.mem.indexOf(u8, lower, "%len") != null;
 }

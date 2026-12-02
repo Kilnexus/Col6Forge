@@ -1060,10 +1060,19 @@ pub fn parseProgramUnitBody(
                     // An END statement that does not match any open construct is
                     // recovered as the expected end of the enclosing unit, or of
                     // the innermost still-open DO/BLOCK construct.
-                    const expected_end = if (lineBeginsWithEndBlock(err_line.text))
+                    const open_keyword = do_ctx.openConstructKeyword();
+                    const expected_end = if (open_keyword) |keyword|
+                        if (std.ascii.eqlIgnoreCase(keyword, "DO"))
+                            if (lineBeginsWithEndBlock(err_line.text))
+                                "Expecting END DO statement; Unexpected end of file"
+                            else
+                                "END DO statement expected; Unexpected end of file"
+                        else if (lineBeginsWithEndBlock(err_line.text))
+                            "Syntax error in END BLOCK statement; Expecting END BLOCK statement; Unexpected end of file"
+                        else
+                            std.fmt.allocPrint(self.arena, "Expecting END {s} statement; Unexpected end of file", .{keyword}) catch expectedEndStatementOnly(header.kind)
+                    else if (lineBeginsWithEndBlock(err_line.text))
                         "Syntax error in END BLOCK statement; Expecting END BLOCK statement; Unexpected end of file"
-                    else if (do_ctx.openConstructKeyword()) |keyword|
-                        std.fmt.allocPrint(self.arena, "Expecting END {s} statement; Unexpected end of file", .{keyword}) catch expectedEndStatementOnly(header.kind)
                     else
                         expectedEndStatementOnly(header.kind);
                     self.diag_bag.set(
@@ -1073,6 +1082,15 @@ pub fn parseProgramUnitBody(
                         expected_end,
                         err_line.text,
                     );
+                    self.index += 1;
+                    try stmts.append(.{
+                        .label = line.label,
+                        .node = .{ .cont = {} },
+                        .source_line = line.span.start_line,
+                        .source_column = if (line.segments.len > 0) line.segments[0].column else 1,
+                        .source_text = line.text,
+                    });
+                    continue;
                 } else if (err == error.UnexpectedEOF) {
                     self.diag_bag.set(
                         err_line.span.start_line,
@@ -1120,6 +1138,22 @@ pub fn parseProgramUnitBody(
             spec_part_open = false;
         }
         try stmts.append(stmt_node);
+    }
+    if (do_ctx.openConstructKeyword()) |open_kw| {
+        const tail = if (self.lines.len == 0) null else self.lines[@min(self.index, self.lines.len - 1)];
+        if (tail) |tail_line| {
+            const message = if (std.ascii.eqlIgnoreCase(open_kw, "DO"))
+                "END DO statement expected; Unexpected end of file"
+            else
+                std.fmt.allocPrint(self.arena, "Expecting END {s} statement; Unexpected end of file", .{open_kw}) catch "Expecting END statement; Unexpected end of file";
+            self.diag_bag.set(
+                tail_line.span.start_line,
+                if (tail_line.segments.len > 0) tail_line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                message,
+                tail_line.text,
+            );
+        }
     }
     if (implicit_program_recovery and recovered_stmt_error and saw_unexpected_end_recovery and self.lines.len != 0) {
         const eof_line = self.lines[self.lines.len - 1];

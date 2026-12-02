@@ -1176,6 +1176,7 @@ pub fn parseProgramUnitBody(
         );
     }
 
+    validateStatementLabelKinds(self, stmts.items);
     const stored_stmts = try stmts.toOwnedSlice();
 
     var unit = ProgramUnit{
@@ -1443,4 +1444,48 @@ fn parenImbalanceMessage(text: []const u8) ?[]const u8 {
     if (opens > closes) return "Missing ')' in statement";
     if (closes > opens) return "Missing '(' in statement";
     return null;
+}
+
+fn validateStatementLabelKinds(self: anytype, stmts: []ast.Stmt) void {
+    var format_labels = std.StringHashMap(void).init(self.arena);
+    var exec_labels = std.StringHashMap(usize).init(self.arena);
+    for (stmts) |stmt_item| {
+        const label = stmt_item.label orelse continue;
+        if (stmt_item.node == .format) {
+            format_labels.put(label, {}) catch {};
+        } else {
+            exec_labels.put(label, stmt_item.source_line) catch {};
+        }
+    }
+    for (stmts) |stmt_item| {
+        if (stmt_item.node == .format) continue;
+        const label = stmt_item.label orelse continue;
+        if (!format_labels.contains(label)) continue;
+        const message = std.fmt.allocPrint(self.arena, "Label {s} at (1) already referenced as a format label", .{label}) catch "Label already referenced as a format label";
+        self.diag_bag.set(
+            if (stmt_item.source_line == 0) 1 else stmt_item.source_line,
+            if (stmt_item.source_column == 0) 1 else stmt_item.source_column,
+            catalog.parser.unexpected_token.code,
+            message,
+            stmt_item.source_text,
+        );
+    }
+    for (stmts) |stmt_item| {
+        if (stmt_item.node != .write) continue;
+        const ref = switch (stmt_item.node.write.format) {
+            .label => |label| label,
+            else => continue,
+        };
+        if (exec_labels.get(ref)) |target_line| {
+            if (target_line != 0 and stmt_item.source_line != 0 and target_line >= stmt_item.source_line) continue;
+        } else continue;
+        const message = std.fmt.allocPrint(self.arena, "Label {s} at (1) previously used as branch target", .{ref}) catch "Label previously used as branch target";
+        self.diag_bag.set(
+            if (stmt_item.source_line == 0) 1 else stmt_item.source_line,
+            if (stmt_item.source_column == 0) 1 else stmt_item.source_column,
+            catalog.parser.unexpected_token.code,
+            message,
+            stmt_item.source_text,
+        );
+    }
 }

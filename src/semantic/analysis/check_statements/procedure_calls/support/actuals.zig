@@ -408,6 +408,11 @@ pub fn checkDataActualArgCompatibility(
         ) catch "Assumed-type actual argument requires assumed-type dummy";
         return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, message);
     }
+    if (!skip_no_arg_check_compat and formal.type_spec.assumed_type) {
+        if (assumedTypeDummyActualMismatchMessage(self, actual_spec)) |message| {
+            return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, message);
+        }
+    }
     if (!skip_no_arg_check_compat and !deps.dummyArgTypeCompatible(self, formal.type_spec, actual_spec)) {
         if (!componentActualTypeCompatibleViaMetadata(self, formal.type_spec, actual_expr, deps)) {
             if (shouldWarnExternalExplicitInterfaceActualTypeMismatch(self, callee_name)) {
@@ -868,7 +873,19 @@ pub fn procedureDummyDataArgMismatchMessage(
     if (formal.requires_descriptor != actual.requires_descriptor) return "Descriptor mismatch in argument";
     if (formal.pointer != actual.pointer) return "POINTER attribute mismatch in argument";
     if (formal.allocatable != actual.allocatable) return "ALLOCATABLE attribute mismatch in argument";
-    if (formal.type_spec.assumed_type) return null;
+    if (formal.type_spec.assumed_type) {
+        if (actual.type_spec.polymorphic) return "Assumed-type dummy argument cannot accept a polymorphic actual argument";
+        if (actual.type_spec.lowered_kind == .derived) {
+            if (actual.type_spec.derived_type_name) |derived_name| {
+                if (resolve_symbols.lookupDerivedType(self, derived_name)) |info| {
+                    if (info.parameters.len != 0 or info.bindings.len != 0 or info.final_subroutines.len != 0 or derivedTypeHasAllocatableOrPointerComponent(info)) {
+                        return "Assumed-type dummy argument cannot accept an actual argument of a derived type with type parameters, type-bound procedures, final subroutines, or allocatable/pointer components";
+                    }
+                }
+            }
+        }
+        return null;
+    }
     if (actual.type_spec.assumed_type) return typeMismatchArgumentMessage(self, actual.type_spec, formal.type_spec);
     if (formal.type_spec.polymorphic != actual.type_spec.polymorphic) return "Polymorphic mismatch in argument";
     if (formal.type_spec.lowered_kind == .character and actual.type_spec.lowered_kind == .character) {
@@ -1009,4 +1026,28 @@ pub fn passingGlobalProcedureMessage(kind: ast.ProgramUnitKind) []const u8 {
         .function => "Passing global function",
         else => "wrong procedure kind",
     };
+}
+
+fn derivedTypeHasAllocatableOrPointerComponent(info: context.Context.DerivedTypeInfo) bool {
+    for (info.components) |component| {
+        if (component.allocatable or component.pointer) return true;
+    }
+    return false;
+}
+fn assumedTypeDummyActualMismatchMessage(self: *context.Context, actual_spec: symbols.TypeSpec) ?[]const u8 {
+    if (!actual_spec.polymorphic and actual_spec.lowered_kind != .derived) return null;
+    if (actual_spec.lowered_kind == .derived) {
+        if (actual_spec.derived_type_name) |derived_name| {
+            if (resolve_symbols.lookupDerivedType(self, derived_name)) |info| {
+                if (info.parameters.len == 0 and info.bindings.len == 0 and info.final_subroutines.len == 0 and !derivedTypeHasAllocatableOrPointerComponent(info)) {
+                    return null;
+                }
+            } else {
+                return null;
+            }
+        } else {
+            return null;
+        }
+    }
+    return "Assumed-type dummy argument is not compatible with an actual argument of a derived type with type parameters, type-bound procedures, final subroutines, or allocatable/pointer components";
 }

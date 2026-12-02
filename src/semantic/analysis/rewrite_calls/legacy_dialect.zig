@@ -249,7 +249,7 @@ fn makeZeroStepGuardStmt(
         try zeroLiteralExpr(ctx, loop_sym),
     );
     const stop_ptr = try ctx.arena.create(ast.StmtNode);
-    stop_ptr.* = .{ .stop = {} };
+    stop_ptr.* = .{ .stop = .{} };
     return .{
         .label = null,
         .node = .{

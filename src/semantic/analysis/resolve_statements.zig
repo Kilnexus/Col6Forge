@@ -250,7 +250,24 @@ pub fn resolveStmtNode(self: *context.Context, node: ast.StmtNode) ResolveError!
             try expressions.resolveExpr(self, arith.condition);
         },
         .pause => {},
-        .stop => {},
+        .stop => |stop| {
+            if (stop.code) |code| {
+                try expressions.resolveExpr(self, code);
+                const spec = expressions.exprTypeSpec(self, code) catch null;
+                if (spec) |s| {
+                    if (s.lowered_kind != .integer and s.lowered_kind != .character) {
+                        self.setDiagnostic(
+                            if (self.current_stmt) |current| (if (current.source_line == 0) 1 else current.source_line) else 1,
+                            if (self.current_stmt) |current| (if (current.source_column == 0) 1 else current.source_column) else 1,
+                            catalog.semantic.assignment_type_mismatch.code,
+                            "STOP code must be a scalar INTEGER or CHARACTER value",
+                            if (self.current_stmt) |current| current.source_text else "",
+                        );
+                        if (!self.usesExplicitDiagnosticBag()) return error.AssignmentTypeMismatch;
+                    }
+                }
+            }
+        },
         .do_loop => |loop| {
             _ = try symbols_mod.ensureSymbol(self, loop.var_name);
             try expressions.resolveExpr(self, loop.start);

@@ -86,7 +86,7 @@ test "semantic fallback uses last noted statement when active context is cleared
 
     const stmt = ast.Stmt{
         .label = null,
-        .node = .{ .stop = {} },
+        .node = .{ .stop = .{} },
         .source_line = 5,
         .source_column = 11,
         .source_text = "      STOP",

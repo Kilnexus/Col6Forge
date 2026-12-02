@@ -135,6 +135,23 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
         if (self.current_decl_source) |source| self.symbols.items[idx].declaration_owner_name = source.owner_name;
         const decl_is_unit_result_name = std.ascii.eqlIgnoreCase(item.name, self.unit.name) or
             (self.unit.result_name != null and std.ascii.eqlIgnoreCase(item.name, self.unit.result_name.?));
+        if (decl_is_unit_result_name and effective_type.polymorphic and !decl.allocatable and !decl.pointer and
+            !declarationNameIsDummy(self, item.name))
+        {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Function result '{s}' at (1) must be dummy, allocatable or pointer",
+                .{item.name},
+            ) catch "Function result must be dummy, allocatable or pointer";
+            self.setDiagnostic(
+                if (self.unit.source.line == 0) 1 else self.unit.source.line,
+                if (self.unit.source.column == 0) 1 else self.unit.source.column,
+                catalog.semantic.assignment_type_mismatch.code,
+                message,
+                self.unit.source.text,
+            );
+            if (!self.usesExplicitDiagnosticBag()) return error.AssignmentTypeMismatch;
+        }
         if (decl.external and declarationCharacterConflictsWithNonCharacterKnownFunction(self, item.name, effective_type)) {
             const message = std.fmt.allocPrint(
                 self.arena,

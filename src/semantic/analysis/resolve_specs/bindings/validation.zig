@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../../../../ast/nodes.zig");
+const catalog = @import("../../../../common/error_catalog.zig");
 const procedure_pass = @import("../../../../common/procedure_pass.zig");
 const context = @import("../../context.zig");
 const symbols = @import("../../../symbol/mod.zig");
@@ -480,7 +481,19 @@ fn validateBindingOverrideCompatibility(
         return error.DuplicateDeclaration;
     }
     if (parent_sig.kind == .function and child_sig.kind == .function and !bindingFunctionResultsMatch(parent_sig, child_sig)) {
-        setBindingDiagnosticWithRelated(self, binding, "Type mismatch in function result", parent_related[0..], "overridden parent binding here");
+        setBindingDiagnosticWithRelated(self, binding, "Type mismatch for the overriding procedure binding (function result)", parent_related[0..], "overridden parent binding here");
+        if (!derived.abstract) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Type '{s}' must be ABSTRACT because it does not implement the deferred binding '{s}'",
+                .{ derived.name, binding.name },
+            ) catch "must be ABSTRACT because it does not implement all deferred bindings";
+            const found_type_source = findUnitDerivedTypeDeclSource(self, derived.name);
+            const type_source = if (derived.source.line != 0) derived.source else (found_type_source orelse derived.source);
+            if (type_source.line != 0) {
+                self.setDiagnostic(type_source.line, type_source.column, catalog.semantic.abstract_allocate_type.code, message, type_source.text);
+            }
+        }
         return error.DuplicateDeclaration;
     }
     if (!parent_binding.private and binding.private) {

@@ -1125,7 +1125,16 @@ fn checkUnpackExprArgs(self: *context.Context, args: []*ast.Expr) CheckError!voi
     if (static_shapes.staticElementCountForExpr(self, args[1])) |mask_elements| {
         if (static_shapes.staticElementCountForExpr(self, args[2])) |field_elements| {
             if (mask_elements != field_elements) {
-                return emitIntrinsicArgDiagnostic(self, args[2], "MASK and FIELD arguments of UNPACK at (1) must have identical shape");
+                const shape_error = emitIntrinsicArgDiagnostic(self, args[2], "MASK and FIELD arguments of UNPACK at (1) must have identical shape");
+                const source = self.sourceForExpr(args[2]) orelse self.current_source orelse ast.SourceRef{};
+                self.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.invalid_argument_count.code,
+                    "Cannot simplify expression",
+                    source.text,
+                );
+                return shape_error;
             }
         }
     }

@@ -243,7 +243,7 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
     });
     if (!saw_contains) return;
 
-    while (self.index < self.lines.len) {
+    outer_contains_loop: while (self.index < self.lines.len) {
         root_diagnostics.noteFallbackForLine(self.diag_bag, self.lines[self.index]);
         if (self.isModuleEndAt(self.index)) {
             self.pending_owner_name = null;
@@ -273,6 +273,44 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
             continue;
         }
         const parsing_internal = self.pending_owner_name != null;
+        const line = self.lines[self.index];
+        if (!parsing_internal and duplicateAttributeHeaderMessage(line.text) != null) {
+            const dup_message = duplicateAttributeHeaderMessage(line.text).?;
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.invalid_procedure_decl_syntax.code,
+                dup_message,
+                line.text,
+            );
+            self.index += 1;
+            while (self.index < self.lines.len) {
+                const recovery_line = self.lines[self.index];
+                const recovery_text = std.mem.trim(u8, recovery_line.text, " \t");
+                if (startsWithEndSubroutine(recovery_text)) {
+                    self.diag_bag.set(
+                        recovery_line.span.start_line,
+                        if (recovery_line.segments.len > 0) recovery_line.segments[0].column else 1,
+                        catalog.parser.unexpected_token.code,
+                        "Expecting END MODULE statement",
+                        recovery_line.text,
+                    );
+                    self.index += 1;
+                    continue :outer_contains_loop;
+                }
+                if (looksLikeDataDeclaration(recovery_text)) {
+                    self.diag_bag.set(
+                        recovery_line.span.start_line,
+                        if (recovery_line.segments.len > 0) recovery_line.segments[0].column else 1,
+                        catalog.parser.unexpected_token.code,
+                        "Unexpected data declaration statement",
+                        recovery_line.text,
+                    );
+                }
+                self.index += 1;
+            }
+            continue;
+        }
         var unit = try self.parseProgramUnit();
         unit.use_imports = try mergeUseImports(self.arena, stored_use_imports, unit.use_imports);
         if (!parsing_internal) {
@@ -1685,4 +1723,33 @@ fn lineHasTypeParameterAttribute(text: []const u8) bool {
     for (text, 0..) |ch, i| lower_buf[i] = std.ascii.toLower(ch);
     const lower = lower_buf[0..text.len];
     return std.mem.indexOf(u8, lower, "kind ::") != null or std.mem.indexOf(u8, lower, "len ::") != null;
+}
+
+fn duplicateAttributeHeaderMessage(text: []const u8) ?[]const u8 {
+    var tokens_buf: [8][]const u8 = undefined;
+    var count: usize = 0;
+    var it = std.mem.tokenizeAny(u8, std.mem.trimStart(u8, text, " \t"), " \t");
+    while (it.next()) |token| {
+        if (count >= tokens_buf.len) break;
+        tokens_buf[count] = token;
+        count += 1;
+    }
+    if (count < 3) return null;
+    const first = tokens_buf[0];
+    if (!std.ascii.eqlIgnoreCase(first, tokens_buf[1])) return null;
+    if (!std.ascii.eqlIgnoreCase(tokens_buf[2], "subroutine") and !std.ascii.eqlIgnoreCase(tokens_buf[2], "function")) return null;
+    if (std.ascii.eqlIgnoreCase(first, "pure")) return "Duplicate PURE attribute specified";
+    if (std.ascii.eqlIgnoreCase(first, "elemental")) return "Duplicate ELEMENTAL attribute";
+    if (std.ascii.eqlIgnoreCase(first, "recursive")) return "Duplicate RECURSIVE attribute";
+    return null;
+}
+
+fn startsWithEndSubroutine(text: []const u8) bool {
+    return std.ascii.startsWithIgnoreCase(text, "end subroutine") or std.ascii.startsWithIgnoreCase(text, "endsubroutine");
+}
+
+fn looksLikeDataDeclaration(text: []const u8) bool {
+    if (text.len == 0) return false;
+    const first = text[0];
+    return std.ascii.isAlphabetic(first);
 }

@@ -193,6 +193,17 @@ fn checkIntrinsicSpecialActualRestriction(
     expr_node: *ast.Expr,
     actual_idx: usize,
 ) CheckError!void {
+    if (std.ascii.eqlIgnoreCase(name, "kind") and actual_idx == 0) {
+        if (exprNamesProcedure(self, expr_node)) {
+            return emitIntrinsicArgDiagnostic(self, expr_node, "Argument of KIND at (1) must be a data entity");
+        }
+        const kind_spec = resolve_expr.exprTypeSpec(self, expr_node) catch null;
+        if (kind_spec) |spec| {
+            if (spec.lowered_kind == .derived or spec.assumed_type) {
+                return emitIntrinsicArgDiagnostic(self, expr_node, "Argument of KIND at (1) must be of intrinsic type");
+            }
+        }
+    }
     if (exprIsNoArgCheck(self, expr_node) and !intrinsicAllowsNoArgCheck(name)) {
         return emitIntrinsicArgDiagnostic(self, expr_node, "Variable with NO_ARG_CHECK attribute at (1) is only permitted as argument to the intrinsic functions C_LOC and PRESENT");
     }

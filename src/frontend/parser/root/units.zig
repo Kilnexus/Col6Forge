@@ -1201,6 +1201,27 @@ pub fn parseProgramUnitBody(
     }
 
     validateStatementLabelKinds(self, stmts.items);
+    if (header.kind == .program and deferred_contains_section and decls.items.len != 0 and
+        decls.items[0] == .procedure and decls.items[0].procedure.interface == .none)
+    {
+        const first_source = root_diagnostics.sourceFromLine(header_line);
+        const trimmed_first = std.mem.trim(u8, first_source.text, " \t");
+        if (std.ascii.startsWithIgnoreCase(trimmed_first, "procedure")) {
+            var tail_idx = self.lines.len;
+            while (tail_idx > 0) {
+                tail_idx -= 1;
+                if (std.mem.trim(u8, self.lines[tail_idx].text, " \t").len != 0) break;
+            }
+            const end_source = if (self.lines.len != 0) root_diagnostics.sourceFromLine(self.lines[tail_idx]) else first_source;
+            self.diag_bag.set(
+                end_source.line,
+                if (end_source.column == 0) 1 else end_source.column,
+                catalog.parser.unexpected_token.code,
+                "Two main PROGRAMs in this file",
+                end_source.text,
+            );
+        }
+    }
     const stored_stmts = try stmts.toOwnedSlice();
 
     var unit = ProgramUnit{

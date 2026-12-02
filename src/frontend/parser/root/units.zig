@@ -899,6 +899,17 @@ pub fn parseProgramUnitBody(
             try decl_sources.append(root_diagnostics.sourceFromLine(line));
             continue;
         }
+        if (decl.isDeclarationStart(stmt_lp) and hasStrayColonInDeclaratorList(line.text)) {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Invalid character '':'' in name",
+                line.text,
+            );
+            self.index += 1;
+            continue;
+        }
         if ((spec_part_open or do_ctx.isInsideBlock() or
             (header.kind == .program and spec_part_open == false and looksLikeTypeDeclaration(stmt_lp))) and
             (decl.isDeclarationStart(stmt_lp) or stmt_lp.isKeywordSplit("GENERIC")) and
@@ -1306,4 +1317,34 @@ fn looksLikeObsolescentStarLengthDeclaration(lp: anytype) bool {
     }
     const next = probe.peek() orelse return false;
     return next.kind == .star;
+}
+
+fn hasStrayColonInDeclaratorList(text: []const u8) bool {
+    var depth: usize = 0;
+    var idx: usize = 0;
+    var quote: u8 = 0;
+    while (idx < text.len) : (idx += 1) {
+        const ch = text[idx];
+        if (quote != 0) {
+            if (ch == quote) quote = 0;
+            continue;
+        }
+        if (ch == 34 or ch == 39) {
+            quote = ch;
+            continue;
+        }
+        if (ch == '!') break;
+        if (ch == '(' or ch == '[') depth += 1;
+        if (ch == ')' or ch == ']') {
+            if (depth > 0) depth -= 1;
+        }
+        if (depth != 0 or ch != ':') continue;
+        const next_is_colon = idx + 1 < text.len and text[idx + 1] == ':';
+        if (next_is_colon) {
+            idx += 1;
+            continue;
+        }
+        return true;
+    }
+    return false;
 }

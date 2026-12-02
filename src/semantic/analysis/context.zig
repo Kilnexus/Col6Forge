@@ -245,6 +245,7 @@ pub const Context = struct {
     known_host_abstract_interfaces: *const std.StringHashMap(void),
     /// Definition source of every program unit in the file, keyed by name.
     program_unit_sources: ?*const std.StringHashMap(ast.DeclSource) = null,
+    program_unit_arg_counts: ?*const std.StringHashMap(usize) = null,
     /// Generic interface names whose specific procedures failed validation.
     invalid_generic_names: ?*std.StringHashMap(void) = null,
     known_host_owner: ?[]const u8,

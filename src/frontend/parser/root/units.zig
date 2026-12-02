@@ -953,6 +953,17 @@ pub fn parseProgramUnitBody(
                     self.index += 1;
                     continue;
                 }
+                if (err == error.UnexpectedToken and parenImbalanceMessage(line.text) != null) {
+                    self.diag_bag.set(
+                        line.span.start_line,
+                        if (line.segments.len > 0) line.segments[0].column else 1,
+                        catalog.parser.unexpected_token.code,
+                        parenImbalanceMessage(line.text).?,
+                        line.text,
+                    );
+                    self.index += 1;
+                    continue;
+                }
                 return err;
             };
             if (decl_node == .implicit and implicit_part_closed) {
@@ -1076,6 +1087,14 @@ pub fn parseProgramUnitBody(
                         err_col,
                         catalog.parser.unexpected_token.code,
                         "Unclassifiable statement at (1)",
+                        err_line.text,
+                    );
+                } else if (err == error.UnexpectedToken and parenImbalanceMessage(err_line.text) != null) {
+                    self.diag_bag.set(
+                        err_line.span.start_line,
+                        err_col,
+                        catalog.parser.unexpected_token.code,
+                        parenImbalanceMessage(err_line.text).?,
                         err_line.text,
                     );
                 } else {
@@ -1367,4 +1386,27 @@ fn isCharacterDeclarationLine(text: []const u8) bool {
     if (trimmed.len == 9) return true;
     const next = trimmed[9];
     return next == 32 or next == 9 or next == 40 or next == 44;
+}
+
+fn parenImbalanceMessage(text: []const u8) ?[]const u8 {
+    var opens: isize = 0;
+    var closes: isize = 0;
+    var quote: u8 = 0;
+    var idx: usize = 0;
+    while (idx < text.len) : (idx += 1) {
+        const ch = text[idx];
+        if (quote != 0) {
+            if (ch == quote) quote = 0;
+            continue;
+        }
+        switch (ch) {
+            '\'', '"' => quote = ch,
+            '(' => opens += 1,
+            ')' => closes += 1,
+            else => {},
+        }
+    }
+    if (opens > closes) return "Missing ')' in statement";
+    if (closes > opens) return "Missing '(' in statement";
+    return null;
 }

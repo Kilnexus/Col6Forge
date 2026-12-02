@@ -314,6 +314,10 @@ pub fn resolveCallOrSubscriptExpr(
         return error.ExplicitInterfaceRequired;
     }
     if (kind == .subscript) {
+        for (call.args) |arg| {
+            if (arg.* != .complex_literal) continue;
+            return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_type.code, "Array subscript expression found COMPLEX where an INTEGER subscript is required");
+        }
         if (sym.dims.len == 0) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_target.code, "object is not subscriptable in this context");
         if (call.args.len != sym.dims.len) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_count.code, "Subscript count mismatch");
         for (call.args) |arg| {

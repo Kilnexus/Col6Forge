@@ -20,6 +20,7 @@ pub fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) !types.
     var module_output_dir: ?[]const u8 = null;
     var compile_only = false;
     var bounds_check = false;
+    var cray_pointer = false;
     var dialect: Col6Forge.Dialect = .default;
     var pause_mode: Col6Forge.PauseMode = .auto;
     var time_report = false;
@@ -80,6 +81,10 @@ pub fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) !types.
         }
         if (std.mem.eql(u8, arg, "-fbounds-check")) {
             bounds_check = true;
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "-fcray-pointer")) {
+            cray_pointer = true;
             continue;
         }
         if (std.mem.eql(u8, arg, "-std")) {
@@ -154,6 +159,7 @@ pub fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) !types.
         .output_path = output_path,
         .compile_only = compile_only,
         .bounds_check = bounds_check,
+        .cray_pointer = cray_pointer,
         .dialect = dialect,
         .pause_mode = pause_mode,
         .time_report = time_report,

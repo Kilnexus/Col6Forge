@@ -10,7 +10,8 @@ const Expr = shared.Expr;
 const SourceRef = shared.SourceRef;
 const ParseExprError = shared.ParseExprError;
 
-const internal_literal_substring_name = "__col6forge_substring";
+const internal_expr_names = @import("../../../common/internal_expr_names.zig");
+const internal_literal_substring_name = internal_expr_names.literal_substring;
 
 pub const min_prec_power = shared.min_prec_power;
 pub const SourceCapture = shared.SourceCapture;

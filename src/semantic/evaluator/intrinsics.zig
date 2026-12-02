@@ -39,6 +39,10 @@ const ConstCallKind = enum {
     selected_char_kind,
     same_type_as,
     kind,
+    digits,
+    precision,
+    range,
+    radix,
     bit_size,
     storage_size,
     sizeof,
@@ -100,6 +104,10 @@ const ConstCallMap = std.StaticStringMap(ConstCallKind).initComptime(.{
     .{ "SELECTED_CHAR_KIND", .selected_char_kind },
     .{ "SAME_TYPE_AS", .same_type_as },
     .{ "KIND", .kind },
+    .{ "DIGITS", .digits },
+    .{ "PRECISION", .precision },
+    .{ "RANGE", .range },
+    .{ "RADIX", .radix },
     .{ "BIT_SIZE", .bit_size },
     .{ "STORAGE_SIZE", .storage_size },
     .{ "SIZEOF", .sizeof },
@@ -336,6 +344,10 @@ pub fn evalConstCall(
             if (call.args.len != 1) return null;
             return .{ .integer = (try evalConstKind(call.args[0], resolver, eval_const_fn)) orelse return null };
         },
+        .digits => return evalConstModelInquiry(.digits, call.args, resolver, eval_const_fn),
+        .precision => return evalConstModelInquiry(.precision, call.args, resolver, eval_const_fn),
+        .range => return evalConstModelInquiry(.range, call.args, resolver, eval_const_fn),
+        .radix => return evalConstModelInquiry(.radix, call.args, resolver, eval_const_fn),
         .bit_size => {
             if (call.args.len != 1) return null;
             const bits = (try evalConstBitSize(call.args[0], resolver, eval_const_fn)) orelse return null;
@@ -366,6 +378,7 @@ pub fn evalConstCall(
         },
         .real => {
             if (call.args.len == 0 or call.args.len > 2) return null;
+            if (try evalConstBozReal(call.args, resolver, eval_const_fn)) |value| return value;
             const arg = (try eval_const_fn(call.args[0], resolver)) orelse return null;
             const requested_double = if (call.args.len == 2) blk: {
                 const kind_arg = (try eval_const_fn(call.args[1], resolver)) orelse return null;
@@ -767,6 +780,162 @@ fn evalConstExprMeasure(
         if (kind_value != .integer) return null;
     }
     return .{ .integer = res.exprMeasure(args[0], measure) orelse return null };
+}
+
+const ModelInquiry = enum { digits, precision, range, radix };
+
+const TypeModel = struct {
+    base: ast.TypeKind,
+    kind: i64,
+};
+
+/// DIGITS/PRECISION/RANGE/RADIX are inquiry intrinsics whose result depends only
+/// on the model of the argument, so they are constant when the argument type is
+/// known (F2018 16.9.76, 16.9.158, 16.9.161, 16.9.163).
+fn evalConstModelInquiry(
+    inquiry: ModelInquiry,
+    args: []*ast.Expr,
+    resolver: anytype,
+    eval_const_fn: anytype,
+) !?ConstValue {
+    if (args.len != 1) return null;
+    const model = (try evalConstTypeModel(args[0], resolver, eval_const_fn)) orelse return null;
+    const value = switch (inquiry) {
+        .radix => switch (model.base) {
+            .integer, .real, .complex, .double_precision, .complex_double => @as(i64, 2),
+            else => return null,
+        },
+        .digits => switch (model.base) {
+            .integer => @max(modelBits(model) - 1, 1),
+            .real, .complex, .double_precision, .complex_double => realModelDigits(model.kind),
+            else => return null,
+        },
+        .precision => switch (model.base) {
+            .integer => decimalDigitsForIntegerKind(model.kind),
+            .real, .complex, .double_precision, .complex_double => realModelPrecision(model.kind),
+            else => return null,
+        },
+        .range => switch (model.base) {
+            .integer => decimalDigitsForIntegerKind(model.kind),
+            .real, .complex, .double_precision, .complex_double => realModelRange(model.kind),
+            else => return null,
+        },
+    };
+    return .{ .integer = value };
+}
+
+fn evalConstTypeModel(expr: *const ast.Expr, resolver: anytype, eval_const_fn: anytype) !?TypeModel {
+    if (resolver) |res| {
+        if (res.exprTypeSpec(expr)) |spec| {
+            const base: ?ast.TypeKind = switch (spec.lowered_kind) {
+                .integer => .integer,
+                .logical => .logical,
+                .real, .double_precision => .real,
+                .complex, .complex_double => .complex,
+                .character => .character,
+                .derived => null,
+            };
+            if (base) |kind| {
+                const default_kind: i64 = switch (spec.lowered_kind) {
+                    .double_precision, .complex_double => 8,
+                    .character => 1,
+                    else => 4,
+                };
+                return .{ .base = kind, .kind = spec.kind_value orelse default_kind };
+            }
+        }
+    }
+    return switch (expr.*) {
+        .literal => |lit| switch (lit.kind) {
+            .integer => .{ .base = .integer, .kind = (try literalKindValueOrDefault(lit.text, resolver, 4)) orelse 4 },
+            .logical => .{ .base = .logical, .kind = (try literalKindValueOrDefault(lit.text, resolver, 4)) orelse 4 },
+            .real => .{ .base = .real, .kind = (try literalKindValueOrDefault(lit.text, resolver, if (literals.realLiteralHasDoublePrecisionHint(lit.text)) 8 else 4)) orelse 4 },
+            .string, .hollerith => .{ .base = .character, .kind = 1 },
+            else => null,
+        },
+        else => blk: {
+            const value = (try eval_const_fn(expr, resolver)) orelse break :blk null;
+            break :blk switch (value) {
+                .integer => TypeModel{ .base = .integer, .kind = 4 },
+                .logical => TypeModel{ .base = .logical, .kind = 4 },
+                .real => |v| TypeModel{ .base = .real, .kind = if (v.is_double) 8 else 4 },
+                .complex => |v| TypeModel{ .base = .complex, .kind = if (v.is_double) 8 else 4 },
+                .string => TypeModel{ .base = .character, .kind = 1 },
+            };
+        },
+    };
+}
+
+fn modelBits(model: TypeModel) i64 {
+    if (model.kind <= 0) return 32;
+    return if (model.kind <= 16) model.kind * 8 else model.kind;
+}
+
+fn decimalDigitsForIntegerKind(kind: i64) i64 {
+    return switch (modelBits(.{ .base = .integer, .kind = kind })) {
+        8 => 2,
+        16 => 4,
+        32 => 9,
+        64 => 18,
+        128 => 38,
+        else => 9,
+    };
+}
+
+fn realModelDigits(kind: i64) i64 {
+    return switch (kind) {
+        4 => 24,
+        8 => 53,
+        10 => 64,
+        16 => 113,
+        else => 24,
+    };
+}
+
+fn realModelPrecision(kind: i64) i64 {
+    return switch (kind) {
+        4 => 6,
+        8 => 15,
+        10 => 18,
+        16 => 33,
+        else => 6,
+    };
+}
+
+fn realModelRange(kind: i64) i64 {
+    return switch (kind) {
+        4 => 37,
+        8 => 307,
+        10 => 4931,
+        16 => 4931,
+        else => 37,
+    };
+}
+
+/// REAL(BOZ) reinterprets the bit pattern of the literal, e.g.
+/// `real(z'7F800000')` is +Inf for a default REAL (F2018 16.9.162).
+fn evalConstBozReal(args: []*ast.Expr, resolver: anytype, eval_const_fn: anytype) !?ConstValue {
+    const literal = switch (args[0].*) {
+        .literal => |lit| lit,
+        else => return null,
+    };
+    if (literal.kind != .string) return null;
+    if (literals.parseBozDigits(literal.text) == null) return null;
+    const requested_double = if (args.len == 2) blk: {
+        const kind_arg = (try eval_const_fn(args[1], resolver)) orelse return null;
+        break :blk switch (kind_arg) {
+            .integer => |value| value >= 8,
+            else => return null,
+        };
+    } else false;
+    const bits: u7 = if (requested_double) 64 else 32;
+    const pattern = literals.parseBozLowBits(literal.text, bits) orelse return null;
+    const raw: u64 = @bitCast(pattern);
+    const value: f64 = if (requested_double)
+        @bitCast(raw)
+    else
+        @floatCast(@as(f32, @bitCast(@as(u32, @truncate(raw)))));
+    return .{ .real = .{ .value = value, .is_double = requested_double } };
 }
 
 fn evalConstKind(expr: *const ast.Expr, resolver: anytype, eval_const_fn: anytype) !?i64 {

@@ -754,3 +754,76 @@ test "const call dispatch folds SAME_TYPE_AS and EXTENDS_TYPE_OF when static typ
         else => return error.TestExpectedEqual,
     }
 }
+
+test "const call dispatch folds DIGITS PRECISION RANGE and RADIX" {
+    const testing = std.testing;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const single = try a.create(ast.Expr);
+    single.* = .{ .literal = .{ .kind = .real, .text = "1.0" } };
+    const double = try a.create(ast.Expr);
+    double.* = .{ .literal = .{ .kind = .real, .text = "0.d0" } };
+    const int_one = try a.create(ast.Expr);
+    int_one.* = .{ .literal = .{ .kind = .integer, .text = "1" } };
+
+    const cases = [_]struct { name: []const u8, expr: *ast.Expr, expected: i64 }{
+        .{ .name = "digits", .expr = single, .expected = 24 },
+        .{ .name = "precision", .expr = double, .expected = 15 },
+        .{ .name = "range", .expr = single, .expected = 37 },
+        .{ .name = "radix", .expr = int_one, .expected = 2 },
+    };
+    for (cases) |case| {
+        const args = try a.alloc(*ast.Expr, 1);
+        args[0] = case.expr;
+        const call = try a.create(ast.Expr);
+        call.* = .{ .call_or_subscript = .{ .name = case.name, .args = args } };
+        const value = (try evalConst(call, null)) orelse return error.TestExpectedEqual;
+        switch (value) {
+            .integer => |v| try testing.expectEqual(case.expected, v),
+            else => return error.TestExpectedEqual,
+        }
+    }
+}
+
+fn substringTestResolveConst(_: *anyopaque, name: []const u8) ?symbols.ConstValue {
+    if (std.ascii.eqlIgnoreCase(name, "word")) return .{ .string = "AABBCC" };
+    return null;
+}
+
+fn substringTestIntern(_: *anyopaque, text: []const u8) anyerror![]const u8 {
+    return text;
+}
+
+test "const folding evaluates a substring of a character constant" {
+    const testing = std.testing;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const base = try a.create(ast.Expr);
+    base.* = .{ .literal = .{ .kind = .string, .text = "\"AABBCC\"" } };
+    const start = try a.create(ast.Expr);
+    start.* = .{ .literal = .{ .kind = .integer, .text = "2" } };
+    const end = try a.create(ast.Expr);
+    end.* = .{ .literal = .{ .kind = .integer, .text = "3" } };
+    const args = try a.alloc(*ast.Expr, 3);
+    args[0] = base;
+    args[1] = start;
+    args[2] = end;
+    const call = try a.create(ast.Expr);
+    call.* = .{ .call_or_subscript = .{ .name = "__col6forge_substring", .args = args } };
+
+    var resolver_ctx: u8 = 0;
+    const resolver = ConstResolver{
+        .ctx = &resolver_ctx,
+        .resolveFn = substringTestResolveConst,
+        .internStringFn = substringTestIntern,
+    };
+    const value = (try evalConst(call, resolver)) orelse return error.TestExpectedEqual;
+    switch (value) {
+        .string => |bytes| try testing.expectEqualStrings("AB", bytes),
+        else => return error.TestExpectedEqual,
+    }
+}

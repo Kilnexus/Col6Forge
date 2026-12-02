@@ -43,16 +43,28 @@ pub fn evalConstMinMaxVal(args: []const *ast.Expr, resolver: anytype, eval_const
     if (args.len == 0 or args.len > 3) return null;
     const ctor = switch (args[0].*) {
         .array_constructor => |ctor| ctor,
+        .identifier => |name| blk: {
+            const initializer = (resolver orelse return null).arrayInitializer(name) orelse return null;
+            break :blk switch (initializer.*) {
+                .array_constructor => |ctor| ctor,
+                else => return null,
+            };
+        },
         else => return null,
     };
 
     var mask_expr: ?*ast.Expr = null;
     if (args.len >= 2) {
-        const second = (try eval_const_fn(args[1], resolver)) orelse return null;
-        if (second == .integer) {
-            if (second.integer != 1) return null;
-            if (args.len == 3) mask_expr = args[2];
+        if (try eval_const_fn(args[1], resolver)) |second| {
+            if (second == .integer) {
+                if (second.integer != 1) return null;
+                if (args.len == 3) mask_expr = args[2];
+            } else {
+                if (args.len != 2) return null;
+                mask_expr = args[1];
+            }
         } else {
+            // A non-scalar second argument can only be the MASK array.
             if (args.len != 2) return null;
             mask_expr = args[1];
         }

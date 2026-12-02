@@ -114,6 +114,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                 return emitExprConstraint(self, assign.value, "pure subprogram");
             }
             try rejectInvalidPolymorphicIntrinsicAssignment(self, assign.target, target_spec, defined_assignment_compatible);
+            if (!self.realloc_lhs) try rejectAllocatablePolymorphicAssignment(self, assign.target, target_spec);
             if (target_spec.polymorphic and
                 assign.value.* == .literal and
                 assign.value.literal.kind == .string and
@@ -1144,6 +1145,31 @@ fn rejectInvalidPolymorphicIntrinsicAssignment(
         }
     }
     return emitExprConstraint(self, target, "Nonallocatable variable must not be polymorphic in intrinsic assignment");
+}
+
+/// Assignment to an allocatable polymorphic variable reallocates the left-hand
+/// side, which -fno-realloc-lhs disables (gfortran rejects it at compile time).
+fn rejectAllocatablePolymorphicAssignment(
+    self: *context.Context,
+    target: *ast.Expr,
+    target_spec: symbols.TypeSpec,
+) CheckError!void {
+    if (target_spec.lowered_kind != .derived or !target_spec.polymorphic) return;
+    const name = switch (target.*) {
+        .identifier => |ident| ident,
+        else => return,
+    };
+    const idx = resolve_symbols.findSymbolIndex(self, name) orelse return;
+    if (!self.symbols.items[idx].is_allocatable) return;
+    const source = self.sourceForExpr(target) orelse ast.SourceRef{};
+    self.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.realloc_lhs_required.code,
+        "Assignment to an allocatable polymorphic variable at (1) requires '-frealloc-lhs'",
+        source.text,
+    );
+    return error.AssignmentTypeMismatch;
 }
 
 fn assignmentTargetAllowsPolymorphicIntrinsicAssignment(

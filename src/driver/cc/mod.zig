@@ -87,6 +87,7 @@ fn run(allocator: std.mem.Allocator, args: []const []const u8) !void {
         work_rel,
         parsed.fortran_inputs,
         parsed.bounds_check,
+        parsed.cray_pointer,
         parsed.dialect,
         parsed.pause_mode,
         runtime_cfg.target,

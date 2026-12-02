@@ -133,7 +133,7 @@ fn integerBitWidthForTypeSpec(self: *context.Context, spec: symbols.TypeSpec) u1
 }
 
 fn checkedRealForTarget(target: ast.TypeKind, value: f64) !f64 {
-    if (!std.math.isFinite(value)) return error.ParameterTypeMismatch;
+    if (!std.math.isFinite(value)) return error.ArithmeticOverflow;
     if (target == .real or target == .complex) {
         const narrowed: f32 = @floatCast(value);
         if (!std.math.isFinite(narrowed)) return error.ParameterTypeMismatch;

@@ -50,6 +50,7 @@ pub const AnalyzeOptions = struct {
     allow_argument_mismatch: bool = false,
     allow_common_mismatch: bool = false,
     allow_invalid_boz: bool = false,
+    realloc_lhs: bool = true,
     max_array_constructor_elements: usize = 65535,
     dialect: Dialect = .default,
     declare_variant_adjust_args: []const context.Context.DeclareVariantAdjustArg = &.{},

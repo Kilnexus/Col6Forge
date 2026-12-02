@@ -14,6 +14,8 @@ pub const SupportedDgOptions = struct {
     default_module_private: bool = false,
     argument_mismatch_allowed: bool = false,
     allow_invalid_boz: bool = false,
+    cray_pointer: bool = false,
+    realloc_lhs: bool = true,
     max_array_constructor_elements: usize = 65535,
     fixed_form: Col6Forge.frontend.fixed_form.Options = .{},
 };
@@ -65,6 +67,9 @@ pub fn parseSupportedDgOptions(text: []const u8) SupportedDgOptions {
         if (containsNoCase(line, "-fmodule-private")) result.default_module_private = true;
         if (containsNoCase(line, "-fallow-argument-mismatch")) result.argument_mismatch_allowed = true;
         if (containsNoCase(line, "-fallow-invalid-boz")) result.allow_invalid_boz = true;
+        if (containsNoCase(line, "-fno-realloc-lhs")) result.realloc_lhs = false;
+        if (containsNoCase(line, "-frealloc-lhs")) result.realloc_lhs = true;
+        if (containsNoCase(line, "-fcray-pointer")) result.cray_pointer = true;
         if (parseMaxArrayConstructorElements(line)) |limit| result.max_array_constructor_elements = limit;
         if (containsNoCase(line, "-fd-lines-as-code")) result.fixed_form.d_lines = .code;
         if (containsNoCase(line, "-fd-lines-as-comments")) result.fixed_form.d_lines = .comments;

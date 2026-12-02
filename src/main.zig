@@ -63,6 +63,7 @@ fn runMain(init: std.process.Init) !void {
                 &null_writer.writer,
                 .{
                     .bounds_check = parsed.bounds_check,
+                    .cray_pointer = parsed.cray_pointer,
                     .dialect = parsed.dialect,
                     .pause_mode = parsed.pause_mode,
                     .time_report = parsed.time_report,
@@ -87,6 +88,7 @@ fn runMain(init: std.process.Init) !void {
                 &count_writer,
                 .{
                     .bounds_check = parsed.bounds_check,
+                    .cray_pointer = parsed.cray_pointer,
                     .dialect = parsed.dialect,
                     .pause_mode = parsed.pause_mode,
                     .time_report = parsed.time_report,
@@ -113,6 +115,7 @@ fn runMain(init: std.process.Init) !void {
             &file_writer,
             .{
                 .bounds_check = parsed.bounds_check,
+                .cray_pointer = parsed.cray_pointer,
                 .dialect = parsed.dialect,
                 .pause_mode = parsed.pause_mode,
                 .time_report = parsed.time_report,
@@ -132,6 +135,7 @@ fn runMain(init: std.process.Init) !void {
             parsed.emit,
             .{
                 .bounds_check = parsed.bounds_check,
+                .cray_pointer = parsed.cray_pointer,
                 .dialect = parsed.dialect,
                 .pause_mode = parsed.pause_mode,
                 .time_report = parsed.time_report,
@@ -200,6 +204,7 @@ const ParsedArgs = struct {
     output_path: ?[]const u8,
     emit: Col6Forge.EmitKind,
     bounds_check: bool,
+    cray_pointer: bool,
     dialect: Col6Forge.Dialect,
     pause_mode: Col6Forge.PauseMode,
     time_report: bool,
@@ -231,6 +236,7 @@ fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) ParseArgsOu
     var output_path: ?[]const u8 = null;
     var emit: Col6Forge.EmitKind = .llvm;
     var bounds_check = false;
+    var cray_pointer = false;
     var dialect: Col6Forge.Dialect = .default;
     var pause_mode: Col6Forge.PauseMode = .auto;
     var time_report = false;
@@ -249,6 +255,10 @@ fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) ParseArgsOu
         }
         if (std.mem.eql(u8, arg, "-fbounds-check")) {
             bounds_check = true;
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "-fcray-pointer")) {
+            cray_pointer = true;
             continue;
         }
         if (std.mem.eql(u8, arg, "-std")) {
@@ -304,6 +314,7 @@ fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) ParseArgsOu
             .output_path = output_path,
             .emit = emit,
             .bounds_check = bounds_check,
+            .cray_pointer = cray_pointer,
             .dialect = dialect,
             .pause_mode = pause_mode,
             .time_report = time_report,
@@ -317,6 +328,7 @@ fn parseArgs(allocator: std.mem.Allocator, args: []const []const u8) ParseArgsOu
         .output_path = output_path,
         .emit = emit,
         .bounds_check = bounds_check,
+        .cray_pointer = cray_pointer,
         .dialect = dialect,
         .pause_mode = pause_mode,
         .time_report = time_report,

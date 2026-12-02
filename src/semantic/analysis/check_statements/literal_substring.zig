@@ -5,12 +5,9 @@ const context = @import("../context.zig");
 const resolve_expr = @import("../resolve_expr.zig");
 const resolve_const = @import("../resolve_const.zig");
 const literal_utils = @import("../../evaluator/literals.zig");
+const internal_expr_names = @import("../../../common/internal_expr_names.zig");
 
-const internal_literal_substring_name = "__col6forge_substring";
-
-pub fn isLiteralSubstringCall(name: []const u8) bool {
-    return std.mem.eql(u8, name, internal_literal_substring_name);
-}
+pub const isLiteralSubstringCall = internal_expr_names.isLiteralSubstring;
 
 pub fn checkBounds(self: *context.Context, args: []*ast.Expr) anyerror!void {
     if (args.len < 3) return;

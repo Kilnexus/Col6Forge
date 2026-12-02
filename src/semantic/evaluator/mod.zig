@@ -4,6 +4,7 @@ const symbols = @import("../symbol/mod.zig");
 const intrinsics = @import("intrinsics.zig");
 const literals = @import("literals.zig");
 const unary_binary = @import("unary_binary.zig");
+const internal_expr_names = @import("../../common/internal_expr_names.zig");
 
 const ConstValue = symbols.ConstValue;
 pub const ExprMeasureKind = enum {
@@ -121,7 +122,12 @@ pub fn evalConst(expr: *const ast.Expr, resolver: ?ConstResolver) !?ConstValue {
                 .is_double = real.is_double or imag.is_double,
             } };
         },
-        .substring => return null,
+        .substring => |sub| {
+            const res = resolver orelse return null;
+            if (sub.args.len != 0) return null;
+            const base = res.resolve(sub.name) orelse return null;
+            return substringOfConstant(base, sub.start, sub.end, false, res, evalConst);
+        },
         .component => |comp| {
             if (resolver) |res| {
                 if (std.ascii.eqlIgnoreCase(comp.name, "len")) {
@@ -137,6 +143,12 @@ pub fn evalConst(expr: *const ast.Expr, resolver: ?ConstResolver) !?ConstValue {
             return null;
         },
         .call_or_subscript => |call| blk: {
+            if (internal_expr_names.isLiteralSubstring(call.name)) {
+                if (call.args.len != 3) break :blk null;
+                const res = resolver orelse break :blk null;
+                const base = (try evalConst(call.args[0], resolver)) orelse break :blk null;
+                break :blk try substringOfConstant(base, call.args[1], call.args[2], true, res, evalConst);
+            }
             if (try intrinsics.evalConstCall(call, resolver, evalConst, unary_binary.toReal)) |value| break :blk value;
             const res = resolver orelse return null;
             if (try evalParameterArrayElement(call, res)) |value| break :blk value;
@@ -154,6 +166,45 @@ pub fn evalConst(expr: *const ast.Expr, resolver: ?ConstResolver) !?ConstValue {
         .dim_range => return null,
         .implied_do => return null,
     };
+}
+
+/// A substring of a character constant is itself a constant expression
+/// (F2018 10.1.12). `omitted_is_zero` mirrors the parser encoding used for
+/// literal substrings, where an absent bound is written as the literal 0.
+fn substringOfConstant(
+    base: ConstValue,
+    start_expr: ?*const ast.Expr,
+    end_expr: ?*const ast.Expr,
+    omitted_is_zero: bool,
+    resolver: ConstResolver,
+    comptime eval_fn: anytype,
+) anyerror!?ConstValue {
+    const bytes = switch (base) {
+        .string => |value| value,
+        else => return null,
+    };
+    const len: i64 = @intCast(bytes.len);
+    var start: i64 = 1;
+    if (start_expr) |bound| {
+        start = switch ((try eval_fn(bound, resolver)) orelse return null) {
+            .integer => |value| value,
+            else => return null,
+        };
+        if (omitted_is_zero and start == 0) start = 1;
+    }
+    var end: i64 = len;
+    if (end_expr) |bound| {
+        end = switch ((try eval_fn(bound, resolver)) orelse return null) {
+            .integer => |value| value,
+            else => return null,
+        };
+        if (omitted_is_zero and end == 0) end = len;
+    }
+    if (start < 1 or start > len + 1) return null;
+    if (end < start - 1 or end > len) return null;
+    const from: usize = @intCast(start - 1);
+    const to: usize = if (end < start) from else @intCast(end);
+    return .{ .string = try resolver.internString(bytes[from..to]) };
 }
 
 fn evalParameterArrayElement(call: ast.CallOrSubscript, resolver: ConstResolver) anyerror!?ConstValue {

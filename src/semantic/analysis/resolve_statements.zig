@@ -547,6 +547,21 @@ fn installUseImports(self: *context.Context, use_stmt: ast.UseStmt) ResolveError
             emitUseImportConflictDiagnostic(self, use_stmt, item);
             return error.DuplicateDeclaration;
         }
+        if (self.unit.pure and useImportIsEquivalenceObject(self, item.local_name)) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Variable '{s}' at (1) cannot be an EQUIVALENCE object",
+                .{item.local_name},
+            ) catch "Variable at (1) cannot be an EQUIVALENCE object";
+            self.setDiagnostic(
+                if (use_stmt.source.line == 0) 1 else use_stmt.source.line,
+                if (use_stmt.source.column == 0) 1 else use_stmt.source.column,
+                catalog.semantic.use_associated_equivalence_object.code,
+                message,
+                use_stmt.source.text,
+            );
+            return error.InvalidEquivalence;
+        }
         if (may_have_builtin_consts) {
             if (isUnsignedEnvKindName(item.remote_name)) {
                 const source = use_stmt.source;
@@ -952,6 +967,30 @@ fn bindBuiltinUseImport(
     sym.storage = .local;
     sym.const_value = builtin.value;
     sym.type_explicit = true;
+}
+
+/// A use-associated variable that belongs to an EQUIVALENCE set may not be
+/// imported into a PURE procedure.
+fn useImportIsEquivalenceObject(self: *context.Context, name: []const u8) bool {
+    for (self.unit.decls) |decl| {
+        if (decl != .equivalence) continue;
+        for (decl.equivalence.groups) |group| {
+            for (group.items) |item| {
+                const designator = equivalenceDesignatorName(item) orelse continue;
+                if (std.ascii.eqlIgnoreCase(designator, name)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+fn equivalenceDesignatorName(expr_node: *ast.Expr) ?[]const u8 {
+    return switch (expr_node.*) {
+        .identifier => |name| name,
+        .call_or_subscript => |call| call.name,
+        .component => |comp| equivalenceDesignatorName(comp.base),
+        else => null,
+    };
 }
 
 fn isIsoFortranEnvModule(module_name: []const u8) bool {

@@ -103,6 +103,26 @@ pub fn setParseDiagnosticForLine(
     column: usize,
     err: anyerror,
 ) void {
+    if (err == error.InvalidIntentAttribute) {
+        diag_bag.set(
+            line_no,
+            column,
+            catalog.parser.invalid_procedure_decl_syntax.code,
+            "Bad INTENT specification",
+            line.text,
+        );
+        return;
+    }
+    if (err == error.InvalidAttributeName) {
+        diag_bag.set(
+            line_no,
+            column,
+            catalog.parser.invalid_procedure_decl_syntax.code,
+            "Invalid character in attribute name",
+            line.text,
+        );
+        return;
+    }
     if (err == error.MissingName and std.mem.indexOfScalar(u8, line.text, '%') != null) {
         diag_bag.set(
             line_no,

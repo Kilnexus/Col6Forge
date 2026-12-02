@@ -46,6 +46,9 @@ pub fn validateExplicitInterfaceBlock(self: *context.Context, interface_block: a
         if (validateHeaderTypeSpecs(self, proc_header)) |err| {
             if (first_error == null) first_error = err;
         }
+        if (validatePolymorphicInterfaceResult(self, proc_header)) |err| {
+            if (first_error == null) first_error = err;
+        }
         if (interfaceProcedureDeclaresCurrentDummy(self, proc_header.name)) {
             if (self.unit.elemental) {
                 setDummyProcedureDiagnostic(self, proc_header, "Dummy procedure '{s}' not allowed in elemental procedure", "Dummy procedure not allowed in elemental procedure");
@@ -995,4 +998,32 @@ fn registerDtioInterfaceSpecifics(self: *context.Context, interface_block: ast.I
     for (interface_block.specific_procedures) |proc_name| {
         modes.put(proc_name, .{ .formatted = formatted, .write = write_mode }) catch {};
     }
+}
+
+fn validatePolymorphicInterfaceResult(self: *context.Context, proc_header: ast.InterfaceProcedure) ?anyerror {
+    if (proc_header.kind != .function) return null;
+    const result_name = proc_header.result_name orelse proc_header.name;
+    for (proc_header.decls) |decl_node| {
+        if (decl_node != .type_decl) continue;
+        const type_decl = decl_node.type_decl;
+        for (type_decl.items) |item| {
+            if (!std.ascii.eqlIgnoreCase(item.name, result_name)) continue;
+            if (!type_decl.polymorphic or type_decl.allocatable or type_decl.pointer) continue;
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Function result '{s}' at (1) must be dummy, allocatable or pointer",
+                .{item.name},
+            ) catch "Function result must be dummy, allocatable or pointer";
+            const source = if (proc_header.source.line != 0) proc_header.source else ast.DeclSource{};
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.assignment_type_mismatch.code,
+                message,
+                source.text,
+            );
+            return error.AssignmentTypeMismatch;
+        }
+    }
+    return null;
 }

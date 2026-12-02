@@ -807,6 +807,39 @@ pub fn parseProgramUnitBody(
             root_diagnostics.setLexerOrLineDiagnostic(self.diag_bag, self.lex_diag_bag, line, err);
             return err;
         };
+        if (header.kind == .function) {
+            const result_name = header.result_name orelse header.name;
+            if (derivedTypeDefinitionName(line.text)) |defined_name| {
+                if (std.ascii.eqlIgnoreCase(defined_name, result_name)) {
+                    self.diag_bag.set(
+                        line.span.start_line,
+                        if (line.segments.len > 0) line.segments[0].column else 1,
+                        catalog.parser.unexpected_token.code,
+                        "GENERIC attribute conflicts with RESULT attribute",
+                        line.text,
+                    );
+                    self.index += 1;
+                    while (self.index < self.lines.len) {
+                        const recovery_line = self.lines[self.index];
+                        if (isEndTypeLine(recovery_line.text)) {
+                            self.diag_bag.set(
+                                recovery_line.span.start_line,
+                                if (recovery_line.segments.len > 0) recovery_line.segments[0].column else 1,
+                                catalog.parser.unexpected_token.code,
+                                "Expecting END FUNCTION statement",
+                                recovery_line.text,
+                            );
+                            self.index += 1;
+                            break;
+                        }
+                        const trimmed_recovery = std.mem.trim(u8, recovery_line.text, " \t");
+                        if (std.ascii.startsWithIgnoreCase(trimmed_recovery, "end function") or std.ascii.startsWithIgnoreCase(trimmed_recovery, "endfunction")) break;
+                        self.index += 1;
+                    }
+                    continue;
+                }
+            }
+        }
         var stmt_lp = LineParser.init(line, tokens);
         if (recovered_executable_type_def) {
             if (isEndTypeLine(line.text)) {
@@ -1752,4 +1785,21 @@ fn looksLikeDataDeclaration(text: []const u8) bool {
     if (text.len == 0) return false;
     const first = text[0];
     return std.ascii.isAlphabetic(first);
+}
+
+fn derivedTypeDefinitionName(text: []const u8) ?[]const u8 {
+    const trimmed = std.mem.trimStart(u8, text, " \t");
+    if (!std.ascii.startsWithIgnoreCase(trimmed, "type")) return null;
+    if (trimmed.len > 4 and (trimmed[4] != 32 and trimmed[4] != 9)) return null;
+    const rest = std.mem.trimStart(u8, trimmed[4..], " \t");
+    if (rest.len == 0) return null;
+    if (std.ascii.startsWithIgnoreCase(rest, "is")) return null;
+    if (std.mem.indexOf(u8, rest, "::") != null) return null;
+    if (std.mem.indexOfScalar(u8, rest, 40) != null) return null;
+    var end: usize = 0;
+    while (end < rest.len and (std.ascii.isAlphanumeric(rest[end]) or rest[end] == '_')) : (end += 1) {}
+    if (end == 0) return null;
+    const tail = std.mem.trimStart(u8, rest[end..], " \t");
+    if (tail.len != 0 and tail[0] != 33) return null;
+    return rest[0..end];
 }

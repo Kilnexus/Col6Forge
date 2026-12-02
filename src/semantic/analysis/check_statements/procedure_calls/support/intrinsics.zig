@@ -200,7 +200,7 @@ fn checkIntrinsicSpecialActualRestriction(
         return c_funloc.checkActual(self, expr_node, emitIntrinsicArgDiagnostic);
     }
     if ((std.ascii.eqlIgnoreCase(name, "c_sizeof") or std.ascii.eqlIgnoreCase(name, "sizeof")) and actual_idx == 0) {
-        return procedure_size.checkActual(self, name, expr_node, emitIntrinsicArgDiagnostic);
+        try procedure_size.checkActual(self, name, expr_node, emitIntrinsicArgDiagnostic);
     }
     if (std.ascii.eqlIgnoreCase(name, "present") and actual_idx == 0) {
         return present_intrinsic.checkActual(self, expr_node, emitIntrinsicArgDiagnostic);
@@ -224,6 +224,21 @@ fn checkIntrinsicSpecialActualRestriction(
         return emitIntrinsicArgDiagnostic(self, expr_node, "Assumed-rank argument at (1) is only permitted as actual argument to intrinsic inquiry functions");
     }
     if (exprIsAssumedType(self, expr_node)) {
+        if (std.ascii.eqlIgnoreCase(name, "sizeof")) {
+            const arg_name = if (expr_node.* == .identifier) expr_node.identifier else "argument";
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "'{s}' argument of 'sizeof' intrinsic at (1) shall not be TYPE(*)",
+                .{arg_name},
+            ) catch "Argument of 'sizeof' intrinsic at (1) shall not be TYPE(*)";
+            return emitIntrinsicArgDiagnostic(self, expr_node, message);
+        }
+        if (std.ascii.eqlIgnoreCase(name, "c_sizeof")) {
+            return emitIntrinsicArgDiagnostic(self, expr_node, "Assumed-type argument at (1) is not permitted as actual argument to the intrinsic c_sizeof");
+        }
+        if (std.ascii.eqlIgnoreCase(name, "storage_size")) {
+            return emitIntrinsicArgDiagnostic(self, expr_node, "Assumed-type argument at (1) is not permitted as actual argument to the intrinsic storage_size");
+        }
         if (intrinsicAllowsAssumedType(name, actual_idx)) return;
         if (std.ascii.eqlIgnoreCase(name, "ubound")) {
             return emitIntrinsicArgDiagnostic(self, expr_node, "Assumed-type argument at (1) is only permitted as first actual argument to the intrinsic ubound");
@@ -240,6 +255,10 @@ fn checkIntrinsicSpecialActualRestriction(
                 std.ascii.eqlIgnoreCase(name, "loc") or
                 std.ascii.eqlIgnoreCase(name, "c_loc") or
                 std.ascii.eqlIgnoreCase(name, "len"))) return;
+        if (actual_idx == 0 and std.ascii.eqlIgnoreCase(name, "storage_size")) return;
+        if (actual_idx == 0 and std.ascii.eqlIgnoreCase(name, "sizeof")) {
+            return emitIntrinsicArgDiagnostic(self, expr_node, "Argument of 'sizeof' intrinsic at (1) shall not be an assumed-size array");
+        }
         if (actual_idx == 0 and std.ascii.eqlIgnoreCase(name, "shape")) {
             if (assumed_size.exprNeedsExplicitLastUpperBound(self, expr_node)) {
                 return emitIntrinsicArgDiagnostic(self, expr_node, assumed_size.shapeAssumedSizeMessage(self, expr_node));

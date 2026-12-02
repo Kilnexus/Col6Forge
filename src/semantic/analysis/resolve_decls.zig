@@ -135,6 +135,27 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
         if (self.current_decl_source) |source| self.symbols.items[idx].declaration_owner_name = source.owner_name;
         const decl_is_unit_result_name = std.ascii.eqlIgnoreCase(item.name, self.unit.name) or
             (self.unit.result_name != null and std.ascii.eqlIgnoreCase(item.name, self.unit.result_name.?));
+        if (!decl_is_unit_result_name and declarationNameIsDummy(self, item.name) and effective_type.polymorphic and
+            !decl.allocatable and !decl.pointer)
+        {
+            for (effective_type.derived_type_parameters) |parameter| {
+                if (parameter.attribute != .len or parameter.state != .deferred) continue;
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "Polymorphic dummy argument '{s}' with a deferred LEN parameter requires either the POINTER or ALLOCATABLE attribute",
+                    .{item.name},
+                ) catch "Polymorphic dummy argument with a deferred LEN parameter requires either the POINTER or ALLOCATABLE attribute";
+                self.setDiagnostic(
+                    if (self.unit.source.line == 0) 1 else self.unit.source.line,
+                    if (self.unit.source.column == 0) 1 else self.unit.source.column,
+                    catalog.semantic.duplicate_declaration.code,
+                    message,
+                    self.unit.source.text,
+                );
+                if (!self.usesExplicitDiagnosticBag()) return error.DuplicateDeclaration;
+                break;
+            }
+        }
         if (decl_is_unit_result_name and effective_type.polymorphic and !decl.allocatable and !decl.pointer and
             !declarationNameIsDummy(self, item.name))
         {

@@ -649,6 +649,12 @@ fn validatePassedObjectDummyConstraints(
         setBindingDiagnostic(self, binding, "must not be ALLOCATABLE");
         return error.DuplicateDeclaration;
     }
+    for (pass_arg.type_spec.derived_type_parameters) |parameter| {
+        if (parameter.attribute == .len and parameter.state != .assumed) {
+            setBindingDiagnostic(self, binding, "must be ASSUMED");
+            return error.DuplicateDeclaration;
+        }
+    }
     return null;
 }
 

@@ -751,6 +751,7 @@ pub fn parseProgramUnitBody(
     var recovered_stmt_error = false;
     var saw_unexpected_end_recovery = false;
     var saw_program_unit_end = false;
+    var recovered_executable_type_def = false;
     var deferred_contains_section = false;
     if (header.type_decl) |type_decl| {
         try decls.append(type_decl);
@@ -769,6 +770,43 @@ pub fn parseProgramUnitBody(
             return err;
         };
         var stmt_lp = LineParser.init(line, tokens);
+        if (recovered_executable_type_def) {
+            if (isEndTypeLine(line.text)) {
+                self.diag_bag.set(
+                    line.span.start_line,
+                    if (line.segments.len > 0) line.segments[0].column else 1,
+                    catalog.parser.unexpected_token.code,
+                    "Expecting END PROGRAM statement",
+                    line.text,
+                );
+                recovered_executable_type_def = false;
+                self.index += 1;
+                continue;
+            }
+            if (lineHasTypeParameterAttribute(line.text)) {
+                self.diag_bag.set(
+                    line.span.start_line,
+                    if (line.segments.len > 0) line.segments[0].column else 1,
+                    catalog.parser.unexpected_token.code,
+                    "KIND or LEN attribute is not allowed outside a TYPE definition",
+                    line.text,
+                );
+                self.index += 1;
+                continue;
+            }
+        }
+        if (!spec_part_open and !do_ctx.isInsideBlock() and looksLikeExecutableDerivedTypeDefinition(line.text)) {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Unexpected derived type declaration",
+                line.text,
+            );
+            recovered_executable_type_def = true;
+            self.index += 1;
+            continue;
+        }
         if (skip_duplicate_header and decls.items.len == 0 and stmts.items.len == 0) {
             if (root_header.isDuplicateProgramUnitTokens(self.arena, line, tokens, header)) {
                 self.index += 1;
@@ -1612,4 +1650,39 @@ fn endStatementNamesOtherUnitKind(text: []const u8) bool {
         }
     }
     return false;
+}
+
+fn looksLikeExecutableDerivedTypeDefinition(text: []const u8) bool {
+    const trimmed = std.mem.trimStart(u8, text, " \t");
+    if (trimmed.len < 5) return false;
+    if (!std.ascii.eqlIgnoreCase(trimmed[0..4], "type")) return false;
+    if (trimmed.len > 4 and (trimmed[4] != 32 and trimmed[4] != 9)) return false;
+    if (std.mem.indexOf(u8, trimmed, "::") != null) return false;
+    if (std.mem.indexOfScalar(u8, trimmed, 61) != null) return false;
+    var idx: usize = 4;
+    while (idx < trimmed.len and (trimmed[idx] == 32 or trimmed[idx] == 9)) : (idx += 1) {}
+    const rest = trimmed[idx..];
+    if (rest.len == 0) return false;
+    if (std.ascii.startsWithIgnoreCase(rest, "is")) return false;
+    return true;
+}
+
+fn isEndTypeLine(text: []const u8) bool {
+    const trimmed = std.mem.trimStart(u8, text, " \t");
+    if (trimmed.len < 3) return false;
+    if (!std.ascii.eqlIgnoreCase(trimmed[0..3], "end")) return false;
+    var idx: usize = 3;
+    while (idx < trimmed.len and (trimmed[idx] == 32 or trimmed[idx] == 9)) : (idx += 1) {}
+    const rest = trimmed[idx..];
+    if (!std.ascii.startsWithIgnoreCase(rest, "type")) return false;
+    if (rest.len > 4 and (rest[4] != 32 and rest[4] != 9)) return false;
+    return true;
+}
+
+fn lineHasTypeParameterAttribute(text: []const u8) bool {
+    var lower_buf: [512]u8 = undefined;
+    if (text.len > lower_buf.len) return false;
+    for (text, 0..) |ch, i| lower_buf[i] = std.ascii.toLower(ch);
+    const lower = lower_buf[0..text.len];
+    return std.mem.indexOf(u8, lower, "kind ::") != null or std.mem.indexOf(u8, lower, "len ::") != null;
 }

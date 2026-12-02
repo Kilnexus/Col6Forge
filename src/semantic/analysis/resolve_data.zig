@@ -3,6 +3,7 @@ const ast = @import("../../ast/nodes.zig");
 const catalog = @import("../../common/error_catalog.zig");
 const context = @import("context.zig");
 const resolve_const = @import("resolve_const.zig");
+const resolve_expr = @import("resolve_expr.zig");
 const resolve_symbols = @import("resolve_symbols.zig");
 
 const min_compact_array_fill: usize = 8_192;
@@ -198,10 +199,10 @@ fn expandTargetExpr(
 ) !void {
     switch (node.*) {
         .implied_do => |implied| {
-            const start_val = (try evalConstInt(ctx, implied.start)) orelse return error.UnsupportedImpliedDo;
-            const end_val = (try evalConstInt(ctx, implied.end)) orelse return error.UnsupportedImpliedDo;
+            const start_val = (try dataImpliedLoopBound(ctx, implied.start, "Start")) orelse return;
+            const end_val = (try dataImpliedLoopBound(ctx, implied.end, "End")) orelse return;
             const step_val = if (implied.step) |step|
-                (try evalConstInt(ctx, step)) orelse return error.UnsupportedImpliedDo
+                (try dataImpliedLoopBound(ctx, step, "Step")) orelse return
             else
                 1;
             if (step_val == 0) return error.UnsupportedImpliedDo;
@@ -694,4 +695,25 @@ fn emitDataDiagnostic(ctx: *context.Context, expr: *ast.Expr, message: []const u
         message,
         source.text,
     );
+}
+
+fn dataImpliedLoopBound(ctx: *context.Context, expr: *ast.Expr, which: []const u8) !?i64 {
+    if (try evalConstInt(ctx, expr)) |value| return value;
+    const spec = resolve_expr.exprTypeSpec(ctx, expr) catch return null;
+    if (spec.lowered_kind == .integer) return null;
+    const source = ctx.sourceForExpr(expr) orelse ctx.current_source orelse ast.SourceRef{};
+    const message = std.fmt.allocPrint(
+        ctx.arena,
+        "{s} expression in DO loop must be INTEGER",
+        .{which},
+    ) catch "expression in DO loop must be INTEGER";
+    ctx.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.assignment_type_mismatch.code,
+        message,
+        source.text,
+    );
+    if (!ctx.usesExplicitDiagnosticBag()) return error.InvalidDataStatement;
+    return null;
 }

@@ -810,6 +810,7 @@ fn declarationCharLenConflictsWithKnownFunction(
     const known = symbols_mod.lookupKnownFunctionResolvedSpec(self, name) orelse return false;
     if (known.lowered_kind != .character or known.char_len_kind != .constant) return false;
     const known_len = known.char_len orelse return false;
+    if (declared_len != known_len) std.debug.print("DBG charlen name={s} unit={s} declared={d} known={d} kind_d={s} kind_k={s}\n", .{ name, self.unit.name, declared_len, known_len, @tagName(spec.char_len_kind), @tagName(known.char_len_kind) });
     return declared_len != known_len;
 }
 
@@ -877,6 +878,12 @@ fn validateKnownFunctionResultDeclaration(
     prefer_length_message: bool,
 ) !void {
     if (sym.storage == .dummy) return;
+    if (self.unit.kind == .function and unitSourceIsEntryStatement(self)) return;
+    if (self.unit.kind == .function and !std.ascii.eqlIgnoreCase(sym.name, self.unit.name)) {
+        if (self.current_decl_source) |source| {
+            if (declaresNameIgnoreCase(source.text, self.unit.name)) return;
+        }
+    }
     const has_visible_explicit_interface = procedure_interfaces.calleeHasVisibleExplicitInterface(self, sym.name);
     if (self.unit.kind == .function) {
         const result_name = self.unit.result_name orelse self.unit.name;
@@ -1468,4 +1475,25 @@ fn isFunctionResultTypeDecl(self: *context.Context, decl: ast.TypeDecl) bool {
         if (std.ascii.eqlIgnoreCase(item.name, result_name)) return true;
     }
     return false;
+}
+
+fn unitSourceIsEntryStatement(self: *context.Context) bool {
+    const text = std.mem.trim(u8, self.unit.source.text, " \t");
+    return std.ascii.startsWithIgnoreCase(text, "entry");
+}
+fn declaresNameIgnoreCase(text: []const u8, name: []const u8) bool {
+    if (name.len == 0 or text.len < name.len) return false;
+    var idx: usize = 0;
+    while (idx + name.len <= text.len) : (idx += 1) {
+        if (!std.ascii.eqlIgnoreCase(text[idx .. idx + name.len], name)) continue;
+        const before_ok = idx == 0 or !isIdentifierChar(text[idx - 1]);
+        const after_idx = idx + name.len;
+        const after_ok = after_idx == text.len or !isIdentifierChar(text[after_idx]);
+        if (before_ok and after_ok) return true;
+    }
+    return false;
+}
+
+fn isIdentifierChar(ch: u8) bool {
+    return std.ascii.isAlphanumeric(ch) or ch == 95;
 }

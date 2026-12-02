@@ -942,6 +942,17 @@ pub fn parseProgramUnitBody(
                     self.index += 1;
                     continue;
                 }
+                if (err == error.UnexpectedToken and isCharacterDeclarationLine(line.text)) {
+                    self.diag_bag.set(
+                        line.span.start_line,
+                        if (line.segments.len > 0) line.segments[0].column else 1,
+                        catalog.parser.unexpected_token.code,
+                        "Syntax error in CHARACTER declaration",
+                        line.text,
+                    );
+                    self.index += 1;
+                    continue;
+                }
                 return err;
             };
             if (decl_node == .implicit and implicit_part_closed) {
@@ -1347,4 +1358,13 @@ fn hasStrayColonInDeclaratorList(text: []const u8) bool {
         return true;
     }
     return false;
+}
+
+fn isCharacterDeclarationLine(text: []const u8) bool {
+    const trimmed = std.mem.trimStart(u8, text, " \t");
+    if (trimmed.len < 9) return false;
+    if (!std.ascii.eqlIgnoreCase(trimmed[0..9], "character")) return false;
+    if (trimmed.len == 9) return true;
+    const next = trimmed[9];
+    return next == 32 or next == 9 or next == 40 or next == 44;
 }

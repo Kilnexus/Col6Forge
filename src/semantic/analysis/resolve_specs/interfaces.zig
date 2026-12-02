@@ -40,6 +40,7 @@ pub fn validateExplicitInterfaceBlock(self: *context.Context, interface_block: a
         setAbstractInterfaceModuleProcedureDiagnostic(self, source);
         return error.DuplicateDeclaration;
     }
+    registerDtioInterfaceSpecifics(self, interface_block);
     var first_error: ?anyerror = null;
     for (interface_block.procedure_headers) |proc_header| {
         if (validateHeaderTypeSpecs(self, proc_header)) |err| {
@@ -969,5 +970,29 @@ fn emitIllegalAssignmentForConflictingResult(self: *context.Context, result_name
             },
             else => {},
         }
+    }
+}
+
+fn registerDtioInterfaceSpecifics(self: *context.Context, interface_block: ast.InterfaceBlock) void {
+    const modes = self.dtio_specific_modes orelse return;
+    const raw_name = interface_block.name orelse return;
+    var compact_buf: [64]u8 = undefined;
+    var len: usize = 0;
+    for (raw_name) |ch| {
+        if (ch == 32 or ch == 9) continue;
+        if (len >= compact_buf.len) break;
+        compact_buf[len] = std.ascii.toLower(ch);
+        len += 1;
+    }
+    const compact = compact_buf[0..len];
+    const formatted = std.mem.eql(u8, compact, "write(formatted)") or std.mem.eql(u8, compact, "read(formatted)");
+    const unformatted = std.mem.eql(u8, compact, "write(unformatted)") or std.mem.eql(u8, compact, "read(unformatted)");
+    if (!formatted and !unformatted) return;
+    const write_mode = std.mem.startsWith(u8, compact, "write");
+    for (interface_block.module_procedures) |proc_name| {
+        modes.put(proc_name, .{ .formatted = formatted, .write = write_mode }) catch {};
+    }
+    for (interface_block.specific_procedures) |proc_name| {
+        modes.put(proc_name, .{ .formatted = formatted, .write = write_mode }) catch {};
     }
 }

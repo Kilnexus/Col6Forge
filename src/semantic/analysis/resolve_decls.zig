@@ -1188,11 +1188,16 @@ fn validateResolvedTypeKindSelector(
     const kind_value = resolved_spec.kind_value orelse return;
     if (kind_value == 1 or kind_value == 4) return;
     const current_source = self.current_decl_source orelse ast.DeclSource{};
+    const message = std.fmt.allocPrint(
+        self.arena,
+        "Kind {d} is not supported for CHARACTER",
+        .{kind_value},
+    ) catch "is not supported for CHARACTER";
     self.setDiagnostic(
         if (current_source.line == 0) 1 else current_source.line,
         if (current_source.column == 0) 1 else current_source.column,
         catalog.semantic.unexpected_type_decl.code,
-        "is not supported for CHARACTER",
+        message,
         current_source.text,
     );
     return error.UnexpectedTypeDecl;

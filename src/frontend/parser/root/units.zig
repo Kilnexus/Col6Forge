@@ -927,6 +927,10 @@ pub fn parseProgramUnitBody(
                     self.index += 1;
                     continue;
                 }
+                if (err == error.InvalidIntentAttribute or err == error.InvalidAttributeName) {
+                    self.index += 1;
+                    continue;
+                }
                 return err;
             };
             if (decl_node == .implicit and implicit_part_closed) {

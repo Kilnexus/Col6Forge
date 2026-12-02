@@ -161,7 +161,7 @@ pub fn consumeDeclAttributes(lp: *LineParser, arena: std.mem.Allocator) !DeclAtt
                 }
             }
             if (context.eqNoCase(attr_name, "INTENT")) {
-                _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
+                if (!lp.consume(.l_paren)) return error.InvalidIntentAttribute;
                 attrs.intent = if (lp.consumeKeyword("INOUT"))
                     .inout
                 else if (lp.consumeKeyword("OUT"))
@@ -169,8 +169,8 @@ pub fn consumeDeclAttributes(lp: *LineParser, arena: std.mem.Allocator) !DeclAtt
                 else if (lp.consumeKeyword("IN"))
                     .in
                 else
-                    return error.UnexpectedToken;
-                _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+                    return error.InvalidIntentAttribute;
+                _ = lp.expect(.r_paren) orelse return error.InvalidIntentAttribute;
             }
             if (context.eqNoCase(attr_name, "BIND")) {
                 const bind_info = try parseBindSpec(lp, arena);
@@ -189,6 +189,7 @@ pub fn consumeDeclAttributes(lp: *LineParser, arena: std.mem.Allocator) !DeclAtt
                 try consumeBalancedParens(lp);
             }
 
+            if (!isKnownDeclAttribute(attr_name)) return error.InvalidAttributeName;
             if (consumeDoubleColon(lp)) return attrs;
             if (!lp.consume(.comma)) break;
         }
@@ -459,4 +460,17 @@ pub fn parseNameList(lp: *LineParser, arena: std.mem.Allocator) ![]const []const
         if (!lp.consume(.comma)) break;
     }
     return names.toOwnedSlice();
+}
+
+fn isKnownDeclAttribute(name: []const u8) bool {
+    const known = [_][]const u8{
+        "PARAMETER",    "KIND",        "LEN",                  "SAVE",     "ALLOCATABLE", "POINTER",   "TARGET",
+        "OPTIONAL",     "NOPASS",      "INTRINSIC",            "PRIVATE",  "PUBLIC",      "PROTECTED", "EXTERNAL",
+        "ASYNCHRONOUS", "CONTIGUOUS",  "VALUE",                "VOLATILE", "PASS",        "INTENT",    "BIND",
+        "DIMENSION",    "CODIMENSION", "CONTIGUOUS_ATTRIBUTE",
+    };
+    for (known) |candidate| {
+        if (context.eqNoCase(name, candidate)) return true;
+    }
+    return false;
 }

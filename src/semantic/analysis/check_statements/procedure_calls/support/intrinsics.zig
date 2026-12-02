@@ -193,6 +193,18 @@ fn checkIntrinsicSpecialActualRestriction(
     expr_node: *ast.Expr,
     actual_idx: usize,
 ) CheckError!void {
+    if (actual_idx == 0 and isGammaFamilyName(name)) {
+        const gamma_spec = resolve_expr.exprTypeSpec(self, expr_node) catch null;
+        if (gamma_spec) |spec| {
+            if (spec.lowered_kind != .real) {
+                if (std.ascii.eqlIgnoreCase(name, "gamma")) {
+                    return emitIntrinsicArgDiagnostic(self, expr_node, "Intrinsic 'gamma' at (1) is not consistent with a specific intrinsic interface");
+                }
+                const message = std.fmt.allocPrint(self.arena, "Argument of '{s}' at (1) must be REAL", .{name}) catch "Argument must be REAL";
+                return emitIntrinsicArgDiagnostic(self, expr_node, message);
+            }
+        }
+    }
     if (std.ascii.eqlIgnoreCase(name, "kind") and actual_idx == 0) {
         if (exprNamesProcedure(self, expr_node)) {
             return emitIntrinsicArgDiagnostic(self, expr_node, "Argument of KIND at (1) must be a data entity");
@@ -1266,4 +1278,12 @@ fn mergeCharacterLength(self: *context.Context, expr_node: *ast.Expr) ?usize {
     const spec = resolve_expr.exprTypeSpec(self, expr_node) catch return null;
     if (spec.lowered_kind != .character) return null;
     return spec.char_len;
+}
+
+fn isGammaFamilyName(name: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(name, "gamma") or
+        std.ascii.eqlIgnoreCase(name, "lgamma") or
+        std.ascii.eqlIgnoreCase(name, "dgamma") or
+        std.ascii.eqlIgnoreCase(name, "algama") or
+        std.ascii.eqlIgnoreCase(name, "dlgama");
 }

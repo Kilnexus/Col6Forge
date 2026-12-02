@@ -100,6 +100,9 @@ pub fn checkIntrinsicCallConstraintsForExprArgs(
     if (std.ascii.eqlIgnoreCase(name, "eoshift")) {
         try checkEoshiftExprArgs(self, args);
     }
+    if (std.ascii.eqlIgnoreCase(name, "matmul")) {
+        try checkMatmulExprArgs(self, args);
+    }
     try checkMinMaxKeywordArgs(self, name, args);
     if (leaf_helpers.lookupIntrinsicArity(self, name) == null) return;
     try checkIntrinsicSpecialActualRestrictionsForExprArgs(self, name, args);
@@ -1190,5 +1193,20 @@ fn checkEoshiftExprArgs(self: *context.Context, args: []*ast.Expr) CheckError!vo
         if (actual != wanted) {
             return emitIntrinsicArgDiagnostic(self, args[2], "BOUNDARY argument of EOSHIFT at (1) has invalid shape");
         }
+    }
+}
+
+fn checkMatmulExprArgs(self: *context.Context, args: []*ast.Expr) CheckError!void {
+    if (args.len < 2) return;
+    const left = resolve_expr.exprTypeSpec(self, args[0]) catch return;
+    const right = resolve_expr.exprTypeSpec(self, args[1]) catch return;
+    const left_ok = left.lowered_kind != .character;
+    const right_ok = right.lowered_kind != .character;
+    if (!left_ok or !right_ok) {
+        _ = emitIntrinsicArgDiagnostic(self, args[0], "MATMUL arguments must be numeric or LOGICAL") catch {};
+        return;
+    }
+    if (left.lowered_kind != right.lowered_kind or left.kind_value != right.kind_value) {
+        _ = emitIntrinsicArgDiagnostic(self, args[0], "MATMUL argument types must match") catch {};
     }
 }

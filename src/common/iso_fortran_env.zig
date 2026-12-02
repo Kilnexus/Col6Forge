@@ -1,7 +1,31 @@
+const std = @import("std");
+
 pub const IntegerConstant = struct {
     name: []const u8,
     value: i64,
 };
+
+pub const KindArray = struct {
+    name: []const u8,
+    values: []const i64,
+};
+
+/// The KIND arrays published by ISO_FORTRAN_ENV. They list the kinds this
+/// implementation actually supports, so REAL_KINDS is ordered ascending and
+/// MAXVAL(REAL_KINDS) selects the widest supported REAL kind.
+pub const kind_arrays = [_]KindArray{
+    .{ .name = "integer_kinds", .values = &.{ 1, 2, 4, 8, 16 } },
+    .{ .name = "real_kinds", .values = &.{ 4, 8 } },
+    .{ .name = "character_kinds", .values = &.{1} },
+    .{ .name = "logical_kinds", .values = &.{ 1, 2, 4, 8 } },
+};
+
+pub fn kindArray(name: []const u8) ?[]const i64 {
+    for (kind_arrays) |entry| {
+        if (std.ascii.eqlIgnoreCase(entry.name, name)) return entry.values;
+    }
+    return null;
+}
 
 pub const integer_constants = [_]IntegerConstant{
     .{ .name = "output_unit", .value = 6 },

@@ -32,6 +32,7 @@ const setNonConstantEquivalenceObjectDiagnostic = helpers.setNonConstantEquivale
 const setSourceDiagnostic = helpers.setSourceDiagnostic;
 const setParameterNotConstantDiagnostic = helpers.setParameterNotConstantDiagnostic;
 const setParameterTypeMismatchDiagnostic = helpers.setParameterTypeMismatchDiagnostic;
+const setParameterOverflowDiagnostic = helpers.setParameterOverflowDiagnostic;
 const hasCurrentUnitExplicitInterfaceProcedure = helpers.hasCurrentUnitExplicitInterfaceProcedure;
 const hasCommonBlock = helpers.hasCommonBlock;
 const applyImplicitRuleToExistingSymbols = helpers.applyImplicitRuleToExistingSymbols;
@@ -41,6 +42,20 @@ const equivalenceTypeCompatible = equivalence.equivalenceTypeCompatible;
 const equivalenceConnected = equivalence.equivalenceConnected;
 const unionEquivalence = equivalence.unionEquivalence;
 const subNoOverflow = equivalence.subNoOverflow;
+
+fn reportParameterCoercionError(
+    self: *context.Context,
+    name: []const u8,
+    kind: ast.TypeKind,
+    value: symbols.ConstValue,
+    err: anyerror,
+) void {
+    if (err == error.ParameterTypeMismatch) {
+        setParameterTypeMismatchDiagnostic(self, name, kind, value);
+        return;
+    }
+    if (err == error.ArithmeticOverflow) setParameterOverflowDiagnostic(self, name, kind, value);
+}
 
 pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
     switch (decl) {
@@ -328,9 +343,7 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                     sym.type_spec,
                     assigned_value,
                 ) catch |err| {
-                    if (err == error.ParameterTypeMismatch) {
-                        setParameterTypeMismatchDiagnostic(self, assign.name, sym.loweredKind(), assigned_value);
-                    }
+                    reportParameterCoercionError(self, assign.name, sym.loweredKind(), assigned_value, err);
                     return err;
                 };
                 sym.const_value = const_val;
@@ -1138,9 +1151,7 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
                     return err;
                 };
                 sym.const_value = check_const.coerceParameterValue(self, sym.type_spec, assigned_value) catch |err| {
-                    if (err == error.ParameterTypeMismatch) {
-                        setParameterTypeMismatchDiagnostic(self, item.name, sym.loweredKind(), assigned_value);
-                    }
+                    reportParameterCoercionError(self, item.name, sym.loweredKind(), assigned_value, err);
                     return err;
                 };
             }
@@ -1162,9 +1173,7 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
             sym.type_spec,
             assigned_value,
         ) catch |err| {
-            if (err == error.ParameterTypeMismatch) {
-                setParameterTypeMismatchDiagnostic(self, item.name, sym.loweredKind(), assigned_value);
-            }
+            reportParameterCoercionError(self, item.name, sym.loweredKind(), assigned_value, err);
             return err;
         };
         sym.const_value = const_val;

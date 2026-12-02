@@ -120,6 +120,8 @@ fn emitPipelineToFile(
     default_module_private: bool,
     allow_argument_mismatch: bool,
     allow_invalid_boz: bool,
+    cray_pointer: bool,
+    realloc_lhs: bool,
     max_array_constructor_elements: usize,
     fixed_form: Col6Forge.frontend.fixed_form.Options,
     diag_bag: *Col6Forge.diag.Bag,
@@ -138,6 +140,8 @@ fn emitPipelineToFile(
             .default_module_private = default_module_private,
             .allow_argument_mismatch = allow_argument_mismatch,
             .allow_invalid_boz = allow_invalid_boz,
+            .cray_pointer = cray_pointer,
+            .realloc_lhs = realloc_lhs,
             .allow_common_mismatch = true,
             .max_array_constructor_elements = max_array_constructor_elements,
             .fixed_form = fixed_form,
@@ -424,7 +428,7 @@ pub fn processCase(
         };
     };
     errdefer outcome.stage = .runner_error;
-    emitPipelineToFile(allocator, abs_input_path, options.emit, ll_path, case.bounds_check, case.range_check, case.fbackslash, case.implicit_none, case.default_module_private, case.allow_argument_mismatch, case.allow_invalid_boz, case.max_array_constructor_elements, case.fixed_form, &pipeline_diag_bag) catch |err| {
+    emitPipelineToFile(allocator, abs_input_path, options.emit, ll_path, case.bounds_check, case.range_check, case.fbackslash, case.implicit_none, case.default_module_private, case.allow_argument_mismatch, case.allow_invalid_boz, case.cray_pointer, case.realloc_lhs, case.max_array_constructor_elements, case.fixed_form, &pipeline_diag_bag) catch |err| {
         compile_failed = true;
         outcome.stage = .pipeline;
         report.captureFirstDiagnostic(&outcome, allocator, &pipeline_diag_bag);
@@ -603,6 +607,8 @@ test "processCase accepts repository c_ptr_tests_16 case" {
         .implicit_none = expectations.implicit_none,
         .allow_argument_mismatch = expectations.allow_argument_mismatch,
         .allow_invalid_boz = expectations.allow_invalid_boz,
+        .cray_pointer = expectations.cray_pointer,
+        .realloc_lhs = expectations.realloc_lhs,
         .max_array_constructor_elements = expectations.max_array_constructor_elements,
         .expect_compile_error = expectations.expect_compile_error,
         .expect_should_fail = expectations.expect_should_fail,

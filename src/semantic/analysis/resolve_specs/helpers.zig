@@ -33,6 +33,35 @@ pub fn setParameterNotConstantDiagnostic(self: *context.Context, name: []const u
     self.setDiagnostic(loc.line, loc.column, catalog.semantic.parameter_not_constant.code, message, loc.text);
 }
 
+pub fn setParameterOverflowDiagnostic(
+    self: *context.Context,
+    name: []const u8,
+    kind: ast.TypeKind,
+    value: symbols.ConstValue,
+) void {
+    const is_nan = switch (value) {
+        .real => |real| std.math.isNan(real.value),
+        .complex => |complex| std.math.isNan(complex.real) or std.math.isNan(complex.imag),
+        else => false,
+    };
+    var message_buf: [256]u8 = undefined;
+    const message = if (is_nan)
+        std.fmt.bufPrint(
+            &message_buf,
+            "Arithmetic NaN converting '{s}' at (1) to {s}",
+            .{ name, typeKindName(kind) },
+        ) catch "Arithmetic NaN converting constant at (1)"
+    else
+        std.fmt.bufPrint(
+            &message_buf,
+            "Arithmetic overflow converting '{s}' at (1) to {s}",
+            .{ name, typeKindName(kind) },
+        ) catch "Arithmetic overflow converting constant at (1)";
+    const info = if (is_nan) catalog.semantic.arithmetic_nan else catalog.semantic.arithmetic_overflow;
+    const loc = currentDeclLocation(self);
+    self.setDiagnostic(loc.line, loc.column, info.code, message, loc.text);
+}
+
 pub fn setParameterTypeMismatchDiagnostic(
     self: *context.Context,
     name: []const u8,

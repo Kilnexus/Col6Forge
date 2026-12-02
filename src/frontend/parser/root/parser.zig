@@ -27,6 +27,9 @@ const ModulePreludeMap = root_prelude.ModulePreludeMap;
 
 pub const Options = struct {
     default_module_private: bool = false,
+    /// Legacy Cray POINTER(pointer, pointee) syntax is a gfortran extension that
+    /// requires -fcray-pointer; without it the syntax is rejected.
+    cray_pointer: bool = false,
 };
 
 pub fn parseProgram(arena_allocator: std.mem.Allocator, lines: []logical_line.LogicalLine) !Program {
@@ -95,6 +98,7 @@ pub fn parseProgramWithKnownModulesOptionsAndDiagnostics(
     parser.validateStatementLabels();
     const program = try parser.parseProgram();
     const expanded = try root_expand.expandEntries(arena_allocator, program, diag_bag);
+    if (!options.cray_pointer) validateCrayPointerOption(arena_allocator, expanded, diag_bag);
     root_identity_validation.validate(expanded, diag_bag);
     validateModuleNameProcedureUses(expanded, diag_bag);
     return expanded;
@@ -994,6 +998,29 @@ fn validateModuleNameProcedureUses(program: Program, diag_bag: *parse_diag.Bag) 
         }
         for (mismatch_lines[0..mismatch_count]) |line| {
             diag_bag.set(line, 1, catalog.semantic.duplicate_declaration.code, "is already being used as a MODULE", "");
+        }
+    }
+}
+
+/// Legacy Cray POINTER(pointer, pointee) declarations are only enabled by
+/// -fcray-pointer, matching the gfortran extension gate.
+fn validateCrayPointerOption(allocator: std.mem.Allocator, program: Program, diag_bag: *parse_diag.Bag) void {
+    for (program.units) |unit| {
+        for (unit.decls, 0..) |decl_node, decl_idx| {
+            if (decl_node != .type_decl) continue;
+            const type_decl = decl_node.type_decl;
+            if (type_decl.cray_pointee_names.len == 0) continue;
+            const source = if (decl_idx < unit.decl_sources.len) unit.decl_sources[decl_idx] else DeclSource{};
+            const line = if (source.line == 0) 1 else source.line;
+            const column = if (source.column == 0) 1 else source.column;
+            for (type_decl.items) |item| {
+                const message = std.fmt.allocPrint(
+                    allocator,
+                    "Cray pointer '{s}' at (1) requires '-fcray-pointer'",
+                    .{item.name},
+                ) catch "Cray pointer at (1) requires '-fcray-pointer'";
+                diag_bag.set(line, column, catalog.parser.cray_pointer_disabled.code, message, source.text);
+            }
         }
     }
 }

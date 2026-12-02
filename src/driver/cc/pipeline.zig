@@ -252,6 +252,7 @@ pub fn translateFortranInputs(
     work_rel: []const u8,
     fortran_inputs: []const []const u8,
     bounds_check: bool,
+    cray_pointer: bool,
     dialect: Col6Forge.Dialect,
     pause_mode: Col6Forge.PauseMode,
     target: ?[]const u8,
@@ -279,6 +280,7 @@ pub fn translateFortranInputs(
             input_path,
             ll_path,
             bounds_check,
+            cray_pointer,
             dialect,
             pause_mode,
             target,
@@ -358,6 +360,7 @@ pub fn emitPipelineToWriter(
     input_path: []const u8,
     writer: anytype,
     bounds_check: bool,
+    cray_pointer: bool,
     dialect: Col6Forge.Dialect,
     pause_mode: Col6Forge.PauseMode,
     target: ?[]const u8,
@@ -374,6 +377,7 @@ pub fn emitPipelineToWriter(
         writer,
         .{
             .bounds_check = bounds_check,
+            .cray_pointer = cray_pointer,
             .dialect = dialect,
             .pause_mode = pause_mode,
             .target = target,
@@ -392,6 +396,7 @@ fn emitPipelineToFile(
     input_path: []const u8,
     output_path: []const u8,
     bounds_check: bool,
+    cray_pointer: bool,
     dialect: Col6Forge.Dialect,
     pause_mode: Col6Forge.PauseMode,
     target: ?[]const u8,
@@ -410,6 +415,7 @@ fn emitPipelineToFile(
         input_path,
         &out_writer.interface,
         bounds_check,
+        cray_pointer,
         dialect,
         pause_mode,
         target,
@@ -454,7 +460,7 @@ test "emitPipelineToFile preserves fine-grained fixed-form diagnostics for cc tr
 
     try testing.expectError(
         error.MissingName,
-        emitPipelineToFile(allocator, input_path, output_path, false, .default, .auto, null, false, &.{}, &.{}, &.{}, &diag_bag),
+        emitPipelineToFile(allocator, input_path, output_path, false, false, .default, .auto, null, false, &.{}, &.{}, &.{}, &diag_bag),
     );
 
     const diag_info = diag_bag.take() orelse return error.TestExpectedEqual;
@@ -481,6 +487,7 @@ test "emitPipelineToFile accepts repository interface_assignment_4" {
         allocator,
         "tests/gcc-tests/gfortran.dg/interface_assignment_4.f90",
         output_path,
+        false,
         false,
         .default,
         .auto,
@@ -511,6 +518,7 @@ test "translateFortranInputs accepts repository interface_assignment_4 with coll
         allocator,
         work_rel,
         &inputs,
+        false,
         false,
         .default,
         .auto,
@@ -563,6 +571,7 @@ test "translateFortranInputs shares module preludes across files independent of 
         allocator,
         work_rel,
         &inputs,
+        false,
         false,
         .default,
         .auto,

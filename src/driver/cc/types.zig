@@ -15,6 +15,7 @@ pub const ParsedArgs = struct {
     output_path: ?[]const u8,
     compile_only: bool,
     bounds_check: bool,
+    cray_pointer: bool = false,
     dialect: Col6Forge.Dialect,
     pause_mode: Col6Forge.PauseMode,
     time_report: bool,

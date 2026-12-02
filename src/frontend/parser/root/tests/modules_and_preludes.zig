@@ -886,3 +886,48 @@ test "parseProgram imports single-item object declarations through USE ONLY modu
     try testing.expectEqualStrings("x", unit.decls[1].type_decl.items[0].name);
     try testing.expectEqualStrings("t1", unit.decls[1].type_decl.derived_type_name.?);
 }
+
+test "Cray POINTER syntax requires the -fcray-pointer option" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "program crayerr\n" ++
+        "  real dpte1(10)\n" ++
+        "  pointer (iptr1,dpte1)\n" ++
+        "end program crayerr\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var diag_bag = parse_diag.Bag.init(arena.allocator());
+    defer diag_bag.deinit();
+
+    _ = try parser.parseProgramWithKnownModulesOptionsAndDiagnostics(arena.allocator(), lines, &.{}, .{}, &diag_bag);
+    const rejected = diag_bag.take() orelse return error.TestExpectedEqual;
+    defer diag_bag.release(rejected);
+    try testing.expectEqualStrings(catalog.parser.cray_pointer_disabled.code, rejected.code);
+    try testing.expect(std.mem.indexOf(u8, rejected.message, "-fcray-pointer") != null);
+}
+
+test "Cray POINTER syntax is accepted when -fcray-pointer is enabled" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "program crayok\n" ++
+        "  real dpte1(10)\n" ++
+        "  pointer (iptr1,dpte1)\n" ++
+        "end program crayok\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var diag_bag = parse_diag.Bag.init(arena.allocator());
+    defer diag_bag.deinit();
+
+    _ = try parser.parseProgramWithKnownModulesOptionsAndDiagnostics(arena.allocator(), lines, &.{}, .{ .cray_pointer = true }, &diag_bag);
+    try testing.expect(!diag_bag.has());
+}

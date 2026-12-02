@@ -84,6 +84,7 @@ pub const parser = struct {
     pub const invalid_statement_label = ErrorInfo{ .code = "CF2053", .message = "invalid statement label" };
     pub const failed_to_understand = ErrorInfo{ .code = "CF2099", .message = "parser failed to understand source" };
     pub const invalid_end_block_name = ErrorInfo{ .code = "CF2100", .message = "Syntax error in END BLOCK statement" };
+    pub const cray_pointer_disabled = ErrorInfo{ .code = "CF2101", .message = "Cray pointer syntax requires the -fcray-pointer option" };
 };
 
 pub const semantic = struct {
@@ -188,6 +189,10 @@ pub const semantic = struct {
     pub const assignment_c_interop_pointer_mismatch = ErrorInfo{ .code = "CF3201", .message = "C interoperability pointer assignment mismatch" };
     pub const assignment_repeat_result_mismatch = ErrorInfo{ .code = "CF3202", .message = "REPEAT result assignment mismatch" };
     pub const arithmetic_overflow = ErrorInfo{ .code = "CF3207", .message = "arithmetic overflow in constant expression" };
+    pub const arithmetic_nan = ErrorInfo{ .code = "CF3209", .message = "arithmetic NaN in constant expression" };
+    pub const realloc_lhs_required = ErrorInfo{ .code = "CF3210", .message = "allocatable assignment requires -frealloc-lhs" };
+    pub const use_associated_equivalence_object = ErrorInfo{ .code = "CF3211", .message = "use-associated variable is an EQUIVALENCE object" };
+    pub const specifier_references_allocation_object = ErrorInfo{ .code = "CF3212", .message = "STAT/ERRMSG variable references an allocation object in the same statement" };
     pub const assignment_intrinsic_result_mismatch = ErrorInfo{ .code = "CF3203", .message = "intrinsic result assignment mismatch" };
     pub const invalid_data_stmt_reference = ErrorInfo{ .code = "CF3204", .message = "invalid DATA statement designator reference" };
     pub const invalid_component_data_reference = ErrorInfo{ .code = "CF3205", .message = "invalid derived-component data reference" };

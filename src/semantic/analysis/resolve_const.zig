@@ -9,6 +9,7 @@ const resolve_expr = @import("resolve_expr/mod.zig");
 const symbols_mod = @import("resolve_symbols.zig");
 const literals = @import("../evaluator/literals.zig");
 const array_dim_queries = @import("array_dim_queries.zig");
+const iso_fortran_env = @import("../../common/iso_fortran_env.zig");
 
 const ConstValue = symbols.ConstValue;
 
@@ -125,7 +126,6 @@ fn resolveConstValue(ctx: *anyopaque, name: []const u8) ?ConstValue {
     if (decl_scan.priorParameterInitializer(self, name)) |initializer| {
         return evalConst(self, initializer) catch null;
     }
-    if (!maybeBuiltinConstName(name)) return null;
     if (symbols_mod.findBuiltinConstant(self, name)) |builtin| return builtin.value;
     return null;
 }
@@ -137,6 +137,12 @@ fn internConstString(ctx: *anyopaque, text: []const u8) anyerror![]const u8 {
 
 fn resolveArrayExtent(ctx: *anyopaque, name: []const u8, dim: ?usize) ?i64 {
     const self: *context.Context = @ptrCast(@alignCast(ctx));
+    if (symbols_mod.findSymbolIndex(self, name) == null) {
+        if (iso_fortran_env.kindArray(name)) |values| {
+            if (dim) |requested| return if (requested == 1) @intCast(values.len) else null;
+            return @intCast(values.len);
+        }
+    }
     const idx = symbols_mod.findSymbolIndex(self, name) orelse return null;
     const sym = self.symbols.items[idx];
     if (sym.dims.len == 0) return null;
@@ -170,7 +176,23 @@ pub fn arrayInitializer(self: *context.Context, name: []const u8) ?*const ast.Ex
         },
         else => {},
     };
-    return null;
+    return builtinKindArrayInitializer(self, name);
+}
+
+/// ISO_FORTRAN_ENV exposes INTEGER_KINDS, REAL_KINDS and friends as integer
+/// arrays; synthesize a constructor so array inquiries and reductions fold.
+fn builtinKindArrayInitializer(self: *context.Context, name: []const u8) ?*ast.Expr {
+    const values = iso_fortran_env.kindArray(name) orelse return null;
+    const items = self.arena.alloc(*ast.Expr, values.len) catch return null;
+    for (values, 0..) |value, idx| {
+        const text = std.fmt.allocPrint(self.arena, "{d}", .{value}) catch return null;
+        const literal = self.arena.create(ast.Expr) catch return null;
+        literal.* = .{ .literal = .{ .kind = .integer, .text = text } };
+        items[idx] = literal;
+    }
+    const constructor = self.arena.create(ast.Expr) catch return null;
+    constructor.* = .{ .array_constructor = .{ .type_spec = null, .items = items } };
+    return constructor;
 }
 
 fn resolveArrayLowerBound(ctx: *anyopaque, name: []const u8, dim: usize) ?i64 {
@@ -548,12 +570,4 @@ fn evalConstInt(self: *context.Context, expr: *ast.Expr) ?i64 {
         .integer => |v| v,
         else => null,
     };
-}
-
-fn maybeBuiltinConstName(name: []const u8) bool {
-    if (name.len == 0) return false;
-    const first = std.ascii.toLower(name[0]);
-    if (first != 'o' and first != 'i' and first != 'e') return false;
-    // Current builtin constants are OUTPUT_UNIT / INPUT_UNIT / ERROR_UNIT.
-    return name.len >= 8 and name.len <= 11;
 }

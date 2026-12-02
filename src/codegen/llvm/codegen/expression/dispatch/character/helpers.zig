@@ -1,10 +1,12 @@
 const std = @import("std");
+const internal_expr_names = @import("../../../../../../common/internal_expr_names.zig");
 const ast = @import("../../../../../input.zig");
 const common = @import("../../../common.zig");
 const utils = @import("../../../utils.zig");
 
 const int_eval = @import("../int_eval.zig");
 const shared = @import("../shared.zig");
+const evaluator = @import("../../../../../../semantic/evaluator.zig");
 
 const Context = shared.Context;
 const EmitError = shared.EmitError;
@@ -12,7 +14,7 @@ const Expr = shared.Expr;
 const ValueRef = shared.ValueRef;
 
 pub fn isInternalLiteralSubstringName(name: []const u8) bool {
-    return std.mem.eql(u8, name, "__col6forge_substring");
+    return internal_expr_names.isLiteralSubstring(name);
 }
 
 pub fn isRepeatIntrinsicName(name: []const u8) bool {
@@ -30,6 +32,12 @@ pub fn validateConstantSubstringBounds(ctx: *Context, sub: ast.SubstringExpr) Em
     const base_len_usize = common.constantCharacterLen(sym) orelse return;
     const base_len = std.math.cast(i64, base_len_usize) orelse return;
 
+    // A substring whose upper bound precedes its lower bound is empty and
+    // initializes nothing; gfortran tolerates it (it only warns for DATA).
+    const start_value = if (sub.start) |start_expr| try constantSubstringBound(start_expr) else 1;
+    const end_value = if (sub.end) |end_expr| try constantSubstringBound(end_expr) else base_len;
+    if (start_value != null and end_value != null and end_value.? < start_value.?) return;
+
     if (sub.start) |start_expr| {
         if (try int_eval.integerExprExceedsBound(start_expr, base_len)) {
             return error.SubstringExceedsStringLength;
@@ -40,6 +48,15 @@ pub fn validateConstantSubstringBounds(ctx: *Context, sub: ast.SubstringExpr) Em
             return error.SubstringExceedsStringLength;
         }
     }
+}
+
+fn constantSubstringBound(expr: *Expr) EmitError!?i64 {
+    if (int_eval.intLiteralValue(expr)) |value| return value;
+    const value = evaluator.evalConst(expr, null) catch return null;
+    return switch (value orelse return null) {
+        .integer => |int_value| int_value,
+        else => null,
+    };
 }
 
 pub fn copyCharacterBytesConst(

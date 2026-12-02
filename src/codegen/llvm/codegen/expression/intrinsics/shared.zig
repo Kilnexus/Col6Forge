@@ -1,4 +1,5 @@
 const std = @import("std");
+const internal_expr_names = @import("../../../../../common/internal_expr_names.zig");
 const ast = @import("../../../../input.zig");
 const ir = @import("../../../../ir.zig");
 const context = @import("../../context/mod.zig");
@@ -16,7 +17,7 @@ fn isTrimIntrinsicName(name: []const u8) bool {
 }
 
 fn isInternalLiteralSubstringName(name: []const u8) bool {
-    return std.mem.eql(u8, name, "__col6forge_substring");
+    return internal_expr_names.isLiteralSubstring(name);
 }
 
 pub fn isIntegerType(ty: IRType) bool {

@@ -1,4 +1,5 @@
 const std = @import("std");
+const internal_expr_names = @import("../../../../../common/internal_expr_names.zig");
 const ast = @import("../../../../input.zig");
 const common = @import("../../common.zig");
 const utils = @import("../../utils.zig");
@@ -383,7 +384,7 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "maxval", .maxval },
     .{ "minloc", .minloc },
     .{ "maxloc", .maxloc },
-    .{ "__col6forge_substring", .internal_literal_substring },
+    .{ internal_expr_names.literal_substring, .internal_literal_substring },
     .{ "allocated", .allocated },
     .{ "associated", .associated },
     .{ "extends_type_of", .extends_type_of },

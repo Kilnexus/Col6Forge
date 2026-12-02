@@ -58,7 +58,10 @@ pub fn emitLlvmModule(
         arena.allocator(),
         logical_lines,
         options.known_module_preludes,
-        .{ .default_module_private = options.default_module_private },
+        .{
+            .default_module_private = options.default_module_private,
+            .cray_pointer = options.cray_pointer,
+        },
         &parse_diag_bag,
     ) catch |err| {
         if (profile) |p| {
@@ -105,6 +108,7 @@ pub fn emitLlvmModule(
             .allow_argument_mismatch = options.allow_argument_mismatch,
             .allow_common_mismatch = options.allow_common_mismatch,
             .allow_invalid_boz = options.allow_invalid_boz,
+            .realloc_lhs = options.realloc_lhs,
             .max_array_constructor_elements = options.max_array_constructor_elements,
             .dialect = options.dialect,
             .declare_variant_adjust_args = declare_variant_adjust_args,
@@ -210,7 +214,10 @@ pub fn emitLlvmModuleToWriter(
         arena.allocator(),
         logical_lines,
         options.known_module_preludes,
-        .{ .default_module_private = options.default_module_private },
+        .{
+            .default_module_private = options.default_module_private,
+            .cray_pointer = options.cray_pointer,
+        },
         &parse_diag_bag,
     ) catch |err| {
         if (profile) |p| {
@@ -257,6 +264,7 @@ pub fn emitLlvmModuleToWriter(
             .allow_argument_mismatch = options.allow_argument_mismatch,
             .allow_common_mismatch = options.allow_common_mismatch,
             .allow_invalid_boz = options.allow_invalid_boz,
+            .realloc_lhs = options.realloc_lhs,
             .max_array_constructor_elements = options.max_array_constructor_elements,
             .dialect = options.dialect,
             .declare_variant_adjust_args = declare_variant_adjust_args,

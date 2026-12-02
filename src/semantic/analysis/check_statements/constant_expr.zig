@@ -21,6 +21,10 @@ pub fn rejectDivisionByZero(
         else => false,
     };
     if (!zero) return;
+    // Only a division that is part of a constant expression is rejected: a
+    // runtime division by zero (a variable divided by a zero constant) is
+    // legal Fortran, and gfortran only diagnoses the constant case.
+    if (!exprIsConstant(self, bin.left)) return;
     const source = self.sourceForExpr(expr_node) orelse self.sourceForExpr(bin.right) orelse ast.SourceRef{};
     self.setDiagnostic(
         if (source.line == 0) 1 else source.line,
@@ -62,5 +66,24 @@ fn isArrayConstructor(expr_node: *ast.Expr) bool {
     return switch (expr_node.*) {
         .array_constructor => true,
         else => false,
+    };
+}
+
+/// Structural constant-expression test used for diagnostics that only apply to
+/// constant expressions. `evalConst` cannot fold an array constructor as a
+/// whole, so constructors and their element operators are walked here.
+fn exprIsConstant(self: *context.Context, expr_node: *ast.Expr) bool {
+    if (resolve_const.evalConst(self, expr_node) catch null) |_| return true;
+    return switch (expr_node.*) {
+        .literal, .complex_literal, .call_or_subscript => false,
+        .array_constructor => |ctor| blk: {
+            for (ctor.items) |item| {
+                if (!exprIsConstant(self, item)) break :blk false;
+            }
+            break :blk true;
+        },
+        .unary => |un| exprIsConstant(self, un.expr),
+        .binary => |bin| exprIsConstant(self, bin.left) and exprIsConstant(self, bin.right),
+        .identifier, .substring, .component, .dim_range, .implied_do => false,
     };
 }

@@ -99,7 +99,7 @@ fn validateContainedNameAgainstPrelude(program: ast.Program, unit: ast.ProgramUn
         if (!decl_queries.exportsName(decl, unit.name)) continue;
         if (decl == .interface_block) continue;
         const source = if (idx < unit.decl_sources.len) unit.decl_sources[idx] else ast.DeclSource{};
-        const message = "is host associated; an internal procedure of the same name has an explicit interface from a previous declaration";
+        const message = "Invalid procedure pointer assignment: is host associated; an internal procedure of the same name has an explicit interface from a previous declaration";
         note(diag_bag, source, message);
         note(diag_bag, unit.source, message);
         noteContainedRecovery(program, diag_bag, unit);
@@ -160,6 +160,12 @@ fn noteContainedRecovery(program: ast.Program, diag_bag: *parse_diag.Bag, duplic
     else
         "Expecting END PROGRAM statement";
     note(diag_bag, duplicate.source, end_message);
+    for (program.units) |unit_item| {
+        if (unit_item.owner_name != null) continue;
+        if (unit_item.kind != .program) continue;
+        note(diag_bag, unit_item.end_source, "Syntax error in END PROGRAM statement");
+        break;
+    }
 }
 
 fn ownerKind(program: ast.Program, owner_name: ?[]const u8) ?ast.ProgramUnitKind {

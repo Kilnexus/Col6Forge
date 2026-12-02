@@ -58,7 +58,19 @@ pub fn checkIoFormatExpr(self: *context.Context, expr_node: *ast.Expr) CheckErro
         return error.InvalidIoControlType;
     }
     const spec = try resolve_expr.exprTypeSpec(self, expr_node);
-    if (spec.lowered_kind == .integer) return;
+    if (spec.lowered_kind == .integer) {
+        if (expr_node.* == .identifier) return;
+        if (expr_node.* == .literal and expr_node.literal.kind == .integer) return;
+        const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.invalid_io_control_type.code,
+            "FORMAT expression is not an ASSIGNED variable and must be of type default CHARACTER",
+            source.text,
+        );
+        return error.InvalidIoControlType;
+    }
     if (spec.lowered_kind == .character and (spec.kind_value orelse 1) == 1) return;
     const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
     self.setDiagnostic(
@@ -264,7 +276,19 @@ fn emitReadFormatWidthDiagnostic(self: *context.Context) CheckError!void {
 
 pub fn checkDataTransferUnit(self: *context.Context, expr_node: *ast.Expr) CheckError!void {
     const spec = try resolve_expr.exprTypeSpec(self, expr_node);
-    if (spec.lowered_kind == .integer) return;
+    if (spec.lowered_kind == .integer) {
+        if (expr_node.* == .identifier) return;
+        if (expr_node.* == .literal and expr_node.literal.kind == .integer) return;
+        const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.invalid_io_control_type.code,
+            "FORMAT expression is not an ASSIGNED variable and must be of type default CHARACTER",
+            source.text,
+        );
+        return error.InvalidIoControlType;
+    }
     if (spec.lowered_kind == .character and internalUnitHasVectorSubscript(self, expr_node)) {
         return emitVectorSubscriptUnitDiagnostic(self, expr_node);
     }

@@ -119,6 +119,10 @@ fn lowerStaticReadStreamFormatWithBuilder(ctx: *Context, builder: anytype, fmt_o
                 } else {
                     try fmt_buf.appendSlice("%L");
                 },
+                .dt => {
+                    try fmt_buf.appendSlice("DT");
+                    try fmt_buf.append(0x02);
+                },
             },
             .sign_control => {},
             .reversion_anchor => try fmt_buf.append(0x03),

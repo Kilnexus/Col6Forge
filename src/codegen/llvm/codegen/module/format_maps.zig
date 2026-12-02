@@ -231,6 +231,7 @@ fn buildPrintfFormat(allocator: std.mem.Allocator, items: []const input.FormatIt
                     try buffer.append(' ');
                 }
             },
+            .dt => {},
             .tab => |tab| {
                 var i: usize = 0;
                 while (i < tab.count) : (i += 1) {

@@ -51,6 +51,7 @@ pub const FormatItem = union(enum) {
     real_fixed: RealFormat,
     char: CharFormat,
     logical: LogicalFormat,
+    dt: DtFormat,
     colon: void,
     scale: i32,
     blank_control: BlankControl,
@@ -81,6 +82,12 @@ pub const RealFormatKind = enum {
 
 pub const CharFormat = struct {
     width: usize,
+};
+
+pub const DtFormat = struct {
+    width: ?usize = null,
+    digits: ?usize = null,
+    v_list: ?[]const u8 = null,
 };
 
 pub const LogicalFormat = struct {

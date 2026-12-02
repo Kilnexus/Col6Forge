@@ -97,6 +97,11 @@ pub const Context = struct {
         }
     };
 
+    pub const DtioModeInfo = struct {
+        formatted: bool = false,
+        write: bool = false,
+    };
+
     pub const ProcedureSig = struct {
         pub const ArgSig = struct {
             name: []const u8 = "",
@@ -246,6 +251,7 @@ pub const Context = struct {
     /// Definition source of every program unit in the file, keyed by name.
     program_unit_sources: ?*const std.StringHashMap(ast.DeclSource) = null,
     program_unit_arg_counts: ?*const std.StringHashMap(usize) = null,
+    dtio_specific_modes: ?*std.StringHashMap(DtioModeInfo) = null,
     /// Generic interface names whose specific procedures failed validation.
     invalid_generic_names: ?*std.StringHashMap(void) = null,
     known_host_owner: ?[]const u8,

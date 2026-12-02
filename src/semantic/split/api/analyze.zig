@@ -135,6 +135,7 @@ fn analyzeProgramInternal(
     var invalid_generic_names = std.StringHashMap(void).init(arena);
     var unit_source_map = std.StringHashMap(ast.DeclSource).init(arena);
     var unit_arg_count_map = std.StringHashMap(usize).init(arena);
+    var dtio_specific_mode_map = std.StringHashMap(context.Context.DtioModeInfo).init(arena);
     for (program.units) |unit| {
         unit_source_map.put(unit.name, unit.source) catch {};
         unit_arg_count_map.put(unit.name, unit.args.len) catch {};
@@ -206,6 +207,7 @@ fn analyzeProgramInternal(
         unit_analyzer.ctx.known_program_implicit_call_sigs = &known_program_implicit_call_sigs;
         unit_analyzer.ctx.program_unit_sources = &unit_source_map;
         unit_analyzer.ctx.program_unit_arg_counts = &unit_arg_count_map;
+        unit_analyzer.ctx.dtio_specific_modes = &dtio_specific_mode_map;
         unit_analyzer.ctx.invalid_generic_names = &invalid_generic_names;
         const sem_unit = (if (lower_to_hir)
             unit_analyzer.analyzeForHir()

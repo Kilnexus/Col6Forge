@@ -534,6 +534,18 @@ pub fn parseProgramUnit(self: anytype) !ProgramUnit {
         return err;
     };
     var lp = LineParser.init(header_line, header_tokens);
+    if (malformedCharacterTypeSpecRequiresInit(header_line.text)) {
+        self.diag_bag.set(
+            header_line.span.start_line,
+            if (header_line.segments.len > 0) header_line.segments[0].column else 1,
+            catalog.parser.unexpected_token.code,
+            "Expected initialization expression in CHARACTER type spec",
+            header_line.text,
+        );
+        self.index += 1;
+        const early_implicit_header = try self.syntheticProgramHeader();
+        return try self.parseProgramUnitBody(early_implicit_header, false, header_line, expr_mark);
+    }
     var parsed_implicit_program = false;
     if (stmt_helpers.looksLikeBlankInsensitiveAssignment(lp)) {
         parsed_implicit_program = true;
@@ -544,6 +556,18 @@ pub fn parseProgramUnit(self: anytype) !ProgramUnit {
             break :blk try self.syntheticProgramHeader();
         },
         else => {
+            if (err == error.UnexpectedToken and malformedCharacterTypeSpecRequiresInit(header_line.text)) {
+                self.diag_bag.set(
+                    header_line.span.start_line,
+                    if (header_line.segments.len > 0) header_line.segments[0].column else 1,
+                    catalog.parser.unexpected_token.code,
+                    "Expected initialization expression in CHARACTER type spec",
+                    header_line.text,
+                );
+                self.index += 1;
+                const implicit_header = try self.syntheticProgramHeader();
+                return try self.parseProgramUnitBody(implicit_header, false, header_line, expr_mark);
+            }
             if (try bind_recovery.recoverMalformedBindProcedureHeader(self, header_line, err)) |recovered| {
                 return recovered;
             }
@@ -1488,4 +1512,39 @@ fn validateStatementLabelKinds(self: anytype, stmts: []ast.Stmt) void {
             stmt_item.source_text,
         );
     }
+}
+
+fn malformedCharacterTypeSpecRequiresInit(text: []const u8) bool {
+    const trimmed = std.mem.trimStart(u8, text, " \t");
+    if (trimmed.len < 9) return false;
+    if (!std.ascii.eqlIgnoreCase(trimmed[0..9], "character")) return false;
+    var idx: usize = 9;
+    while (idx < trimmed.len and (trimmed[idx] == 32 or trimmed[idx] == 9)) : (idx += 1) {}
+    if (idx >= trimmed.len or trimmed[idx] != 40) return false;
+    idx += 1;
+    var depth: usize = 1;
+    var item_start = idx;
+    while (idx < trimmed.len) : (idx += 1) {
+        const ch = trimmed[idx];
+        if (ch == 40) depth += 1;
+        if (ch == 41) {
+            depth -= 1;
+            if (depth == 0) return characterTypeSpecItemIsEmpty(trimmed[item_start..idx]);
+        }
+        if (depth == 1 and ch == 44) {
+            if (characterTypeSpecItemIsEmpty(trimmed[item_start..idx])) return true;
+            item_start = idx + 1;
+        }
+    }
+    return false;
+}
+
+fn characterTypeSpecItemIsEmpty(item: []const u8) bool {
+    const trimmed = std.mem.trim(u8, item, " \t");
+    if (trimmed.len == 0) return true;
+    if (std.mem.indexOfScalar(u8, trimmed, 61)) |eq| {
+        const value = std.mem.trim(u8, trimmed[eq + 1 ..], " \t");
+        return value.len == 0;
+    }
+    return false;
 }

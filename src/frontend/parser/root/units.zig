@@ -803,6 +803,24 @@ pub fn parseProgramUnitBody(
             self.index += 1;
             continue;
         }
+        if (invalidIoErrLabelLine(line.text)) {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Invalid value for ERR= specifier",
+                line.text,
+            );
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Expecting END statement",
+                line.text,
+            );
+            self.index += 1;
+            continue;
+        }
         if (invalidIoStatusComponentLine(line.text)) {
             self.diag_bag.set(
                 line.span.start_line,
@@ -1839,4 +1857,24 @@ fn invalidIoStatusComponentLine(text: []const u8) bool {
     const lower = lower_buf[0..text.len];
     if (std.mem.indexOf(u8, lower, "iostat=") == null) return false;
     return std.mem.indexOf(u8, lower, "%kind") != null or std.mem.indexOf(u8, lower, "%len") != null;
+}
+
+fn invalidIoErrLabelLine(text: []const u8) bool {
+    const trimmed = std.mem.trimStart(u8, text, " \t");
+    const keywords = [_][]const u8{ "backspace", "flush", "rewind", "endfile" };
+    var matched = false;
+    for (keywords) |keyword| {
+        if (!std.ascii.startsWithIgnoreCase(trimmed, keyword)) continue;
+        if (trimmed.len > keyword.len and trimmed[keyword.len] != 32 and trimmed[keyword.len] != 9 and trimmed[keyword.len] != 40) continue;
+        matched = true;
+        break;
+    }
+    if (!matched) return false;
+    var lower_buf: [512]u8 = undefined;
+    if (text.len > lower_buf.len) return false;
+    for (text, 0..) |ch, i| lower_buf[i] = std.ascii.toLower(ch);
+    const lower = lower_buf[0..text.len];
+    const err_index = std.mem.indexOf(u8, lower, "err=") orelse return false;
+    const rest = std.mem.trimStart(u8, lower[err_index + 4 ..], " \t");
+    return rest.len == 0 or rest[0] == 33;
 }

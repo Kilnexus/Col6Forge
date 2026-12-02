@@ -271,10 +271,15 @@ pub fn runtimeCharacterLengthHasNoImplicitType(self: *context.Context, expr: *as
 fn exprHasUnknownIdentifier(self: *context.Context, expr: *ast.Expr) bool {
     return switch (expr.*) {
         .identifier => |name| blk: {
-            const idx = symbols_mod.findSymbolIndex(self, name) orelse break :blk true;
-            const sym = self.symbols.items[idx];
-            break :blk !sym.type_explicit and !sym.is_host_associated and
-                !decl_scan.declaresNameLaterInCurrentUnit(self, name);
+            if (symbols_mod.findSymbolIndex(self, name)) |idx| {
+                const sym = self.symbols.items[idx];
+                break :blk !sym.type_explicit and !sym.is_host_associated and
+                    !decl_scan.declaresNameLaterInCurrentUnit(self, name);
+            }
+            if (symbols_mod.lookupHostAssociatedParameter(self, name)) |host_sym| {
+                break :blk !host_sym.type_explicit;
+            }
+            break :blk !decl_scan.declaresNameLaterInCurrentUnit(self, name);
         },
         .unary => |un| exprHasUnknownIdentifier(self, un.expr),
         .binary => |bin| exprHasUnknownIdentifier(self, bin.left) or exprHasUnknownIdentifier(self, bin.right),

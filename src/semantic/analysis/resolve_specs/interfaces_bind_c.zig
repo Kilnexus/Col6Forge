@@ -10,6 +10,38 @@ pub fn validateBindCInterfaceProcedure(self: *context.Context, proc_header: ast.
     try validateBindCInterfaceDummies(self, proc_header);
     if (proc_header.kind != .function) return;
 
+    const result_name = proc_header.result_name orelse proc_header.name;
+    for (proc_header.decls, 0..) |decl, decl_idx| {
+        if (decl != .type_decl) continue;
+        const type_decl = decl.type_decl;
+        if (!type_decl.allocatable) continue;
+        for (type_decl.items) |item| {
+            if (!std.ascii.eqlIgnoreCase(item.name, result_name)) continue;
+            const header_source = if (proc_header.source.line == 0) ast.DeclSource{} else proc_header.source;
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Function result '{s}' at (1) has no IMPLICIT type",
+                .{item.name},
+            ) catch "Function result has no IMPLICIT type";
+            self.setDiagnostic(
+                if (header_source.line == 0) 1 else header_source.line,
+                if (header_source.column == 0) 1 else header_source.column,
+                catalog.parser.unexpected_token.code,
+                message,
+                header_source.text,
+            );
+            const decl_source = if (decl_idx < proc_header.decl_sources.len) proc_header.decl_sources[decl_idx] else header_source;
+            self.setDiagnostic(
+                if (decl_source.line == 0) 1 else decl_source.line,
+                if (decl_source.column == 0) 1 else decl_source.column,
+                catalog.semantic.duplicate_declaration.code,
+                "BIND(C) attribute conflicts with ALLOCATABLE",
+                decl_source.text,
+            );
+            return error.DuplicateDeclaration;
+        }
+    }
+
     const result = findCharacterResult(proc_header) orelse return;
     if (result.has_array) {
         self.setDiagnosticDetailed(

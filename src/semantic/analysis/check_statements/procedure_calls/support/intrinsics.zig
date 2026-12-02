@@ -161,6 +161,7 @@ pub fn checkIntrinsicCallConstraintsForExprArgs(
     try type_inquiry_intrinsics.checkExprArgs(self, name, args);
     try checkBitExprIntrinsicConstraints(self, name, args);
     try checkRepeatExprArgs(self, name, args);
+    try checkMergeExprArgs(self, name, args);
 }
 
 fn checkIntrinsicSpecialActualRestrictionsForCallArgs(
@@ -1237,4 +1238,21 @@ fn checkMatmulExprArgs(self: *context.Context, args: []*ast.Expr) CheckError!voi
     if (left.lowered_kind != right.lowered_kind or left.kind_value != right.kind_value) {
         _ = emitIntrinsicArgDiagnostic(self, args[0], "MATMUL argument types must match") catch {};
     }
+}
+
+fn checkMergeExprArgs(self: *context.Context, name: []const u8, args: []*ast.Expr) CheckError!void {
+    if (!std.ascii.eqlIgnoreCase(name, "merge") or args.len < 3) return;
+    const first_len = mergeCharacterLength(self, args[0]) orelse return;
+    const second_len = mergeCharacterLength(self, args[1]) orelse return;
+    if (first_len == second_len) return;
+    return emitIntrinsicArgDiagnostic(self, args[1], "Unequal character lengths in MERGE");
+}
+
+fn mergeCharacterLength(self: *context.Context, expr_node: *ast.Expr) ?usize {
+    if (expr_node.* == .literal and expr_node.literal.kind == .string) {
+        return expr_node.literal.text.len;
+    }
+    const spec = resolve_expr.exprTypeSpec(self, expr_node) catch return null;
+    if (spec.lowered_kind != .character) return null;
+    return spec.char_len;
 }

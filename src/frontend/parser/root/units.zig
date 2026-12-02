@@ -803,6 +803,17 @@ pub fn parseProgramUnitBody(
             self.index += 1;
             continue;
         }
+        if (invalidIoParenSyntaxMessage(line.text)) |io_paren_message| {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                io_paren_message,
+                line.text,
+            );
+            self.index += 1;
+            continue;
+        }
         if (invalidIoErrLabelLine(line.text)) {
             self.diag_bag.set(
                 line.span.start_line,
@@ -1877,4 +1888,28 @@ fn invalidIoErrLabelLine(text: []const u8) bool {
     const err_index = std.mem.indexOf(u8, lower, "err=") orelse return false;
     const rest = std.mem.trimStart(u8, lower[err_index + 4 ..], " \t");
     return rest.len == 0 or rest[0] == 33;
+}
+
+fn invalidIoParenSyntaxMessage(text: []const u8) ?[]const u8 {
+    const trimmed = std.mem.trimStart(u8, text, " \t");
+    const keywords = [_][]const u8{ "rewind", "flush", "backspace", "endfile" };
+    for (keywords) |keyword| {
+        if (!std.ascii.startsWithIgnoreCase(trimmed, keyword)) continue;
+        if (trimmed.len <= keyword.len) return null;
+        var idx = keyword.len;
+        while (idx < trimmed.len and (trimmed[idx] == 32 or trimmed[idx] == 9)) : (idx += 1) {}
+        if (idx >= trimmed.len or trimmed[idx] != 40) return null;
+        idx += 1;
+        while (idx < trimmed.len and (trimmed[idx] == 32 or trimmed[idx] == 9)) : (idx += 1) {}
+        if (idx >= trimmed.len) return null;
+        if (trimmed[idx] != 40 and trimmed[idx] != 45) return null;
+        if (std.ascii.eqlIgnoreCase(keyword, "endfile")) return "Expecting END SUBROUTINE statement";
+        return if (std.ascii.eqlIgnoreCase(keyword, "rewind"))
+            "Syntax error in REWIND statement"
+        else if (std.ascii.eqlIgnoreCase(keyword, "flush"))
+            "Syntax error in FLUSH statement"
+        else
+            "Syntax error in BACKSPACE statement";
+    }
+    return null;
 }

@@ -26,6 +26,7 @@ const init_state = @import("declaration_initialization_state.zig");
 const derived_type_parameters = @import("derived_type_parameters.zig");
 const attribute_constraints = @import("resolve_decls_attribute_constraints.zig");
 const declaration_history = @import("resolve_decls_declaration_history.zig");
+const intrinsic_table = @import("intrinsics.zig");
 
 const StorageClass = symbols.StorageClass;
 const CharacterLengthKind = symbols.CharacterLengthKind;
@@ -481,27 +482,48 @@ pub fn applyProcedureDecl(self: *context.Context, decl: ast.ProcedureDecl) !void
             return error.DuplicateDeclaration;
         }
         const resolved = try resolveProcedureDeclarator(self, decl.interface, item.name);
+        const interface_elemental = if (resolved.sig) |sig|
+            sig.elemental
+        else switch (decl.interface) {
+            .name => |interface_name| intrinsicInterfaceIsElemental(interface_name),
+            else => false,
+        };
         if (decl.pointer) {
-            if (resolved.sig) |sig| {
-                if (sig.elemental) {
-                    const source = self.current_decl_source orelse ast.DeclSource{};
-                    const message = std.fmt.allocPrint(
-                        self.arena,
-                        "Procedure pointer '{s}' at .1. shall not be elemental",
-                        .{item.name},
-                    ) catch "Procedure pointer shall not be elemental";
-                    self.setDiagnosticDetailed(
-                        if (source.line == 0) 1 else source.line,
-                        if (source.column == 0) 1 else source.column,
-                        catalog.semantic.duplicate_declaration.code,
-                        message,
-                        source.text,
-                        &.{.{ .text = "An ELEMENTAL procedure cannot be the declared interface of a procedure pointer object." }},
-                        &.{.{ .text = "Use a non-ELEMENTAL explicit interface for this procedure pointer declaration." }},
-                    );
-                    return error.DuplicateDeclaration;
-                }
+            if (interface_elemental) {
+                const source = self.current_decl_source orelse ast.DeclSource{};
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "Procedure pointer '{s}' at .1. shall not be elemental",
+                    .{item.name},
+                ) catch "Procedure pointer shall not be elemental";
+                self.setDiagnosticDetailed(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.duplicate_declaration.code,
+                    message,
+                    source.text,
+                    &.{.{ .text = "An ELEMENTAL procedure cannot be the declared interface of a procedure pointer object." }},
+                    &.{.{ .text = "Use a non-ELEMENTAL explicit interface for this procedure pointer declaration." }},
+                );
+                return error.DuplicateDeclaration;
             }
+        } else if (interface_elemental and declarationNameIsDummy(self, item.name)) {
+            const source = self.current_decl_source orelse ast.DeclSource{};
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Dummy procedure '{s}' at .1. shall not be elemental",
+                .{item.name},
+            ) catch "Dummy procedure shall not be elemental";
+            self.setDiagnosticDetailed(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.duplicate_declaration.code,
+                message,
+                source.text,
+                &.{.{ .text = "An ELEMENTAL procedure cannot be the declared interface of a dummy procedure." }},
+                &.{.{ .text = "Use a non-ELEMENTAL explicit interface for this dummy procedure declaration." }},
+            );
+            return error.DuplicateDeclaration;
         }
         try applyDeclarator(self, resolved.type_spec, item, .local, resolved.explicit_type, false, decl.pointer, false, false, false);
 
@@ -1496,4 +1518,20 @@ fn declaresNameIgnoreCase(text: []const u8, name: []const u8) bool {
 
 fn isIdentifierChar(ch: u8) bool {
     return std.ascii.isAlphanumeric(ch) or ch == 95;
+}
+
+const NonElementalIntrinsicNames = std.StaticStringMap(void).initComptime(.{
+    .{ "MATMUL", {} },    .{ "SPREAD", {} },  .{ "RESHAPE", {} },
+    .{ "TRANSPOSE", {} }, .{ "PACK", {} },    .{ "UNPACK", {} },
+    .{ "CSHIFT", {} },    .{ "EOSHIFT", {} }, .{ "SUM", {} },
+    .{ "PRODUCT", {} },   .{ "MAXVAL", {} },  .{ "MINVAL", {} },
+    .{ "MAXLOC", {} },    .{ "MINLOC", {} },  .{ "COUNT", {} },
+    .{ "ANY", {} },       .{ "ALL", {} },     .{ "DOT_PRODUCT", {} },
+    .{ "TRANSFER", {} },  .{ "NULL", {} },    .{ "FINDLOC", {} },
+    .{ "NORM2", {} },
+});
+
+fn intrinsicInterfaceIsElemental(name: []const u8) bool {
+    if (!intrinsic_table.isIntrinsicName(name)) return false;
+    return NonElementalIntrinsicNames.get(name) == null;
 }

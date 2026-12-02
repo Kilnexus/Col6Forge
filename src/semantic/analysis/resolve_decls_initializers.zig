@@ -28,6 +28,10 @@ pub fn validateDeclaratorInitializer(self: *context.Context, target_name: []cons
             return error.InvalidInitializer;
         }
     }
+    if (findSizeWithDimOnAssumedSize(self, expr)) {
+        emitDeclInitializerDiagnostic(self, "Assumed size array at (1) must be a whole array without DIM");
+        return error.InvalidInitializer;
+    }
     try initializer_array_limits.validate(self, target_name, expr);
     try subscript_bounds.validateExpr(self, expr);
     if (assumed_size.exprHasAssumedSizeArray(self, expr)) {
@@ -945,5 +949,56 @@ pub fn validateStructureConstructorComponentSpecs(self: *context.Context, item: 
                 return error.ArgumentTypeMismatch;
             }
         }
+    }
+}
+
+fn findSizeWithDimOnAssumedSize(self: *context.Context, expr: *ast.Expr) bool {
+    switch (expr.*) {
+        .call_or_subscript => |call| {
+            if (std.ascii.eqlIgnoreCase(call.name, "size") and call.args.len >= 2) {
+                if (call.args[0].* == .identifier) {
+                    if (symbols_mod.findSymbolIndex(self, call.args[0].identifier)) |idx| {
+                        const sym = self.symbols.items[idx];
+                        if (sym.dims.len != 0) {
+                            const last = sym.dims[sym.dims.len - 1];
+                            if (last.* == .literal and last.literal.kind == .assumed_size) return true;
+                        }
+                    }
+                }
+            }
+            for (call.args) |arg| if (findSizeWithDimOnAssumedSize(self, arg)) return true;
+            return false;
+        },
+        .unary => |un| return findSizeWithDimOnAssumedSize(self, un.expr),
+        .binary => |bin| return findSizeWithDimOnAssumedSize(self, bin.left) or findSizeWithDimOnAssumedSize(self, bin.right),
+        .component => |comp| {
+            if (findSizeWithDimOnAssumedSize(self, comp.base)) return true;
+            for (comp.args) |arg| if (findSizeWithDimOnAssumedSize(self, arg)) return true;
+            return false;
+        },
+        .substring => |sub| {
+            if (sub.start) |e| if (findSizeWithDimOnAssumedSize(self, e)) return true;
+            if (sub.end) |e| if (findSizeWithDimOnAssumedSize(self, e)) return true;
+            for (sub.args) |arg| if (findSizeWithDimOnAssumedSize(self, arg)) return true;
+            return false;
+        },
+        .dim_range => |range| {
+            if (range.lower) |e| if (findSizeWithDimOnAssumedSize(self, e)) return true;
+            if (findSizeWithDimOnAssumedSize(self, range.upper)) return true;
+            if (range.stride) |e| if (findSizeWithDimOnAssumedSize(self, e)) return true;
+            return false;
+        },
+        .array_constructor => |ctor| {
+            for (ctor.items) |item| if (findSizeWithDimOnAssumedSize(self, item)) return true;
+            return false;
+        },
+        .implied_do => |ido| {
+            for (ido.items) |item| if (findSizeWithDimOnAssumedSize(self, item)) return true;
+            if (findSizeWithDimOnAssumedSize(self, ido.start)) return true;
+            if (findSizeWithDimOnAssumedSize(self, ido.end)) return true;
+            if (ido.step) |e| if (findSizeWithDimOnAssumedSize(self, e)) return true;
+            return false;
+        },
+        else => return false,
     }
 }

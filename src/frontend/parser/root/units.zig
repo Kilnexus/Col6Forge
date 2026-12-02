@@ -575,6 +575,20 @@ pub fn parseProgramUnit(self: anytype) !ProgramUnit {
             return err;
         },
     };
+    if (header.kind == .function and header.result_name != null and
+        std.ascii.eqlIgnoreCase(header.result_name.?, header.name))
+    {
+        self.diag_bag.set(
+            header_line.span.start_line,
+            if (header_line.segments.len > 0) header_line.segments[0].column else 1,
+            catalog.parser.unexpected_token.code,
+            "Result name must be different than function name",
+            header_line.text,
+        );
+        self.index += 1;
+        const implicit_result_header = try self.syntheticProgramHeader();
+        return try self.parseProgramUnitBody(implicit_result_header, false, header_line, expr_mark);
+    }
     var unit: ProgramUnit = undefined;
     if (parsed_implicit_program) {
         const implicit = try self.syntheticProgramHeader();
@@ -787,6 +801,15 @@ pub fn parseProgramUnitBody(
             {
                 if (do_ctx.topIsBlockConstruct())
                     return root_control.rejectProgramUnitEndInsideBlock(self.diag_bag, line);
+                if (header.kind == .program and endStatementNamesOtherUnitKind(line.text)) {
+                    self.diag_bag.set(
+                        line.span.start_line,
+                        if (line.segments.len > 0) line.segments[0].column else 1,
+                        catalog.parser.unexpected_token.code,
+                        "Expecting END PROGRAM statement; Unexpected end of file",
+                        line.text,
+                    );
+                }
                 saw_program_unit_end = true;
                 if (implicit_program_recovery and recovered_stmt_error) {
                     self.diag_bag.set(
@@ -1098,7 +1121,7 @@ pub fn parseProgramUnitBody(
                     else if (lineBeginsWithEndBlock(err_line.text))
                         "Syntax error in END BLOCK statement; Expecting END BLOCK statement; Unexpected end of file"
                     else
-                        expectedEndStatementOnly(header.kind);
+                        std.fmt.allocPrint(self.arena, "{s}; Unexpected end of file", .{expectedEndStatementOnly(header.kind)}) catch expectedEndStatementOnly(header.kind);
                     self.diag_bag.set(
                         err_line.span.start_line,
                         err_col,
@@ -1566,6 +1589,27 @@ fn characterTypeSpecItemIsEmpty(item: []const u8) bool {
     if (std.mem.indexOfScalar(u8, trimmed, 61)) |eq| {
         const value = std.mem.trim(u8, trimmed[eq + 1 ..], " \t");
         return value.len == 0;
+    }
+    return false;
+}
+
+fn endStatementNamesOtherUnitKind(text: []const u8) bool {
+    const trimmed = std.mem.trimStart(u8, text, " \t");
+    const names = [_][]const u8{ "endfunction", "endsubroutine", "endmodule", "endblockdata" };
+    for (names) |name| {
+        if (trimmed.len < name.len) continue;
+        if (!std.ascii.eqlIgnoreCase(trimmed[0..name.len], name)) continue;
+        return true;
+    }
+    if (trimmed.len >= 3 and std.ascii.eqlIgnoreCase(trimmed[0..3], "end")) {
+        var idx: usize = 3;
+        while (idx < trimmed.len and (trimmed[idx] == 32 or trimmed[idx] == 9)) : (idx += 1) {}
+        const rest = trimmed[idx..];
+        const kinds = [_][]const u8{ "function", "subroutine", "module", "blockdata" };
+        for (kinds) |kind| {
+            if (rest.len < kind.len) continue;
+            if (std.ascii.eqlIgnoreCase(rest[0..kind.len], kind)) return true;
+        }
     }
     return false;
 }

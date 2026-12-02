@@ -395,6 +395,12 @@ fn emitWriteDescriptorPasses(
                     }
                 },
                 .descriptor => |descriptor| switch (descriptor) {
+                    .dt => |spec| {
+                        if (!self.hasRemaining()) return true;
+                        try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);
+                        self.arg_index += 1;
+                        if (spec.width) |width| self.column += width;
+                    },
                     .int => |spec| {
                         if (!self.hasRemaining()) return true;
                         try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);

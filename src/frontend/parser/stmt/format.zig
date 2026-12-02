@@ -111,7 +111,7 @@ fn parseFormatSequence(
                 index.* += 1;
                 while (index.* < text.len and (text[index.*] == ' ' or text[index.*] == '\t')) : (index.* += 1) {}
                 if (index.* >= text.len) break;
-            } else if (!((stop_on_paren and text[index.*] == ')') or allow_omitted_separator or text[index.*] == '/' or text[index.*] == ':' or isMissingCommaExtensionStart(text[index.*]))) {
+            } else if (!((stop_on_paren and text[index.*] == ')') or allow_omitted_separator or text[index.*] == '/' or text[index.*] == ':' or isMissingCommaExtensionStart(text[index.*]) or isDtDescriptorStart(text[index.*..]))) {
                 return error.UnexpectedToken;
             }
         }
@@ -407,6 +407,15 @@ fn parseFormatSequence(
                 continue;
             }
             if (index.* < text.len and (text[index.*] == 'D' or text[index.*] == 'd')) {
+                if (index.* + 1 < text.len and (text[index.* + 1] == 'T' or text[index.* + 1] == 't')) {
+                    index.* += 2;
+                    const spec = try parseDtFormat(text, index);
+                    try appendRepeatedItem(&items, .{ .dt = spec }, count, &flat_len);
+                    has_descriptor = true;
+                    expect_separator = true;
+                    allow_omitted_separator = false;
+                    continue;
+                }
                 index.* += 1;
                 const spec = try parseRealFormat(text, index, .d);
                 try appendRepeatedItem(&items, .{ .real = spec }, count, &flat_len);
@@ -475,6 +484,15 @@ fn parseFormatSequence(
             continue;
         }
         if (ch == 'D' or ch == 'd') {
+            if (index.* + 1 < text.len and (text[index.* + 1] == 'T' or text[index.* + 1] == 't')) {
+                index.* += 2;
+                const spec = try parseDtFormat(text, index);
+                try appendItemFlat(&items, .{ .dt = spec }, &flat_len);
+                has_descriptor = true;
+                expect_separator = true;
+                allow_omitted_separator = false;
+                continue;
+            }
             index.* += 1;
             const spec = try parseRealFormat(text, index, .d);
             try appendItemFlat(&items, .{ .real = spec }, &flat_len);
@@ -789,4 +807,28 @@ test "parseFormatItems accepts integer radix edit descriptors case-insensitively
     try testing.expectEqual(@as(usize, 4), items[1].int.min_digits);
     try testing.expect(items[2] == .int);
     try testing.expectEqual(@as(usize, 16), items[2].int.width);
+}
+
+fn isDtDescriptorStart(text: []const u8) bool {
+    return text.len >= 2 and (text[0] == 68 or text[0] == 100) and (text[1] == 84 or text[1] == 116);
+}
+
+fn parseDtFormat(text: []const u8, index: *usize) !@import("../../../ast/nodes/format.zig").DtFormat {
+    var spec = @import("../../../ast/nodes/format.zig").DtFormat{};
+    if (index.* < text.len and std.ascii.isDigit(text[index.*])) {
+        spec.width = parseUnsigned(text, index) orelse return error.UnexpectedToken;
+    }
+    if (index.* < text.len and text[index.*] == 46) {
+        index.* += 1;
+        spec.digits = parseUnsigned(text, index) orelse return error.UnexpectedToken;
+    }
+    if (index.* < text.len and (text[index.*] == 39 or text[index.*] == 34)) {
+        const quote = text[index.*];
+        index.* += 1;
+        const start = index.*;
+        while (index.* < text.len and text[index.*] != quote) : (index.* += 1) {}
+        spec.v_list = text[start..index.*];
+        if (index.* < text.len) index.* += 1;
+    }
+    return spec;
 }

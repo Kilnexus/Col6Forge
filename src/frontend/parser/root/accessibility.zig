@@ -39,6 +39,8 @@ pub const Builder = struct {
                 try parseAssignmentName(arena, lp)
             else if (lp.isKeywordSplit("OPERATOR"))
                 try parseOperatorName(arena, lp)
+            else if ((lp.isKeywordSplit("WRITE") or lp.isKeywordSplit("READ")) and dataTransferNameFollowedByParen(lp.*))
+                try parseDataTransferName(arena, lp)
             else
                 lp.readName(arena) orelse return error.MissingName;
             try names.append(name);
@@ -165,4 +167,20 @@ fn consumeDoubleColon(lp: *LineParser) bool {
     _ = lp.next();
     _ = lp.next();
     return true;
+}
+
+fn parseDataTransferName(arena: std.mem.Allocator, lp: *LineParser) ![]const u8 {
+    const keyword = if (lp.consumeKeyword("WRITE")) "write" else if (lp.consumeKeyword("READ")) "read" else return error.MissingName;
+    _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
+    const mode = lp.readName(arena) orelse return error.MissingName;
+    _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+    if (!std.ascii.eqlIgnoreCase(mode, "formatted") and !std.ascii.eqlIgnoreCase(mode, "unformatted")) {
+        return error.UnexpectedToken;
+    }
+    return std.fmt.allocPrint(arena, "{s}({s})", .{ keyword, mode });
+}
+fn dataTransferNameFollowedByParen(lp: LineParser) bool {
+    var probe = lp;
+    if (!probe.consumeKeyword("WRITE") and !probe.consumeKeyword("READ")) return false;
+    return probe.peekIs(.l_paren);
 }

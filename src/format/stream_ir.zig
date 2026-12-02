@@ -10,6 +10,7 @@ pub const Descriptor = union(enum) {
     real_fixed: ast.RealFormat,
     char: ast.CharFormat,
     logical: ast.LogicalFormat,
+    dt: @import("../ast/nodes/format.zig").DtFormat,
 };
 
 pub const StreamOp = union(enum) {
@@ -66,6 +67,7 @@ pub fn lower(
             .real_fixed => |spec| .{ .descriptor = .{ .real_fixed = spec } },
             .char => |spec| .{ .descriptor = .{ .char = spec } },
             .logical => |spec| .{ .descriptor = .{ .logical = spec } },
+            .dt => |spec| .{ .descriptor = .{ .dt = spec } },
             .colon => .{ .colon = {} },
             .scale => |scale| .{ .scale = scale },
             .blank_control => |ctrl| .{ .blank_control = ctrl },

@@ -220,6 +220,10 @@ fn emitReadDescriptorPasses(
                 },
                 .colon => {},
                 .descriptor => |descriptor| switch (descriptor) {
+                    .dt => {
+                        if (!self.hasRemaining()) return true;
+                        self.arg_index += 1;
+                    },
                     .int => |spec| {
                         if (!self.hasRemaining()) return true;
                         const width = if (spec.width > 0) spec.width else 0;

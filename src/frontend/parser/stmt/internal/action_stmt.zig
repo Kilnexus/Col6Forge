@@ -351,10 +351,11 @@ fn parseStopStatement(arena: std.mem.Allocator, lp: *LineParser) anyerror!StmtNo
             _ = lp.consumeKeyword("STOP");
         }
     }
+    var code: ?*Expr = null;
     if (lp.peek() != null) {
-        _ = try expr.parseExpr(lp, arena, 0);
+        code = try expr.parseExpr(lp, arena, 0);
     }
-    return .{ .stop = {} };
+    return .{ .stop = .{ .code = code } };
 }
 
 fn lineHasPointerAssignmentArrow(lp: LineParser) bool {

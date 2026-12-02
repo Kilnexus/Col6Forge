@@ -43,7 +43,7 @@ pub const StmtNode = union(enum) {
     format: FormatStmt,
     arith_if: ArithIfStmt,
     pause: PauseStmt,
-    stop: void,
+    stop: StopStmt,
     do_loop: DoLoopStmt,
     do_while: DoWhileStmt,
     do_infinite: DoInfiniteStmt,
@@ -390,6 +390,10 @@ pub const ComputedGotoStmt = struct {
 pub const AssignedGotoStmt = struct {
     var_name: []const u8,
     labels: []const []const u8,
+};
+
+pub const StopStmt = struct {
+    code: ?*Expr = null,
 };
 
 pub const DoLoopStmt = struct {

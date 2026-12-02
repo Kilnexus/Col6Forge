@@ -33,6 +33,22 @@ pub const DeclarationAspect = declaration_history.DeclarationAspect;
 pub const findPriorDeclaratorSource = declaration_history.findPriorDeclaratorSource;
 pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
     try attribute_constraints.validateTypeDecl(self, decl);
+    if (decl.type_kind == .derived) {
+        if (decl.derived_type_name) |derived_name| {
+            if (!isFunctionResultTypeDecl(self, decl) and
+                !derivedTypeNameKnown(self, derived_name) and
+                !decl_scan.declaresNameLaterInCurrentUnit(self, derived_name))
+            {
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "Derived type '{s}' at (1) has not been declared",
+                    .{derived_name},
+                ) catch "has not been declared";
+                emitCurrentDeclDiagnostic(self, message);
+                return error.DuplicateDeclaration;
+            }
+        }
+    }
     if (decl.kind_selector) |selector| {
         if (selector.* == .substring) {
             emitCurrentDeclDiagnostic(self, "Unclassifiable statement at (1)");
@@ -1430,4 +1446,26 @@ fn findDerivedTypeDefSourceForName(self: *context.Context, name: []const u8) ?as
         return ast.DeclSource{};
     }
     return null;
+}
+
+fn derivedTypeNameKnown(self: *context.Context, name: []const u8) bool {
+    if (self.derived_types.get(name) != null) return true;
+    var it = self.known_host_derived_types.iterator();
+    while (it.next()) |entry| {
+        if (std.ascii.eqlIgnoreCase(entry.key_ptr.*, name)) return true;
+    }
+    for (self.unit.decls) |decl| {
+        if (decl != .derived_type_def) continue;
+        if (std.ascii.eqlIgnoreCase(decl.derived_type_def.name, name)) return true;
+    }
+    return false;
+}
+
+fn isFunctionResultTypeDecl(self: *context.Context, decl: ast.TypeDecl) bool {
+    if (self.unit.kind != .function) return false;
+    const result_name = self.unit.result_name orelse self.unit.name;
+    for (decl.items) |item| {
+        if (std.ascii.eqlIgnoreCase(item.name, result_name)) return true;
+    }
+    return false;
 }

@@ -1083,6 +1083,7 @@ fn buildDerivedBindingInfo(
                 return error.DuplicateDeclaration;
             }
         }
+        try validateDtioBindingArity(ctx, binding);
         try bindings.append(.{
             .name = binding.name,
             .source = binding.source,
@@ -1417,4 +1418,43 @@ fn canonicalOperatorSpelling(name: []const u8) []const u8 {
     if (std.ascii.eqlIgnoreCase(name, "operator(>)") or std.ascii.eqlIgnoreCase(name, "operator(.gt.)")) return "operator(>)";
     if (std.ascii.eqlIgnoreCase(name, "operator(>=)") or std.ascii.eqlIgnoreCase(name, "operator(.ge.)")) return "operator(>=)";
     return name;
+}
+
+fn validateDtioBindingArity(ctx: *context.Context, binding: ast.TypeBoundProcedureBinding) !void {
+    if (!binding.is_generic) return;
+    const interface_name = binding.interface_name orelse binding.name;
+    const formatted = std.ascii.eqlIgnoreCase(interface_name, "write(formatted)") or
+        std.ascii.eqlIgnoreCase(interface_name, "read(formatted)");
+    const unformatted = std.ascii.eqlIgnoreCase(interface_name, "write(unformatted)") or
+        std.ascii.eqlIgnoreCase(interface_name, "read(unformatted)");
+    if (!formatted and !unformatted) return;
+    const implementation = binding.implementation_name orelse return;
+    const counts = ctx.program_unit_arg_counts orelse return;
+    const owner = binding.owner_name orelse if (ctx.unit.kind == .module) ctx.unit.name else ctx.unit.owner_name;
+    var arg_count: ?usize = null;
+    if (owner) |owner_name| {
+        const qualified = std.fmt.allocPrint(ctx.arena, "{s}/{s}", .{ owner_name, implementation }) catch null;
+        if (qualified) |key| arg_count = counts.get(key);
+    }
+    if (arg_count == null) arg_count = counts.get(implementation);
+    if (arg_count == null) return;
+    const minimum: usize = if (formatted) 3 else 2;
+    if (arg_count.? >= minimum) return;
+    var source = binding.source;
+    if (ctx.program_unit_sources) |sources| {
+        var definition: ?ast.DeclSource = null;
+        if (owner) |owner_name| {
+            const qualified = std.fmt.allocPrint(ctx.arena, "{s}/{s}", .{ owner_name, implementation }) catch null;
+            if (qualified) |key| definition = sources.get(key);
+        }
+        if (definition == null) definition = sources.get(implementation);
+        if (definition) |resolved| source = resolved;
+    }
+    ctx.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.duplicate_declaration.code,
+        "Too few dummy arguments in the type-bound procedure specific",
+        source.text,
+    );
 }

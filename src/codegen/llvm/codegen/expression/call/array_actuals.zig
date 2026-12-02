@@ -148,13 +148,17 @@ pub fn analyzeAddressableArrayActual(ctx: *Context, builder: anytype, expr: *Exp
                     try emitIndexI64(ctx, builder, lower_expr)
                 else
                     try memory.emitSymbolDimLower(ctx, builder, sym, idx);
-                const upper = try emitSectionUpperI64(ctx, builder, sym, idx, range);
+                const upper = if (range.stride == null and isFullSectionUpper(range))
+                    (try staticSymbolDimExtentI64(ctx, sym, idx)) orelse try emitSectionUpperI64(ctx, builder, sym, idx, range)
+                else
+                    try emitSectionUpperI64(ctx, builder, sym, idx, range);
                 const step = if (range.stride) |step_expr|
                     try emitIndexI64(ctx, builder, step_expr)
                 else
                     i64Const(ctx, 1);
 
-                extents[out_idx] = try emitTripletCountI64(ctx, builder, lower, upper, step);
+                extents[out_idx] = foldSectionCountI64(ctx, lower, upper, step) orelse
+                    try emitTripletCountI64(ctx, builder, lower, upper, step);
                 const sym_multiplier = try memory.emitSymbolDimMultiplier(ctx, builder, sym, idx);
                 multipliers[out_idx] = try emitMulI64(ctx, builder, sym_multiplier, step);
                 out_idx += 1;
@@ -689,3 +693,28 @@ const emitHeapArrayTempPointerScaled = array_actuals_support.emitHeapArrayTempPo
 const emitHeapAllocBytes = array_actuals_support.emitHeapAllocBytes;
 const emitMaybeFreeOwnedArrayActual = array_actuals_support.emitMaybeFreeOwnedArrayActual;
 pub const emitOwnedHeapActualFree = array_actuals_support.emitOwnedHeapActualFree;
+
+fn staticSymbolDimExtentI64(ctx: *Context, sym: anytype, dim_index: usize) !?ValueRef {
+    if (sym.is_allocatable or sym.is_pointer) return null;
+    if (sym.dims.len <= dim_index) return null;
+    const dim_expr = sym.dims[dim_index];
+    if (dim_expr.* != .literal) return null;
+    if (dim_expr.literal.kind != .integer) return null;
+    const value = std.fmt.parseInt(i64, dim_expr.literal.text, 10) catch return null;
+    if (value <= 0) return null;
+    return i64Const(ctx, value);
+}
+
+fn foldSectionCountI64(ctx: *Context, lower: ValueRef, upper: ValueRef, step: ValueRef) ?ValueRef {
+    if (lower.is_ptr or upper.is_ptr or step.is_ptr) return null;
+    const lower_value = std.fmt.parseInt(i64, lower.name, 10) catch return null;
+    const upper_value = std.fmt.parseInt(i64, upper.name, 10) catch return null;
+    const step_value = std.fmt.parseInt(i64, step.name, 10) catch return null;
+    if (step_value <= 0) return null;
+    if (upper_value < lower_value) return i64Const(ctx, 0);
+    return i64Const(ctx, @divFloor(upper_value - lower_value, step_value) + 1);
+}
+fn isFullSectionUpper(range: ast.DimRange) bool {
+    if (range.assumed_shape) return true;
+    return range.upper.* == .literal and range.upper.literal.kind == .assumed_size;
+}

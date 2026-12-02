@@ -550,19 +550,130 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                 if (status_spec.lowered_kind != .character) {
                     return stmt_diagnostics.emitCurrentStmtConstraint(self, "STATUS= specifier must be of type CHARACTER");
                 }
+                if (leaf_helpers.controlLiteralText(status_expr)) |status_text| {
+                    const needs_file = leaf_helpers.textInSet(status_text, &.{ "NEW", "OLD", "REPLACE" });
+                    const warning_message: ?[]const u8 = if (needs_file and open_stmt.file == null)
+                        "no FILE specifier is present"
+                    else if (std.ascii.eqlIgnoreCase(status_text, "SCRATCH") and open_stmt.file != null)
+                        "cannot have the value SCRATCH if a FILE specifier is present"
+                    else
+                        null;
+                    if (warning_message) |message| {
+                        const source = self.current_source orelse ast.SourceRef{};
+                        self.setDiagnosticStructuredWithSeverity(
+                            if (source.line == 0) 1 else source.line,
+                            if (source.column == 0) 1 else source.column,
+                            catalog.semantic.invalid_io_control_value.code,
+                            message,
+                            source.text,
+                            .warning,
+                            "",
+                            &.{},
+                            &.{},
+                            &.{},
+                        );
+                    }
+                } else {
+                    return stmt_diagnostics.emitCurrentStmtConstraint(self, "STATUS specifier in OPEN statement");
+                }
             }
-            if (open_stmt.recl) |recl| try expr_semantics.checkExpr(self, recl, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            if (open_stmt.recl) |recl| {
+                try expr_semantics.checkExpr(self, recl, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+                const recl_spec = try resolve_expr.exprTypeSpec(self, recl);
+                if (recl_spec.lowered_kind != .integer or resolve_expr.exprRank(self, recl) != 0) {
+                    return stmt_diagnostics.emitCurrentStmtConstraint(self, "RECL= specifier must be of type INTEGER");
+                }
+                if (try resolve_const.evalConst(self, recl)) |value| {
+                    if (value == .integer and value.integer <= 0) {
+                        return stmt_diagnostics.emitCurrentStmtConstraint(self, "RECL value must be positive");
+                    }
+                }
+            }
             if (open_stmt.file) |file_expr| try expr_semantics.checkExpr(self, file_expr, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             if (open_stmt.access) |access| try expr_semantics.checkExpr(self, access, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             if (open_stmt.form) |form| try expr_semantics.checkExpr(self, form, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             if (open_stmt.blank) |blank| try expr_semantics.checkExpr(self, blank, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             if (open_stmt.status) |status| try expr_semantics.checkExpr(self, status, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
-            try leaf_helpers.checkOpenControl(self, open_stmt.access, &.{ "DIRECT", "SEQUENTIAL" });
-            try leaf_helpers.checkOpenControl(self, open_stmt.form, &.{ "FORMATTED", "UNFORMATTED" });
-            try leaf_helpers.checkOpenControl(self, open_stmt.blank, &.{ "NULL", "ZERO" });
-            try leaf_helpers.checkOpenControl(self, open_stmt.status, &.{ "UNKNOWN", "OLD", "NEW", "SCRATCH", "REPLACE" });
+            try leaf_helpers.checkOpenControl(self, open_stmt.access, &.{ "DIRECT", "SEQUENTIAL" }, "ACCESS");
+            try leaf_helpers.checkOpenControl(self, open_stmt.form, &.{ "FORMATTED", "UNFORMATTED" }, "FORM");
+            try leaf_helpers.checkOpenControl(self, open_stmt.blank, &.{ "NULL", "ZERO" }, "BLANK");
+            try leaf_helpers.checkOpenControl(self, open_stmt.status, &.{ "UNKNOWN", "OLD", "NEW", "SCRATCH", "REPLACE" }, "STATUS");
             for (open_stmt.controls) |ctrl| try expr_semantics.checkExpr(self, ctrl.value, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
             try leaf_helpers.checkNamedDefaultCharacterControls(self, open_stmt.controls, &.{ "DECIMAL", "ENCODING", "ROUND", "SIGN" });
+            if (open_stmt.form) |form_expr| {
+                if (leaf_helpers.controlLiteralText(form_expr)) |form_text| {
+                    if (std.ascii.eqlIgnoreCase(form_text, "UNFORMATTED")) {
+                        for (open_stmt.controls) |ctrl| {
+                            const name = ctrl.name orelse continue;
+                            if (leaf_helpers.textInSet(name, &.{ "DELIM", "PAD", "BLANK" })) {
+                                return stmt_diagnostics.emitCurrentStmtConstraint(self, "specifier is not allowed in OPEN statement for unformatted I/O");
+                            }
+                        }
+                    }
+                }
+            }
+            if (open_stmt.access) |access_expr| {
+                if (leaf_helpers.controlLiteralText(access_expr)) |access_text| {
+                    if (std.ascii.eqlIgnoreCase(access_text, "DIRECT")) {
+                        for (open_stmt.controls) |ctrl| {
+                            const name = ctrl.name orelse continue;
+                            if (leaf_helpers.textInSet(name, &.{"POSITION"})) {
+                                if (leaf_helpers.controlLiteralText(ctrl.value)) |pos_text| {
+                                    if (std.ascii.eqlIgnoreCase(pos_text, "APPEND")) {
+                                        return stmt_diagnostics.emitCurrentStmtConstraint(self, "POSITION= specifier only allowed for stream or sequential ACCESS");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for (open_stmt.controls) |ctrl| {
+                const name = ctrl.name orelse continue;
+                if (leaf_helpers.textInSet(name, &.{ "ACTION", "POSITION", "DELIM", "PAD", "ROUND", "ENCODING", "DECIMAL" })) {
+                    const literal_text = leaf_helpers.controlLiteralText(ctrl.value);
+                    const missing_literal = literal_text == null and leaf_helpers.textInSet(name, &.{ "ACTION", "POSITION", "PAD", "STATUS" });
+                    if (literal_text) |text| {
+                        const valid = if (std.ascii.eqlIgnoreCase(name, "ACTION"))
+                            leaf_helpers.textInSet(text, &.{ "READ", "WRITE", "READWRITE" })
+                        else if (std.ascii.eqlIgnoreCase(name, "POSITION"))
+                            leaf_helpers.textInSet(text, &.{ "ASIS", "REWIND", "APPEND" })
+                        else if (std.ascii.eqlIgnoreCase(name, "DELIM"))
+                            leaf_helpers.textInSet(text, &.{ "APOSTROPHE", "QUOTE", "NONE" })
+                        else if (std.ascii.eqlIgnoreCase(name, "PAD"))
+                            leaf_helpers.textInSet(text, &.{ "YES", "NO" })
+                        else if (std.ascii.eqlIgnoreCase(name, "ROUND"))
+                            leaf_helpers.textInSet(text, &.{ "UP", "DOWN", "ZERO", "NEAREST", "PROCESSOR_DEFINED", "COMPATIBLE" })
+                        else if (std.ascii.eqlIgnoreCase(name, "ENCODING"))
+                            leaf_helpers.textInSet(text, &.{ "UTF-8", "DEFAULT" })
+                        else
+                            leaf_helpers.textInSet(text, &.{ "COMMA", "POINT" });
+                        if (!valid) {
+                            const source = if (ctrl.source.line != 0) ctrl.source else self.sourceForExpr(ctrl.value) orelse ast.SourceRef{};
+                            const message = std.fmt.allocPrint(self.arena, "{s} specifier in OPEN statement", .{name}) catch "specifier in OPEN statement";
+                            self.setDiagnostic(
+                                if (source.line == 0) 1 else source.line,
+                                if (source.column == 0) 1 else source.column,
+                                catalog.semantic.invalid_io_control_value.code,
+                                message,
+                                source.text,
+                            );
+                            return error.InvalidIoControlValue;
+                        }
+                    } else if (missing_literal) {
+                        const source = if (ctrl.source.line != 0) ctrl.source else self.sourceForExpr(ctrl.value) orelse ast.SourceRef{};
+                        const message = std.fmt.allocPrint(self.arena, "{s} specifier in OPEN statement", .{name}) catch "specifier in OPEN statement";
+                        self.setDiagnostic(
+                            if (source.line == 0) 1 else source.line,
+                            if (source.column == 0) 1 else source.column,
+                            catalog.semantic.invalid_io_control_value.code,
+                            message,
+                            source.text,
+                        );
+                        return error.InvalidIoControlValue;
+                    }
+                }
+            }
         },
         .inquire => |inq| {
             for (inq.controls) |ctrl| {
@@ -572,6 +683,16 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             try leaf_helpers.checkInquireControls(self, inq.controls);
         },
         .close => |cls| {
+            var has_close_unit = false;
+            for (cls.controls) |ctrl| {
+                if (ctrl.name == null) has_close_unit = true;
+                if (ctrl.name) |ctrl_name| {
+                    if (std.ascii.eqlIgnoreCase(ctrl_name, "UNIT")) has_close_unit = true;
+                }
+            }
+            if (!has_close_unit) {
+                return stmt_diagnostics.emitCurrentStmtConstraint(self, "CLOSE statement requires a UNIT number");
+            }
             try validateIomsgControls(self, cls.controls);
             for (cls.controls) |ctrl| {
                 try expr_semantics.checkExpr(self, ctrl.value, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
@@ -579,11 +700,29 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                     if (std.ascii.eqlIgnoreCase(name, "STATUS")) {
                         self.setCurrentSource(if (ctrl.source.line != 0) ctrl.source else self.sourceForExpr(ctrl.value));
                         try leaf_helpers.checkCharControlExpr(self, ctrl.value);
-                        if (leaf_helpers.controlLiteralText(ctrl.value)) |text| {
+                        const close_status_text = leaf_helpers.controlLiteralText(ctrl.value);
+                        if (close_status_text) |text| {
                             if (!leaf_helpers.textInSet(text, &.{ "KEEP", "DELETE" })) {
-                                self.setCurrentSource(if (ctrl.source.line != 0) ctrl.source else self.sourceForExpr(ctrl.value));
+                                const source = if (ctrl.source.line != 0) ctrl.source else self.sourceForExpr(ctrl.value) orelse ast.SourceRef{};
+                                self.setDiagnostic(
+                                    if (source.line == 0) 1 else source.line,
+                                    if (source.column == 0) 1 else source.column,
+                                    catalog.semantic.invalid_io_control_value.code,
+                                    "STATUS specifier in CLOSE statement",
+                                    source.text,
+                                );
                                 return error.InvalidIoControlValue;
                             }
+                        } else {
+                            const source = if (ctrl.source.line != 0) ctrl.source else self.sourceForExpr(ctrl.value) orelse ast.SourceRef{};
+                            self.setDiagnostic(
+                                if (source.line == 0) 1 else source.line,
+                                if (source.column == 0) 1 else source.column,
+                                catalog.semantic.invalid_io_control_value.code,
+                                "STATUS specifier in CLOSE statement",
+                                source.text,
+                            );
+                            return error.InvalidIoControlValue;
                         }
                     }
                 }

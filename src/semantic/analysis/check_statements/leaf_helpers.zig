@@ -11,12 +11,21 @@ const static_shapes = @import("static_shapes.zig");
 
 pub const CheckError = anyerror;
 
-pub fn checkOpenControl(self: *context.Context, node: ?*ast.Expr, allowed: []const []const u8) CheckError!void {
+pub fn checkOpenControl(self: *context.Context, node: ?*ast.Expr, allowed: []const []const u8, specifier_name: []const u8) CheckError!void {
     const expr_node = node orelse return;
     self.setCurrentSource(self.sourceForExpr(expr_node));
     try checkDefaultCharacterControlExpr(self, expr_node);
     if (controlLiteralText(expr_node)) |text| {
         if (!textInSet(text, allowed)) {
+            const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
+            const message = std.fmt.allocPrint(self.arena, "{s} specifier in OPEN statement", .{specifier_name}) catch "specifier in OPEN statement";
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.invalid_io_control_value.code,
+                message,
+                source.text,
+            );
             self.setCurrentSource(self.sourceForExpr(expr_node));
             return error.InvalidIoControlValue;
         }

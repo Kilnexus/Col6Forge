@@ -86,24 +86,13 @@ pub fn collectFortranKnownSymbolsWithModules(
             &parse_diag_bag,
         ) catch continue;
         for (program.units) |unit| {
-            if (unit.kind == .module) {
-                try module_preludes.append(allocator, .{
-                    .name = unit.name,
-                    .prelude = .{
-                        .decls = unit.decls,
-                        .decl_sources = unit.decl_sources,
-                        .access = unit.module_access,
-                        .ancestor_module_names = unit.ancestor_module_names,
-                    },
-                });
-            }
-            // Module procedures are known by their qualified "module::name"
-            // key so a later call can mangle to the module-procedure IR name.
-            const qualified_proc_name: []const u8 = if (unit.owner_kind == .module)
-                if (unit.owner_name) |owner_name|
-                    try std.fmt.allocPrint(scratch, "{s}::{s}", .{ owner_name, unit.name })
-                else
-                    unit.name
+            // Procedures nested in another program unit (module procedures and
+            // contained procedures of programs/subroutines) are only visible
+            // through their host. Register them under the qualified
+            // "owner::name" key so their bare names cannot leak into other
+            // program units that declare the same name locally.
+            const qualified_proc_name: []const u8 = if (unit.owner_name) |owner_name|
+                try std.fmt.allocPrint(scratch, "{s}::{s}", .{ owner_name, unit.name })
             else
                 unit.name;
             if (unit.kind == .function) {
@@ -147,7 +136,26 @@ pub fn collectFortranKnownSymbolsWithModules(
                 }
                 return err;
             };
-        } else |_| {}
+
+            // Publish the analyzed module interface (including entities the
+            // module only re-exports) to later source files in this invocation.
+            const module_arena = try allocator.create(std.heap.ArenaAllocator);
+            module_arena.* = std.heap.ArenaAllocator.init(allocator);
+            module_arenas.append(allocator, module_arena) catch |err| {
+                module_arena.deinit();
+                allocator.destroy(module_arena);
+                return err;
+            };
+            if (module_interface.buildPreludes(module_arena.allocator(), program, sem_program)) |enriched| {
+                for (enriched) |prelude_entry| {
+                    try upsertModulePrelude(allocator, &module_preludes, prelude_entry);
+                }
+            } else |_| {
+                try appendRawModulePreludes(allocator, &module_preludes, program);
+            }
+        } else |_| {
+            try appendRawModulePreludes(allocator, &module_preludes, program);
+        }
     }
 
     return .{
@@ -157,6 +165,41 @@ pub fn collectFortranKnownSymbolsWithModules(
         .module_arenas = try module_arenas.toOwnedSlice(allocator),
         .module_interfaces = try module_interfaces.toOwnedSlice(allocator),
     };
+}
+
+fn upsertModulePrelude(
+    allocator: std.mem.Allocator,
+    module_preludes: *std.ArrayList(Col6Forge.frontend.parser.KnownModulePrelude),
+    entry: Col6Forge.frontend.parser.KnownModulePrelude,
+) !void {
+    for (module_preludes.items, 0..) |existing, idx| {
+        if (std.ascii.eqlIgnoreCase(existing.name, entry.name)) {
+            module_preludes.items[idx] = entry;
+            return;
+        }
+    }
+    try module_preludes.append(allocator, entry);
+}
+
+/// Parse-level fallback used when semantic analysis of a file failed: expose
+/// the module's raw AST declarations so later files can still be parsed.
+fn appendRawModulePreludes(
+    allocator: std.mem.Allocator,
+    module_preludes: *std.ArrayList(Col6Forge.frontend.parser.KnownModulePrelude),
+    program: Col6Forge.ast.Program,
+) !void {
+    for (program.units) |unit| {
+        if (unit.kind != .module) continue;
+        try upsertModulePrelude(allocator, module_preludes, .{
+            .name = unit.name,
+            .prelude = .{
+                .decls = unit.decls,
+                .decl_sources = unit.decl_sources,
+                .access = unit.module_access,
+                .ancestor_module_names = unit.ancestor_module_names,
+            },
+        });
+    }
 }
 
 fn moduleDependencyOrder(allocator: std.mem.Allocator, fortran_inputs: []const []const u8) ![]usize {
@@ -611,4 +654,105 @@ test "collectFortranKnownSymbols rejects cyclic local module dependencies" {
     defer allocator.free(b_path);
     const inputs = [_][]const u8{ a_path, b_path };
     try testing.expectError(error.ModuleDependencyCycle, collectFortranKnownSymbols(allocator, &inputs));
+}
+
+test "module procedure dummy callback is not shadowed by another unit's external procedure" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const module_path = try writeTempSourceFile(
+        &tmp,
+        allocator,
+        "callback_mod.f90",
+        "module callback_mod\n" ++
+            "  use iso_fortran_env, only: wp => real64\n" ++
+            "  implicit none\n" ++
+            "  abstract interface\n" ++
+            "    subroutine func(n, x, fvec, iflag)\n" ++
+            "      import :: wp\n" ++
+            "      integer, intent(in) :: n\n" ++
+            "      real(wp), intent(in) :: x(n)\n" ++
+            "      real(wp), intent(out) :: fvec(n)\n" ++
+            "      integer, intent(inout) :: iflag\n" ++
+            "    end subroutine func\n" ++
+            "    subroutine func2(m, n, x, fvec, iflag)\n" ++
+            "      import :: wp\n" ++
+            "      integer, intent(in) :: m, n\n" ++
+            "      real(wp), intent(in) :: x(n)\n" ++
+            "      real(wp), intent(out) :: fvec(m)\n" ++
+            "      integer, intent(inout) :: iflag\n" ++
+            "    end subroutine func2\n" ++
+            "  end interface\n" ++
+            "contains\n" ++
+            "  subroutine fdjac1(fcn, n, x, wa)\n" ++
+            "    procedure(func) :: fcn\n" ++
+            "    integer, intent(in) :: n\n" ++
+            "    real(wp), intent(in) :: x(n)\n" ++
+            "    real(wp), intent(out) :: wa(n)\n" ++
+            "    integer :: iflag\n" ++
+            "    iflag = 1\n" ++
+            "    call fcn(n, x, wa, iflag)\n" ++
+            "  end subroutine fdjac1\n" ++
+            "  subroutine fdjac2(fcn, m, n, x, wa)\n" ++
+            "    procedure(func2) :: fcn\n" ++
+            "    integer, intent(in) :: m, n\n" ++
+            "    real(wp), intent(in) :: x(n)\n" ++
+            "    real(wp), intent(out) :: wa(m)\n" ++
+            "    integer :: iflag\n" ++
+            "    iflag = 1\n" ++
+            "    call fcn(m, n, x, wa, iflag)\n" ++
+            "  end subroutine fdjac2\n" ++
+            "end module callback_mod\n",
+    );
+    defer allocator.free(module_path);
+    const program_path = try writeTempSourceFile(
+        &tmp,
+        allocator,
+        "callback_program.f90",
+        "program callback_program\n" ++
+            "  use callback_mod, only: fdjac1\n" ++
+            "  use iso_fortran_env, only: wp => real64\n" ++
+            "  implicit none\n" ++
+            "  integer, parameter :: n = 2\n" ++
+            "  real(wp) :: x(n), fvec(n), wa(n)\n" ++
+            "  x = 1.0_wp\n" ++
+            "  fvec = 0.0_wp\n" ++
+            "  call fdjac1(fcn, n, x, wa)\n" ++
+            "contains\n" ++
+            "  subroutine fcn(n, x, fvec, iflag)\n" ++
+            "    integer, intent(in) :: n\n" ++
+            "    real(wp), intent(in) :: x(n)\n" ++
+            "    real(wp), intent(out) :: fvec(n)\n" ++
+            "    integer, intent(inout) :: iflag\n" ++
+            "    fvec = x\n" ++
+            "    iflag = 1\n" ++
+            "  end subroutine fcn\n" ++
+            "end program callback_program\n",
+    );
+    defer allocator.free(program_path);
+
+    const work_rel = try tmp.dir.realPathFileAlloc(testing.io, ".", allocator);
+    defer allocator.free(work_rel);
+    const inputs = [_][]const u8{ module_path, program_path };
+    var known = try collectFortranKnownSymbols(allocator, &inputs);
+    defer known.deinit(allocator);
+
+    var translated = try translateFortranInputs(
+        allocator,
+        work_rel,
+        &inputs,
+        false,
+        false,
+        .default,
+        .auto,
+        null,
+        false,
+        known.function_types,
+        known.procedure_sigs,
+        known.module_preludes,
+    );
+    defer translated.deinit(allocator);
+    try testing.expectEqual(@as(usize, 2), translated.ll_paths.len);
 }

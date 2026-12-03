@@ -352,6 +352,14 @@ fn areTypeSpecsEquivalentForDerivedCompatibility(
     return areConcreteDerivedTypesCompatibleInner(self, left_name, right_name, visited) catch false;
 }
 
+/// True when `name` resolves to a dummy procedure in the current scope. Such a
+/// name is local to the procedure: a same-named external procedure known from
+/// another program unit must not shadow the declared dummy interface.
+pub fn isLocalDummyProcedureName(self: *context.Context, name: []const u8) bool {
+    const idx = findSymbolIndex(self, name) orelse return false;
+    return self.symbols.items[idx].storage == .dummy;
+}
+
 pub fn findBuiltinConstant(self: *context.Context, name: []const u8) ?context.Context.BuiltinConstant {
     return getLowercaseMapValue(context.Context.BuiltinConstant, &self.builtin_constants, name);
 }
@@ -548,6 +556,17 @@ pub fn ensureSymbol(self: *context.Context, name: []const u8) !usize {
         imported.is_host_associated = true;
         imported.host_owner_name = self.known_host_owner;
         return internSymbol(self, imported);
+    }
+    // USE-associated intrinsic-module constants (for example
+    // `use iso_fortran_env, only: wp => real64`) are visible in expressions of
+    // the unit that imports them and of its contained procedures, even though a
+    // module-level USE statement does not materialize a host symbol. Bind the
+    // constant here so identifier resolution sees a typed parameter.
+    if (lookupUseAssociatedBuiltinConstant(self, name)) |builtin| {
+        var constant = Symbol.init(name, builtin.type_spec, &.{}, .parameter, .local);
+        constant.type_explicit = true;
+        constant.const_value = builtin.value;
+        return internSymbol(self, constant);
     }
     if (lookupKnownProcedureSig(self, name)) |sig| {
         const proc_kind: SymbolKind = switch (sig.kind) {

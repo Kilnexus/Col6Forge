@@ -112,7 +112,13 @@ pub fn checkProcedureActualArg(
             return checkProcedureActualSigCompatibility(self, callee_name, formal, actual_sig, actual_expr, deps);
         },
         .identifier => |name| {
-            const actual_sig = resolve_symbols.lookupKnownProcedureSig(self, name) orelse lookupProcedureDeclaratorSig(self, name);
+            // A dummy procedure passed as an actual argument is described by its
+            // own declarator interface, never by a same-named external procedure
+            // that another program unit happens to define.
+            const actual_sig = if (resolve_symbols.isLocalDummyProcedureName(self, name))
+                lookupProcedureDeclaratorSig(self, name) orelse procedure_interfaces.visibleSpecificInterfaceSig(self, name)
+            else
+                resolve_symbols.lookupKnownProcedureSig(self, name) orelse lookupProcedureDeclaratorSig(self, name);
             if (actual_sig) |sig| {
                 if (sig.elemental and !resolve_symbols.isIntrinsicName(name)) {
                     return emitProcedureActualCallDiagnostic(
@@ -465,7 +471,10 @@ pub fn checkDataActualArgCompatibility(
     if (formal.rank != 0 and actual_rank == 0 and actualIsElementOfAssumedShapeOrPointerArray(self, actual_expr)) {
         return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Element of assumed-shape or pointer array");
     }
-    if (formal.rank == 1 and !formal.requires_descriptor) {
+    // Sequence association (F2018 15.5.2.11): an array or array element actual
+    // may associate with an explicit-shape or assumed-size dummy of any rank
+    // when the element counts line up. The dummy must not require a descriptor.
+    if (formal.rank != 0 and !formal.requires_descriptor and !formal.value_attr) {
         if (try sequenceAssociationAvailableElements(self, actual_expr)) |available_elements| {
             if (formalRequiredElementCount(formal)) |required_elements| {
                 if (available_elements < required_elements) {

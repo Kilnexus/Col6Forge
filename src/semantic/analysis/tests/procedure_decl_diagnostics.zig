@@ -30,7 +30,6 @@ test "procedure declaration rejects SAVE without POINTER" {
     var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
     var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
 
-    diag.clear();
     var unit = program.units[0];
     var analyzer_instance = UnitAnalyzer.init(
         arena.allocator(),
@@ -48,7 +47,7 @@ test "procedure declaration rejects SAVE without POINTER" {
     );
     _ = analyzer_instance.analyze() catch {};
 
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    const got = analyzer_instance.ctx.takeDiagnostic() orelse return error.TestExpectedEqual;
+    defer analyzer_instance.ctx.releaseDiagnostic(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "SAVE attribute conflicts with PROCEDURE attribute") != null);
 }

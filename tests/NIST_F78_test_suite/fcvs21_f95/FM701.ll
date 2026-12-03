@@ -12278,80 +12278,82 @@ L70010:
   %t15 = mul i64 1, %t14
   %t16 = mul i64 %t13, %t15
   %t17 = add i64 %t10, %t16
-  %t18 = mul i64 %t17, 4
-  %t19 = getelementptr i8, ptr %arg3, i64 %t18
-  %t20 = alloca i32
-  store i32 0, ptr %t20
+  %t18 = sext i32 %t0 to i64
+  %t19 = mul i64 %t17, %t18
+  %t20 = getelementptr i8, ptr %arg3, i64 %t19
+  %t21 = alloca i32
+  store i32 0, ptr %t21
   br label %str_loop_cond1
 str_loop_cond1:
-  %t21 = load i32, ptr %t20
-  %t22 = icmp slt i32 %t21, 4
-  br i1 %t22, label %str_loop_body2, label %str_loop_end6
+  %t22 = load i32, ptr %t21
+  %t23 = icmp slt i32 %t22, 4
+  br i1 %t23, label %str_loop_body2, label %str_loop_end6
 str_loop_body2:
-  %t23 = icmp slt i32 %t21, 4
-  br i1 %t23, label %str_copy3, label %str_pad4
+  %t24 = icmp slt i32 %t22, %t0
+  br i1 %t24, label %str_copy3, label %str_pad4
 str_copy3:
-  %t24 = getelementptr i8, ptr %t19, i32 %t21
-  %t25 = load i8, ptr %t24
-  %t26 = getelementptr i8, ptr %arg5, i32 %t21
-  store i8 %t25, ptr %t26
+  %t25 = getelementptr i8, ptr %t20, i32 %t22
+  %t26 = load i8, ptr %t25
+  %t27 = getelementptr i8, ptr %arg5, i32 %t22
+  store i8 %t26, ptr %t27
   br label %str_loop_inc5
 str_pad4:
-  %t27 = getelementptr i8, ptr %arg5, i32 %t21
-  store i8 32, ptr %t27
+  %t28 = getelementptr i8, ptr %arg5, i32 %t22
+  store i8 32, ptr %t28
   br label %str_loop_inc5
 str_loop_inc5:
-  %t28 = add i32 %t21, 1
-  store i32 %t28, ptr %t20
+  %t29 = add i32 %t22, 1
+  store i32 %t29, ptr %t21
   br label %str_loop_cond1
 str_loop_end6:
   br label %bb2
 bb2:
   ret void
 L70020:
-  %t29 = sext i32 1 to i64
-  %t30 = load i32, ptr %arg1
-  %t31 = sext i32 %t30 to i64
-  %t32 = sub i64 %t29, %t31
-  %t33 = mul i64 %t32, 1
-  %t34 = add i64 0, %t33
-  %t35 = sext i32 5 to i64
+  %t30 = sext i32 1 to i64
+  %t31 = load i32, ptr %arg1
+  %t32 = sext i32 %t31 to i64
+  %t33 = sub i64 %t30, %t32
+  %t34 = mul i64 %t33, 1
+  %t35 = add i64 0, %t34
   %t36 = sext i32 5 to i64
-  %t37 = sub i64 %t35, %t36
-  %t38 = load i32, ptr %arg2
-  %t39 = sext i32 %t38 to i64
-  %t40 = load i32, ptr %arg1
-  %t41 = sext i32 %t40 to i64
-  %t42 = sub i64 %t39, %t41
-  %t43 = add i64 %t42, 1
-  %t44 = mul i64 1, %t43
-  %t45 = mul i64 %t37, %t44
-  %t46 = add i64 %t34, %t45
-  %t47 = mul i64 %t46, 4
-  %t48 = getelementptr i8, ptr %arg4, i64 %t47
-  %t49 = alloca i32
-  store i32 0, ptr %t49
+  %t37 = sext i32 5 to i64
+  %t38 = sub i64 %t36, %t37
+  %t39 = load i32, ptr %arg2
+  %t40 = sext i32 %t39 to i64
+  %t41 = load i32, ptr %arg1
+  %t42 = sext i32 %t41 to i64
+  %t43 = sub i64 %t40, %t42
+  %t44 = add i64 %t43, 1
+  %t45 = mul i64 1, %t44
+  %t46 = mul i64 %t38, %t45
+  %t47 = add i64 %t35, %t46
+  %t48 = sext i32 %t1 to i64
+  %t49 = mul i64 %t47, %t48
+  %t50 = getelementptr i8, ptr %arg4, i64 %t49
+  %t51 = alloca i32
+  store i32 0, ptr %t51
   br label %str_loop_cond7
 str_loop_cond7:
-  %t50 = load i32, ptr %t49
-  %t51 = icmp slt i32 %t50, 4
-  br i1 %t51, label %str_loop_body8, label %str_loop_end12
+  %t52 = load i32, ptr %t51
+  %t53 = icmp slt i32 %t52, 4
+  br i1 %t53, label %str_loop_body8, label %str_loop_end12
 str_loop_body8:
-  %t52 = icmp slt i32 %t50, 4
-  br i1 %t52, label %str_copy9, label %str_pad10
+  %t54 = icmp slt i32 %t52, %t1
+  br i1 %t54, label %str_copy9, label %str_pad10
 str_copy9:
-  %t53 = getelementptr i8, ptr %t48, i32 %t50
-  %t54 = load i8, ptr %t53
-  %t55 = getelementptr i8, ptr %arg5, i32 %t50
-  store i8 %t54, ptr %t55
+  %t55 = getelementptr i8, ptr %t50, i32 %t52
+  %t56 = load i8, ptr %t55
+  %t57 = getelementptr i8, ptr %arg5, i32 %t52
+  store i8 %t56, ptr %t57
   br label %str_loop_inc11
 str_pad10:
-  %t56 = getelementptr i8, ptr %arg5, i32 %t50
-  store i8 32, ptr %t56
+  %t58 = getelementptr i8, ptr %arg5, i32 %t52
+  store i8 32, ptr %t58
   br label %str_loop_inc11
 str_loop_inc11:
-  %t57 = add i32 %t50, 1
-  store i32 %t57, ptr %t49
+  %t59 = add i32 %t52, 1
+  store i32 %t59, ptr %t51
   br label %str_loop_cond7
 str_loop_end12:
   br label %bb4
@@ -12406,434 +12408,441 @@ L70010:
   %t35 = mul i64 %t33, %t34
   %t36 = mul i64 %t26, %t35
   %t37 = add i64 %t22, %t36
-  %t38 = mul i64 %t37, 4
-  %t39 = getelementptr i8, ptr %arg4, i64 %t38
-  %t40 = alloca i32
-  store i32 0, ptr %t40
+  %t38 = sext i32 %t0 to i64
+  %t39 = mul i64 %t37, %t38
+  %t40 = getelementptr i8, ptr %arg4, i64 %t39
+  %t41 = alloca i32
+  store i32 0, ptr %t41
   br label %str_loop_cond1
 str_loop_cond1:
-  %t41 = load i32, ptr %t40
-  %t42 = icmp slt i32 %t41, 4
-  br i1 %t42, label %str_loop_body2, label %str_loop_end6
+  %t42 = load i32, ptr %t41
+  %t43 = icmp slt i32 %t42, 4
+  br i1 %t43, label %str_loop_body2, label %str_loop_end6
 str_loop_body2:
-  %t43 = icmp slt i32 %t41, 4
-  br i1 %t43, label %str_copy3, label %str_pad4
+  %t44 = icmp slt i32 %t42, %t0
+  br i1 %t44, label %str_copy3, label %str_pad4
 str_copy3:
-  %t44 = getelementptr i8, ptr %t39, i32 %t41
-  %t45 = load i8, ptr %t44
-  %t46 = getelementptr i8, ptr %arg5, i32 %t41
-  store i8 %t45, ptr %t46
+  %t45 = getelementptr i8, ptr %t40, i32 %t42
+  %t46 = load i8, ptr %t45
+  %t47 = getelementptr i8, ptr %arg5, i32 %t42
+  store i8 %t46, ptr %t47
   br label %str_loop_inc5
 str_pad4:
-  %t47 = getelementptr i8, ptr %arg5, i32 %t41
-  store i8 32, ptr %t47
+  %t48 = getelementptr i8, ptr %arg5, i32 %t42
+  store i8 32, ptr %t48
   br label %str_loop_inc5
 str_loop_inc5:
-  %t48 = add i32 %t41, 1
-  store i32 %t48, ptr %t40
+  %t49 = add i32 %t42, 1
+  store i32 %t49, ptr %t41
   br label %str_loop_cond1
 str_loop_end6:
   br label %bb2
 bb2:
   ret void
 L70020:
-  %t49 = sext i32 1 to i64
-  %t50 = load i32, ptr %arg1
-  %t51 = sext i32 %t50 to i64
-  %t52 = sub i64 %t49, %t51
-  %t53 = mul i64 %t52, 1
-  %t54 = add i64 0, %t53
-  %t55 = sext i32 2 to i64
-  %t56 = sub i64 %t55, 1
-  %t57 = load i32, ptr %arg2
-  %t58 = sext i32 %t57 to i64
-  %t59 = load i32, ptr %arg1
-  %t60 = sext i32 %t59 to i64
-  %t61 = sub i64 %t58, %t60
-  %t62 = add i64 %t61, 1
-  %t63 = mul i64 1, %t62
-  %t64 = mul i64 %t56, %t63
-  %t65 = add i64 %t54, %t64
-  %t66 = sext i32 6 to i64
-  %t67 = load i32, ptr %arg3
-  %t68 = sext i32 %t67 to i64
-  %t69 = sub i64 %t66, %t68
-  %t70 = load i32, ptr %arg2
-  %t71 = sext i32 %t70 to i64
-  %t72 = load i32, ptr %arg1
-  %t73 = sext i32 %t72 to i64
-  %t74 = sub i64 %t71, %t73
-  %t75 = add i64 %t74, 1
-  %t76 = mul i64 1, %t75
-  %t77 = sext i32 2 to i64
-  %t78 = mul i64 %t76, %t77
-  %t79 = mul i64 %t69, %t78
-  %t80 = add i64 %t65, %t79
-  %t81 = mul i64 %t80, 4
-  %t82 = getelementptr i8, ptr %arg4, i64 %t81
-  %t83 = alloca i8, i32 4
-  %t84 = getelementptr i8, ptr %t83, i32 0
-  store i8 73, ptr %t84
-  %t85 = getelementptr i8, ptr %t83, i32 1
-  store i8 74, ptr %t85
-  %t86 = getelementptr i8, ptr %t83, i32 2
-  store i8 75, ptr %t86
-  %t87 = getelementptr i8, ptr %t83, i32 3
-  store i8 76, ptr %t87
-  %t88 = alloca i32
-  store i32 0, ptr %t88
+  %t50 = sext i32 1 to i64
+  %t51 = load i32, ptr %arg1
+  %t52 = sext i32 %t51 to i64
+  %t53 = sub i64 %t50, %t52
+  %t54 = mul i64 %t53, 1
+  %t55 = add i64 0, %t54
+  %t56 = sext i32 2 to i64
+  %t57 = sub i64 %t56, 1
+  %t58 = load i32, ptr %arg2
+  %t59 = sext i32 %t58 to i64
+  %t60 = load i32, ptr %arg1
+  %t61 = sext i32 %t60 to i64
+  %t62 = sub i64 %t59, %t61
+  %t63 = add i64 %t62, 1
+  %t64 = mul i64 1, %t63
+  %t65 = mul i64 %t57, %t64
+  %t66 = add i64 %t55, %t65
+  %t67 = sext i32 6 to i64
+  %t68 = load i32, ptr %arg3
+  %t69 = sext i32 %t68 to i64
+  %t70 = sub i64 %t67, %t69
+  %t71 = load i32, ptr %arg2
+  %t72 = sext i32 %t71 to i64
+  %t73 = load i32, ptr %arg1
+  %t74 = sext i32 %t73 to i64
+  %t75 = sub i64 %t72, %t74
+  %t76 = add i64 %t75, 1
+  %t77 = mul i64 1, %t76
+  %t78 = sext i32 2 to i64
+  %t79 = mul i64 %t77, %t78
+  %t80 = mul i64 %t70, %t79
+  %t81 = add i64 %t66, %t80
+  %t82 = sext i32 %t0 to i64
+  %t83 = mul i64 %t81, %t82
+  %t84 = getelementptr i8, ptr %arg4, i64 %t83
+  %t85 = alloca i8, i32 4
+  %t86 = getelementptr i8, ptr %t85, i32 0
+  store i8 73, ptr %t86
+  %t87 = getelementptr i8, ptr %t85, i32 1
+  store i8 74, ptr %t87
+  %t88 = getelementptr i8, ptr %t85, i32 2
+  store i8 75, ptr %t88
+  %t89 = getelementptr i8, ptr %t85, i32 3
+  store i8 76, ptr %t89
+  %t90 = alloca i32
+  store i32 0, ptr %t90
   br label %str_loop_cond7
 str_loop_cond7:
-  %t89 = load i32, ptr %t88
-  %t90 = icmp slt i32 %t89, 4
-  br i1 %t90, label %str_loop_body8, label %str_loop_end12
+  %t91 = load i32, ptr %t90
+  %t92 = icmp slt i32 %t91, 4
+  br i1 %t92, label %str_loop_body8, label %str_loop_end12
 str_loop_body8:
-  %t91 = icmp slt i32 %t89, 4
-  br i1 %t91, label %str_copy9, label %str_pad10
+  %t93 = icmp slt i32 %t91, 4
+  br i1 %t93, label %str_copy9, label %str_pad10
 str_copy9:
-  %t92 = getelementptr i8, ptr %t83, i32 %t89
-  %t93 = load i8, ptr %t92
-  %t94 = getelementptr i8, ptr %t82, i32 %t89
-  store i8 %t93, ptr %t94
+  %t94 = getelementptr i8, ptr %t85, i32 %t91
+  %t95 = load i8, ptr %t94
+  %t96 = getelementptr i8, ptr %t84, i32 %t91
+  store i8 %t95, ptr %t96
   br label %str_loop_inc11
 str_pad10:
-  %t95 = getelementptr i8, ptr %t82, i32 %t89
-  store i8 32, ptr %t95
+  %t97 = getelementptr i8, ptr %t84, i32 %t91
+  store i8 32, ptr %t97
   br label %str_loop_inc11
 str_loop_inc11:
-  %t96 = add i32 %t89, 1
-  store i32 %t96, ptr %t88
+  %t98 = add i32 %t91, 1
+  store i32 %t98, ptr %t90
   br label %str_loop_cond7
 str_loop_end12:
   br label %bb4
 bb4:
-  %t97 = sext i32 1 to i64
-  %t98 = load i32, ptr %arg1
-  %t99 = sext i32 %t98 to i64
-  %t100 = sub i64 %t97, %t99
-  %t101 = mul i64 %t100, 1
-  %t102 = add i64 0, %t101
-  %t103 = sext i32 2 to i64
-  %t104 = sub i64 %t103, 1
-  %t105 = load i32, ptr %arg2
-  %t106 = sext i32 %t105 to i64
-  %t107 = load i32, ptr %arg1
+  %t99 = sext i32 1 to i64
+  %t100 = load i32, ptr %arg1
+  %t101 = sext i32 %t100 to i64
+  %t102 = sub i64 %t99, %t101
+  %t103 = mul i64 %t102, 1
+  %t104 = add i64 0, %t103
+  %t105 = sext i32 2 to i64
+  %t106 = sub i64 %t105, 1
+  %t107 = load i32, ptr %arg2
   %t108 = sext i32 %t107 to i64
-  %t109 = sub i64 %t106, %t108
-  %t110 = add i64 %t109, 1
-  %t111 = mul i64 1, %t110
-  %t112 = mul i64 %t104, %t111
-  %t113 = add i64 %t102, %t112
-  %t114 = sext i32 6 to i64
-  %t115 = load i32, ptr %arg3
-  %t116 = sext i32 %t115 to i64
-  %t117 = sub i64 %t114, %t116
-  %t118 = load i32, ptr %arg2
-  %t119 = sext i32 %t118 to i64
-  %t120 = load i32, ptr %arg1
+  %t109 = load i32, ptr %arg1
+  %t110 = sext i32 %t109 to i64
+  %t111 = sub i64 %t108, %t110
+  %t112 = add i64 %t111, 1
+  %t113 = mul i64 1, %t112
+  %t114 = mul i64 %t106, %t113
+  %t115 = add i64 %t104, %t114
+  %t116 = sext i32 6 to i64
+  %t117 = load i32, ptr %arg3
+  %t118 = sext i32 %t117 to i64
+  %t119 = sub i64 %t116, %t118
+  %t120 = load i32, ptr %arg2
   %t121 = sext i32 %t120 to i64
-  %t122 = sub i64 %t119, %t121
-  %t123 = add i64 %t122, 1
-  %t124 = mul i64 1, %t123
-  %t125 = sext i32 2 to i64
-  %t126 = mul i64 %t124, %t125
-  %t127 = mul i64 %t117, %t126
-  %t128 = add i64 %t113, %t127
-  %t129 = mul i64 %t128, 4
-  %t130 = getelementptr i8, ptr %arg4, i64 %t129
-  %t131 = alloca i32
-  store i32 0, ptr %t131
+  %t122 = load i32, ptr %arg1
+  %t123 = sext i32 %t122 to i64
+  %t124 = sub i64 %t121, %t123
+  %t125 = add i64 %t124, 1
+  %t126 = mul i64 1, %t125
+  %t127 = sext i32 2 to i64
+  %t128 = mul i64 %t126, %t127
+  %t129 = mul i64 %t119, %t128
+  %t130 = add i64 %t115, %t129
+  %t131 = sext i32 %t0 to i64
+  %t132 = mul i64 %t130, %t131
+  %t133 = getelementptr i8, ptr %arg4, i64 %t132
+  %t134 = alloca i32
+  store i32 0, ptr %t134
   br label %str_loop_cond13
 str_loop_cond13:
-  %t132 = load i32, ptr %t131
-  %t133 = icmp slt i32 %t132, 4
-  br i1 %t133, label %str_loop_body14, label %str_loop_end18
+  %t135 = load i32, ptr %t134
+  %t136 = icmp slt i32 %t135, 4
+  br i1 %t136, label %str_loop_body14, label %str_loop_end18
 str_loop_body14:
-  %t134 = icmp slt i32 %t132, 4
-  br i1 %t134, label %str_copy15, label %str_pad16
+  %t137 = icmp slt i32 %t135, %t0
+  br i1 %t137, label %str_copy15, label %str_pad16
 str_copy15:
-  %t135 = getelementptr i8, ptr %t130, i32 %t132
-  %t136 = load i8, ptr %t135
-  %t137 = getelementptr i8, ptr %arg5, i32 %t132
-  store i8 %t136, ptr %t137
+  %t138 = getelementptr i8, ptr %t133, i32 %t135
+  %t139 = load i8, ptr %t138
+  %t140 = getelementptr i8, ptr %arg5, i32 %t135
+  store i8 %t139, ptr %t140
   br label %str_loop_inc17
 str_pad16:
-  %t138 = getelementptr i8, ptr %arg5, i32 %t132
-  store i8 32, ptr %t138
+  %t141 = getelementptr i8, ptr %arg5, i32 %t135
+  store i8 32, ptr %t141
   br label %str_loop_inc17
 str_loop_inc17:
-  %t139 = add i32 %t132, 1
-  store i32 %t139, ptr %t131
+  %t142 = add i32 %t135, 1
+  store i32 %t142, ptr %t134
   br label %str_loop_cond13
 str_loop_end18:
   ret void
 L70030:
-  %t140 = load i32, ptr %arg0
-  %t141 = sub i32 %t140, 3
-  %t142 = icmp slt i32 %t141, 0
-  br i1 %t142, label %L70040, label %arith_if_zero19
+  %t143 = load i32, ptr %arg0
+  %t144 = sub i32 %t143, 3
+  %t145 = icmp slt i32 %t144, 0
+  br i1 %t145, label %L70040, label %arith_if_zero19
 arith_if_zero19:
-  %t143 = icmp eq i32 %t141, 0
-  br i1 %t143, label %L70040, label %L70050
+  %t146 = icmp eq i32 %t144, 0
+  br i1 %t146, label %L70040, label %L70050
 L70040:
-  %t144 = sext i32 1 to i64
-  %t145 = load i32, ptr %arg1
-  %t146 = sext i32 %t145 to i64
-  %t147 = sub i64 %t144, %t146
-  %t148 = mul i64 %t147, 1
-  %t149 = add i64 0, %t148
-  %t150 = sext i32 1 to i64
-  %t151 = sub i64 %t150, 1
-  %t152 = load i32, ptr %arg2
-  %t153 = sext i32 %t152 to i64
-  %t154 = load i32, ptr %arg1
-  %t155 = sext i32 %t154 to i64
-  %t156 = sub i64 %t153, %t155
-  %t157 = add i64 %t156, 1
-  %t158 = mul i64 1, %t157
-  %t159 = mul i64 %t151, %t158
-  %t160 = add i64 %t149, %t159
-  %t161 = sext i32 5 to i64
-  %t162 = load i32, ptr %arg3
-  %t163 = sext i32 %t162 to i64
-  %t164 = sub i64 %t161, %t163
-  %t165 = load i32, ptr %arg2
+  %t147 = sext i32 1 to i64
+  %t148 = load i32, ptr %arg1
+  %t149 = sext i32 %t148 to i64
+  %t150 = sub i64 %t147, %t149
+  %t151 = mul i64 %t150, 1
+  %t152 = add i64 0, %t151
+  %t153 = sext i32 1 to i64
+  %t154 = sub i64 %t153, 1
+  %t155 = load i32, ptr %arg2
+  %t156 = sext i32 %t155 to i64
+  %t157 = load i32, ptr %arg1
+  %t158 = sext i32 %t157 to i64
+  %t159 = sub i64 %t156, %t158
+  %t160 = add i64 %t159, 1
+  %t161 = mul i64 1, %t160
+  %t162 = mul i64 %t154, %t161
+  %t163 = add i64 %t152, %t162
+  %t164 = sext i32 5 to i64
+  %t165 = load i32, ptr %arg3
   %t166 = sext i32 %t165 to i64
-  %t167 = load i32, ptr %arg1
-  %t168 = sext i32 %t167 to i64
-  %t169 = sub i64 %t166, %t168
-  %t170 = add i64 %t169, 1
-  %t171 = mul i64 1, %t170
-  %t172 = sext i32 2 to i64
-  %t173 = mul i64 %t171, %t172
-  %t174 = mul i64 %t164, %t173
-  %t175 = add i64 %t160, %t174
-  %t176 = mul i64 %t175, 4
-  %t177 = getelementptr i8, ptr %arg4, i64 %t176
-  %t178 = alloca i8, i32 4
-  %t179 = getelementptr i8, ptr %t178, i32 0
-  store i8 69, ptr %t179
-  %t180 = getelementptr i8, ptr %t178, i32 1
-  store i8 70, ptr %t180
-  %t181 = getelementptr i8, ptr %t178, i32 2
-  store i8 71, ptr %t181
-  %t182 = getelementptr i8, ptr %t178, i32 3
-  store i8 72, ptr %t182
-  %t183 = alloca i32
-  store i32 0, ptr %t183
+  %t167 = sub i64 %t164, %t166
+  %t168 = load i32, ptr %arg2
+  %t169 = sext i32 %t168 to i64
+  %t170 = load i32, ptr %arg1
+  %t171 = sext i32 %t170 to i64
+  %t172 = sub i64 %t169, %t171
+  %t173 = add i64 %t172, 1
+  %t174 = mul i64 1, %t173
+  %t175 = sext i32 2 to i64
+  %t176 = mul i64 %t174, %t175
+  %t177 = mul i64 %t167, %t176
+  %t178 = add i64 %t163, %t177
+  %t179 = sext i32 %t0 to i64
+  %t180 = mul i64 %t178, %t179
+  %t181 = getelementptr i8, ptr %arg4, i64 %t180
+  %t182 = alloca i8, i32 4
+  %t183 = getelementptr i8, ptr %t182, i32 0
+  store i8 69, ptr %t183
+  %t184 = getelementptr i8, ptr %t182, i32 1
+  store i8 70, ptr %t184
+  %t185 = getelementptr i8, ptr %t182, i32 2
+  store i8 71, ptr %t185
+  %t186 = getelementptr i8, ptr %t182, i32 3
+  store i8 72, ptr %t186
+  %t187 = alloca i32
+  store i32 0, ptr %t187
   br label %str_loop_cond20
 str_loop_cond20:
-  %t184 = load i32, ptr %t183
-  %t185 = icmp slt i32 %t184, 4
-  br i1 %t185, label %str_loop_body21, label %str_loop_end25
+  %t188 = load i32, ptr %t187
+  %t189 = icmp slt i32 %t188, 4
+  br i1 %t189, label %str_loop_body21, label %str_loop_end25
 str_loop_body21:
-  %t186 = icmp slt i32 %t184, 4
-  br i1 %t186, label %str_copy22, label %str_pad23
+  %t190 = icmp slt i32 %t188, 4
+  br i1 %t190, label %str_copy22, label %str_pad23
 str_copy22:
-  %t187 = getelementptr i8, ptr %t178, i32 %t184
-  %t188 = load i8, ptr %t187
-  %t189 = getelementptr i8, ptr %t177, i32 %t184
-  store i8 %t188, ptr %t189
+  %t191 = getelementptr i8, ptr %t182, i32 %t188
+  %t192 = load i8, ptr %t191
+  %t193 = getelementptr i8, ptr %t181, i32 %t188
+  store i8 %t192, ptr %t193
   br label %str_loop_inc24
 str_pad23:
-  %t190 = getelementptr i8, ptr %t177, i32 %t184
-  store i8 32, ptr %t190
+  %t194 = getelementptr i8, ptr %t181, i32 %t188
+  store i8 32, ptr %t194
   br label %str_loop_inc24
 str_loop_inc24:
-  %t191 = add i32 %t184, 1
-  store i32 %t191, ptr %t183
+  %t195 = add i32 %t188, 1
+  store i32 %t195, ptr %t187
   br label %str_loop_cond20
 str_loop_end25:
   br label %bb8
 bb8:
-  %t192 = sext i32 1 to i64
-  %t193 = load i32, ptr %arg1
-  %t194 = sext i32 %t193 to i64
-  %t195 = sub i64 %t192, %t194
-  %t196 = mul i64 %t195, 1
-  %t197 = add i64 0, %t196
-  %t198 = sext i32 1 to i64
-  %t199 = sub i64 %t198, 1
-  %t200 = load i32, ptr %arg2
-  %t201 = sext i32 %t200 to i64
-  %t202 = load i32, ptr %arg1
-  %t203 = sext i32 %t202 to i64
-  %t204 = sub i64 %t201, %t203
-  %t205 = add i64 %t204, 1
-  %t206 = mul i64 1, %t205
-  %t207 = mul i64 %t199, %t206
-  %t208 = add i64 %t197, %t207
-  %t209 = sext i32 5 to i64
-  %t210 = load i32, ptr %arg3
-  %t211 = sext i32 %t210 to i64
-  %t212 = sub i64 %t209, %t211
-  %t213 = load i32, ptr %arg2
-  %t214 = sext i32 %t213 to i64
-  %t215 = load i32, ptr %arg1
-  %t216 = sext i32 %t215 to i64
-  %t217 = sub i64 %t214, %t216
-  %t218 = add i64 %t217, 1
-  %t219 = mul i64 1, %t218
-  %t220 = sext i32 2 to i64
-  %t221 = mul i64 %t219, %t220
-  %t222 = mul i64 %t212, %t221
-  %t223 = add i64 %t208, %t222
-  %t224 = mul i64 %t223, 4
-  %t225 = getelementptr i8, ptr %arg4, i64 %t224
-  %t226 = alloca i32
-  store i32 0, ptr %t226
+  %t196 = sext i32 1 to i64
+  %t197 = load i32, ptr %arg1
+  %t198 = sext i32 %t197 to i64
+  %t199 = sub i64 %t196, %t198
+  %t200 = mul i64 %t199, 1
+  %t201 = add i64 0, %t200
+  %t202 = sext i32 1 to i64
+  %t203 = sub i64 %t202, 1
+  %t204 = load i32, ptr %arg2
+  %t205 = sext i32 %t204 to i64
+  %t206 = load i32, ptr %arg1
+  %t207 = sext i32 %t206 to i64
+  %t208 = sub i64 %t205, %t207
+  %t209 = add i64 %t208, 1
+  %t210 = mul i64 1, %t209
+  %t211 = mul i64 %t203, %t210
+  %t212 = add i64 %t201, %t211
+  %t213 = sext i32 5 to i64
+  %t214 = load i32, ptr %arg3
+  %t215 = sext i32 %t214 to i64
+  %t216 = sub i64 %t213, %t215
+  %t217 = load i32, ptr %arg2
+  %t218 = sext i32 %t217 to i64
+  %t219 = load i32, ptr %arg1
+  %t220 = sext i32 %t219 to i64
+  %t221 = sub i64 %t218, %t220
+  %t222 = add i64 %t221, 1
+  %t223 = mul i64 1, %t222
+  %t224 = sext i32 2 to i64
+  %t225 = mul i64 %t223, %t224
+  %t226 = mul i64 %t216, %t225
+  %t227 = add i64 %t212, %t226
+  %t228 = sext i32 %t0 to i64
+  %t229 = mul i64 %t227, %t228
+  %t230 = getelementptr i8, ptr %arg4, i64 %t229
+  %t231 = alloca i32
+  store i32 0, ptr %t231
   br label %str_loop_cond26
 str_loop_cond26:
-  %t227 = load i32, ptr %t226
-  %t228 = icmp slt i32 %t227, 4
-  br i1 %t228, label %str_loop_body27, label %str_loop_end31
+  %t232 = load i32, ptr %t231
+  %t233 = icmp slt i32 %t232, 4
+  br i1 %t233, label %str_loop_body27, label %str_loop_end31
 str_loop_body27:
-  %t229 = icmp slt i32 %t227, 4
-  br i1 %t229, label %str_copy28, label %str_pad29
+  %t234 = icmp slt i32 %t232, %t0
+  br i1 %t234, label %str_copy28, label %str_pad29
 str_copy28:
-  %t230 = getelementptr i8, ptr %t225, i32 %t227
-  %t231 = load i8, ptr %t230
-  %t232 = getelementptr i8, ptr %arg5, i32 %t227
-  store i8 %t231, ptr %t232
+  %t235 = getelementptr i8, ptr %t230, i32 %t232
+  %t236 = load i8, ptr %t235
+  %t237 = getelementptr i8, ptr %arg5, i32 %t232
+  store i8 %t236, ptr %t237
   br label %str_loop_inc30
 str_pad29:
-  %t233 = getelementptr i8, ptr %arg5, i32 %t227
-  store i8 32, ptr %t233
+  %t238 = getelementptr i8, ptr %arg5, i32 %t232
+  store i8 32, ptr %t238
   br label %str_loop_inc30
 str_loop_inc30:
-  %t234 = add i32 %t227, 1
-  store i32 %t234, ptr %t226
+  %t239 = add i32 %t232, 1
+  store i32 %t239, ptr %t231
   br label %str_loop_cond26
 str_loop_end31:
   ret void
 L70050:
-  %t235 = sext i32 2 to i64
-  %t236 = load i32, ptr %arg1
-  %t237 = sext i32 %t236 to i64
-  %t238 = sub i64 %t235, %t237
-  %t239 = mul i64 %t238, 1
-  %t240 = add i64 0, %t239
-  %t241 = sext i32 2 to i64
-  %t242 = sub i64 %t241, 1
-  %t243 = load i32, ptr %arg2
-  %t244 = sext i32 %t243 to i64
-  %t245 = load i32, ptr %arg1
-  %t246 = sext i32 %t245 to i64
-  %t247 = sub i64 %t244, %t246
-  %t248 = add i64 %t247, 1
-  %t249 = mul i64 1, %t248
-  %t250 = mul i64 %t242, %t249
-  %t251 = add i64 %t240, %t250
-  %t252 = sext i32 6 to i64
-  %t253 = load i32, ptr %arg3
-  %t254 = sext i32 %t253 to i64
-  %t255 = sub i64 %t252, %t254
-  %t256 = load i32, ptr %arg2
-  %t257 = sext i32 %t256 to i64
-  %t258 = load i32, ptr %arg1
+  %t240 = sext i32 2 to i64
+  %t241 = load i32, ptr %arg1
+  %t242 = sext i32 %t241 to i64
+  %t243 = sub i64 %t240, %t242
+  %t244 = mul i64 %t243, 1
+  %t245 = add i64 0, %t244
+  %t246 = sext i32 2 to i64
+  %t247 = sub i64 %t246, 1
+  %t248 = load i32, ptr %arg2
+  %t249 = sext i32 %t248 to i64
+  %t250 = load i32, ptr %arg1
+  %t251 = sext i32 %t250 to i64
+  %t252 = sub i64 %t249, %t251
+  %t253 = add i64 %t252, 1
+  %t254 = mul i64 1, %t253
+  %t255 = mul i64 %t247, %t254
+  %t256 = add i64 %t245, %t255
+  %t257 = sext i32 6 to i64
+  %t258 = load i32, ptr %arg3
   %t259 = sext i32 %t258 to i64
   %t260 = sub i64 %t257, %t259
-  %t261 = add i64 %t260, 1
-  %t262 = mul i64 1, %t261
-  %t263 = sext i32 2 to i64
-  %t264 = mul i64 %t262, %t263
-  %t265 = mul i64 %t255, %t264
-  %t266 = add i64 %t251, %t265
-  %t267 = mul i64 %t266, 4
-  %t268 = getelementptr i8, ptr %arg4, i64 %t267
-  %t269 = alloca i8, i32 4
-  %t270 = getelementptr i8, ptr %t269, i32 0
-  store i8 65, ptr %t270
-  %t271 = getelementptr i8, ptr %t269, i32 1
-  store i8 66, ptr %t271
-  %t272 = getelementptr i8, ptr %t269, i32 2
-  store i8 67, ptr %t272
-  %t273 = getelementptr i8, ptr %t269, i32 3
-  store i8 68, ptr %t273
-  %t274 = alloca i32
-  store i32 0, ptr %t274
+  %t261 = load i32, ptr %arg2
+  %t262 = sext i32 %t261 to i64
+  %t263 = load i32, ptr %arg1
+  %t264 = sext i32 %t263 to i64
+  %t265 = sub i64 %t262, %t264
+  %t266 = add i64 %t265, 1
+  %t267 = mul i64 1, %t266
+  %t268 = sext i32 2 to i64
+  %t269 = mul i64 %t267, %t268
+  %t270 = mul i64 %t260, %t269
+  %t271 = add i64 %t256, %t270
+  %t272 = sext i32 %t0 to i64
+  %t273 = mul i64 %t271, %t272
+  %t274 = getelementptr i8, ptr %arg4, i64 %t273
+  %t275 = alloca i8, i32 4
+  %t276 = getelementptr i8, ptr %t275, i32 0
+  store i8 65, ptr %t276
+  %t277 = getelementptr i8, ptr %t275, i32 1
+  store i8 66, ptr %t277
+  %t278 = getelementptr i8, ptr %t275, i32 2
+  store i8 67, ptr %t278
+  %t279 = getelementptr i8, ptr %t275, i32 3
+  store i8 68, ptr %t279
+  %t280 = alloca i32
+  store i32 0, ptr %t280
   br label %str_loop_cond32
 str_loop_cond32:
-  %t275 = load i32, ptr %t274
-  %t276 = icmp slt i32 %t275, 4
-  br i1 %t276, label %str_loop_body33, label %str_loop_end37
+  %t281 = load i32, ptr %t280
+  %t282 = icmp slt i32 %t281, 4
+  br i1 %t282, label %str_loop_body33, label %str_loop_end37
 str_loop_body33:
-  %t277 = icmp slt i32 %t275, 4
-  br i1 %t277, label %str_copy34, label %str_pad35
+  %t283 = icmp slt i32 %t281, 4
+  br i1 %t283, label %str_copy34, label %str_pad35
 str_copy34:
-  %t278 = getelementptr i8, ptr %t269, i32 %t275
-  %t279 = load i8, ptr %t278
-  %t280 = getelementptr i8, ptr %t268, i32 %t275
-  store i8 %t279, ptr %t280
+  %t284 = getelementptr i8, ptr %t275, i32 %t281
+  %t285 = load i8, ptr %t284
+  %t286 = getelementptr i8, ptr %t274, i32 %t281
+  store i8 %t285, ptr %t286
   br label %str_loop_inc36
 str_pad35:
-  %t281 = getelementptr i8, ptr %t268, i32 %t275
-  store i8 32, ptr %t281
+  %t287 = getelementptr i8, ptr %t274, i32 %t281
+  store i8 32, ptr %t287
   br label %str_loop_inc36
 str_loop_inc36:
-  %t282 = add i32 %t275, 1
-  store i32 %t282, ptr %t274
+  %t288 = add i32 %t281, 1
+  store i32 %t288, ptr %t280
   br label %str_loop_cond32
 str_loop_end37:
   br label %bb11
 bb11:
-  %t283 = sext i32 2 to i64
-  %t284 = load i32, ptr %arg1
-  %t285 = sext i32 %t284 to i64
-  %t286 = sub i64 %t283, %t285
-  %t287 = mul i64 %t286, 1
-  %t288 = add i64 0, %t287
   %t289 = sext i32 2 to i64
-  %t290 = sub i64 %t289, 1
-  %t291 = load i32, ptr %arg2
-  %t292 = sext i32 %t291 to i64
-  %t293 = load i32, ptr %arg1
-  %t294 = sext i32 %t293 to i64
-  %t295 = sub i64 %t292, %t294
-  %t296 = add i64 %t295, 1
-  %t297 = mul i64 1, %t296
-  %t298 = mul i64 %t290, %t297
-  %t299 = add i64 %t288, %t298
-  %t300 = sext i32 6 to i64
-  %t301 = load i32, ptr %arg3
-  %t302 = sext i32 %t301 to i64
-  %t303 = sub i64 %t300, %t302
-  %t304 = load i32, ptr %arg2
-  %t305 = sext i32 %t304 to i64
-  %t306 = load i32, ptr %arg1
-  %t307 = sext i32 %t306 to i64
-  %t308 = sub i64 %t305, %t307
-  %t309 = add i64 %t308, 1
-  %t310 = mul i64 1, %t309
-  %t311 = sext i32 2 to i64
-  %t312 = mul i64 %t310, %t311
-  %t313 = mul i64 %t303, %t312
-  %t314 = add i64 %t299, %t313
-  %t315 = mul i64 %t314, 4
-  %t316 = getelementptr i8, ptr %arg4, i64 %t315
-  %t317 = alloca i32
-  store i32 0, ptr %t317
+  %t290 = load i32, ptr %arg1
+  %t291 = sext i32 %t290 to i64
+  %t292 = sub i64 %t289, %t291
+  %t293 = mul i64 %t292, 1
+  %t294 = add i64 0, %t293
+  %t295 = sext i32 2 to i64
+  %t296 = sub i64 %t295, 1
+  %t297 = load i32, ptr %arg2
+  %t298 = sext i32 %t297 to i64
+  %t299 = load i32, ptr %arg1
+  %t300 = sext i32 %t299 to i64
+  %t301 = sub i64 %t298, %t300
+  %t302 = add i64 %t301, 1
+  %t303 = mul i64 1, %t302
+  %t304 = mul i64 %t296, %t303
+  %t305 = add i64 %t294, %t304
+  %t306 = sext i32 6 to i64
+  %t307 = load i32, ptr %arg3
+  %t308 = sext i32 %t307 to i64
+  %t309 = sub i64 %t306, %t308
+  %t310 = load i32, ptr %arg2
+  %t311 = sext i32 %t310 to i64
+  %t312 = load i32, ptr %arg1
+  %t313 = sext i32 %t312 to i64
+  %t314 = sub i64 %t311, %t313
+  %t315 = add i64 %t314, 1
+  %t316 = mul i64 1, %t315
+  %t317 = sext i32 2 to i64
+  %t318 = mul i64 %t316, %t317
+  %t319 = mul i64 %t309, %t318
+  %t320 = add i64 %t305, %t319
+  %t321 = sext i32 %t0 to i64
+  %t322 = mul i64 %t320, %t321
+  %t323 = getelementptr i8, ptr %arg4, i64 %t322
+  %t324 = alloca i32
+  store i32 0, ptr %t324
   br label %str_loop_cond38
 str_loop_cond38:
-  %t318 = load i32, ptr %t317
-  %t319 = icmp slt i32 %t318, 4
-  br i1 %t319, label %str_loop_body39, label %str_loop_end43
+  %t325 = load i32, ptr %t324
+  %t326 = icmp slt i32 %t325, 4
+  br i1 %t326, label %str_loop_body39, label %str_loop_end43
 str_loop_body39:
-  %t320 = icmp slt i32 %t318, 4
-  br i1 %t320, label %str_copy40, label %str_pad41
+  %t327 = icmp slt i32 %t325, %t0
+  br i1 %t327, label %str_copy40, label %str_pad41
 str_copy40:
-  %t321 = getelementptr i8, ptr %t316, i32 %t318
-  %t322 = load i8, ptr %t321
-  %t323 = getelementptr i8, ptr %arg5, i32 %t318
-  store i8 %t322, ptr %t323
+  %t328 = getelementptr i8, ptr %t323, i32 %t325
+  %t329 = load i8, ptr %t328
+  %t330 = getelementptr i8, ptr %arg5, i32 %t325
+  store i8 %t329, ptr %t330
   br label %str_loop_inc42
 str_pad41:
-  %t324 = getelementptr i8, ptr %arg5, i32 %t318
-  store i8 32, ptr %t324
+  %t331 = getelementptr i8, ptr %arg5, i32 %t325
+  store i8 32, ptr %t331
   br label %str_loop_inc42
 str_loop_inc42:
-  %t325 = add i32 %t318, 1
-  store i32 %t325, ptr %t317
+  %t332 = add i32 %t325, 1
+  store i32 %t332, ptr %t324
   br label %str_loop_cond38
 str_loop_end43:
   ret void

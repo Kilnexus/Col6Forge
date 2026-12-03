@@ -15,46 +15,42 @@ pub fn takeLastBreakdownSample() ?CodegenBreakdownSample {
 
 pub fn emitModule(
     allocator: std.mem.Allocator,
-    program: input.Program,
-    sem: input.sema.SemanticProgram,
+    program: input.HirProgram,
     source_name: []const u8,
     options: CodegenOptions,
 ) ![]const u8 {
-    return pipeline.emitModule(allocator, program, sem, source_name, options);
+    return pipeline.emitModule(allocator, program, source_name, options);
 }
 
 pub fn emitModuleWithDiagnostics(
     allocator: std.mem.Allocator,
-    program: input.Program,
-    sem: input.sema.SemanticProgram,
+    program: input.HirProgram,
     source_name: []const u8,
     options: CodegenOptions,
     diag_bag: *codegen_diag.Bag,
 ) ![]const u8 {
-    return pipeline.emitModuleWithDiagnostics(allocator, program, sem, source_name, options, diag_bag);
+    return pipeline.emitModuleWithDiagnostics(allocator, program, source_name, options, diag_bag);
 }
 
 pub fn emitModuleToWriter(
     writer: anytype,
     allocator: std.mem.Allocator,
-    program: input.Program,
-    sem: input.sema.SemanticProgram,
+    program: input.HirProgram,
     source_name: []const u8,
     options: CodegenOptions,
 ) !void {
-    return pipeline.emitModuleToWriter(writer, allocator, program, sem, source_name, options);
+    return pipeline.emitModuleToWriter(writer, allocator, program, source_name, options);
 }
 
 pub fn emitModuleToWriterWithDiagnostics(
     writer: anytype,
     allocator: std.mem.Allocator,
-    program: input.Program,
-    sem: input.sema.SemanticProgram,
+    program: input.HirProgram,
     source_name: []const u8,
     options: CodegenOptions,
     diag_bag: *codegen_diag.Bag,
 ) !void {
-    return pipeline.emitModuleToWriterWithDiagnostics(writer, allocator, program, sem, source_name, options, diag_bag);
+    return pipeline.emitModuleToWriterWithDiagnostics(writer, allocator, program, source_name, options, diag_bag);
 }
 
 test {

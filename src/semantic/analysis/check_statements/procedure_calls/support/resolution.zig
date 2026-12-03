@@ -67,7 +67,6 @@ fn isNullPointerIntrinsic(expr: *ast.Expr) bool {
     };
 }
 
-
 pub fn lookupProcedureDeclaratorSig(self: *context.Context, name: []const u8) ?context.Context.ProcedureSig {
     for (self.unit.decls) |decl| {
         if (decl != .procedure) continue;
@@ -141,6 +140,17 @@ pub fn resolvedProcedureSigForCallActuals(
     return resolvedProcedureSigForActualsGeneric(self, name, args, deps, .call);
 }
 
+/// Signature used when a procedure name appears as an actual argument. A local
+/// dummy procedure is described by its own declarator or visible INTERFACE
+/// block, never by a same-named external procedure from another unit.
+pub fn actualProcedureSigForName(self: *context.Context, name: []const u8) ?context.Context.ProcedureSig {
+    if (resolve_symbols.isLocalDummyProcedureName(self, name)) {
+        return lookupProcedureDeclaratorSig(self, name) orelse
+            procedure_interfaces.visibleSpecificInterfaceSig(self, name);
+    }
+    return resolve_symbols.lookupKnownProcedureSig(self, name) orelse lookupProcedureDeclaratorSig(self, name);
+}
+
 pub fn resolvedProcedureSig(self: *context.Context, name: []const u8) ?context.Context.ProcedureSig {
     return resolveProcedureSigWithVisibleGeneric(
         self,
@@ -155,8 +165,17 @@ fn resolveProcedureSigWithVisibleGeneric(
     name: []const u8,
     visible_generic_sig: ?context.Context.ProcedureSig,
 ) ?context.Context.ProcedureSig {
-    return visible_generic_sig orelse
-        resolve_symbols.lookupKnownProcedureSig(self, name) orelse
+    if (visible_generic_sig) |sig| return sig;
+    // A dummy procedure declared in this scope shadows any same-named external
+    // procedure known from another unit; only its own declarator interface may
+    // be used for argument checking.
+    if (resolve_symbols.isLocalDummyProcedureName(self, name)) {
+        // The interface of a dummy procedure may come from a `procedure(iface)`
+        // declarator or from a visible INTERFACE block.
+        return lookupProcedureDeclaratorSig(self, name) orelse
+            procedure_interfaces.visibleSpecificInterfaceSig(self, name);
+    }
+    return resolve_symbols.lookupKnownProcedureSig(self, name) orelse
         lookupProcedureDeclaratorSig(self, name);
 }
 
@@ -206,7 +225,6 @@ fn shouldFallbackVisibleGenericToIntrinsicForExprActuals(
 ) !bool {
     const sig = visible_generic_sig orelse return false;
     if (!resolve_symbols.isIntrinsicName(name)) return false;
-    if (resolve_symbols.lookupKnownProcedureSig(self, name) == null) return false;
     return !(try exprActualsCouldMatchProcedureSig(self, sig, args, deps));
 }
 
@@ -219,7 +237,6 @@ fn shouldFallbackVisibleGenericToIntrinsicForCallActuals(
 ) !bool {
     const sig = visible_generic_sig orelse return false;
     if (!resolve_symbols.isIntrinsicName(name)) return false;
-    if (resolve_symbols.lookupKnownProcedureSig(self, name) == null) return false;
     return !(try callActualsCouldMatchProcedureSig(self, sig, args, deps));
 }
 
@@ -277,7 +294,7 @@ fn exprActualCouldMatchFormal(
     if (formal.assumed_rank) return true;
     if (formal.rank == 0 and actual_rank > 0 and sig.elemental) return true;
     if (formal.rank == actual_rank) return true;
-    if (formal.rank == 1 and !formal.requires_descriptor) {
+    if (formal.rank != 0 and !formal.requires_descriptor and !formal.value_attr) {
         if (try sequenceAssociationAvailableElements(self, actual_expr)) |available_elements| {
             if (formalRequiredElementCount(formal)) |required_elements| {
                 return available_elements >= required_elements;

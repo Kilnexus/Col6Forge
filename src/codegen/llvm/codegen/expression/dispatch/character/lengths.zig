@@ -8,7 +8,6 @@ const resolution = @import("../resolution.zig");
 const shared = @import("../shared.zig");
 
 const Context = shared.Context;
-const Expr = shared.Expr;
 const DerivedBindingInfo = cg_context.DerivedBindingInfo;
 
 pub const TypeBoundCharacterResultInfo = struct {
@@ -21,6 +20,7 @@ pub const TypeBoundCharacterResultInfo = struct {
 pub fn substringLen(ctx: *Context, sub: ast.SubstringExpr) ?usize {
     const sym = ctx.findSymbol(sub.name) orelse return null;
     if (!sym.isCharacter()) return null;
+    if (sub.start != null and sub.end != null and ast.sameScalarExpression(sub.start.?, sub.end.?)) return 1;
     const base_len_usize = common.constantCharacterLen(sym) orelse return null;
     const base_len = std.math.cast(i64, base_len_usize) orelse return null;
     const start_val = if (sub.start) |start_expr| int_eval.intLiteralValue(start_expr) orelse return null else 1;

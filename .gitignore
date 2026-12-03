@@ -4,5 +4,17 @@
 /tests/MINPACK/zig-out/
 /tests/MINPACK/zig-cache/
 /tests/MINPACK/.zig-cache/
+/tests/MINPACK/*.log
+/tests/adv_crowther/zig-out/
 /artifacts/
 /scratch/
+/.codegraph/
+/.idea/
+/.zig-runner-cache/
+/.zig-runner-global-cache/
+/tmp/
+/NUL
+/*.ll
+/perf_*.json
+/toolchain/zig/
+/.zig-global-cache/

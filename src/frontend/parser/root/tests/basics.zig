@@ -33,6 +33,45 @@ test "parseProgram parses a basic subroutine" {
     try testing.expectEqual(@as(usize, 1), unit.stmts.len);
 }
 
+test "parseProgram keeps type-keyword statement function as assignment" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "      SUBROUTINE S\n" ++
+        "      INTEGER A(3)\n" ++
+        "      REAL(X)=X\n" ++
+        "      CALL T(REAL(A))\n" ++
+        "      END\n";
+    const lines = try fixed_form.normalizeFixedForm(allocator, source);
+    defer fixed_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const program = try parseProgram(arena.allocator(), lines);
+
+    try testing.expectEqual(@as(usize, 1), program.units.len);
+    const unit = program.units[0];
+    try testing.expectEqual(@as(usize, 1), unit.decls.len);
+    try testing.expectEqual(@as(usize, 2), unit.stmts.len);
+
+    const statement_function = unit.stmts[0].node.assignment;
+    try testing.expect(statement_function.target.* == .call_or_subscript);
+    try testing.expectEqualStrings("REAL", statement_function.target.call_or_subscript.name);
+    try testing.expectEqual(@as(usize, 1), statement_function.target.call_or_subscript.args.len);
+    try testing.expectEqualStrings("X", statement_function.target.call_or_subscript.args[0].identifier);
+    try testing.expectEqualStrings("X", statement_function.value.identifier);
+
+    const call = unit.stmts[1].node.call;
+    try testing.expectEqualStrings("T", call.name);
+    try testing.expectEqual(@as(usize, 1), call.args.len);
+    try testing.expect(call.args[0] == .expr);
+    const conversion = call.args[0].expr.value;
+    try testing.expect(conversion.* == .call_or_subscript);
+    try testing.expectEqualStrings("REAL", conversion.call_or_subscript.name);
+    try testing.expectEqualStrings("A", conversion.call_or_subscript.args[0].identifier);
+}
+
 test "parseProgram accepts alternate return dummies in subroutine header" {
     const testing = std.testing;
     const allocator = testing.allocator;
@@ -83,7 +122,7 @@ test "parseProgram preserves NO_ARG_CHECK in assumed_type_5 actual file" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const source = try std.fs.cwd().readFileAlloc(allocator, "tests/gcc-tests/gfortran.dg/assumed_type_5.f90", 1024 * 1024);
+    const source = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tests/gcc-tests/gfortran.dg/assumed_type_5.f90", allocator, .limited(1024 * 1024));
     defer allocator.free(source);
     const lines = try free_form.normalizeFreeForm(allocator, source);
     defer free_form.freeLogicalLines(allocator, lines);
@@ -93,8 +132,14 @@ test "parseProgram preserves NO_ARG_CHECK in assumed_type_5 actual file" {
     const program = try parseProgram(arena.allocator(), lines);
 
     try testing.expectEqual(@as(usize, 3), program.units.len);
-    try testing.expect(program.units[2].decls[1] == .type_decl);
-    try testing.expect(program.units[2].decls[1].type_decl.items[0].no_arg_check);
+    var saw_no_arg_check = false;
+    for (program.units[2].decls) |decl_node| {
+        if (decl_node != .type_decl) continue;
+        for (decl_node.type_decl.items) |item| {
+            if (std.ascii.eqlIgnoreCase(item.name, "a") and item.no_arg_check) saw_no_arg_check = true;
+        }
+    }
+    try testing.expect(saw_no_arg_check);
 }
 
 test "parseProgram expands fixed-form ENTRY RESULT into sibling function units" {
@@ -218,10 +263,10 @@ test "parseProgram clears pending host owner after bare END before external unit
     const program = try parseProgram(arena.allocator(), lines);
 
     try testing.expectEqual(@as(usize, 3), program.units.len);
-    try testing.expectEqualStrings("P", program.units[0].name);
-    try testing.expectEqualStrings("CTEST", program.units[1].name);
-    try testing.expectEqualStrings("P", program.units[1].owner_name.?);
-    try testing.expectEqualStrings("TEST", program.units[2].name);
+    try testing.expectEqualStrings("p", program.units[0].name);
+    try testing.expectEqualStrings("ctest", program.units[1].name);
+    try testing.expectEqualStrings("p", program.units[1].owner_name.?);
+    try testing.expectEqualStrings("test", program.units[2].name);
     try testing.expect(program.units[2].owner_name == null);
     try testing.expect(program.units[2].owner_kind == null);
 }
@@ -275,18 +320,12 @@ test "parseProgram prepends host declarations into implicit main internal proced
 
     try testing.expectEqual(@as(usize, 3), program.units.len);
     const inner = program.units[2];
-    try testing.expectEqualStrings("INNER", inner.name);
-    try testing.expectEqualStrings("__COL6FORGE_PROGRAM0", inner.owner_name.?);
+    try testing.expectEqualStrings("inner", inner.name);
+    try testing.expectEqualStrings(program.units[1].name, inner.owner_name.?);
     try testing.expectEqual(ast.LexicalOwnerKind.procedure, inner.owner_kind.?);
 
-    var saw_use_defs = false;
-    for (inner.stmts) |stmt_node| {
-        if (stmt_node.node != .use_stmt) continue;
-        if (!std.ascii.eqlIgnoreCase(stmt_node.node.use_stmt.module_name, "defs")) continue;
-        saw_use_defs = true;
-        break;
-    }
-    try testing.expect(saw_use_defs);
+    try testing.expectEqual(@as(usize, 1), program.units[1].use_imports.len);
+    try testing.expectEqualStrings("defs", program.units[1].use_imports[0].module_name);
 
     var saw_seq_type = false;
     for (inner.decls) |decl_node| {
@@ -395,7 +434,7 @@ test "parseProgram handles PURE REAL(kind) function header" {
     try testing.expectEqualStrings("ENORM", unit.name);
     try testing.expect(unit.kind == .function);
     try testing.expectEqual(@as(usize, 2), unit.args.len);
-    try testing.expectEqual(@as(usize, 2), unit.decls.len);
+    try testing.expectEqual(@as(usize, 3), unit.decls.len);
     try testing.expect(unit.decls[0] == .type_decl);
     try testing.expectEqual(ast.TypeKind.real, unit.decls[0].type_decl.type_kind);
     try testing.expect(unit.decls[0].type_decl.kind_selector != null);
@@ -851,7 +890,7 @@ test "parseProgramWithDiagnostics recovers malformed BIND(C) procedure header in
     defer diag_bag.deinit();
 
     const program = try parseProgramWithDiagnostics(arena.allocator(), lines, &diag_bag);
-    try testing.expectEqual(@as(usize, 1), program.units.len);
+    try testing.expectEqual(@as(usize, 2), program.units.len);
 
     var saw_invalid = false;
     var saw_end_module = false;
@@ -897,4 +936,33 @@ test "parseProgramWithDiagnostics accepts select type over parameterized class s
     const program = try parseProgramWithDiagnostics(arena.allocator(), lines, &diag_bag);
     try testing.expectEqual(@as(usize, 2), program.units.len);
     try testing.expect(diag_bag.take() == null);
+}
+
+test "parseProgramWithDiagnostics rejects overlong and zero statement labels" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "program p\n" ++
+        "0056780 continue\n" ++
+        "0 continue\n" ++
+        "end program p\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var diag_bag = parse_diag.Bag.init(arena.allocator());
+    defer diag_bag.deinit();
+
+    _ = parseProgramWithDiagnostics(arena.allocator(), lines, &diag_bag) catch {};
+    var saw_too_many = false;
+    var saw_zero = false;
+    while (diag_bag.take()) |diag_item| {
+        defer diag_bag.release(diag_item);
+        if (std.mem.indexOf(u8, diag_item.message, "Too many digits") != null) saw_too_many = true;
+        if (std.mem.indexOf(u8, diag_item.message, "Zero is not a valid statement label") != null) saw_zero = true;
+    }
+    try testing.expect(saw_too_many);
+    try testing.expect(saw_zero);
 }

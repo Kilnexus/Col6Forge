@@ -102,6 +102,9 @@ pub fn cloneProcedureResultDecl(
                         .items = items,
                         .allocatable = dimension_decl.allocatable,
                         .pointer = dimension_decl.pointer,
+                        .target = dimension_decl.target,
+                        .asynchronous = dimension_decl.asynchronous,
+                        .volatile_attr = dimension_decl.volatile_attr,
                     } };
                 }
             },
@@ -166,6 +169,15 @@ pub fn parseInterfaceGenericName(arena: std.mem.Allocator, lp: *LineParser) !?[]
     }
     if (lp.isKeywordSplit("OPERATOR")) {
         return (try stmt.action_stmt.parseOperatorGenericSpec(arena, lp)).normalized_name;
+    }
+    if (lp.isKeywordSplit("WRITE") or lp.isKeywordSplit("READ")) {
+        const keyword = if (lp.consumeKeyword("WRITE")) "write" else if (lp.consumeKeyword("READ")) "read" else return lp.readName(arena);
+        if (lp.consume(.l_paren)) {
+            const mode = lp.readName(arena) orelse return error.MissingName;
+            _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+            return try std.fmt.allocPrint(arena, "{s}({s})", .{ keyword, mode });
+        }
+        return keyword;
     }
     return lp.readName(arena);
 }

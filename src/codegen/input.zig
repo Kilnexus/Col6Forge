@@ -1,7 +1,11 @@
 const ast = @import("../ast/nodes.zig");
 pub const sema = @import("../semantic/mod.zig");
+pub const hir = @import("../hir/mod.zig");
 
 pub const Program = ast.Program;
+pub const HirProgram = hir.Program;
+pub const HirUnit = hir.Unit;
+pub const ExprInfo = hir.ExprInfo;
 pub const ProgramUnit = ast.ProgramUnit;
 pub const ProgramUnitKind = ast.ProgramUnitKind;
 pub const LexicalOwnerKind = ast.LexicalOwnerKind;
@@ -85,6 +89,7 @@ pub const SourceRef = ast.SourceRef;
 pub const ExprSource = ast.ExprSource;
 
 pub const Expr = ast.Expr;
+pub const sameScalarExpression = ast.sameScalarExpression;
 pub const DimRange = ast.DimRange;
 pub const Literal = ast.Literal;
 pub const LiteralKind = ast.LiteralKind;

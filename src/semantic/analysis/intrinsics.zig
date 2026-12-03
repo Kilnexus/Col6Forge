@@ -5,6 +5,37 @@ pub const Arity = struct {
     max: ?usize,
 };
 
+pub const ArrayActualMode = enum {
+    elemental,
+    transformational,
+};
+
+const ArrayActualIntrinsicMap = std.StaticStringMap(ArrayActualMode).initComptime(.{
+    .{ "BESJ0", .elemental },
+    .{ "BESJ1", .elemental },
+    .{ "BESJN", .elemental },
+    .{ "BESSEL_J0", .elemental },
+    .{ "BESSEL_J1", .elemental },
+    .{ "BESSEL_Y0", .elemental },
+    .{ "BESSEL_Y1", .elemental },
+    .{ "BESY0", .elemental },
+    .{ "BESY1", .elemental },
+    .{ "BESYN", .elemental },
+    .{ "DBESJ0", .elemental },
+    .{ "DBESJ1", .elemental },
+    .{ "DBESJN", .elemental },
+    .{ "DBESY0", .elemental },
+    .{ "DBESY1", .elemental },
+    .{ "DBESYN", .elemental },
+    .{ "DERF", .elemental },
+    .{ "DERFC", .elemental },
+    .{ "ERF", .elemental },
+    .{ "ERFC", .elemental },
+    .{ "ERFC_SCALED", .elemental },
+    .{ "MATMUL", .transformational },
+    .{ "SPREAD", .transformational },
+});
+
 const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "ABS", Arity{ .min = 1, .max = 1 } },
     .{ "ACOS", Arity{ .min = 1, .max = 1 } },
@@ -23,13 +54,17 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "ANINT", Arity{ .min = 1, .max = 2 } },
     .{ "ANY", Arity{ .min = 1, .max = 2 } },
     .{ "AND", Arity{ .min = 2, .max = 2 } },
+    .{ "ADJUSTL", Arity{ .min = 1, .max = 1 } },
+    .{ "ADJUSTR", Arity{ .min = 1, .max = 1 } },
     .{ "ASSOCIATED", Arity{ .min = 1, .max = 2 } },
     .{ "PRESENT", Arity{ .min = 1, .max = 1 } },
     .{ "RANK", Arity{ .min = 1, .max = 1 } },
     .{ "ASIN", Arity{ .min = 1, .max = 1 } },
     .{ "ATAN", Arity{ .min = 1, .max = 1 } },
     .{ "ATAN2", Arity{ .min = 2, .max = 2 } },
+    .{ "BIT_SIZE", Arity{ .min = 1, .max = 1 } },
     .{ "CHAR", Arity{ .min = 1, .max = 2 } },
+    .{ "CEILING", Arity{ .min = 1, .max = 2 } },
     .{ "CABS", Arity{ .min = 1, .max = 1 } },
     .{ "C_ASSOCIATED", Arity{ .min = 1, .max = 2 } },
     .{ "CCOS", Arity{ .min = 1, .max = 1 } },
@@ -64,6 +99,11 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "DDIM", Arity{ .min = 2, .max = 2 } },
     .{ "DEXP", Arity{ .min = 1, .max = 1 } },
     .{ "DIM", Arity{ .min = 2, .max = 2 } },
+    .{ "DGAMMA", Arity{ .min = 1, .max = 1 } },
+    .{ "ALGAMA", Arity{ .min = 1, .max = 1 } },
+    .{ "DLGAMA", Arity{ .min = 1, .max = 1 } },
+    .{ "GAMMA", Arity{ .min = 1, .max = 1 } },
+    .{ "LGAMMA", Arity{ .min = 1, .max = 1 } },
     .{ "DIMAG", Arity{ .min = 1, .max = 1 } },
     .{ "DINT", Arity{ .min = 1, .max = 1 } },
     .{ "DLOG", Arity{ .min = 1, .max = 1 } },
@@ -74,6 +114,7 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "DNINT", Arity{ .min = 1, .max = 1 } },
     .{ "DPMPAR", Arity{ .min = 1, .max = 1 } },
     .{ "DPROD", Arity{ .min = 2, .max = 2 } },
+    .{ "DREAL", Arity{ .min = 1, .max = 1 } },
     .{ "DOT_PRODUCT", Arity{ .min = 2, .max = 2 } },
     .{ "DSIGN", Arity{ .min = 2, .max = 2 } },
     .{ "DSHIFTL", Arity{ .min = 3, .max = 3 } },
@@ -85,12 +126,14 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "DTANH", Arity{ .min = 1, .max = 1 } },
     .{ "EPSILON", Arity{ .min = 1, .max = 1 } },
     .{ "EOSHIFT", Arity{ .min = 2, .max = 4 } },
+    .{ "ERFC_SCALED", Arity{ .min = 1, .max = 1 } },
     .{ "EXECUTE_COMMAND_LINE", Arity{ .min = 1, .max = 5 } },
     .{ "EXP", Arity{ .min = 1, .max = 1 } },
     .{ "EXTENDS_TYPE_OF", Arity{ .min = 2, .max = 2 } },
     .{ "ETIME", Arity{ .min = 1, .max = 2 } },
     .{ "FINDLOC", Arity{ .min = 2, .max = 5 } },
     .{ "FLOAT", Arity{ .min = 1, .max = 1 } },
+    .{ "FLOOR", Arity{ .min = 1, .max = 2 } },
     .{ "HUGE", Arity{ .min = 1, .max = 1 } },
     .{ "IABS", Arity{ .min = 1, .max = 1 } },
     .{ "IACHAR", Arity{ .min = 1, .max = 2 } },
@@ -107,6 +150,8 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "IEOR", Arity{ .min = 2, .max = 2 } },
     .{ "IOR", Arity{ .min = 2, .max = 2 } },
     .{ "INT", Arity{ .min = 1, .max = 2 } },
+    .{ "INT2", Arity{ .min = 1, .max = 1 } },
+    .{ "INT8", Arity{ .min = 1, .max = 1 } },
     .{ "IS_CONTIGUOUS", Arity{ .min = 1, .max = 1 } },
     .{ "ISHFT", Arity{ .min = 2, .max = 2 } },
     .{ "ISHFTC", Arity{ .min = 2, .max = 3 } },
@@ -122,6 +167,7 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "LOG10", Arity{ .min = 1, .max = 1 } },
     .{ "MASKL", Arity{ .min = 1, .max = 2 } },
     .{ "MASKR", Arity{ .min = 1, .max = 2 } },
+    .{ "MATMUL", Arity{ .min = 2, .max = 2 } },
     .{ "MOVE_ALLOC", Arity{ .min = 2, .max = 4 } },
     .{ "MVBITS", Arity{ .min = 5, .max = 5 } },
     .{ "MAX", Arity{ .min = 2, .max = null } },
@@ -138,6 +184,7 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "MIN1", Arity{ .min = 2, .max = null } },
     .{ "MOD", Arity{ .min = 2, .max = 2 } },
     .{ "NINT", Arity{ .min = 1, .max = 2 } },
+    .{ "NULL", Arity{ .min = 0, .max = 1 } },
     .{ "OR", Arity{ .min = 2, .max = 2 } },
     .{ "PACK", Arity{ .min = 2, .max = 3 } },
     .{ "RAND", Arity{ .min = 0, .max = 1 } },
@@ -148,6 +195,7 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "SELECTED_CHAR_KIND", Arity{ .min = 1, .max = 1 } },
     .{ "SELECTED_INT_KIND", Arity{ .min = 1, .max = 1 } },
     .{ "SELECTED_REAL_KIND", Arity{ .min = 1, .max = 2 } },
+    .{ "SELECTED_UNSIGNED_KIND", Arity{ .min = 1, .max = 1 } },
     .{ "SHAPE", Arity{ .min = 1, .max = 2 } },
     .{ "SIZE", Arity{ .min = 1, .max = 3 } },
     .{ "SIZEOF", Arity{ .min = 1, .max = 1 } },
@@ -164,7 +212,9 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "TAN", Arity{ .min = 1, .max = 1 } },
     .{ "TANH", Arity{ .min = 1, .max = 1 } },
     .{ "TRANSFER", Arity{ .min = 2, .max = 3 } },
+    .{ "TRANSPOSE", Arity{ .min = 1, .max = 1 } },
     .{ "UBOUND", Arity{ .min = 1, .max = 3 } },
+    .{ "UNPACK", Arity{ .min = 3, .max = 3 } },
     .{ "VERIFY", Arity{ .min = 2, .max = 4 } },
     .{ "XOR", Arity{ .min = 2, .max = 2 } },
     .{ "ACCESS", Arity{ .min = 2, .max = 2 } },
@@ -208,7 +258,21 @@ pub fn arity(name: []const u8) ?Arity {
 }
 
 pub fn isIntrinsicName(name: []const u8) bool {
-    return arity(name) != null;
+    return arity(name) != null or
+        std.ascii.eqlIgnoreCase(name, "random_init") or
+        std.ascii.eqlIgnoreCase(name, "random_number") or
+        std.ascii.eqlIgnoreCase(name, "random_seed");
+}
+
+pub fn arrayActualMode(name: []const u8, arg_count: usize) ?ArrayActualMode {
+    var upper_buf: [64]u8 = undefined;
+    if (name.len > upper_buf.len) return null;
+    for (name, 0..) |ch, i| upper_buf[i] = std.ascii.toUpper(ch);
+    const upper = upper_buf[0..name.len];
+    if (std.mem.eql(u8, upper, "BESSEL_JN") or std.mem.eql(u8, upper, "BESSEL_YN")) {
+        return if (arg_count == 3) .transformational else .elemental;
+    }
+    return ArrayActualIntrinsicMap.get(upper);
 }
 
 test "intrinsic lookup is case-insensitive" {
@@ -219,7 +283,7 @@ test "intrinsic lookup is case-insensitive" {
     try testing.expect(isIntrinsicName("shape"));
     try testing.expectEqual(@as(?Arity, .{ .min = 2, .max = 2 }), arity("atan2"));
     try testing.expectEqual(@as(?Arity, .{ .min = 1, .max = 2 }), arity("all"));
-    try testing.expectEqual(@as(?Arity, .{ .min = 1, .max = 1 }), arity("shape"));
+    try testing.expectEqual(@as(?Arity, .{ .min = 1, .max = 2 }), arity("shape"));
     try testing.expectEqual(@as(?Arity, .{ .min = 1, .max = 2 }), arity("real"));
     try testing.expectEqual(@as(?Arity, .{ .min = 1, .max = 3 }), arity("sum"));
     try testing.expectEqual(@as(?Arity, .{ .min = 2, .max = 2 }), arity("same_type_as"));

@@ -8,6 +8,8 @@ const parser = @import("../../../../../frontend/parser/mod.zig");
 const symbols = @import("../../../../symbol/mod.zig");
 const procedure_inference = @import("../../../../split/api/procedure_inference.zig");
 const context = @import("../../../context.zig");
+const decl_name_queries = @import("../../../decl_name_queries.zig");
+const semantic_intrinsics = @import("../../../intrinsics.zig");
 const constants = @import("../../../resolve_const.zig");
 const resolve_expr = @import("../../../resolve_expr.zig");
 const resolve_symbols = @import("../../../resolve_symbols.zig");
@@ -41,6 +43,10 @@ const resolvedProcedureSig = resolution.resolvedProcedureSig;
 const sequenceAssociationAvailableElements = sequence_association.sequenceAssociationAvailableElements;
 const getLowercaseMapPtr = sequence_association.getLowercaseMapPtr;
 
+pub fn permitsLegacyArgumentMismatch(self: *context.Context) bool {
+    return self.allow_argument_mismatch;
+}
+
 fn countCallExprArgs(args: []const ast.CallArg) usize {
     var count: usize = 0;
     for (args) |arg| {
@@ -61,25 +67,13 @@ fn currentProcedureSourceRef(self: *context.Context) ast.SourceRef {
     return .{};
 }
 
-fn hasVisibleGenericInterface(self: *context.Context, name: []const u8) bool {
-    var idx: usize = 0;
-    while (idx < self.unit.decls.len) : (idx += 1) {
-        const decl = self.unit.decls[idx];
-        if (decl != .interface_block) continue;
-        if (decl.interface_block.name) |interface_name| {
-            if (std.ascii.eqlIgnoreCase(interface_name, name)) return true;
-        }
-    }
-    return false;
-}
-
 pub fn checkImplicitExternalCallConsistencyForCall(
     self: *context.Context,
     name: []const u8,
     args: []const ast.CallArg,
 ) CheckError!void {
-    if (!shouldTrackImplicitExternalCall(self, name)) return;
     const expr_count = countCallExprArgs(args);
+    if (!shouldTrackImplicitExternalCall(self, name, expr_count)) return;
     const actuals = self.arena.alloc(context.Context.ImplicitCallArgSig, expr_count) catch return;
     var idx: usize = 0;
     for (args) |arg| {
@@ -95,7 +89,7 @@ pub fn checkImplicitExternalCallConsistencyForExpr(
     name: []const u8,
     args: []*ast.Expr,
 ) CheckError!void {
-    if (!shouldTrackImplicitExternalCall(self, name)) return;
+    if (!shouldTrackImplicitExternalCall(self, name, args.len)) return;
     const actuals = self.arena.alloc(context.Context.ImplicitCallArgSig, args.len) catch return;
     for (args, 0..) |arg, idx| {
         actuals[idx] = try implicitActualArgSig(self, arg);
@@ -103,19 +97,39 @@ pub fn checkImplicitExternalCallConsistencyForExpr(
     try checkImplicitExternalCallConsistency(self, name, actuals, currentProcedureSourceRef(self));
 }
 
-fn shouldTrackImplicitExternalCall(self: *context.Context, name: []const u8) bool {
+fn shouldTrackImplicitExternalCall(self: *context.Context, name: []const u8, arg_count: usize) bool {
     if (resolve_symbols.hasDerivedType(self, name)) return false;
     if (resolve_symbols.lookupKnownProcedureSig(self, name) != null) return false;
     if (resolvedProcedureSig(self, name) != null) return false;
     if (procedure_interfaces.calleeHasVisibleExplicitInterface(self, name)) return false;
-    if (hasVisibleGenericInterface(self, name)) return false;
+    if (procedure_interfaces.hasVisibleGenericInterface(self, name)) return false;
     if (leaf_helpers.lookupIntrinsicArity(self, name) != null) return false;
+    if (semantic_intrinsics.arrayActualMode(name, arg_count) != null) return false;
+    if (decl_name_queries.unitDeclaresName(self.unit, name, .external)) return false;
+    if (hasStatementFunctionDefinition(self, name)) return false;
     if (resolve_symbols.findSymbolIndex(self, name)) |idx| {
         const sym = self.symbols.items[idx];
-        if ((sym.kind == .function or sym.kind == .subroutine) and !sym.is_external) return false;
         if (sym.is_intrinsic) return false;
     }
     return true;
+}
+
+fn hasStatementFunctionDefinition(self: *context.Context, name: []const u8) bool {
+    for (self.unit.stmts) |stmt| {
+        if (stmt.node != .assignment) continue;
+        const target = stmt.node.assignment.target;
+        if (target.* != .call_or_subscript) continue;
+        const call = target.call_or_subscript;
+        if (!std.ascii.eqlIgnoreCase(call.name, name) or call.args.len == 0) continue;
+        var all_identifiers = true;
+        for (call.args) |arg| {
+            if (arg.* == .identifier) continue;
+            all_identifiers = false;
+            break;
+        }
+        if (all_identifiers) return true;
+    }
+    return false;
 }
 
 fn checkImplicitExternalCallConsistency(
@@ -140,6 +154,14 @@ fn checkImplicitExternalCallConsistency(
     while (idx < count) : (idx += 1) {
         const previous = &existing.args[idx];
         const current = actuals[idx];
+        if (previous.procedure_kind != null and current.procedure_kind != null and
+            previous.procedure_kind.? != current.procedure_kind.?)
+        {
+            if (self.allow_argument_mismatch) return;
+            emitImplicitObservedArgumentMismatch(self, current.source, previous.source, "Interface mismatch in dummy procedure");
+            previous.mismatch_reported = true;
+            return error.InvalidArgumentCount;
+        }
         if (!implicitActualClassesCompatible(previous.*, current)) {
             if (self.allow_argument_mismatch) return;
             emitImplicitObservedArgumentMismatch(self, current.source, previous.source, "Rank mismatch in argument");
@@ -163,8 +185,32 @@ fn implicitActualArgSig(
     return .{
         .type_spec = type_spec,
         .actual_class = if (resolve_expr.exprRank(self, expr) == 0) .scalar else .sequence,
+        .procedure_kind = implicitActualProcedureKind(self, expr),
         .can_sequence_associate = try implicitActualCanSequenceAssociate(self, expr, type_spec),
         .source = self.sourceForExpr(expr) orelse ast.SourceRef{},
+    };
+}
+
+fn implicitActualProcedureKind(self: *context.Context, expr: *ast.Expr) ?ast.ProgramUnitKind {
+    const name = switch (expr.*) {
+        .identifier => |identifier| identifier,
+        else => return null,
+    };
+    if (self.unit.kind == .function and
+        (std.ascii.eqlIgnoreCase(name, self.unit.name) or
+            (self.unit.result_name != null and std.ascii.eqlIgnoreCase(name, self.unit.result_name.?))))
+    {
+        return null;
+    }
+    if (resolve_symbols.lookupKnownProcedureSig(self, name)) |sig| {
+        if (sig.kind == .function or sig.kind == .subroutine) return sig.kind;
+    }
+    const idx = resolve_symbols.findSymbolIndex(self, name) orelse return null;
+    const kind = self.symbols.items[idx].kind;
+    return switch (kind) {
+        .function => .function,
+        .subroutine => .subroutine,
+        else => null,
     };
 }
 

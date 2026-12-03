@@ -115,6 +115,12 @@ fn lowerStaticWriteStreamFormatWithBuilder(
                 ),
                 .char => |spec| try fmt_buf.print("%S{d};", .{spec.width}),
                 .logical => |spec| try fmt_buf.print("%L{d};", .{spec.width}),
+                .dt => |spec| {
+                    try fmt_buf.appendSlice("DT");
+                    if (spec.width) |width| try fmt_buf.print("{d}", .{width});
+                    if (spec.digits) |digits| try fmt_buf.print(".{d}", .{digits});
+                    try fmt_buf.append(0x02);
+                },
             },
             .sign_control => |ctrl| sign_plus = (ctrl == .plus),
             .scale => |value| scale_factor = value,

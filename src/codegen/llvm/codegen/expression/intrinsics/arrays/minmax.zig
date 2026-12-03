@@ -1,3 +1,4 @@
+const std = @import("std");
 const binary = @import("../../binary.zig");
 const array_actuals = @import("../../call/array_actuals.zig");
 const call_shared = @import("../../call/shared.zig");
@@ -14,9 +15,24 @@ const EmitError = shared.EmitError;
 const ArrayActualPlan = call_shared.ArrayActualPlan;
 
 pub fn emitIntrinsicMinMaxVal(ctx: *Context, builder: anytype, args: []*Expr, is_max: bool) EmitError!ValueRef {
-    if (args.len != 1) return error.InvalidIntrinsicCall;
+    if (args.len == 0 or args.len > 3) return error.InvalidIntrinsicCall;
     const actual = (try array_actuals.resolveArrayActual(ctx, builder, args[0])) orelse return error.InvalidIntrinsicCall;
-    return emitScalarArrayMinMaxReduction(ctx, builder, actual, is_max);
+    try actual.validate();
+
+    var mask: ?ScalarMinMaxMask = null;
+    if (args.len >= 2) {
+        const second_ty = try casting.exprType(ctx, args[1]);
+        if (shared.isIntegerType(second_ty)) {
+            if (actual.extents.len != 1) return error.InvalidIntrinsicCall;
+            const dim = try dispatch.emitExpr(ctx, builder, args[1]);
+            if (!shared.isIntegerType(dim.ty)) return error.UnsupportedIntrinsicType;
+            if (args.len == 3) mask = try emitScalarMinMaxMask(ctx, builder, args[2], actual);
+        } else {
+            if (args.len != 2) return error.InvalidIntrinsicCall;
+            mask = try emitScalarMinMaxMask(ctx, builder, args[1], actual);
+        }
+    }
+    return emitScalarArrayMinMaxReduction(ctx, builder, actual, mask, is_max);
 }
 
 pub fn emitIntrinsicMinMaxLoc(ctx: *Context, builder: anytype, args: []*Expr, is_max: bool) EmitError!ValueRef {
@@ -30,23 +46,23 @@ pub fn emitIntrinsicMinMaxLoc(ctx: *Context, builder: anytype, args: []*Expr, is
     if (!shared.isIntegerType(dim_value.ty)) return error.UnsupportedIntrinsicType;
 
     const mask = if (args.len == 3)
-        try emitScalarMinMaxLocMask(ctx, builder, args[2], actual)
+        try emitScalarMinMaxMask(ctx, builder, args[2], actual)
     else
         null;
     return emitScalarArrayMinMaxLocReduction(ctx, builder, actual, mask, is_max);
 }
 
-const ScalarMinMaxLocMask = union(enum) {
+const ScalarMinMaxMask = union(enum) {
     scalar: ValueRef,
     array: ArrayActualPlan,
 };
 
-fn emitScalarMinMaxLocMask(
+fn emitScalarMinMaxMask(
     ctx: *Context,
     builder: anytype,
     expr: *Expr,
     source_actual: ArrayActualPlan,
-) EmitError!ScalarMinMaxLocMask {
+) EmitError!ScalarMinMaxMask {
     if (try array_actuals.resolveArrayActual(ctx, builder, expr)) |actual| {
         try actual.validate();
         if (actual.extents.len != source_actual.extents.len) return error.InvalidIntrinsicCall;
@@ -55,10 +71,10 @@ fn emitScalarMinMaxLocMask(
     return .{ .scalar = try shared.emitLogicalLikeI1(ctx, builder, try dispatch.emitExpr(ctx, builder, expr)) };
 }
 
-fn emitScalarMinMaxLocMaskValue(
+fn emitScalarMinMaxMaskValue(
     ctx: *Context,
     builder: anytype,
-    mask: ScalarMinMaxLocMask,
+    mask: ScalarMinMaxMask,
     idx_val: ValueRef,
 ) EmitError!ValueRef {
     return switch (mask) {
@@ -71,7 +87,7 @@ fn emitScalarArrayMinMaxLocReduction(
     ctx: *Context,
     builder: anytype,
     actual: ArrayActualPlan,
-    mask: ?ScalarMinMaxLocMask,
+    mask: ?ScalarMinMaxMask,
     is_max: bool,
 ) EmitError!ValueRef {
     var elem_count = try ctx.constI64(1);
@@ -130,7 +146,7 @@ fn emitScalarArrayMinMaxLocReduction(
     var should_update = ValueRef{ .name = selected_by_value_name, .ty = .i1, .is_ptr = false };
 
     if (mask) |resolved_mask| {
-        const mask_val = try emitScalarMinMaxLocMaskValue(ctx, builder, resolved_mask, idx_val);
+        const mask_val = try emitScalarMinMaxMaskValue(ctx, builder, resolved_mask, idx_val);
         const masked_update_name = try ctx.nextTemp();
         try builder.binary(masked_update_name, "and", .i1, should_update, mask_val);
         should_update = .{ .name = masked_update_name, .ty = .i1, .is_ptr = false };
@@ -170,6 +186,7 @@ fn emitScalarArrayMinMaxReduction(
     ctx: *Context,
     builder: anytype,
     actual: ArrayActualPlan,
+    mask: ?ScalarMinMaxMask,
     is_max: bool,
 ) EmitError!ValueRef {
     try actual.validate();
@@ -184,7 +201,7 @@ fn emitScalarArrayMinMaxReduction(
     const acc_ptr_name = try ctx.nextTemp();
     try builder.alloca(acc_ptr_name, acc_ty);
     const acc_ptr = ValueRef{ .name = acc_ptr_name, .ty = .ptr, .is_ptr = true };
-    try builder.store(try array_actuals.emitArrayActualElement(ctx, builder, try ctx.constI64(0), actual), acc_ptr);
+    try builder.store(try minMaxIdentity(ctx, acc_ty, is_max), acc_ptr);
 
     const loop_preheader = try ctx.nextLabel("minmax_scalar_array_preheader");
     const loop_body = try ctx.nextLabel("minmax_scalar_array_body");
@@ -192,7 +209,7 @@ fn emitScalarArrayMinMaxReduction(
     const idx_ptr_name = try ctx.nextTemp();
     try builder.alloca(idx_ptr_name, .i64);
     const idx_ptr = ValueRef{ .name = idx_ptr_name, .ty = .ptr, .is_ptr = true };
-    try builder.store(try ctx.constI64(1), idx_ptr);
+    try builder.store(try ctx.constI64(0), idx_ptr);
     try builder.br(loop_preheader);
 
     try builder.label(loop_preheader);
@@ -208,7 +225,13 @@ fn emitScalarArrayMinMaxReduction(
     const current_name = try ctx.nextTemp();
     try builder.load(current_name, acc_ty, acc_ptr);
     const current = ValueRef{ .name = current_name, .ty = acc_ty, .is_ptr = false };
-    const selected = try emitMinMaxSelect(ctx, builder, current, src_val, is_max);
+    var selected = try emitMinMaxSelect(ctx, builder, current, src_val, is_max);
+    if (mask) |resolved_mask| {
+        const mask_val = try emitScalarMinMaxMaskValue(ctx, builder, resolved_mask, idx_val);
+        const selected_name = try ctx.nextTemp();
+        try builder.select(selected_name, acc_ty, mask_val, selected, current);
+        selected = .{ .name = selected_name, .ty = acc_ty, .is_ptr = false };
+    }
     try builder.store(selected, acc_ptr);
     const next_name = try ctx.nextTemp();
     try builder.binary(next_name, "add", .i64, idx_val, try ctx.constI64(1));
@@ -219,7 +242,21 @@ fn emitScalarArrayMinMaxReduction(
     const acc_name = try ctx.nextTemp();
     try builder.load(acc_name, acc_ty, acc_ptr);
     try array_actuals.emitOwnedHeapActualFree(ctx, builder, actual.owned_heap_ptr);
+    if (mask) |resolved_mask| switch (resolved_mask) {
+        .array => |mask_actual| try array_actuals.emitOwnedHeapActualFree(ctx, builder, mask_actual.owned_heap_ptr),
+        .scalar => {},
+    };
     return .{ .name = acc_name, .ty = acc_ty, .is_ptr = false };
+}
+
+fn minMaxIdentity(ctx: *Context, ty: IRType, is_max: bool) EmitError!ValueRef {
+    return switch (ty) {
+        .i32 => ctx.constI32(if (is_max) std.math.minInt(i32) else std.math.maxInt(i32)),
+        .i64 => ctx.constI64(if (is_max) std.math.minInt(i64) else std.math.maxInt(i64)),
+        .f32 => shared.constFloat(ctx, .f32, if (is_max) -std.math.floatMax(f32) else std.math.floatMax(f32)),
+        .f64 => shared.constFloat(ctx, .f64, if (is_max) -std.math.floatMax(f64) else std.math.floatMax(f64)),
+        else => error.UnsupportedIntrinsicType,
+    };
 }
 
 fn emitMinMaxSelect(ctx: *Context, builder: anytype, current: ValueRef, candidate: ValueRef, is_max: bool) EmitError!ValueRef {

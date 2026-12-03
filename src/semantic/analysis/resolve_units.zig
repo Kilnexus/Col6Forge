@@ -8,17 +8,23 @@ const decls = @import("resolve_decls.zig");
 const decl_diag = @import("resolve_decls_diag_helpers.zig");
 const specs = @import("resolve_specs/mod.zig");
 const statements = @import("resolve_statements.zig");
+const use_imports = @import("use_imports.zig");
 const symbols_mod = @import("resolve_symbols.zig");
 const rewrite_calls = @import("rewrite_calls.zig");
 const resolve_data = @import("resolve_data.zig");
-const constants = @import("resolve_const.zig");
-const array_dim_queries = @import("array_dim_queries.zig");
-const deferred_shape = @import("deferred_shape.zig");
 const bind_c_validation = @import("resolve_units_bind_c.zig");
+const result_validation = @import("resolve_units_results.zig");
+const derived_meta = @import("resolve_units_derived.zig");
+const dtio = @import("resolve_units_dtio.zig");
+const dummy_checks = @import("resolve_units_dummy_checks.zig");
 const bind_entities = @import("resolve_specs/bind_entities.zig");
+const decl_scan = @import("decl_scan.zig");
 const generic_interface_ambiguity = @import("generic_interface_ambiguity.zig");
+const duplicate_result_typing = @import("duplicate_result_typing.zig");
+const generic_statements = @import("generic_statements.zig");
 const scope = @import("../scope.zig");
-const evaluator = @import("../evaluator.zig");
+const derived_type_parameters = @import("derived_type_parameters.zig");
+const initializer_type_compatibility = @import("initializer_type_compatibility.zig");
 
 pub const Resolver = struct {
     ctx: *context.Context,
@@ -44,27 +50,47 @@ pub const Resolver = struct {
         try symbols_mod.installUnitSymbol(ctx);
         try symbols_mod.installDummyArgs(ctx);
         emitHostDummyNameConflictDiagnostic(ctx);
-        try statements.preinstallUseImports(ctx);
+        try use_imports.preinstallUseImports(ctx);
+        try preRegisterUnitParameters(ctx);
         for (ctx.unit.decls, 0..) |decl, decl_idx| {
             if (shouldSkipMirroredHostDecl(ctx, decl, decl_idx)) continue;
             if (decl == .derived_type_def) {
+                const previous_decl_index = ctx.current_decl_index;
+                ctx.setCurrentDeclIndex(decl_idx);
+                defer ctx.setCurrentDeclIndex(previous_decl_index);
                 const decl_source = if (decl_idx < ctx.unit.decl_sources.len) ctx.unit.decl_sources[decl_idx] else ast.DeclSource{};
                 ctx.setCurrentDeclSource(decl_source);
                 try symbols_mod.registerDerivedType(ctx, .{
                     .name = decl.derived_type_def.name,
                     .source = decl_source,
+                    .end_source = decl.derived_type_def.end_source,
                     .parent_name = decl.derived_type_def.parent_name,
+                    .private = if (decl_source.owner_name != null and
+                        std.ascii.eqlIgnoreCase(decl_source.owner_name.?, ctx.unit.name))
+                        !ctx.unit.module_access.isPublic(
+                            decl.derived_type_def.name,
+                            decl.derived_type_def.private,
+                            decl.derived_type_def.public,
+                        )
+                    else
+                        decl.derived_type_def.private,
                     .abstract = decl.derived_type_def.abstract,
                     .sequence = decl.derived_type_def.sequence,
                     .bind_c = decl.derived_type_def.bind_c,
-                    .components = try buildDerivedComponentInfo(ctx, decl.derived_type_def),
-                    .bindings = try buildDerivedBindingInfo(ctx, decl.derived_type_def, decl_source),
+                    .parameters = try derived_type_parameters.definitionsForRegistration(ctx, decl.derived_type_def),
+                    .component_decls = decl.derived_type_def.components,
+                    .components = try derived_meta.buildDerivedComponentInfo(ctx, decl.derived_type_def),
+                    .bindings = try derived_meta.buildDerivedBindingInfo(ctx, decl.derived_type_def, decl_source),
                     .final_subroutines = decl.derived_type_def.final_subroutines,
                 });
                 ctx.setCurrentDeclSource(null);
             }
         }
         maybeEmitImplicitFunctionResultDiagnostic(ctx);
+        duplicate_result_typing.validate(ctx) catch |err| {
+            if (!ctx.usesExplicitDiagnosticBag()) return err;
+            if (first_stmt_error == null) first_stmt_error = err;
+        };
         if (ctx.unit.decl_sources.len != 0) {
             std.debug.assert(ctx.unit.decl_sources.len == ctx.unit.decls.len);
         }
@@ -75,9 +101,11 @@ pub const Resolver = struct {
             } else {
                 ctx.setCurrentDeclSource(null);
             }
-            if (shouldSkipMirroredHostDecl(ctx, decl, decl_idx)) {
+            defer {
                 ctx.setCurrentDeclSource(null);
                 ctx.setCurrentDeclIndex(null);
+            }
+            if (shouldSkipMirroredHostDecl(ctx, decl, decl_idx)) {
                 continue;
             }
             switch (decl) {
@@ -116,8 +144,30 @@ pub const Resolver = struct {
                     ctx.recordSemanticError(err);
                 },
             }
-            ctx.setCurrentDeclSource(null);
-            ctx.setCurrentDeclIndex(null);
+        }
+        // PARAMETER statements are not declarations of their own: their names
+        // were declared earlier (possibly by a rewritten free-form line). Check
+        // the assign value against the declared type, as a declaration-level
+        // initializer would be checked.
+        for (ctx.unit.decls, 0..) |decl, decl_idx| {
+            if (decl != .parameter) continue;
+            if (decl_idx < ctx.unit.decl_sources.len) ctx.setCurrentDeclSource(ctx.unit.decl_sources[decl_idx]);
+            for (decl.parameter.assigns) |assign| {
+                if (findBindCDeclarationSourceForName(ctx, assign.name)) |bind_source| {
+                    ctx.setDiagnostic(
+                        if (bind_source.line == 0) 1 else bind_source.line,
+                        if (bind_source.column == 0) 1 else bind_source.column,
+                        catalog.semantic.unexpected_type_decl.code,
+                        "PARAMETER attribute conflicts with BIND(C) attribute",
+                        bind_source.text,
+                    );
+                }
+                const idx = symbols_mod.findSymbolIndex(ctx, assign.name) orelse continue;
+                const sym = ctx.symbols.items[idx];
+                // Keep going after a mismatch so later declarations are still
+                // diagnosed; the emitted diagnostic already fails the compile.
+                initializer_type_compatibility.validateKnownType(ctx, sym.type_spec, sym.dims.len, assign.value) catch {};
+            }
         }
         if (ctx.unit.owner_name != null) {
             if (validateHostGenericSpecificAmbiguity(ctx)) |err| {
@@ -154,15 +204,16 @@ pub const Resolver = struct {
                 }
             }
         }
+        try bind_c_validation.validateBindCProcedureAttributes(ctx);
         try bind_c_validation.validateBindCInterfaceBlocks(ctx);
         try bind_c_validation.validateBindCFunctionResult(ctx);
         try bind_c_validation.validateBindCCharacters(ctx);
         try bind_c_validation.validateBindCDummyInteroperability(ctx);
-        try validateFunctionResultDeclConstraints(ctx);
-        try validateAssumedCharacterLengths(ctx);
+        try result_validation.validateFunctionResultDeclConstraints(ctx);
+        try result_validation.validateAssumedCharacterLengths(ctx);
+        try dtio.validateDtioSpecificDummies(ctx);
         try resolve_data.lowerDataStatements(ctx);
-        // First pass resolves statement-level symbol/shape ambiguity (e.g. statement
-        // function disambiguation) before intrinsic-array conversion lowering.
+        // Resolve statement-level symbol and shape ambiguity before later checks.
         for (ctx.unit.stmts) |stmt| {
             statements.resolveStmt(ctx, stmt) catch |err| {
                 if (!ctx.usesExplicitDiagnosticBag()) return err;
@@ -171,23 +222,58 @@ pub const Resolver = struct {
                 continue;
             };
         }
-        // Intrinsic array-conversion lowering is mandatory for currently supported
-        // backend forms. Unsupported shapes must remain fatal here.
         if (first_stmt_error == null) {
-            try rewrite_calls.lowerLegacyDialectLoops(ctx);
-            try rewrite_calls.lowerIntrinsicArrayConversions(ctx);
-
-            // Re-resolve rewritten statements and refresh reference/type caches against
-            // the final lowered AST.
-            clearStmtResolutionCaches(ctx);
-            for (ctx.unit.stmts) |stmt| {
-                statements.resolveStmt(ctx, stmt) catch |err| {
-                    if (!ctx.usesExplicitDiagnosticBag()) return err;
-                    if (first_stmt_error == null) first_stmt_error = err;
-                    ctx.recordSemanticError(err);
-                    continue;
-                };
+            var rewritten = false;
+            if (try rewrite_calls.lowerLegacyDialectLoops(ctx)) rewritten = true;
+            if (try rewrite_calls.lowerAssociateBlocks(ctx)) rewritten = true;
+            if (rewritten) {
+                // Re-resolve rewritten statements and refresh caches.
+                clearStmtResolutionCaches(ctx);
+                for (ctx.unit.stmts) |stmt| {
+                    statements.resolveStmt(ctx, stmt) catch |err| {
+                        if (!ctx.usesExplicitDiagnosticBag()) return err;
+                        if (first_stmt_error == null) first_stmt_error = err;
+                        ctx.recordSemanticError(err);
+                        continue;
+                    };
+                }
             }
+        }
+        if (first_stmt_error == null) {
+            validateIntrinsicDeclarations(ctx) catch |err| {
+                if (!ctx.usesExplicitDiagnosticBag()) return err;
+                if (first_stmt_error == null) first_stmt_error = err;
+            };
+        }
+        if (first_stmt_error == null) {
+            dummy_checks.rejectUntypedFunctionResultImplicitNone(ctx) catch |err| {
+                if (!ctx.usesExplicitDiagnosticBag()) return err;
+                first_stmt_error = err;
+            };
+        }
+        if (first_stmt_error == null) {
+            dummy_checks.rejectPureDummyWithoutIntent(ctx) catch |err| {
+                if (!ctx.usesExplicitDiagnosticBag()) return err;
+                first_stmt_error = err;
+            };
+        }
+        if (first_stmt_error == null) {
+            dummy_checks.rejectUndeclaredDummyWithImplicitNone(ctx) catch |err| {
+                if (!ctx.usesExplicitDiagnosticBag()) return err;
+                first_stmt_error = err;
+            };
+        }
+        if (first_stmt_error == null) {
+            generic_statements.validateGenericStatements(ctx) catch |err| {
+                if (!ctx.usesExplicitDiagnosticBag()) return err;
+                first_stmt_error = err;
+            };
+        }
+        if (first_stmt_error == null) {
+            dummy_checks.rejectDummyDerivedTypeConflict(ctx) catch |err| {
+                if (!ctx.usesExplicitDiagnosticBag()) return err;
+                first_stmt_error = err;
+            };
         }
         if (first_stmt_error) |err| return err;
         ctx.popScope();
@@ -199,9 +285,20 @@ fn shouldSkipMirroredHostDecl(ctx: *context.Context, decl: ast.Decl, decl_idx: u
     if (decl_idx >= ctx.unit.prelude_decl_count) return false;
     return switch (decl) {
         .type_decl, .parameter, .bind_entity => true,
-        .derived_type_def => |derived| symbols_mod.hasKnownHostDerivedType(ctx, derived.name),
+        .derived_type_def => |derived| blk: {
+            if (hasLaterLocalDerivedTypeDecl(ctx, derived.name, decl_idx)) break :blk true;
+            const host = symbols_mod.lookupKnownHostDerivedType(ctx, derived.name) orelse break :blk false;
+            break :blk derived.private or !host.private;
+        },
         else => false,
     };
+}
+
+fn hasLaterLocalDerivedTypeDecl(ctx: *context.Context, name: []const u8, mirrored_idx: usize) bool {
+    for (ctx.unit.decls[mirrored_idx + 1 ..]) |decl| {
+        if (decl == .derived_type_def and std.ascii.eqlIgnoreCase(decl.derived_type_def.name, name)) return true;
+    }
+    return false;
 }
 
 fn validateHostGenericSpecificAmbiguity(ctx: *context.Context) ?anyerror {
@@ -236,7 +333,7 @@ fn validateHostGenericSpecificAmbiguity(ctx: *context.Context) ?anyerror {
         if (source.line == 0) 1 else source.line,
         if (source.column == 0) 1 else source.column,
         catalog.semantic.duplicate_declaration.code,
-        "Ambiguous interfaces",
+        "Ambiguous interfaces in generic interface at (1)",
         source.text,
         "ambiguous specific here",
         &.{.{ .text = "generic interface specifics must be distinguishable by their required dummy arguments" }},
@@ -259,147 +356,6 @@ fn unitScopeKind(kind: ast.ProgramUnitKind) scope.ScopeKind {
         .module => .module,
         .program, .function, .subroutine, .block_data => .procedure,
     };
-}
-
-fn validateAssumedCharacterLengths(ctx: *context.Context) !void {
-    for (ctx.symbols.items) |sym| {
-        if (!sym.isCharacter()) continue;
-        if (sym.effectiveCharLenKind() != .assumed) continue;
-        if (sym.storage == .dummy) continue;
-        if (sym.kind == .parameter) continue;
-        if (sym.kind == .function) {
-            if (invalidAssumedCharacterResultOwner(ctx)) |owner_role| {
-                if (findTypeDeclSource(ctx, sym.name)) |decl_source| {
-                    ctx.setCurrentDeclSource(decl_source);
-                    ctx.setDiagnosticDetailed(
-                        if (decl_source.line == 0) 1 else decl_source.line,
-                        if (decl_source.column == 0) 1 else decl_source.column,
-                        catalog.semantic.invalid_char_len.code,
-                        try std.fmt.allocPrint(ctx.arena, "assumed character length is not valid for a {s} result", .{owner_role}),
-                        decl_source.text,
-                        &.{.{ .text = "Only external CHARACTER function results may use assumed length in this form." }},
-                        &.{.{ .text = "Declare a constant CHARACTER length for the contained procedure result, or move the function out as an external procedure." }},
-                    );
-                }
-                return error.InvalidCharLen;
-            }
-            continue;
-        }
-        if (findTypeDeclSource(ctx, sym.name)) |decl_source| {
-            ctx.setCurrentDeclSource(decl_source);
-            ctx.setDiagnosticDetailed(
-                if (decl_source.line == 0) 1 else decl_source.line,
-                if (decl_source.column == 0) 1 else decl_source.column,
-                catalog.semantic.invalid_char_len.code,
-                "assumed character length is only valid for dummy arguments or function results",
-                decl_source.text,
-                &.{.{ .text = "An assumed CHARACTER length declaration outside a dummy argument or function result is not semantically valid." }},
-                &.{.{ .text = "Use a constant CHARACTER length, or make the entity a dummy argument, POINTER, ALLOCATABLE, or function result." }},
-            );
-        } else {
-            ctx.setCurrentDeclSource(findTypeDeclSource(ctx, sym.name));
-        }
-        return error.InvalidCharLen;
-    }
-}
-
-fn validateFunctionResultDeclConstraints(ctx: *context.Context) !void {
-    if (ctx.unit.kind != .function) return;
-    const result_name = ctx.unit.result_name orelse ctx.unit.name;
-
-    var decl_idx: usize = 0;
-    while (decl_idx < ctx.unit.decls.len) : (decl_idx += 1) {
-        const decl = ctx.unit.decls[decl_idx];
-        switch (decl) {
-            .type_decl => |type_decl| {
-                for (type_decl.items) |item| {
-                    if (!std.ascii.eqlIgnoreCase(item.name, result_name)) continue;
-                    const decl_source = if (decl_idx < ctx.unit.decl_sources.len) ctx.unit.decl_sources[decl_idx] else ast.DeclSource{};
-                    if (hasDeferredShapeResult(item.dims) and !type_decl.allocatable and !type_decl.pointer) {
-                        ctx.setDiagnosticDetailed(
-                            if (decl_source.line == 0) 1 else decl_source.line,
-                            if (decl_source.column == 0) 1 else decl_source.column,
-                            catalog.semantic.duplicate_declaration.code,
-                            "cannot have a deferred shape",
-                            decl_source.text,
-                            &.{.{ .text = "A function result may not have deferred shape unless it is POINTER or ALLOCATABLE." }},
-                            &.{.{ .text = "Make the result explicit-shape or mark it POINTER/ALLOCATABLE." }},
-                        );
-                        return error.DuplicateDeclaration;
-                    }
-                    if (!type_decl.polymorphic) continue;
-                    const derived_name = type_decl.derived_type_name orelse continue;
-                    const derived_info = symbols_mod.lookupDerivedType(ctx, derived_name) orelse continue;
-                    if (!derived_info.sequence and !derived_info.bind_c) continue;
-                    ctx.setDiagnosticDetailed(
-                        if (decl_source.line == 0) 1 else decl_source.line,
-                        if (decl_source.column == 0) 1 else decl_source.column,
-                        catalog.semantic.unexpected_type_decl.code,
-                        "is not extensible",
-                        decl_source.text,
-                        &.{.{ .text = "A polymorphic CLASS result must name an extensible derived type." }},
-                        &.{.{ .text = "Remove SEQUENCE/BIND(C), or make the result nonpolymorphic." }},
-                    );
-                    return error.UnexpectedTypeDecl;
-                }
-            },
-            .dimension => |dimension_decl| {
-                for (dimension_decl.items) |item| {
-                    if (!std.ascii.eqlIgnoreCase(item.name, result_name)) continue;
-                    if (!hasDeferredShapeResult(item.dims) or dimension_decl.allocatable or dimension_decl.pointer) continue;
-                    const decl_source = if (decl_idx < ctx.unit.decl_sources.len) ctx.unit.decl_sources[decl_idx] else ast.DeclSource{};
-                    ctx.setDiagnosticDetailed(
-                        if (decl_source.line == 0) 1 else decl_source.line,
-                        if (decl_source.column == 0) 1 else decl_source.column,
-                        catalog.semantic.duplicate_declaration.code,
-                        "cannot have a deferred shape",
-                        decl_source.text,
-                        &.{.{ .text = "A function result may not have deferred shape unless it is POINTER or ALLOCATABLE." }},
-                        &.{.{ .text = "Make the result explicit-shape or mark it POINTER/ALLOCATABLE." }},
-                    );
-                    return error.DuplicateDeclaration;
-                }
-            },
-            else => {},
-        }
-    }
-}
-
-fn hasDeferredShapeResult(dims: []*ast.Expr) bool {
-    if (dims.len == 0) return false;
-    for (dims) |dim| {
-        switch (dim.*) {
-            .dim_range => |range| {
-                if (range.assumed_shape and range.lower == null) continue;
-                return false;
-            },
-            else => return false,
-        }
-    }
-    return true;
-}
-
-fn invalidAssumedCharacterResultOwner(ctx: *context.Context) ?[]const u8 {
-    const owner_kind = ctx.unit.owner_kind orelse return null;
-    return switch (owner_kind) {
-        .module => "module procedure",
-        .procedure => "internal function",
-    };
-}
-
-fn findTypeDeclSource(ctx: *context.Context, target_name: []const u8) ?ast.DeclSource {
-    for (ctx.unit.decls, 0..) |decl, decl_idx| {
-        if (decl != .type_decl) continue;
-        const type_decl = decl.type_decl;
-        for (type_decl.items) |item| {
-            if (!std.ascii.eqlIgnoreCase(item.name, target_name)) continue;
-            if (decl_idx < ctx.unit.decl_sources.len) {
-                return ctx.unit.decl_sources[decl_idx];
-            }
-            return null;
-        }
-    }
-    return null;
 }
 
 fn findExplicitInterfaceDeclSource(ctx: *context.Context, target_name: []const u8) ?ast.DeclSource {
@@ -608,370 +564,106 @@ fn emitHostDummyNameConflictDiagnostic(ctx: *context.Context) void {
     }
 }
 
-fn buildDerivedComponentInfo(
-    ctx: *context.Context,
-    derived: ast.DerivedTypeDef,
-) ![]const context.Context.DerivedTypeInfo.ComponentInfo {
-    var components = std.array_list.Managed(context.Context.DerivedTypeInfo.ComponentInfo).init(ctx.arena);
-    const prior_decl_source = ctx.current_decl_source;
-    for (derived.components, 0..) |type_decl, component_idx| {
-        const component_source = if (derived.component_sources.len > 0 and component_idx < derived.component_sources.len)
-            derived.component_sources[component_idx]
-        else
-            ctx.current_decl_source;
-        ctx.setCurrentDeclSource(component_source);
-        for (type_decl.items) |item| {
-            try decls.validateDeclaratorInitializer(ctx, item.init);
-            if ((type_decl.allocatable or type_decl.pointer) and item.dims.len != 0 and !deferred_shape.hasDeferredShape(item.dims)) {
-                emitDescriptorComponentShapeDiagnostic(ctx, if (type_decl.allocatable) "ALLOCATABLE" else "POINTER");
-                if (!ctx.usesExplicitDiagnosticBag()) return error.DuplicateDeclaration;
-                continue;
-            }
-            var spec = symbols.TypeSpec.fromResolvedKind(type_decl.type_kind, type_decl.type_kind, null);
-            if (type_decl.type_kind == .derived) {
-                if (type_decl.derived_type_name) |name| {
-                    spec = symbols.TypeSpec.fromDerived(name);
-                } else if (type_decl.polymorphic) {
-                    spec = symbols.TypeSpec.fromKind(.derived).withPolymorphic(true);
-                } else {
-                    return error.UnexpectedTypeDecl;
-                }
-            }
-            spec = spec.withPolymorphic(type_decl.polymorphic);
-            if (spec.lowered_kind == .derived and spec.polymorphic and !type_decl.allocatable and !type_decl.pointer) {
-                if (!ctx.usesExplicitDiagnosticBag()) return error.InvalidUnlimitedPolymorphicEntity;
-                continue;
-            }
-            if (spec.lowered_kind == .character) {
-                if (item.char_len_deferred) {
-                    spec = spec.withCharacterLength(.deferred, null);
-                } else if (item.char_len != null) {
-                    const length = blk: {
-                        const resolved = resolveDerivedCharacterComponentLen(ctx, item.char_len.?, item.init != null) catch |err| {
-                            if (!ctx.usesExplicitDiagnosticBag() or err != error.InvalidCharLen) return err;
-                            // Keep derived-type registration alive in recovery mode so later
-                            // declarator initializer diagnostics can still be emitted.
-                            break :blk 0;
-                        };
-                        break :blk resolved;
-                    };
-                    spec = spec.withCharacterLength(.constant, length);
-                } else {
-                    spec = spec.withCharacterLength(.constant, 1);
-                }
-            }
-            try components.append(.{
-                .name = item.name,
-                .source = component_source orelse ast.DeclSource{},
-                .type_spec = spec,
-                .dims = item.dims,
-                .pointer = type_decl.pointer,
-                .allocatable = type_decl.allocatable,
-            });
-        }
-        ctx.setCurrentDeclSource(prior_decl_source);
-    }
-    for (derived.procedure_components, 0..) |procedure_decl, component_idx| {
-        const component_source = if (derived.procedure_component_sources.len > 0 and component_idx < derived.procedure_component_sources.len)
-            derived.procedure_component_sources[component_idx]
-        else
-            ctx.current_decl_source;
-        ctx.setCurrentDeclSource(component_source);
-        for (procedure_decl.items) |item| {
-            const sig = try resolveDerivedProcedureComponentSig(ctx, derived.name, procedure_decl);
-            const spec = try resolveDerivedProcedureComponentTypeSpec(ctx, derived.name, procedure_decl, item.name, sig);
-            try components.append(.{
-                .name = item.name,
-                .type_spec = spec,
-                .dims = &.{},
-                .pointer = procedure_decl.pointer,
-                .allocatable = false,
-                .procedure = true,
-                .procedure_sig = sig,
-                .procedure_kind = derivedProcedureComponentKind(ctx, procedure_decl, sig),
-                .procedure_has_explicit_interface = derivedProcedureComponentHasExplicitInterface(procedure_decl, sig),
-                .procedure_nopass = procedure_decl.nopass,
-                .procedure_pass_name = procedure_decl.pass_name,
-                .interface_name = switch (procedure_decl.interface) {
-                    .name => |interface_name| interface_name,
-                    else => null,
-                },
-            });
-        }
-        ctx.setCurrentDeclSource(prior_decl_source);
-    }
-    return try components.toOwnedSlice();
-}
-
-fn emitDescriptorComponentShapeDiagnostic(ctx: *context.Context, attr_name: []const u8) void {
-    const decl_source = ctx.current_decl_source orelse ast.DeclSource{};
-    const message = std.fmt.allocPrint(
-        ctx.arena,
-        "{s} array must have a deferred shape or assumed rank",
-        .{attr_name},
-    ) catch "array must have a deferred shape or assumed rank";
-    ctx.setDiagnosticDetailed(
-        if (decl_source.line == 0) 1 else decl_source.line,
-        if (decl_source.column == 0) 1 else decl_source.column,
-        catalog.semantic.duplicate_declaration.code,
-        message,
-        decl_source.text,
-        &.{.{ .text = "A POINTER or ALLOCATABLE component may not use explicit shape bounds." }},
-        &.{.{ .text = "Use ':' or assumed-rank form for each descriptor array dimension." }},
-    );
-}
-
-fn resolveDerivedProcedureComponentSig(
-    ctx: *context.Context,
-    enclosing_derived_name: []const u8,
-    procedure_decl: ast.ProcedureDecl,
-) !?context.Context.ProcedureSig {
-    return switch (procedure_decl.interface) {
-        .none => null,
-        .name => |interface_name| symbols_mod.lookupKnownProcedureSig(ctx, interface_name),
-        .type_spec => |type_spec| .{
-            .kind = .function,
-            .arg_count = 0,
-            .args = &.{},
-            .result_type_spec = try resolveDerivedProcedureTypeSpec(ctx, enclosing_derived_name, type_spec),
-        },
-    };
-}
-
-fn resolveDerivedProcedureComponentTypeSpec(
-    ctx: *context.Context,
-    enclosing_derived_name: []const u8,
-    procedure_decl: ast.ProcedureDecl,
-    item_name: []const u8,
-    sig: ?context.Context.ProcedureSig,
-) !symbols.TypeSpec {
-    if (sig) |resolved_sig| {
-        if (resolved_sig.result_type_spec) |result_spec| return result_spec;
-    }
-    return switch (procedure_decl.interface) {
-        .type_spec => |type_spec| try resolveDerivedProcedureTypeSpec(ctx, enclosing_derived_name, type_spec),
-        else => symbols_mod.implicitTypeSpec(ctx, item_name),
-    };
-}
-
-fn resolveDerivedProcedureTypeSpec(
-    ctx: *context.Context,
-    enclosing_derived_name: []const u8,
-    type_spec: ast.ProcedureTypeSpec,
-) !symbols.TypeSpec {
-    if (type_spec.type_kind == .derived) {
-        if (type_spec.derived_type_name) |derived_name| {
-            if (std.ascii.eqlIgnoreCase(derived_name, enclosing_derived_name)) {
-                return symbols.TypeSpec.fromDerived(enclosing_derived_name).withPolymorphic(type_spec.polymorphic).withAssumedType(type_spec.assumed_type);
-            }
-        }
-    }
-    return decls.resolvedDeclTypeSpec(
-        ctx,
-        type_spec.type_kind,
-        type_spec.derived_type_name,
-        type_spec.kind_selector,
-        type_spec.polymorphic,
-        type_spec.assumed_type,
-    );
-}
-
-fn derivedProcedureComponentKind(
-    ctx: *context.Context,
-    procedure_decl: ast.ProcedureDecl,
-    sig: ?context.Context.ProcedureSig,
-) ?ast.ProgramUnitKind {
-    if (sig) |resolved_sig| return resolved_sig.kind;
-    return switch (procedure_decl.interface) {
-        .type_spec => .function,
-        .none => .subroutine,
-        .name => |interface_name| if (symbols_mod.lookupKnownFunctionTypeSpec(ctx, interface_name) != null) .function else .subroutine,
-    };
-}
-
-fn derivedProcedureComponentHasExplicitInterface(
-    procedure_decl: ast.ProcedureDecl,
-    sig: ?context.Context.ProcedureSig,
-) bool {
-    return switch (procedure_decl.interface) {
-        .name => sig != null,
-        else => false,
-    };
-}
-
-fn resolveDerivedCharacterComponentLen(ctx: *context.Context, expr: *ast.Expr, has_initializer: bool) !usize {
-    if (expr.* == .literal and expr.literal.kind == .assumed_size) {
-        return error.InvalidCharLen;
-    }
-    if (try evalDerivedComponentConst(ctx, expr)) |value| {
-        return switch (value) {
-            .integer => |int_val| blk: {
-                if (int_val < 0) break :blk error.InvalidCharLen;
-                break :blk @as(usize, @intCast(int_val));
-            },
-            else => error.InvalidCharLen,
+fn preRegisterUnitParameters(ctx: *context.Context) !void {
+    for (ctx.unit.decls, 0..) |decl, decl_idx| {
+        if (shouldSkipMirroredHostDecl(ctx, decl, decl_idx)) continue;
+        const type_decl = switch (decl) {
+            .type_decl => |type_decl| type_decl,
+            else => continue,
         };
+        if (!type_decl.parameter or type_decl.kind_selector != null) continue;
+        for (type_decl.items) |item| {
+            if (item.dims.len != 0) continue;
+            const idx = try symbols_mod.ensureDeclaredSymbol(ctx, item.name);
+            var sym = &ctx.symbols.items[idx];
+            if (sym.kind == .parameter) continue;
+            sym.kind = .parameter;
+        }
     }
-    if (has_initializer) {
-        const decl_source = ctx.current_decl_source orelse return error.InvalidCharLen;
-        ctx.setDiagnostic(
-            if (decl_source.line == 0) 1 else decl_source.line,
-            if (decl_source.column == 0) 1 else decl_source.column,
-            catalog.semantic.invalid_char_len.code,
-            "Expected an initialization expression",
-            decl_source.text,
-        );
-    } else {
-        emitDerivedComponentSpecExprDiagnostic(ctx);
-    }
-    return error.InvalidCharLen;
 }
 
-fn evalDerivedComponentConst(ctx: *context.Context, expr: *ast.Expr) !?symbols.ConstValue {
-    if (try constants.evalConst(ctx, expr)) |value| return value;
-    const resolver = evaluator.ConstResolver{
-        .ctx = @ptrCast(ctx),
-        .resolveFn = resolveDerivedComponentConstValue,
-        .allocator = ctx.arena,
-        .internStringFn = internDerivedComponentConstString,
-        .arrayExtentFn = resolveDerivedComponentArrayExtent,
-        .arrayLowerBoundFn = resolveDerivedComponentArrayLowerBound,
-    };
-    return evaluator.evalConst(expr, resolver);
-}
-
-fn resolveDerivedComponentConstValue(raw_ctx: *anyopaque, name: []const u8) ?symbols.ConstValue {
-    const ctx: *context.Context = @ptrCast(@alignCast(raw_ctx));
-    if (symbols_mod.findSymbolIndex(ctx, name)) |idx| {
-        if (ctx.symbols.items[idx].const_value) |value| return value;
-    }
-    if (lookupUnitParameterInitializer(ctx, name)) |init_expr| {
-        return evalDerivedComponentConst(ctx, init_expr) catch null;
-    }
-    if (symbols_mod.findBuiltinConstant(ctx, name)) |builtin| return builtin.value;
-    return null;
-}
-
-fn internDerivedComponentConstString(raw_ctx: *anyopaque, text: []const u8) anyerror![]const u8 {
-    const ctx: *context.Context = @ptrCast(@alignCast(raw_ctx));
-    return ctx.internConstString(text);
-}
-
-fn resolveDerivedComponentArrayExtent(raw_ctx: *anyopaque, name: []const u8, dim: ?usize) ?i64 {
-    const ctx: *context.Context = @ptrCast(@alignCast(raw_ctx));
-    const idx = symbols_mod.findSymbolIndex(ctx, name) orelse return null;
-    const sym = ctx.symbols.items[idx];
-    if (sym.dims.len == 0) return null;
-    if (dim) |requested_dim| {
-        if (requested_dim == 0 or requested_dim > sym.dims.len) return null;
-        return evalDerivedComponentDimExtent(ctx, sym.dims[requested_dim - 1]);
-    }
-    var total: i64 = 1;
-    for (sym.dims) |dim_expr| {
-        const extent = evalDerivedComponentDimExtent(ctx, dim_expr) orelse return null;
-        total = std.math.mul(i64, total, extent) catch return null;
-    }
-    return total;
-}
-
-fn resolveDerivedComponentArrayLowerBound(raw_ctx: *anyopaque, name: []const u8, dim: usize) ?i64 {
-    const ctx: *context.Context = @ptrCast(@alignCast(raw_ctx));
-    return array_dim_queries.resolveArrayLowerBound(ctx, name, dim, evalDerivedComponentDimLower);
-}
-
-fn evalDerivedComponentDimExtent(ctx: *context.Context, expr: *ast.Expr) ?i64 {
-    return switch (expr.*) {
-        .dim_range => |range| blk: {
-            if (range.stride != null) break :blk null;
-            const upper_val = evalDerivedComponentConstInt(ctx, range.upper) orelse break :blk null;
-            const lower_val = if (range.lower) |lower_expr| evalDerivedComponentConstInt(ctx, lower_expr) orelse break :blk null else 1;
-            if (upper_val < lower_val) break :blk 0;
-            const diff = std.math.sub(i64, upper_val, lower_val) catch break :blk null;
-            break :blk std.math.add(i64, diff, 1) catch null;
-        },
-        else => evalDerivedComponentConstInt(ctx, expr),
-    };
-}
-
-fn evalDerivedComponentDimLower(ctx: *context.Context, expr: *ast.Expr) ?i64 {
-    return switch (expr.*) {
-        .dim_range => |range| if (range.lower) |lower_expr| evalDerivedComponentConstInt(ctx, lower_expr) else 1,
-        else => 1,
-    };
-}
-
-fn evalDerivedComponentConstInt(ctx: *context.Context, expr: *ast.Expr) ?i64 {
-    const value = evalDerivedComponentConst(ctx, expr) catch return null;
-    return switch (value orelse return null) {
-        .integer => |v| v,
-        else => null,
-    };
-}
-
-fn lookupUnitParameterInitializer(ctx: *context.Context, target_name: []const u8) ?*ast.Expr {
-    for (ctx.unit.decls) |decl| {
+fn validateIntrinsicDeclarations(ctx: *context.Context) !void {
+    var emitted = false;
+    for (ctx.unit.decls, 0..) |decl, decl_idx| {
+        if (decl_idx < ctx.unit.prelude_decl_count) continue;
+        const source = if (decl_idx < ctx.unit.decl_sources.len) ctx.unit.decl_sources[decl_idx] else ast.DeclSource{};
+        if (source.owner_name != null) continue;
         switch (decl) {
-            .parameter => |param_decl| {
-                for (param_decl.assigns) |assign| {
-                    if (std.ascii.eqlIgnoreCase(assign.name, target_name)) return assign.value;
+            .intrinsic => |intr| {
+                for (intr.names) |name| {
+                    if (symbols_mod.isIntrinsicName(name) or isIntrinsicSubroutineName(name)) continue;
+                    emitIntrinsicDeclarationDiagnostic(ctx, source, name, "does not exist");
+                    emitted = true;
                 }
             },
             .type_decl => |type_decl| {
-                if (!type_decl.parameter) continue;
+                if (!type_decl.intrinsic_named_constant) continue;
                 for (type_decl.items) |item| {
-                    if (!std.ascii.eqlIgnoreCase(item.name, target_name)) continue;
-                    return item.init;
+                    if (isIntrinsicSubroutineName(item.name)) {
+                        emitIntrinsicDeclarationDiagnostic(ctx, source, item.name, "shall not have a type");
+                        emitted = true;
+                        continue;
+                    }
+                    if (!symbols_mod.isIntrinsicName(item.name)) {
+                        emitIntrinsicDeclarationDiagnostic(ctx, source, item.name, "does not exist");
+                        emitted = true;
+                    }
                 }
             },
             else => {},
         }
     }
-    return null;
+    if (emitted) return error.UnexpectedTypeDecl;
 }
 
-fn emitDerivedComponentSpecExprDiagnostic(ctx: *context.Context) void {
-    const decl_source = ctx.current_decl_source orelse return;
-    ctx.setDiagnosticDetailed(
-        if (decl_source.line == 0) 1 else decl_source.line,
-        if (decl_source.column == 0) 1 else decl_source.column,
-        catalog.semantic.invalid_char_len.code,
-        "non-constant object in the expression; a specification expression is required",
-        decl_source.text,
-        &.{.{ .text = "Derived type component bounds and lengths must be specification expressions." }},
-        &.{.{ .text = "Replace the runtime-dependent expression with a constant or specification expression visible at the type definition." }},
+fn emitIntrinsicDeclarationDiagnostic(
+    ctx: *context.Context,
+    source: ast.DeclSource,
+    name: []const u8,
+    detail: []const u8,
+) void {
+    const message = std.fmt.allocPrint(
+        ctx.arena,
+        "Intrinsic '{s}' at (1) {s}",
+        .{ name, detail },
+    ) catch "invalid INTRINSIC declaration";
+    ctx.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.unexpected_type_decl.code,
+        message,
+        source.text,
     );
 }
 
-fn buildDerivedBindingInfo(
-    ctx: *context.Context,
-    derived: ast.DerivedTypeDef,
-    decl_source: ast.DeclSource,
-) ![]const context.Context.DerivedTypeInfo.BindingInfo {
-    var bindings = std.array_list.Managed(context.Context.DerivedTypeInfo.BindingInfo).init(ctx.arena);
-    const owner_name = decl_source.owner_name orelse if (ctx.unit.kind == .module) ctx.unit.name else ctx.unit.owner_name;
-    const owner_kind = bindingOwnerKind(ctx, decl_source);
-    for (derived.bindings) |binding| {
-        try bindings.append(.{
-            .name = binding.name,
-            .source = binding.source,
-            .owner_name = binding.owner_name orelse owner_name,
-            .owner_kind = binding.owner_kind orelse owner_kind,
-            .is_generic = binding.is_generic,
-            .interface_name = binding.interface_name,
-            .implementation_name = binding.implementation_name,
-            .deferred = binding.deferred,
-            .nopass = binding.nopass,
-            .pass_name = binding.pass_name,
-            .private = binding.private,
-            .non_overridable = binding.non_overridable,
-        });
+fn isIntrinsicSubroutineName(name: []const u8) bool {
+    const subroutines = [_][]const u8{
+        "CPU_TIME",               "DATE_AND_TIME",        "SYSTEM_CLOCK",  "RANDOM_NUMBER",        "RANDOM_SEED",
+        "RANDOM_INIT",            "MVBITS",               "EXIT",          "ABORT",                "FLUSH",
+        "SLEEP",                  "SIGNAL",               "GET_COMMAND",   "GET_COMMAND_ARGUMENT", "GET_ENVIRONMENT_VARIABLE",
+        "COMMAND_ARGUMENT_COUNT", "EXECUTE_COMMAND_LINE", "EVENT_QUERY",   "IMAGE_INDEX",          "NUM_IMAGES",
+        "THIS_IMAGE",             "CO_BROADCAST",         "CO_MAX",        "CO_MIN",               "CO_REDUCE",
+        "CO_SUM",                 "ATOMIC_DEFINE",        "ATOMIC_REF",    "ATOMIC_CAS",           "ATOMIC_ADD",
+        "ATOMIC_AND",             "ATOMIC_OR",            "ATOMIC_XOR",    "ATOMIC_FETCH_ADD",     "ATOMIC_FETCH_AND",
+        "ATOMIC_FETCH_OR",        "ATOMIC_FETCH_XOR",     "FAILED_IMAGES", "STOPPED_IMAGES",       "SYNC_ALL",
+        "SYNC_IMAGES",            "SYNC_MEMORY",          "SYNC_TEAM",     "FORM_TEAM",            "CHANGE_TEAM",
+        "END_TEAM",
+    };
+    for (subroutines) |entry| {
+        if (std.ascii.eqlIgnoreCase(entry, name)) return true;
     }
-    return try bindings.toOwnedSlice();
+    return false;
 }
 
-fn bindingOwnerKind(ctx: *context.Context, decl_source: ast.DeclSource) ?ast.LexicalOwnerKind {
-    if (decl_source.owner_name != null) return .module;
-    if (ctx.unit.kind == .module) return .module;
-    if (ctx.unit.owner_name != null) return .procedure;
+fn findBindCDeclarationSourceForName(ctx: *context.Context, name: []const u8) ?ast.DeclSource {
+    for (ctx.unit.decls, 0..) |decl, idx| {
+        if (decl != .type_decl) continue;
+        if (!decl.type_decl.bind_c) continue;
+        for (decl.type_decl.items) |item| {
+            if (!std.ascii.eqlIgnoreCase(item.name, name)) continue;
+            if (idx < ctx.unit.decl_sources.len) return ctx.unit.decl_sources[idx];
+            return ast.DeclSource{};
+        }
+    }
     return null;
 }

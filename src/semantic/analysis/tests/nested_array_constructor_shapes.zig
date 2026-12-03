@@ -18,36 +18,36 @@ fn expectSemanticOk(source: []const u8) !void {
     var diag_bag = diagnostic.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    try split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag);
+    _ = try split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
 
 test "nested array constructor flattens elemental concat result and scalar" {
     try expectSemanticOk(
         "implicit none\n" ++
-        "character(len=2) :: c(3)\n" ++
-        "c = 'a'\n" ++
-        "c = (/ (/ trim(c(1)), 'a' /)//'c', 'cd' /)\n" ++
-        "end\n",
+            "character(len=2) :: c(3)\n" ++
+            "c = 'a'\n" ++
+            "c = (/ (/ trim(c(1)), 'a' /)//'c', 'cd' /)\n" ++
+            "end\n",
     );
 }
 
 test "nested array constructor flattens concat between two array constructors" {
     try expectSemanticOk(
         "implicit none\n" ++
-        "character(len=2) :: c(2)\n" ++
-        "c = 'a'\n" ++
-        "c = (/ (/ trim(c(1)), 'a' /) // (/ trim(c(1)), 'a' /) /)\n" ++
-        "end\n",
+            "character(len=2) :: c(2)\n" ++
+            "c = 'a'\n" ++
+            "c = (/ (/ trim(c(1)), 'a' /) // (/ trim(c(1)), 'a' /) /)\n" ++
+            "end\n",
     );
 }
 
 test "nested array constructor handles three-level flattening" {
     try expectSemanticOk(
         "implicit none\n" ++
-        "character(len=3) :: c(3)\n" ++
-        "c = 'a'\n" ++
-        "c = (/ (/ 'A'//(/ trim(c(1)), 'a' /)/)//'c', 'dcd' /)\n" ++
-        "end\n",
+            "character(len=3) :: c(3)\n" ++
+            "c = 'a'\n" ++
+            "c = (/ (/ 'A'//(/ trim(c(1)), 'a' /)/)//'c', 'dcd' /)\n" ++
+            "end\n",
     );
 }

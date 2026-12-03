@@ -1,4 +1,3 @@
-const std = @import("std");
 const ast = @import("../../ast/nodes.zig");
 const type_spec = @import("../type_spec.zig");
 
@@ -16,21 +15,14 @@ pub const StorageClass = enum {
 };
 
 pub const CharacterLengthKind = type_spec.CharacterLengthKind;
+pub const DerivedTypeParameterState = type_spec.DerivedTypeParameterState;
+pub const DerivedTypeParameterValue = type_spec.DerivedTypeParameterValue;
 pub const TypeSpec = type_spec.TypeSpec;
 
 pub const Symbol = struct {
-    pub const CompatMirrors = struct {
-        type_kind: ast.TypeKind,
-        char_len_kind: CharacterLengthKind = .none,
-        char_len: ?usize = null,
-    };
-
     name: []const u8,
     type_spec: TypeSpec = TypeSpec.fromKind(.real),
     dims: []*ast.Expr,
-    // Compatibility mirrors for older callers and serialized fixtures.
-    // Semantic/codegen behavior must read from `type_spec` through helpers.
-    compat: CompatMirrors,
     kind: SymbolKind,
     storage: StorageClass,
     is_external: bool,
@@ -38,6 +30,7 @@ pub const Symbol = struct {
     is_allocatable: bool = false,
     is_pointer: bool = false,
     is_target: bool = false,
+    is_protected: bool = false,
     contiguous: bool = false,
     no_arg_check: bool = false,
     // Internal compiler-generated temporaries (e.g. intrinsic array-conversion buffers).
@@ -51,37 +44,11 @@ pub const Symbol = struct {
     alias_definable: bool = true,
     const_value: ?ConstValue,
     type_explicit: bool,
+    initializer_invalid: bool = false,
+    invalid_dimensions: bool = false,
     is_host_associated: bool = false,
     host_owner_name: ?[]const u8 = null,
-
-    pub fn assertCompatInvariant(self: Symbol) void {
-        std.debug.assert(self.compat.type_kind == self.type_spec.lowered_kind);
-        if (self.type_spec.lowered_kind == .character) {
-            std.debug.assert(self.compat.char_len_kind == self.type_spec.char_len_kind);
-            std.debug.assert(self.compat.char_len == self.type_spec.char_len);
-        } else {
-            std.debug.assert(self.compat.char_len_kind == .none);
-            std.debug.assert(self.compat.char_len == null);
-        }
-    }
-
-    pub fn normalizeCompatMirrors(self: *Symbol) void {
-        self.compat.type_kind = self.type_spec.lowered_kind;
-        if (self.type_spec.lowered_kind == .character) {
-            self.compat.char_len_kind = self.type_spec.char_len_kind;
-            self.compat.char_len = self.type_spec.char_len;
-        } else {
-            self.compat.char_len_kind = .none;
-            self.compat.char_len = null;
-        }
-        self.assertCompatInvariant();
-    }
-
-    pub fn normalized(self: Symbol) Symbol {
-        var out = self;
-        out.normalizeCompatMirrors();
-        return out;
-    }
+    declaration_owner_name: ?[]const u8 = null,
 
     pub fn loweredKind(self: Symbol) ast.TypeKind {
         return self.type_spec.lowered_kind;
@@ -103,7 +70,6 @@ pub const Symbol = struct {
 
     pub fn applyTypeSpec(self: *Symbol, spec: TypeSpec) void {
         self.type_spec = spec;
-        self.normalizeCompatMirrors();
     }
 
     pub fn init(
@@ -113,11 +79,10 @@ pub const Symbol = struct {
         kind: SymbolKind,
         storage: StorageClass,
     ) Symbol {
-        var sym = Symbol{
+        return .{
             .name = name,
             .type_spec = spec,
             .dims = dims,
-            .compat = .{ .type_kind = spec.lowered_kind },
             .kind = kind,
             .storage = storage,
             .is_external = false,
@@ -130,9 +95,6 @@ pub const Symbol = struct {
             .const_value = null,
             .type_explicit = false,
         };
-        sym.applyTypeSpec(spec);
-        sym.assertCompatInvariant();
-        return sym;
     }
 };
 
@@ -174,6 +136,7 @@ pub const ImplicitRule = struct {
     start: u8,
     end: u8,
     type_spec: TypeSpec = TypeSpec.fromKind(.real),
+    imported: bool = false,
 
     pub fn init(start: u8, end: u8, spec: TypeSpec) ImplicitRule {
         return .{

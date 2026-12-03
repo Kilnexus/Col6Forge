@@ -59,6 +59,15 @@ pub fn componentIRType(self: anytype, comp: input.ComponentExpr) !ir.IRType {
         llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, self.options.target_layout);
 }
 
+/// Resolve a component access to its layout when the component holds CHARACTER data.
+pub fn characterComponentLayout(self: anytype, comp: input.ComponentExpr) ?types.DerivedComponentLayout {
+    const base_name = derivedTypeNameForExpr(self, comp.base) orelse return null;
+    const component = self.lookupDerivedComponentLayout(base_name, comp.name) orelse return null;
+    if (component.procedure) return null;
+    if (component.type_spec.lowered_kind != .character) return null;
+    return component;
+}
+
 fn findDerivedTypeDef(self: anytype, name: []const u8) ?input.DerivedTypeDef {
     for (self.unit.decls) |decl| {
         if (decl != .derived_type_def) continue;

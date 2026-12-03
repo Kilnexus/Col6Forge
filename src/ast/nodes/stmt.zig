@@ -32,6 +32,8 @@ pub const StmtNode = union(enum) {
     rewind: RewindStmt,
     backspace: BackspaceStmt,
     endfile: EndfileStmt,
+    flush: FlushStmt,
+    wait: WaitStmt,
     open: OpenStmt,
     inquire: InquireStmt,
     close: CloseStmt,
@@ -41,7 +43,7 @@ pub const StmtNode = union(enum) {
     format: FormatStmt,
     arith_if: ArithIfStmt,
     pause: PauseStmt,
-    stop: void,
+    stop: StopStmt,
     do_loop: DoLoopStmt,
     do_while: DoWhileStmt,
     do_infinite: DoInfiniteStmt,
@@ -76,6 +78,9 @@ pub const AssociateBlock = struct {
     bindings: []AssociateBinding,
     stmts: []Stmt,
     select_rank: ?SelectRankInfo = null,
+    /// Source of the END ASSOCIATE line, when the block has one. Recovery
+    /// diagnostics for an invalid selector point at this line.
+    end_source: SourceRef = .{},
 };
 
 pub const SelectRankClauseKind = enum {
@@ -143,10 +148,14 @@ pub const AssignLabelStmt = struct {
 };
 
 pub const UseStmt = struct {
+    pub const ModuleNature = enum { unspecified, intrinsic, non_intrinsic };
+
     module_name: []const u8,
+    module_nature: ModuleNature = .unspecified,
     has_only: bool = false,
     only_items: []const UseOnlyItem,
     source: SourceRef = .{},
+    syntax_error_message: ?[]const u8 = null,
 };
 
 pub const UseOnlyItem = struct {
@@ -182,6 +191,7 @@ pub const EntryStmt = struct {
     args: []const []const u8,
     alt_return_dummy_count: usize = 0,
     result_name: ?[]const u8 = null,
+    has_arg_list: bool = false,
 };
 
 pub const WriteStmt = struct {
@@ -215,6 +225,7 @@ pub const OpenStmt = struct {
     status: ?*Expr,
     err_label: ?[]const u8,
     iostat: ?*Expr,
+    newunit: ?*Expr = null,
     controls: []ControlItem = &.{},
 };
 
@@ -283,18 +294,35 @@ pub const RewindStmt = struct {
     unit: *Expr,
     err_label: ?[]const u8,
     iostat: ?*Expr,
+    iomsg: ?*Expr = null,
+};
+
+pub const FlushStmt = struct {
+    unit: *Expr,
+    err_label: ?[]const u8,
+    iostat: ?*Expr,
+    iomsg: ?*Expr = null,
+};
+
+pub const WaitStmt = struct {
+    unit: ?*Expr = null,
+    err_label: ?[]const u8 = null,
+    iostat: ?*Expr = null,
+    iomsg: ?*Expr = null,
 };
 
 pub const BackspaceStmt = struct {
     unit: *Expr,
     err_label: ?[]const u8,
     iostat: ?*Expr,
+    iomsg: ?*Expr = null,
 };
 
 pub const EndfileStmt = struct {
     unit: *Expr,
     err_label: ?[]const u8,
     iostat: ?*Expr,
+    iomsg: ?*Expr = null,
 };
 
 pub const DataInit = struct {
@@ -364,12 +392,42 @@ pub const AssignedGotoStmt = struct {
     labels: []const []const u8,
 };
 
+pub const StopStmt = struct {
+    code: ?*Expr = null,
+};
+
 pub const DoLoopStmt = struct {
+    pub const ConcurrentControl = struct {
+        var_name: []const u8,
+        start: *Expr,
+        end: *Expr,
+        step: ?*Expr,
+    };
+
+    pub const LocalityKind = enum {
+        default_none,
+        local,
+        local_init,
+        shared,
+        reduce,
+    };
+
+    pub const LocalitySpec = struct {
+        kind: LocalityKind,
+        names: []const []const u8 = &.{},
+        reduction_operator: ?[]const u8 = null,
+        source: SourceRef = .{},
+    };
+
     end_label: []const u8,
     var_name: []const u8,
     start: *Expr,
     end: *Expr,
     step: ?*Expr,
+    concurrent: bool = false,
+    concurrent_controls: []ConcurrentControl = &.{},
+    concurrent_mask: ?*Expr = null,
+    locality_specs: []LocalitySpec = &.{},
 };
 
 pub const DoWhileStmt = struct {

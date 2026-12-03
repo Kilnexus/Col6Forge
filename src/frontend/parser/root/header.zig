@@ -52,9 +52,10 @@ pub fn parseProgramUnitHeader(arena: std.mem.Allocator, lp: *LineParser, block_d
     var saw_module_prefix = false;
     var pure = false;
     var elemental = false;
+    var impure = false;
     var recursive = false;
 
-    try consumeProcedurePrefixes(lp, &pure, &elemental, &recursive);
+    try consumeProcedurePrefixes(lp, &pure, &elemental, &impure, &recursive);
     saw_module_prefix = lp.consumeKeyword("MODULE");
 
     if (lp.isKeywordSplit("PROGRAM")) {
@@ -72,7 +73,7 @@ pub fn parseProgramUnitHeader(arena: std.mem.Allocator, lp: *LineParser, block_d
         allow_missing_name = true;
     } else {
         type_info = try parseTypePrefix(arena, lp) orelse return error.ExpectedProgramUnit;
-        try consumeProcedurePrefixes(lp, &pure, &elemental, &recursive);
+        try consumeProcedurePrefixes(lp, &pure, &elemental, &impure, &recursive);
         saw_module_prefix = lp.consumeKeyword("MODULE");
         if (!lp.isKeywordSplit("FUNCTION")) return error.ExpectedProgramUnit;
         _ = lp.consumeKeyword("FUNCTION");
@@ -101,6 +102,9 @@ pub fn parseProgramUnitHeader(arena: std.mem.Allocator, lp: *LineParser, block_d
             _ = lp.consume(.comma);
         }
         _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+    }
+    if (kind == .function and !saw_arg_parens and !lp.peekIs(.l_paren)) {
+        return error.MissingArgumentList;
     }
     var result_name: ?[]const u8 = null;
     var bind_spec: ParsedBindSpec = .{};
@@ -148,7 +152,7 @@ pub fn parseProgramUnitHeader(arena: std.mem.Allocator, lp: *LineParser, block_d
         .kind = kind,
         .name = name,
         .is_module_procedure = saw_module_prefix,
-        .pure = pure,
+        .pure = pure or (elemental and !impure),
         .elemental = elemental,
         .recursive = recursive,
         .bind_c = bind_spec.bind_c,
@@ -315,7 +319,12 @@ fn parseTypePrefix(arena: std.mem.Allocator, lp: *LineParser) !?TypeInfo {
 
 pub const DerivedTypeHeader = struct {
     name: []const u8,
+    parameter_names: []const []const u8 = &.{},
+    parameter_list_present: bool = false,
+    parameter_list_closed: bool = true,
     parent_name: ?[]const u8 = null,
+    private: bool = false,
+    public: bool = false,
     abstract: bool = false,
     bind_c: bool = false,
 };
@@ -323,13 +332,22 @@ pub const DerivedTypeHeader = struct {
 pub fn parseDerivedTypeHeader(arena: std.mem.Allocator, lp: *LineParser) !DerivedTypeHeader {
     if (!lp.consumeKeyword("TYPE")) return error.UnexpectedToken;
     var header: DerivedTypeHeader = .{ .name = "" };
+    var saw_attribute = false;
     while (lp.consume(.comma)) {
+        saw_attribute = true;
         if (lp.consumeKeyword("ABSTRACT")) {
             if (header.abstract) return error.DuplicateAbstractAttribute;
             header.abstract = true;
             continue;
         }
         if (lp.consumeKeyword("PUBLIC")) {
+            header.public = true;
+            header.private = false;
+            continue;
+        }
+        if (lp.consumeKeyword("PRIVATE")) {
+            header.private = true;
+            header.public = false;
             continue;
         }
         if (lp.consumeKeyword("EXTENDS")) {
@@ -347,11 +365,22 @@ pub fn parseDerivedTypeHeader(arena: std.mem.Allocator, lp: *LineParser) !Derive
         }
         return error.UnexpectedToken;
     }
+    if (saw_attribute and !lp.peekIs(.colon)) return error.MissingDerivedTypeDoubleColon;
     if (lp.peekIs(.colon)) {
         _ = lp.expect(.colon) orelse return error.UnexpectedToken;
         _ = lp.expect(.colon) orelse return error.UnexpectedToken;
     }
     header.name = lp.readName(arena) orelse return error.MissingName;
+    if (lp.consume(.l_paren)) {
+        header.parameter_list_present = true;
+        var parameter_names = std.array_list.Managed([]const u8).init(arena);
+        while (!lp.peekIs(.r_paren)) {
+            try parameter_names.append(lp.readName(arena) orelse return error.MissingName);
+            if (!lp.consume(.comma)) break;
+        }
+        header.parameter_list_closed = lp.consume(.r_paren);
+        header.parameter_names = try parameter_names.toOwnedSlice();
+    }
     return header;
 }
 
@@ -570,10 +599,22 @@ pub fn parseTypeBoundFinalBindings(
 
 fn parseGenericBindingName(arena: std.mem.Allocator, lp: *LineParser) !?[]const u8 {
     const base_name = lp.readName(arena) orelse return null;
-    if (!std.ascii.eqlIgnoreCase(base_name, "OPERATOR") and !std.ascii.eqlIgnoreCase(base_name, "ASSIGNMENT")) {
+    const defined_io = std.ascii.eqlIgnoreCase(base_name, "READ") or std.ascii.eqlIgnoreCase(base_name, "WRITE");
+    if (!std.ascii.eqlIgnoreCase(base_name, "OPERATOR") and
+        !std.ascii.eqlIgnoreCase(base_name, "ASSIGNMENT") and
+        !defined_io)
+    {
         return base_name;
     }
     if (!lp.consume(.l_paren)) return base_name;
+
+    if (defined_io) {
+        const io_kind = lp.readName(arena) orelse return error.UnexpectedToken;
+        if (!std.ascii.eqlIgnoreCase(io_kind, "FORMATTED") and
+            !std.ascii.eqlIgnoreCase(io_kind, "UNFORMATTED")) return error.UnexpectedToken;
+        _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+        return try std.fmt.allocPrint(arena, "{s}({s})", .{ base_name, io_kind });
+    }
 
     var buffer = std.array_list.Managed(u8).init(arena);
     errdefer buffer.deinit();
@@ -632,7 +673,7 @@ fn consumeBalancedParens(lp: *LineParser) !void {
     }
 }
 
-fn consumeProcedurePrefixes(lp: *LineParser, pure: *bool, elemental: *bool, recursive: *bool) !void {
+fn consumeProcedurePrefixes(lp: *LineParser, pure: *bool, elemental: *bool, impure: *bool, recursive: *bool) !void {
     while (true) {
         if (lp.consumeKeyword("PURE")) {
             if (pure.*) return error.DuplicatePureAttribute;
@@ -649,7 +690,10 @@ fn consumeProcedurePrefixes(lp: *LineParser, pure: *bool, elemental: *bool, recu
             recursive.* = true;
             continue;
         }
-        if (lp.consumeKeyword("IMPURE")) continue;
+        if (lp.consumeKeyword("IMPURE")) {
+            impure.* = true;
+            continue;
+        }
         break;
     }
 }

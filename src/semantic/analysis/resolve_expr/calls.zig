@@ -1,15 +1,18 @@
 const std = @import("std");
 const ast = @import("../../../ast/nodes.zig");
 const catalog = @import("../../../common/error_catalog.zig");
-const procedure_pass = @import("../../../common/procedure_pass.zig");
 const symbols = @import("../../symbol/mod.zig");
 const intrinsic_signature = @import("../../intrinsic_signature.zig");
 const context = @import("../context.zig");
 const decl_scan = @import("../decl_scan.zig");
+const spelling = @import("../spelling.zig");
+const actual_keywords = @import("../check_statements/actual_keywords.zig");
 const bound_helpers = @import("calls/bound_helpers.zig");
+const components = @import("calls/components.zig");
 const constructors = @import("calls/constructors.zig");
 const intrinsic_results = @import("calls/intrinsic_results.zig");
 const lookup_helpers = @import("calls/lookup_helpers.zig");
+const operators = @import("operators.zig");
 const procedure_interfaces = @import("../check_statements/procedure_interfaces.zig");
 const procedure_context = @import("../procedure_context.zig");
 const symbols_mod = @import("../resolve_symbols.zig");
@@ -18,19 +21,29 @@ const ResolvedRefKind = symbols.ResolvedRefKind;
 const ResolveError = anyerror;
 const emitInvalidArgumentDiagnostic = bound_helpers.emitInvalidArgumentDiagnostic;
 const emitInvalidSubscriptDiagnostic = bound_helpers.emitInvalidSubscriptDiagnostic;
-const hasVisibleExplicitInterface = lookup_helpers.hasVisibleExplicitInterface;
 const isAbstractDerivedType = lookup_helpers.isAbstractDerivedType;
-const isCurrentUnitProcedureReference = lookup_helpers.isCurrentUnitProcedureReference;
-const isImplicitExternalFunctionReference = lookup_helpers.isImplicitExternalFunctionReference;
 const knownProcedureConflictsWithDummy = lookup_helpers.knownProcedureConflictsWithDummy;
 const minimumRequiredProcedureArgs = bound_helpers.minimumRequiredProcedureArgs;
 const procedureComponentResultTypeSpec = bound_helpers.procedureComponentResultTypeSpec;
 const procedureComponentSig = bound_helpers.procedureComponentSig;
 const shouldCheckImplicitFunctionReferenceMismatch = lookup_helpers.shouldCheckImplicitFunctionReferenceMismatch;
 const typeBoundProcedureResultTypeSpec = bound_helpers.typeBoundProcedureResultTypeSpec;
-const typeBoundProcedureSig = bound_helpers.typeBoundProcedureSig;
 const validateProcedureComponentCall = bound_helpers.validateProcedureComponentCall;
 const validateTypeBoundProcedureCall = bound_helpers.validateTypeBoundProcedureCall;
+const derivedTypeNameForExprFallback = components.derivedTypeNameForExprFallback;
+const ensureResolvedDerivedTypeForComponentBase = components.ensureResolvedDerivedTypeForComponentBase;
+const invalidPolymorphicParameterComponentBase = components.invalidPolymorphicParameterComponentBase;
+const validateComponentArgs = components.validateComponentArgs;
+pub const PseudoComponentRankMode = components.PseudoComponentRankMode;
+pub const PseudoComponentInfo = components.PseudoComponentInfo;
+pub const pseudoComponentInfo = components.pseudoComponentInfo;
+pub const isCharacterComponentSubstringRef = components.isCharacterComponentSubstringRef;
+pub const validateCharacterComponentSubstringArgs = components.validateCharacterComponentSubstringArgs;
+const calls_rank = @import("calls_rank.zig");
+const intrinsicResultRank = calls_rank.intrinsicResultRank;
+const elementalActualRank = calls_rank.elementalActualRank;
+const sectionResultRank = calls_rank.sectionResultRank;
+const singleTargetGenericInterfaceSig = calls_rank.singleTargetGenericInterfaceSig;
 
 pub fn resolveCallOrSubscriptExpr(
     self: *context.Context,
@@ -41,10 +54,41 @@ pub fn resolveCallOrSubscriptExpr(
     for (call.args) |arg| {
         try deps.resolveExpr(self, arg);
     }
+    if (isDefinedOperatorName(call.name) and !definedOperatorIsDeclared(self, call.name)) {
+        const display = definedOperatorDisplayName(call.name);
+        const message = if (spelling.suggestOperator(self, call.name)) |suggestion|
+            std.fmt.allocPrint(
+                self.arena,
+                "Unknown operator {s} at (1); did you mean {s}?",
+                .{ display, definedOperatorDisplayName(suggestion) },
+            ) catch "Unknown operator"
+        else
+            std.fmt.allocPrint(self.arena, "Unknown operator {s} at (1)", .{display}) catch "Unknown operator";
+        const source = self.sourceForExpr(expr_node) orelse ast.SourceRef{};
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.invalid_arithmetic_operands.code,
+            message,
+            source.text,
+        );
+        return error.UnknownSymbol;
+    }
+    if (isRemovedIntrinsicName(call.name)) {
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Intrinsic function '{s}' has been removed from the language",
+            .{call.name},
+        ) catch "has been removed from the language";
+        return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.invalid_argument_count.code, message);
+    }
+    if (self.unit.kind == .subroutine and std.ascii.eqlIgnoreCase(call.name, self.unit.name)) {
+        return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.actual_argument_not_function.code, "Unexpected use of subroutine name");
+    }
 
     const idx = try symbols_mod.ensureSymbol(self, call.name);
     var sym = self.symbols.items[idx];
-    if (procedure_context.shouldRejectNonRecursiveCurrentProcedureReference(self, call.name)) {
+    if (sym.dims.len == 0 and procedure_context.shouldRejectNonRecursiveCurrentProcedureReference(self, call.name)) {
         return emitNonRecursiveProcedureReferenceDiagnostic(self, expr_node);
     }
     if (shouldRejectImplicitRecursiveFunctionResultReference(self, call.name, sym, call.args.len)) {
@@ -58,7 +102,52 @@ pub fn resolveCallOrSubscriptExpr(
     var kind: ResolvedRefKind = .unknown;
     var resolved_spec = sym.type_spec;
     const visible_generic_sig = try effectiveVisibleGenericSig(self, call.name, call.args, deps);
-    if (constructors.structureConstructorTypeSpec(self, call.name, sym)) |ctor_spec| {
+    if (decl_scan.implicitNoneActive(self) and
+        !sym.type_explicit and !sym.is_intrinsic and !sym.is_host_associated and
+        sym.storage != .dummy and visible_generic_sig == null and
+        symbols_mod.lookupKnownProcedureSig(self, call.name) == null and
+        symbols_mod.lookupKnownFunctionResolvedSpec(self, call.name) == null and
+        !symbols_mod.isIntrinsicName(call.name) and
+        !std.ascii.startsWithIgnoreCase(call.name, "operator(") and
+        !decl_scan.declaresNameLaterInCurrentUnit(self, call.name) and
+        !unitDeclaresDerivedType(self, call.name))
+    {
+        if (spelling.suggestSymbol(self, call.name)) |suggestion| {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Symbol '{s}' at (1) has no IMPLICIT type; did you mean '{s}'?",
+                .{ call.name, suggestion },
+            ) catch "has no IMPLICIT type; the symbol has no type";
+            return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.unexpected_type_decl.code, message);
+        }
+    }
+    const structure_ctor_spec = if (visible_generic_sig == null)
+        constructors.structureConstructorTypeSpec(self, call.name, sym)
+    else
+        null;
+    if (call.args.len == 0 and
+        std.ascii.eqlIgnoreCase(call.name, "null") and
+        visible_generic_sig == null and
+        !sym.is_external)
+    {
+        kind = .call;
+        if (sym.kind == .variable) sym.kind = .function;
+        sym.is_intrinsic = true;
+        self.symbols.items[idx] = sym;
+    } else if (structure_ctor_spec) |ctor_spec| {
+        if (self.invalid_generic_names) |names| {
+            if (names.contains(call.name)) {
+                const source = self.sourceForExpr(expr_node) orelse ast.SourceRef{};
+                self.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.invalid_argument_count.code,
+                    "Cannot convert a reference to the invalid generic interface into a structure constructor",
+                    source.text,
+                );
+                return error.InvalidArgumentCount;
+            }
+        }
         const type_name = ctor_spec.derived_type_name orelse call.name;
         if (isAbstractDerivedType(self, type_name)) {
             const source = self.sourceForExpr(expr_node) orelse ast.SourceRef{};
@@ -81,10 +170,24 @@ pub fn resolveCallOrSubscriptExpr(
         sym.is_external = false;
         sym.is_intrinsic = false;
         self.symbols.items[idx] = sym;
+    } else if (sym.dims.len == 0 and !sym.is_external and isStatementFunctionDefinitionTarget(self, expr_node, call.args)) {
+        kind = .call;
+        if (sym.kind == .variable) sym.kind = .function;
+        sym.is_intrinsic = false;
+        self.symbols.items[idx] = sym;
     } else if (sym.storage == .dummy) {
         if (sym.dims.len > 0) {
             kind = .subscript;
         } else {
+            // A scalar derived-type DUMMY is normally a data object, but an
+            // EXTERNAL / procedure dummy may return a derived type and is then
+            // callable. Only the plain data object is "not subscriptable".
+            if (sym.kind == .variable and
+                sym.type_spec.lowered_kind == .derived and
+                !sym.is_external)
+            {
+                return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_target.code, "object is not subscriptable in this context");
+            }
             if (knownProcedureConflictsWithDummy(self, call.name)) {
                 const message = std.fmt.allocPrint(self.arena, "'{s}' conflicts with DUMMY argument", .{call.name}) catch "conflicts with DUMMY argument";
                 return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.duplicate_declaration.code, message);
@@ -171,18 +274,26 @@ pub fn resolveCallOrSubscriptExpr(
             self.symbols.items[idx] = sym;
             resolved_spec = sym.type_spec;
         } else if (sym.is_external or sym.is_intrinsic or sym.kind == .function) {
+            if (sym.is_intrinsic and intrinsic_signature.isIntrinsicSubroutine(call.name)) {
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "'{s}' at (1) is not a function; INTRINSIC attribute conflicts with its use as a function",
+                    .{call.name},
+                ) catch "is not a function";
+                return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.actual_argument_not_function.code, message);
+            }
             if (sym.is_external and !sym.type_explicit and decl_scan.implicitNoneActive(self)) {
-                return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.unexpected_type_decl.code, "has no IMPLICIT type");
+                const message = if (spelling.suggestSymbol(self, call.name)) |suggestion|
+                    std.fmt.allocPrint(self.arena, "Symbol '{s}' at (1) has no IMPLICIT type; did you mean '{s}'?", .{ call.name, suggestion }) catch "has no IMPLICIT type; the symbol has no type"
+                else
+                    "has no IMPLICIT type; the symbol has no type";
+                return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.unexpected_type_decl.code, message);
             }
             kind = .call;
         } else if (self.unit.owner_name != null and sym.type_explicit and sym.kind == .variable and sym.dims.len == 0 and call.args.len == 0) {
             return emitInvalidArgumentDiagnostic(self, expr_node, catalog.semantic.actual_argument_not_function.code, "is not a function");
         } else if (sym.type_explicit and call.args.len > 0) {
-            if (isStatementFunctionDefinitionTarget(self, expr_node, call.args)) {
-                kind = .call;
-                if (sym.kind == .variable) sym.kind = .function;
-                self.symbols.items[idx] = sym;
-            } else if (hasProcedureActualExprArgs(self, call.args)) {
+            if (hasProcedureActualExprArgs(self, call.args)) {
                 kind = .call;
                 if (sym.kind == .variable) sym.kind = .function;
                 sym.is_external = true;
@@ -197,7 +308,10 @@ pub fn resolveCallOrSubscriptExpr(
             }
         } else {
             kind = .call;
-            if (sym.kind == .variable) sym.kind = .function;
+            if (sym.kind == .variable) {
+                sym.kind = .function;
+                sym.is_external = true;
+            }
             self.symbols.items[idx] = sym;
         }
     }
@@ -205,6 +319,10 @@ pub fn resolveCallOrSubscriptExpr(
         return error.ExplicitInterfaceRequired;
     }
     if (kind == .subscript) {
+        for (call.args) |arg| {
+            if (arg.* != .complex_literal) continue;
+            return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_type.code, "Array subscript expression found COMPLEX where an INTEGER subscript is required");
+        }
         if (sym.dims.len == 0) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_target.code, "object is not subscriptable in this context");
         if (call.args.len != sym.dims.len) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_count.code, "Subscript count mismatch");
         for (call.args) |arg| {
@@ -215,6 +333,10 @@ pub fn resolveCallOrSubscriptExpr(
     }
     try deps.recordResolvedRef(self, expr_node, call.name, kind, idx);
     try deps.cacheExprType(self, expr_node, resolved_spec);
+}
+
+fn isRemovedIntrinsicName(name: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(name, "short") or std.ascii.eqlIgnoreCase(name, "long");
 }
 
 fn shouldRejectImplicitRecursiveFunctionResultReference(
@@ -269,6 +391,14 @@ pub fn resolveSubstringExpr(
         try deps.cacheExprType(self, expr_node, sym.type_spec);
         return;
     }
+    if (sym.type_spec.lowered_kind != .character) {
+        return emitInvalidSubscriptDiagnostic(
+            self,
+            expr_node,
+            catalog.semantic.invalid_subscript_target.code,
+            "object is not subscriptable in this context",
+        );
+    }
     for (sub.args) |arg| try deps.resolveExpr(self, arg);
     if (sub.start) |start| try deps.resolveExpr(self, start);
     if (sub.end) |end| try deps.resolveExpr(self, end);
@@ -301,6 +431,14 @@ pub fn resolveComponentExpr(
         return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_target.code, "object is not subscriptable in this context");
     try ensureResolvedDerivedTypeForComponentBase(self, derived_name, expr_node);
     if (symbols_mod.lookupDerivedComponent(self, derived_name, comp.name)) |component| {
+        if (!symbols_mod.componentAccessibleFromCurrentUnit(self, derived_name, component)) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "'{s}' is a PRIVATE component of '{s}'",
+                .{ comp.name, derived_name },
+            ) catch "is a PRIVATE component";
+            return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_component_reference.code, message);
+        }
         if (component.procedure) {
             if (!comp.has_parens) {
                 try deps.cacheExprType(self, expr_node, component.type_spec);
@@ -320,9 +458,15 @@ pub fn resolveComponentExpr(
         return;
     }
     const binding = symbols_mod.lookupDerivedBinding(self, derived_name, comp.name) orelse {
-        const message = std.fmt.allocPrint(self.arena, "'{s}' is not a member of the '{s}' structure", .{ comp.name, derived_name }) catch "component or binding is not a member of the structure";
+        const message = if (spelling.suggestComponent(self, derived_name, comp.name)) |suggestion|
+            std.fmt.allocPrint(self.arena, "'{s}' is not a member of the '{s}' structure; did you mean '{s}'?", .{ comp.name, derived_name, suggestion }) catch "component or binding is not a member of the structure"
+        else
+            std.fmt.allocPrint(self.arena, "'{s}' is not a member of the '{s}' structure", .{ comp.name, derived_name }) catch "component or binding is not a member of the structure";
         return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_component_reference.code, message);
     };
+    if (!symbols_mod.bindingAccessibleFromCurrentUnit(self, binding)) {
+        return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_component_reference.code, "type-bound procedure is PRIVATE");
+    }
     if (!comp.has_parens) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_target.code, "object is not subscriptable in this context");
     try validateTypeBoundProcedureCall(self, expr_node, comp.base, binding, comp.args, deps);
     try deps.cacheExprType(self, expr_node, try typeBoundProcedureResultTypeSpec(self, binding));
@@ -340,7 +484,7 @@ pub fn exprRankForCallOrSubscript(
     const kind: ResolvedRefKind = deps.refKindIndex(self, @intFromPtr(expr_node)) orelse
         (if (sym.dims.len > 0) .subscript else .call);
     if (kind == .subscript) return sectionResultRank(self, call.args, deps);
-    if (sym.is_intrinsic or symbols_mod.isIntrinsicName(call.name)) {
+    if (sym.is_intrinsic) {
         if (intrinsicResultRank(self, call.name, call.args, deps)) |rank| return rank;
         return 0;
     }
@@ -367,137 +511,6 @@ pub fn exprRankForSubstring(
     return 0;
 }
 
-fn intrinsicResultRank(
-    self: *context.Context,
-    name: []const u8,
-    args: []*ast.Expr,
-    comptime deps: anytype,
-) ?usize {
-    var upper_buf: [64]u8 = undefined;
-    if (name.len > upper_buf.len) return null;
-    for (name, 0..) |ch, i| upper_buf[i] = std.ascii.toUpper(ch);
-    const upper = upper_buf[0..name.len];
-
-    if (std.mem.eql(u8, upper, "SUM")) {
-        if (args.len == 0) return 0;
-        const array_rank = deps.exprRank(self, args[0]);
-        if (args.len >= 2) return array_rank -| 1;
-        return 0;
-    }
-    if (std.mem.eql(u8, upper, "COUNT")) {
-        if (args.len == 0) return 0;
-        const array_rank = deps.exprRank(self, args[0]);
-        if (args.len >= 3 and constIntLiteralValue(args[2]) != null) return array_rank -| 1;
-        if (args.len >= 2 and constIntLiteralValue(args[1]) != null) return array_rank -| 1;
-        return 0;
-    }
-    if (std.mem.eql(u8, upper, "SHAPE") or
-        std.mem.eql(u8, upper, "LBOUND") or
-        std.mem.eql(u8, upper, "UBOUND"))
-    {
-        if (args.len >= 2) return 0;
-        return 1;
-    }
-    if (std.mem.eql(u8, upper, "RESHAPE")) {
-        if (args.len < 2) return null;
-        if (reshapeResultRank(self, args[1], deps)) |rank| return rank;
-        return 1;
-    }
-    if (std.mem.eql(u8, upper, "PACK")) {
-        if (args.len == 0) return null;
-        return 1;
-    }
-    if (std.mem.eql(u8, upper, "CSHIFT") or std.mem.eql(u8, upper, "EOSHIFT")) {
-        if (args.len == 0) return null;
-        return deps.exprRank(self, args[0]);
-    }
-    if (std.mem.eql(u8, upper, "MERGE")) {
-        return elementalActualRank(self, args, deps);
-    }
-    return null;
-}
-
-fn reshapeResultRank(
-    self: *context.Context,
-    shape_expr: *ast.Expr,
-    comptime deps: anytype,
-) ?usize {
-    return switch (shape_expr.*) {
-        .array_constructor => |ctor| ctor.items.len,
-        .call_or_subscript => |call| blk: {
-            if (std.ascii.eqlIgnoreCase(call.name, "shape") or
-                std.ascii.eqlIgnoreCase(call.name, "lbound") or
-                std.ascii.eqlIgnoreCase(call.name, "ubound"))
-            {
-                if (call.args.len == 0) break :blk 1;
-                break :blk deps.exprRank(self, call.args[0]);
-            }
-            break :blk null;
-        },
-        .identifier => |name| blk: {
-            const idx = symbols_mod.findSymbolIndex(self, name) orelse break :blk null;
-            if (self.symbols.items[idx].dims.len == 1) {
-                const extent = constantShapeVectorLength(self.symbols.items[idx].dims[0]) orelse break :blk null;
-                break :blk extent;
-            }
-            break :blk null;
-        },
-        else => null,
-    };
-}
-
-fn constantShapeVectorLength(dim: *ast.Expr) ?usize {
-    return switch (dim.*) {
-        .dim_range => |range| blk: {
-            const lower = if (range.lower) |expr| constIntLiteralValue(expr) orelse break :blk null else 1;
-            if (range.upper.* == .literal and range.upper.literal.kind == .assumed_size) break :blk null;
-            const upper = constIntLiteralValue(range.upper) orelse break :blk null;
-            const stride = if (range.stride) |expr| constIntLiteralValue(expr) orelse break :blk null else 1;
-            if (stride == 0) break :blk null;
-            if (stride > 0 and upper < lower) break :blk 0;
-            if (stride < 0 and upper > lower) break :blk 0;
-            const count = if (stride > 0)
-                @divTrunc(upper - lower, stride) + 1
-            else
-                @divTrunc(lower - upper, -stride) + 1;
-            if (count < 0) break :blk null;
-            break :blk @intCast(count);
-        },
-        .literal => |lit| blk: {
-            if (lit.kind != .integer) break :blk null;
-            const value = std.fmt.parseInt(i64, lit.text, 10) catch break :blk null;
-            if (value < 0) break :blk null;
-            break :blk @intCast(value);
-        },
-        else => null,
-    };
-}
-
-fn constIntLiteralValue(expr: *ast.Expr) ?i64 {
-    return switch (expr.*) {
-        .literal => |lit| if (lit.kind == .integer) std.fmt.parseInt(i64, lit.text, 10) catch null else null,
-        .unary => |un| blk: {
-            const inner = constIntLiteralValue(un.expr) orelse break :blk null;
-            break :blk switch (un.op) {
-                .plus => inner,
-                .minus => -inner,
-                else => null,
-            };
-        },
-        else => null,
-    };
-}
-
-fn elementalActualRank(
-    self: *context.Context,
-    args: []*ast.Expr,
-    comptime deps: anytype,
-) usize {
-    var rank: usize = 0;
-    for (args) |arg| rank = @max(rank, deps.exprRank(self, arg));
-    return rank;
-}
-
 pub fn exprRankForComponent(
     self: *context.Context,
     comp: ast.ComponentExpr,
@@ -514,7 +527,16 @@ pub fn exprRankForComponent(
     }
     if (base_spec.lowered_kind != .derived) return 0;
     const derived_name = base_spec.derived_type_name orelse derivedTypeNameForExprFallback(self, comp.base) orelse return 0;
+    if (comp.has_parens) {
+        if (symbols_mod.lookupDerivedBinding(self, derived_name, comp.name)) |binding| {
+            const sig = bound_helpers.typeBoundProcedureSig(self, binding) orelse return 0;
+            return if (sig.kind == .function) sig.result_rank else 0;
+        }
+    }
     const component = symbols_mod.lookupDerivedComponent(self, derived_name, comp.name) orelse return 0;
+    if (isCharacterComponentSubstringRef(component, comp)) {
+        return base_rank + sectionResultRank(self, comp.args[0..component.dims.len], deps);
+    }
     if (component.procedure and comp.has_parens) {
         const sig = procedureComponentSig(self, component) orelse return 0;
         return sig.result_rank;
@@ -583,15 +605,7 @@ pub fn exprTypeSpecForComponent(
     return typeBoundProcedureResultTypeSpec(self, binding);
 }
 
-pub fn intrinsicReturnType(
-    self: *context.Context,
-    name: []const u8,
-    current: symbols.TypeSpec,
-    args: []*ast.Expr,
-    comptime deps: anytype,
-) ResolveError!symbols.TypeSpec {
-    return intrinsic_results.intrinsicReturnType(self, name, current, args, deps);
-}
+const intrinsicReturnType = intrinsic_results.intrinsicReturnType;
 
 fn isStatementFunctionDefinitionTarget(
     self: *context.Context,
@@ -606,113 +620,12 @@ fn isStatementFunctionDefinitionTarget(
     return true;
 }
 
-fn hasDimRangeActual(args: []*ast.Expr) bool {
-    for (args) |arg| if (arg.* == .dim_range) return true;
-    return false;
-}
-
-fn sectionResultRank(
-    self: *context.Context,
-    args: []*ast.Expr,
-    comptime deps: anytype,
-) usize {
-    var rank: usize = 0;
-    var saw_section = false;
-    for (args) |arg| {
-        switch (arg.*) {
-            .dim_range => {
-                saw_section = true;
-                rank += 1;
-            },
-            else => {
-                const arg_rank = deps.exprRank(self, arg);
-                if (arg_rank != 0) {
-                    saw_section = true;
-                    rank += 1;
-                }
-            },
-        }
-    }
-    return if (saw_section) rank else 0;
-}
-
 fn canTreatTypedScalarReferenceAsFunction(sym: symbols.Symbol, args: []*ast.Expr) bool {
     if (!sym.type_explicit) return false;
     if (sym.dims.len != 0) return false;
     if (args.len == 0) return false;
-    if (hasDimRangeActual(args)) return false;
+    for (args) |arg| if (arg.* == .dim_range) return false;
     return sym.kind == .variable or sym.kind == .function;
-}
-
-pub const PseudoComponentRankMode = enum {
-    preserve_base,
-    scalar,
-};
-
-pub const PseudoComponentInfo = struct {
-    result_spec: symbols.TypeSpec,
-    rank_mode: PseudoComponentRankMode,
-};
-
-pub fn pseudoComponentInfo(base_spec: symbols.TypeSpec, name: []const u8) ?PseudoComponentInfo {
-    if (std.ascii.eqlIgnoreCase(name, "re") or std.ascii.eqlIgnoreCase(name, "im")) {
-        return switch (base_spec.lowered_kind) {
-            .complex => .{
-                .result_spec = symbols.TypeSpec.fromResolvedKind(.real, .real, base_spec.kind_value),
-                .rank_mode = .preserve_base,
-            },
-            .complex_double => .{
-                .result_spec = symbols.TypeSpec.fromResolvedKind(.real, .double_precision, complexToRealKindValue(base_spec.kind_value)),
-                .rank_mode = .preserve_base,
-            },
-            else => null,
-        };
-    }
-    if (std.ascii.eqlIgnoreCase(name, "len")) {
-        if (base_spec.lowered_kind != .character) return null;
-        return .{
-            .result_spec = symbols.TypeSpec.fromResolvedKind(.integer, .integer, null),
-            .rank_mode = .scalar,
-        };
-    }
-    if (std.ascii.eqlIgnoreCase(name, "kind")) {
-        if (base_spec.lowered_kind == .derived) return null;
-        return .{
-            .result_spec = symbols.TypeSpec.fromResolvedKind(.integer, .integer, null),
-            .rank_mode = .scalar,
-        };
-    }
-    return null;
-}
-
-fn complexToRealKindValue(kind_value: ?i64) ?i64 {
-    const value = kind_value orelse return null;
-    if (value >= 16) return @divTrunc(value, 2);
-    return value;
-}
-
-fn derivedTypeNameForExprFallback(self: *context.Context, expr_node: *ast.Expr) ?[]const u8 {
-    return switch (expr_node.*) {
-        .identifier => |name| blk: {
-            const idx = symbols_mod.findSymbolIndex(self, name) orelse break :blk null;
-            const sym = self.symbols.items[idx];
-            if (sym.type_spec.lowered_kind != .derived) break :blk null;
-            break :blk sym.type_spec.derived_type_name;
-        },
-        .call_or_subscript => |call| blk: {
-            const idx = symbols_mod.findSymbolIndex(self, call.name) orelse break :blk null;
-            const sym = self.symbols.items[idx];
-            if (sym.type_spec.lowered_kind != .derived) break :blk null;
-            break :blk sym.type_spec.derived_type_name;
-        },
-        .component => |comp| blk: {
-            const base_name = derivedTypeNameForExprFallback(self, comp.base) orelse break :blk null;
-            const component = symbols_mod.lookupDerivedComponent(self, base_name, comp.name) orelse break :blk null;
-            if (component.type_spec.lowered_kind != .derived) break :blk null;
-            break :blk component.type_spec.derived_type_name;
-        },
-        else => null,
-    };
 }
 
 fn hasProcedureActualExprArgs(self: *context.Context, args: []*ast.Expr) bool {
@@ -746,10 +659,14 @@ fn effectiveVisibleGenericSig(
     args: []*ast.Expr,
     comptime deps: anytype,
 ) !?context.Context.ProcedureSig {
-    const sig = procedure_interfaces.visibleSpecificInterfaceSig(self, name) orelse
+    const operator_sig = if (std.ascii.startsWithIgnoreCase(name, "operator("))
+        try operators.lookupDefinedOperatorSig(self, name, args, deps)
+    else
+        null;
+    const sig = operator_sig orelse procedure_interfaces.visibleSpecificInterfaceSig(self, name) orelse
+        procedure_interfaces.matchedVisibleGenericSigForExprArgs(self, name, args) orelse
         visibleSingleTargetGenericSig(self, name) orelse return null;
     if (!symbols_mod.isIntrinsicName(name)) return sig;
-    if (symbols_mod.lookupKnownProcedureSig(self, name) == null) return sig;
     if (try exprActualsCouldMatchProcedureSig(self, sig, args, deps)) return sig;
     return null;
 }
@@ -809,38 +726,6 @@ fn resolvedProcedureSig(
         symbols_mod.lookupKnownProcedureSig(self, name);
 }
 
-fn singleTargetGenericInterfaceSig(
-    self: *context.Context,
-    interface_block: ast.InterfaceBlock,
-) ?context.Context.ProcedureSig {
-    const total = interface_block.module_procedures.len +
-        interface_block.specific_procedures.len +
-        interface_block.procedures.len +
-        interface_block.procedure_headers.len;
-    if (total != 1) return null;
-
-    if (interface_block.procedure_headers.len == 1) {
-        return symbols_mod.lookupKnownProcedureSig(self, interface_block.procedure_headers[0].name);
-    }
-    if (interface_block.module_procedures.len == 1) {
-        const proc_name = interface_block.module_procedures[0];
-        if (symbols_mod.lookupKnownProcedureSig(self, proc_name)) |sig| return sig;
-        const source = interface_block.module_procedure_sources[0];
-        if (source.owner_name) |owner_name| {
-            const qualified = std.fmt.allocPrint(self.arena, "{s}::{s}", .{ owner_name, proc_name }) catch return null;
-            return symbols_mod.lookupKnownProcedureSig(self, qualified);
-        }
-        return null;
-    }
-    if (interface_block.specific_procedures.len == 1) {
-        return symbols_mod.lookupKnownProcedureSig(self, interface_block.specific_procedures[0]);
-    }
-    if (interface_block.procedures.len == 1) {
-        return symbols_mod.lookupKnownProcedureSig(self, interface_block.procedures[0]);
-    }
-    return null;
-}
-
 fn requiresExplicitInterfaceForActuals(
     self: *context.Context,
     name: []const u8,
@@ -865,121 +750,86 @@ fn functionReferenceMismatchMessage(declared: symbols.TypeSpec, known: symbols.T
             return "Character length mismatch";
         }
     }
-    if (declared.lowered_kind != known.lowered_kind) return "Return type mismatch";
-    if (declared.kind_value != known.kind_value) return "Return type mismatch";
-    if (declared.polymorphic != known.polymorphic) return "Return type mismatch";
+    if (declared.lowered_kind != known.lowered_kind) return "Return type mismatch of function";
+    if (declared.kind_value != known.kind_value) return "Return type mismatch of function";
+    if (declared.polymorphic != known.polymorphic) return "Return type mismatch of function";
     if (declared.lowered_kind == .derived) {
-        const declared_name = declared.derived_type_name orelse return "Return type mismatch";
-        const known_name = known.derived_type_name orelse return "Return type mismatch";
-        if (!std.ascii.eqlIgnoreCase(declared_name, known_name)) return "Return type mismatch";
+        const declared_name = declared.derived_type_name orelse return "Return type mismatch of function";
+        const known_name = known.derived_type_name orelse return "Return type mismatch of function";
+        if (!std.ascii.eqlIgnoreCase(declared_name, known_name)) return "Return type mismatch of function";
     }
     return null;
-}
-
-fn ensureResolvedDerivedTypeForComponentBase(
-    self: *context.Context,
-    derived_name: []const u8,
-    expr_node: *ast.Expr,
-) ResolveError!void {
-    if (symbols_mod.hasDerivedType(self, derived_name)) return;
-    const source = self.sourceForExpr(expr_node) orelse ast.SourceRef{};
-    self.setDiagnostic(
-        if (source.line == 0) 1 else source.line,
-        if (source.column == 0) 1 else source.column,
-        catalog.semantic.unexpected_type_decl.code,
-        "is being used before it is defined",
-        source.text,
-    );
-    self.setCurrentSource(source);
-    return error.UnexpectedTypeDecl;
-}
-
-fn invalidPolymorphicParameterComponentBase(self: *context.Context, expr_node: *ast.Expr) bool {
-    const name = switch (expr_node.*) {
-        .identifier => |ident| ident,
-        else => return false,
-    };
-    const idx = symbols_mod.findSymbolIndex(self, name) orelse return false;
-    const sym = self.symbols.items[idx];
-    return sym.kind == .parameter and sym.type_spec.lowered_kind == .derived and sym.type_spec.polymorphic;
 }
 
 fn isArraySectionSubstring(sym: symbols.Symbol, sub: ast.SubstringExpr) bool {
     return sym.dims.len != 0 and sub.args.len == 0;
 }
 
-pub fn isCharacterComponentSubstringRef(
-    component: context.Context.DerivedTypeInfo.ComponentInfo,
-    comp: ast.ComponentExpr,
-) bool {
-    if (component.procedure) return false;
-    if (component.type_spec.lowered_kind != .character) return false;
-    if (!comp.has_parens) return false;
-    if (comp.args.len != component.dims.len + 1) return false;
-    return comp.args[comp.args.len - 1].* == .dim_range;
+fn isDefinedOperatorName(name: []const u8) bool {
+    return std.ascii.startsWithIgnoreCase(name, "operator(.") and std.mem.endsWith(u8, name, ".)");
 }
 
-pub fn validateCharacterComponentSubstringArgs(
-    self: *context.Context,
-    expr_node: *ast.Expr,
-    component_dims: []*ast.Expr,
-    args: []*ast.Expr,
-    comptime deps: anytype,
-) ResolveError!void {
-    if (args.len != component_dims.len + 1) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_count.code, "Subscript count mismatch");
-    if (component_dims.len != 0) {
-        try validateComponentArgs(self, expr_node, component_dims, args[0..component_dims.len], deps);
-    }
-    const range = switch (args[args.len - 1].*) {
-        .dim_range => |range| range,
-        else => return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_target.code, "object is not subscriptable in this context"),
-    };
-    if (range.lower) |lower| {
-        const lower_ty = try deps.resolvedExprType(self, lower);
-        if (lower_ty != .integer) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_type.code, "Subscript must be INTEGER");
-    }
-    if (!(range.upper.* == .literal and range.upper.literal.kind == .assumed_size)) {
-        const upper_ty = try deps.resolvedExprType(self, range.upper);
-        if (upper_ty != .integer) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_type.code, "Subscript must be INTEGER");
-    }
-    if (range.stride != null) {
-        return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_target.code, "object is not subscriptable in this context");
-    }
+fn definedOperatorDisplayName(name: []const u8) []const u8 {
+    if (name.len > 10 and std.ascii.startsWithIgnoreCase(name, "operator(")) return name["operator(".len .. name.len - 1];
+    return name;
 }
 
-fn validateComponentArgs(
-    self: *context.Context,
-    expr_node: *ast.Expr,
-    dims: []*ast.Expr,
-    args: []*ast.Expr,
-    comptime deps: anytype,
-) ResolveError!void {
-    if (dims.len == 0) {
-        if (args.len != 0) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_target.code, "object is not subscriptable in this context");
-        return;
-    }
-    if (args.len == 0) return;
-    if (args.len != dims.len) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_count.code, "Subscript count mismatch");
-    for (args) |arg| {
-        switch (arg.*) {
-            .dim_range => |range| {
-                if (range.lower) |lower| {
-                    const lower_ty = try deps.resolvedExprType(self, lower);
-                    if (lower_ty != .integer) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_type.code, "Subscript must be INTEGER");
-                }
-                if (!(range.upper.* == .literal and range.upper.literal.kind == .assumed_size)) {
-                    const upper_ty = try deps.resolvedExprType(self, range.upper);
-                    if (upper_ty != .integer) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_type.code, "Subscript must be INTEGER");
-                }
-                if (range.stride) |stride| {
-                    const stride_ty = try deps.resolvedExprType(self, stride);
-                    if (stride_ty != .integer) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_type.code, "Subscript must be INTEGER");
+fn definedOperatorIsDeclared(self: *context.Context, name: []const u8) bool {
+    const wanted = canonicalDefinedOperator(name);
+    for (self.unit.decls) |decl| {
+        switch (decl) {
+            .interface_block => |block| {
+                const interface_name = block.name orelse continue;
+                if (definedOperatorNamesMatch(wanted, interface_name)) return true;
+            },
+            .derived_type_def => |derived| {
+                for (derived.bindings) |binding| {
+                    if (!binding.is_generic) continue;
+                    if (definedOperatorNamesMatch(wanted, binding.name)) return true;
+                    if (binding.interface_name) |interface_name| {
+                        if (definedOperatorNamesMatch(wanted, interface_name)) return true;
+                    }
                 }
             },
-            else => {
-                const arg_ty = try deps.resolvedExprType(self, arg);
-                if (arg_ty != .integer) return emitInvalidSubscriptDiagnostic(self, expr_node, catalog.semantic.invalid_subscript_type.code, "Subscript must be INTEGER");
-            },
+            else => {},
         }
     }
+    if (symbols_mod.lookupKnownProcedureSig(self, name) != null) return true;
+    return false;
+}
+
+fn definedOperatorNamesMatch(wanted: []const u8, candidate: []const u8) bool {
+    return std.mem.eql(u8, wanted, canonicalDefinedOperator(candidate));
+}
+
+/// Normalizes an operator name to "op(<core>)" so that the symbolic and
+/// keyword spellings (operator(==) and operator(.eq.)) compare equal.
+fn canonicalDefinedOperator(name: []const u8) []const u8 {
+    var core: []const u8 = name;
+    if (std.ascii.startsWithIgnoreCase(name, "operator(") and std.mem.endsWith(u8, name, ")")) {
+        core = std.mem.trim(u8, name["operator(".len .. name.len - 1], " \t");
+    }
+    if (core.len >= 3 and core[0] == '.' and core[core.len - 1] == '.') {
+        core = std.mem.trim(u8, core[1 .. core.len - 1], " \t");
+    }
+    if (std.ascii.eqlIgnoreCase(core, "eq") or std.mem.eql(u8, core, "==")) return "op(==)";
+    if (std.ascii.eqlIgnoreCase(core, "ne") or std.mem.eql(u8, core, "/=")) return "op(/=)";
+    if (std.ascii.eqlIgnoreCase(core, "lt") or std.mem.eql(u8, core, "<")) return "op(<)";
+    if (std.ascii.eqlIgnoreCase(core, "le") or std.mem.eql(u8, core, "<=")) return "op(<=)";
+    if (std.ascii.eqlIgnoreCase(core, "gt") or std.mem.eql(u8, core, ">")) return "op(>)";
+    if (std.ascii.eqlIgnoreCase(core, "ge") or std.mem.eql(u8, core, ">=")) return "op(>=)";
+    if (std.ascii.eqlIgnoreCase(core, "and") or std.mem.eql(u8, core, ".and.")) return "op(.and.)";
+    if (std.ascii.eqlIgnoreCase(core, "or") or std.mem.eql(u8, core, ".or.")) return "op(.or.)";
+    if (std.ascii.eqlIgnoreCase(core, "eqv") or std.mem.eql(u8, core, ".eqv.")) return "op(.eqv.)";
+    if (std.ascii.eqlIgnoreCase(core, "neqv") or std.mem.eql(u8, core, ".neqv.")) return "op(.neqv.)";
+    if (std.ascii.eqlIgnoreCase(core, "not") or std.mem.eql(u8, core, ".not.")) return "op(.not.)";
+    return if (core.len != 0 and core[0] == '.') core else name;
+}
+
+fn unitDeclaresDerivedType(self: *context.Context, name: []const u8) bool {
+    for (self.unit.decls) |decl| {
+        if (decl != .derived_type_def) continue;
+        if (std.ascii.eqlIgnoreCase(decl.derived_type_def.name, name)) return true;
+    }
+    return false;
 }

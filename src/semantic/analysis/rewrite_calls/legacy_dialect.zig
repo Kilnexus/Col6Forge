@@ -14,13 +14,14 @@ const RewriteState = struct {
     next_temp_idx: usize = 0,
 };
 
-pub fn lowerLegacyDialectLoops(ctx: *context.Context) !void {
-    if (ctx.dialect != .f77_legacy) return;
+pub fn lowerLegacyDialectLoops(ctx: *context.Context) !bool {
+    if (ctx.dialect != .f77_legacy) return false;
     var state = RewriteState{};
     const rewritten = try rewriteStmtList(ctx, &state, ctx.unit.stmts);
     if (rewritten.changed) {
         ctx.replaceUnitStmts(rewritten.stmts);
     }
+    return rewritten.changed;
 }
 
 fn rewriteStmtList(
@@ -248,7 +249,7 @@ fn makeZeroStepGuardStmt(
         try zeroLiteralExpr(ctx, loop_sym),
     );
     const stop_ptr = try ctx.arena.create(ast.StmtNode);
-    stop_ptr.* = .{ .stop = {} };
+    stop_ptr.* = .{ .stop = .{} };
     return .{
         .label = null,
         .node = .{

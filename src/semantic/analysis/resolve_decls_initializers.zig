@@ -1,14 +1,50 @@
 const std = @import("std");
 const ast = @import("../../ast/nodes.zig");
+const decl_queries = @import("../../ast/decl_queries.zig");
 const catalog = @import("../../common/error_catalog.zig");
 const symbols = @import("../symbol/mod.zig");
 const context = @import("context.zig");
 const symbols_mod = @import("resolve_symbols.zig");
 const constants = @import("resolve_const.zig");
 const resolve_expr = @import("resolve_expr.zig");
+const assumed_size = @import("assumed_size.zig");
+const decl_scan = @import("decl_scan.zig");
+const static_shapes = @import("check_statements/static_shapes.zig");
+const reshape_intrinsic = @import("check_statements/procedure_calls/support/reshape_intrinsic.zig");
+const initializer_array_limits = @import("initializer_array_limits.zig");
+const initializer_type_compatibility = @import("initializer_type_compatibility.zig");
+const subscript_bounds = @import("subscript_bounds.zig");
+const initializers_helpers = @import("initializers_helpers.zig");
+const invalidInitializationExpressionMessage = initializers_helpers.invalidInitializationExpressionMessage;
+const findDisallowedInitializationIntrinsic = initializers_helpers.findDisallowedInitializationIntrinsic;
+const validateRestrictedInitializationInquiry = initializers_helpers.validateRestrictedInitializationInquiry;
+const findSizeWithDimOnAssumedSize = initializers_helpers.findSizeWithDimOnAssumedSize;
+const declarationTargetNameFromSource = initializers_helpers.declarationTargetNameFromSource;
 
-pub fn validateDeclaratorInitializer(self: *context.Context, init_expr: ?*ast.Expr) !void {
+pub fn validateDeclaratorInitializer(self: *context.Context, target_name: []const u8, init_expr: ?*ast.Expr) !void {
     const expr = init_expr orelse return;
+    if (symbols_mod.findSymbolIndex(self, target_name)) |symbol_idx| {
+        if (self.symbols.items[symbol_idx].storage == .dummy) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Dummy '{s}' at (1) cannot have an initializer",
+                .{target_name},
+            ) catch "Dummy at (1) cannot have an initializer";
+            emitDeclInitializerDiagnostic(self, message);
+            return error.InvalidInitializer;
+        }
+    }
+    if (findSizeWithDimOnAssumedSize(self, expr)) {
+        emitDeclInitializerDiagnostic(self, "Assumed size array at (1) must be a whole array without DIM");
+        return error.InvalidInitializer;
+    }
+    try initializer_array_limits.validate(self, target_name, expr);
+    try subscript_bounds.validateExpr(self, expr);
+    if (assumed_size.exprHasAssumedSizeArray(self, expr)) {
+        emitDeclInitializerDiagnostic(self, "Assumed size array at (1) cannot appear in an initialization expression");
+        return error.InvalidInitializer;
+    }
+    try validateArrayConstructorTypeSelector(self, expr);
     if (invalidInitializationExpressionMessage(self, expr)) |message| {
         const decl_source = self.current_decl_source orelse ast.DeclSource{};
         self.setDiagnostic(
@@ -41,6 +77,32 @@ pub fn validateDeclaratorInitializer(self: *context.Context, init_expr: ?*ast.Ex
     try validateInvalidDerivedArrayConstructorInitializer(self, expr);
     try validateAllocatableComponentConstructorInitializer(self, expr);
     try validateRestrictedInitializationInquiry(self, expr);
+    try initializer_type_compatibility.validate(self, target_name, expr);
+}
+
+pub fn validateArrayInitializerShape(
+    self: *context.Context,
+    sym: symbols.Symbol,
+    init_expr: ?*ast.Expr,
+) !void {
+    const expr = init_expr orelse return;
+    if (sym.dims.len == 0) return;
+    if (expr.* == .call_or_subscript) {
+        try reshape_intrinsic.checkExprArgs(self, expr.call_or_subscript.name, expr.call_or_subscript.args);
+    }
+    const target_shape = static_shapes.staticShapeForDims(self, sym.dims) orelse return;
+    const value_shape = static_shapes.staticShapeForExpr(self, expr) orelse return;
+    if (sameShape(target_shape, value_shape)) return;
+    emitDeclInitializerDiagnostic(self, "Different shape for array assignment");
+    return error.AssignmentTypeMismatch;
+}
+
+fn sameShape(lhs: []const i64, rhs: []const i64) bool {
+    if (lhs.len != rhs.len) return false;
+    for (lhs, rhs) |left, right| {
+        if (left != right) return false;
+    }
+    return true;
 }
 
 pub fn validateExternalProcedureInitializer(
@@ -57,12 +119,28 @@ pub fn validateDataPointerInitializer(
     decl: ast.TypeDecl,
     target_spec: symbols.TypeSpec,
     item: ast.Declarator,
+    entity_storage: ?symbols.StorageClass,
 ) !void {
     if (!decl.pointer) return;
     const init_expr = item.init orelse return;
     const decl_source = self.current_decl_source orelse ast.DeclSource{};
     if (std.mem.indexOf(u8, decl_source.text, "=>") == null) return;
-    if (std.ascii.indexOfIgnoreCase(decl_source.text, "null(") != null) return;
+    if (entity_storage) |storage| {
+        if (storage == .dummy) {
+            const message = std.fmt.allocPrint(
+                self.arena,
+                "Dummy '{s}' at (1) cannot have an initializer",
+                .{item.name},
+            ) catch "Dummy at (1) cannot have an initializer";
+            emitDeclInitializerDiagnostic(self, message);
+            return error.InvalidInitializer;
+        }
+        if (storage == .local and self.unit.pure) {
+            emitDeclInitializerDiagnostic(self, "Pointer initialization is not allowed in a PURE procedure");
+            return error.InvalidInitializer;
+        }
+    }
+    if (try validateNullPointerInitializer(self, init_expr)) return;
 
     const target = pointerInitializerTargetInfo(self, init_expr) orelse {
         emitDeclInitializerDiagnostic(self, "Error in pointer initialization");
@@ -77,6 +155,7 @@ pub fn validateDataPointerInitializer(
         return error.AssignmentTypeMismatch;
     }
     if (!target.target or target.pointer) {
+        emitDeclInitializerDiagnostic(self, "Different types in pointer assignment");
         emitDeclInitializerDiagnostic(self, "Pointer assignment target in initialization expression does not have the TARGET attribute");
         return error.AssignmentTypeMismatch;
     }
@@ -103,7 +182,7 @@ pub fn validateProcedurePointerInitializer(
     const init_expr = item.init orelse return;
     const decl_source = self.current_decl_source orelse ast.DeclSource{};
     if (std.mem.indexOf(u8, decl_source.text, "=>") == null) return;
-    if (std.ascii.indexOfIgnoreCase(decl_source.text, "null(") != null) return;
+    if (try validateNullPointerInitializer(self, init_expr)) return;
 
     if (init_expr.* == .identifier) {
         const name = init_expr.identifier;
@@ -131,6 +210,12 @@ pub fn validateOldStyleInitializer(
         emitDeclInitializerDiagnostic(self, "DATA attribute conflicts with DUMMY attribute");
         return error.DuplicateDeclaration;
     }
+    // Initialization gives the entity the SAVE attribute, which a PURE
+    // procedure cannot have (F2018 C1594).
+    if (self.unit.pure) {
+        emitDeclInitializerDiagnostic(self, "Initialization at (1) in PURE procedure");
+        return error.InvalidInitializer;
+    }
     const element_count = declaratorElementCount(self, item) orelse return;
     const value_count = oldStyleInitializerValueCount(initializer);
     if (value_count < element_count) {
@@ -140,7 +225,8 @@ pub fn validateOldStyleInitializer(
 }
 
 pub fn validateDerivedOldStyleComponentInitializer(self: *context.Context, source: ast.DeclSource) ?anyerror {
-    if (std.mem.indexOf(u8, source.text, "/") == null) return null;
+    const slash = std.mem.indexOfScalar(u8, source.text, '/') orelse return null;
+    if (std.mem.indexOfScalar(u8, source.text[0..slash], '=') != null) return null;
     self.setCurrentDeclSource(source);
     emitDeclInitializerDiagnostic(self, "Invalid old style initialization for derived type component");
     return error.DuplicateDeclaration;
@@ -177,6 +263,29 @@ pub fn validateCharacterArrayConstructorInitializer(
             return error.InvalidArgumentCount;
         }
     }
+}
+
+fn validateArrayConstructorTypeSelector(self: *context.Context, expr: *ast.Expr) !void {
+    if (expr.* != .array_constructor) return;
+    const type_spec = expr.array_constructor.type_spec orelse return;
+    const selector = type_spec.kind_selector orelse return;
+    try resolve_expr.resolveExpr(self, selector);
+    const selector_spec = try resolve_expr.exprTypeSpec(self, selector);
+    const missing_explicit_type = if (selector.* == .identifier and decl_scan.implicitNoneActive(self)) blk: {
+        const idx = symbols_mod.findSymbolIndex(self, selector.identifier) orelse break :blk true;
+        const sym = self.symbols.items[idx];
+        break :blk !sym.type_explicit and !sym.is_host_associated;
+    } else false;
+    if (selector_spec.lowered_kind == .integer and !missing_explicit_type) return;
+    const decl_source = self.current_decl_source orelse ast.DeclSource{};
+    self.setDiagnostic(
+        if (decl_source.line == 0) 1 else decl_source.line,
+        if (decl_source.column == 0) 1 else decl_source.column,
+        catalog.semantic.assignment_type_mismatch.code,
+        "Scalar INTEGER expression expected",
+        decl_source.text,
+    );
+    return error.InvalidArgumentCount;
 }
 
 const PointerInitializerTargetInfo = struct {
@@ -271,13 +380,55 @@ fn emitDeclInitializerDiagnostic(self: *context.Context, message: []const u8) vo
 }
 
 fn oldStyleInitializerText(line: []const u8, name: []const u8) ?[]const u8 {
-    const name_pos = std.ascii.indexOfIgnoreCase(line, name) orelse return null;
-    const after_name = line[name_pos + name.len ..];
-    const first_slash_rel = std.mem.indexOf(u8, after_name, "/") orelse return null;
-    const first_slash = name_pos + name.len + first_slash_rel;
-    const rest = line[first_slash + 1 ..];
-    const last_slash_rel = std.mem.indexOf(u8, rest, "/") orelse return null;
-    return rest[0..last_slash_rel];
+    const name_pos = findDeclaratorName(line, name) orelse return null;
+    var cursor = name_pos + name.len;
+    while (cursor < line.len and (line[cursor] == ' ' or line[cursor] == '\t')) cursor += 1;
+    // The initializer belongs to this declarator only when `/` follows the
+    // name (or its dimension list). A later entity's `/value/` must not be
+    // attributed to every earlier name in the statement.
+    if (cursor < line.len and line[cursor] == '(') {
+        const close = std.mem.indexOfScalarPos(u8, line, cursor, ')') orelse return null;
+        cursor = close + 1;
+        while (cursor < line.len and (line[cursor] == ' ' or line[cursor] == '\t')) cursor += 1;
+    }
+    if (cursor >= line.len or line[cursor] != '/') return null;
+    const rest = line[cursor + 1 ..];
+    const last_slash_rel = std.mem.indexOfScalar(u8, rest, '/') orelse return null;
+    return std.mem.trim(u8, rest[0..last_slash_rel], " \t");
+}
+
+fn findDeclaratorName(line: []const u8, name: []const u8) ?usize {
+    if (name.len == 0) return null;
+    var pos: usize = 0;
+    while (pos + name.len <= line.len) : (pos += 1) {
+        if (!std.ascii.eqlIgnoreCase(line[pos .. pos + name.len], name)) continue;
+        const end = pos + name.len;
+        const before_ok = pos == 0 or !isIdentifierChar(line[pos - 1]);
+        const after_ok = end >= line.len or !isIdentifierChar(line[end]);
+        if (before_ok and after_ok) return pos;
+    }
+    return null;
+}
+
+fn isIdentifierChar(ch: u8) bool {
+    return std.ascii.isAlphanumeric(ch) or ch == '_';
+}
+
+test "oldStyleInitializerText only attributes the initializer that owns the name" {
+    const testing = std.testing;
+    const line = "      complex *16 z,zinv,ztmp/1.0/";
+    try testing.expectEqual(@as(?[]const u8, null), oldStyleInitializerText(line, "z"));
+    try testing.expectEqual(@as(?[]const u8, null), oldStyleInitializerText(line, "zinv"));
+    try testing.expectEqualStrings("1.0", oldStyleInitializerText(line, "ztmp").?);
+}
+
+test "oldStyleInitializerText handles boundaries, dimensions and spaces" {
+    const testing = std.testing;
+    try testing.expectEqualStrings("10", oldStyleInitializerText("integer i / 10 /", "i").?);
+    try testing.expectEqualStrings("1,2,3", oldStyleInitializerText("real :: a(3)/1,2,3/", "a").?);
+    try testing.expectEqualStrings("1.0", oldStyleInitializerText("COMPLEX *16 ZTMP/1.0/", "ztmp").?);
+    try testing.expectEqual(@as(?[]const u8, null), oldStyleInitializerText("integer zz, z", "z"));
+    try testing.expectEqual(@as(?[]const u8, null), oldStyleInitializerText("real x = 1.0, y", "y"));
 }
 
 fn oldStyleInitializerValueCount(text: []const u8) usize {
@@ -321,105 +472,6 @@ fn constInteger(self: *context.Context, expr: *ast.Expr) ?i64 {
     };
 }
 
-fn invalidInitializationExpressionMessage(self: *context.Context, expr: *ast.Expr) ?[]const u8 {
-    return switch (expr.*) {
-        .call_or_subscript => |call| blk: {
-            if (std.ascii.eqlIgnoreCase(call.name, "index") and callHasNonParameterVariableArg(self, call.args)) {
-                break :blk "has not been declared or is a variable";
-            }
-            if (std.ascii.eqlIgnoreCase(call.name, "size") and call.args.len >= 1 and exprNamesAssumedShapeDummy(self, call.args[0])) {
-                break :blk "Assumed-shape array";
-            }
-            if (std.ascii.eqlIgnoreCase(call.name, "len") and call.args.len >= 1 and exprNamesAssumedCharacterDummy(self, call.args[0])) {
-                break :blk "Assumed or deferred character length variable";
-            }
-            for (call.args) |arg| {
-                if (invalidInitializationExpressionMessage(self, arg)) |message| break :blk message;
-            }
-            break :blk null;
-        },
-        .unary => |un| invalidInitializationExpressionMessage(self, un.expr),
-        .binary => |bin| invalidInitializationExpressionMessage(self, bin.left) orelse invalidInitializationExpressionMessage(self, bin.right),
-        .component => |comp| invalidInitializationExpressionMessage(self, comp.base),
-        .substring => |sub| blk: {
-            for (sub.args) |arg| {
-                if (invalidInitializationExpressionMessage(self, arg)) |message| break :blk message;
-            }
-            if (sub.start) |start| {
-                if (invalidInitializationExpressionMessage(self, start)) |message| break :blk message;
-            }
-            if (sub.end) |end| {
-                if (invalidInitializationExpressionMessage(self, end)) |message| break :blk message;
-            }
-            break :blk null;
-        },
-        .dim_range => |range| blk: {
-            if (invalidInitializationExpressionMessage(self, range.upper)) |message| break :blk message;
-            if (range.lower) |lower| if (invalidInitializationExpressionMessage(self, lower)) |message| break :blk message;
-            if (range.stride) |stride| {
-                if (invalidInitializationExpressionMessage(self, stride)) |message| break :blk message;
-                const value = (constants.evalConst(self, stride) catch null) orelse break :blk null;
-                if (value == .integer and value.integer == 0) break :blk "Illegal stride of zero";
-            }
-            break :blk null;
-        },
-        .array_constructor => |ctor| blk: {
-            for (ctor.items) |item| {
-                if (invalidInitializationExpressionMessage(self, item)) |message| break :blk message;
-            }
-            break :blk null;
-        },
-        .complex_literal => |lit| invalidInitializationExpressionMessage(self, lit.real) orelse invalidInitializationExpressionMessage(self, lit.imag),
-        .implied_do => |ido| blk: {
-            for (ido.items) |item| {
-                if (invalidInitializationExpressionMessage(self, item)) |message| break :blk message;
-            }
-            if (invalidInitializationExpressionMessage(self, ido.start)) |message| break :blk message;
-            if (invalidInitializationExpressionMessage(self, ido.end)) |message| break :blk message;
-            if (ido.step) |step| {
-                if (invalidInitializationExpressionMessage(self, step)) |message| break :blk message;
-            }
-            break :blk null;
-        },
-        else => null,
-    };
-}
-
-fn callHasNonParameterVariableArg(self: *context.Context, args: []const *ast.Expr) bool {
-    for (args) |arg| {
-        const name = exprIdentifierName(arg) orelse continue;
-        const idx = symbols_mod.findSymbolIndex(self, name) orelse return true;
-        if (self.symbols.items[idx].kind != .parameter) return true;
-    }
-    return false;
-}
-
-fn exprNamesAssumedShapeDummy(self: *context.Context, expr: *ast.Expr) bool {
-    const name = exprIdentifierName(expr) orelse return false;
-    const idx = symbols_mod.findSymbolIndex(self, name) orelse return false;
-    const sym = self.symbols.items[idx];
-    if (sym.storage != .dummy) return false;
-    for (sym.dims) |dim| {
-        if (dim.* == .dim_range and dim.dim_range.assumed_shape) return true;
-    }
-    return false;
-}
-
-fn exprNamesAssumedCharacterDummy(self: *context.Context, expr: *ast.Expr) bool {
-    const name = exprIdentifierName(expr) orelse return false;
-    const idx = symbols_mod.findSymbolIndex(self, name) orelse return false;
-    const sym = self.symbols.items[idx];
-    if (sym.storage != .dummy or sym.type_spec.lowered_kind != .character) return false;
-    return sym.type_spec.char_len_kind == .assumed or sym.type_spec.char_len_kind == .deferred;
-}
-
-fn exprIdentifierName(expr: *ast.Expr) ?[]const u8 {
-    return switch (expr.*) {
-        .identifier => |name| name,
-        else => null,
-    };
-}
-
 pub fn isoCBindingCharacterKindShorthandType(
     self: *context.Context,
     char_len_expr: ?*ast.Expr,
@@ -453,105 +505,6 @@ pub fn characterExprLogicalLen(self: *context.Context, expr: *ast.Expr) ?usize {
     };
 }
 
-fn validateRestrictedInitializationInquiry(self: *context.Context, init_expr: ?*ast.Expr) !void {
-    const expr = init_expr orelse return;
-    const intrinsic_name = findNonReducingInitializationInquiry(self, expr) orelse return;
-    const decl_source = self.current_decl_source orelse ast.DeclSource{};
-    const line = if (decl_source.line == 0) 1 else decl_source.line;
-    const column = if (decl_source.column == 0) 1 else decl_source.column;
-    const message = std.fmt.allocPrint(
-        self.arena,
-        "Intrinsic inquiry '{s}' does not reduce to a constant expression in this initialization expression",
-        .{intrinsic_name},
-    ) catch "Initialization expression does not reduce to a constant expression";
-    self.setDiagnostic(
-        line,
-        column,
-        catalog.semantic.parameter_not_constant.code,
-        message,
-        decl_source.text,
-    );
-    return error.ParameterNotConstant;
-}
-
-fn findNonReducingInitializationInquiry(self: *context.Context, expr: *ast.Expr) ?[]const u8 {
-    return switch (expr.*) {
-        .call_or_subscript => |call| {
-            if (isRestrictedInitializationInquiry(call.name) and call.args.len >= 1 and
-                inquirySubjectNeedsRuntimeBounds(self, call.args[0]))
-            {
-                return call.name;
-            }
-            for (call.args) |arg| {
-                if (findNonReducingInitializationInquiry(self, arg)) |name| return name;
-            }
-            return null;
-        },
-        .unary => |un| findNonReducingInitializationInquiry(self, un.expr),
-        .binary => |bin| findNonReducingInitializationInquiry(self, bin.left) orelse findNonReducingInitializationInquiry(self, bin.right),
-        .component => |comp| findNonReducingInitializationInquiry(self, comp.base),
-        .substring => |sub| blk: {
-            for (sub.args) |arg| {
-                if (findNonReducingInitializationInquiry(self, arg)) |name| break :blk name;
-            }
-            if (sub.start) |start| {
-                if (findNonReducingInitializationInquiry(self, start)) |name| break :blk name;
-            }
-            if (sub.end) |end| {
-                if (findNonReducingInitializationInquiry(self, end)) |name| break :blk name;
-            }
-            break :blk null;
-        },
-        .dim_range => |range| blk: {
-            if (range.lower) |lower| {
-                if (findNonReducingInitializationInquiry(self, lower)) |name| break :blk name;
-            }
-            if (findNonReducingInitializationInquiry(self, range.upper)) |name| break :blk name;
-            if (range.stride) |stride| {
-                if (findNonReducingInitializationInquiry(self, stride)) |name| break :blk name;
-            }
-            break :blk null;
-        },
-        .array_constructor => |ctor| blk: {
-            for (ctor.items) |item| {
-                if (findNonReducingInitializationInquiry(self, item)) |name| break :blk name;
-            }
-            break :blk null;
-        },
-        .complex_literal => |lit| findNonReducingInitializationInquiry(self, lit.real) orelse findNonReducingInitializationInquiry(self, lit.imag),
-        .implied_do => |ido| blk: {
-            for (ido.items) |item| {
-                if (findNonReducingInitializationInquiry(self, item)) |name| break :blk name;
-            }
-            if (findNonReducingInitializationInquiry(self, ido.start)) |name| break :blk name;
-            if (findNonReducingInitializationInquiry(self, ido.end)) |name| break :blk name;
-            if (ido.step) |step| {
-                if (findNonReducingInitializationInquiry(self, step)) |name| break :blk name;
-            }
-            break :blk null;
-        },
-        else => null,
-    };
-}
-
-fn isRestrictedInitializationInquiry(name: []const u8) bool {
-    return std.ascii.eqlIgnoreCase(name, "lbound") or
-        std.ascii.eqlIgnoreCase(name, "ubound") or
-        std.ascii.eqlIgnoreCase(name, "shape") or
-        std.ascii.eqlIgnoreCase(name, "size");
-}
-
-fn inquirySubjectNeedsRuntimeBounds(self: *context.Context, expr: *ast.Expr) bool {
-    return switch (expr.*) {
-        .identifier => |name| blk: {
-            const idx = symbols_mod.findSymbolIndex(self, name) orelse break :blk false;
-            const sym = self.symbols.items[idx];
-            break :blk sym.is_allocatable or sym.is_pointer;
-        },
-        else => false,
-    };
-}
-
 fn validateInvalidDerivedArrayConstructorInitializer(self: *context.Context, expr: *ast.Expr) !void {
     const decl_source = self.current_decl_source orelse return;
     if (expr.* != .array_constructor) return;
@@ -581,15 +534,19 @@ fn validateAllocatableComponentConstructorInitializer(self: *context.Context, ex
         else => return,
     };
     const derived = symbols_mod.lookupDerivedType(self, call.name) orelse return;
-    var has_allocatable_component = false;
-    for (derived.components) |component| {
-        if (component.allocatable) {
-            has_allocatable_component = true;
-            break;
-        }
-    }
-    if (!has_allocatable_component) return;
+    var positional_idx: usize = 0;
     for (call.args) |arg| {
+        const component = if (ast.assignmentKeywordBefore(self.sourceForExpr(arg) orelse .{})) |keyword| blk: {
+            for (derived.components) |candidate| {
+                if (std.ascii.eqlIgnoreCase(candidate.name, keyword)) break :blk candidate;
+            }
+            return;
+        } else blk: {
+            if (positional_idx >= derived.components.len) return;
+            defer positional_idx += 1;
+            break :blk derived.components[positional_idx];
+        };
+        if (!component.allocatable) continue;
         if (isNullInitializerExpr(arg)) continue;
         self.setDiagnostic(
             if (decl_source.line == 0) 1 else decl_source.line,
@@ -609,17 +566,11 @@ fn isNullInitializerExpr(expr: *ast.Expr) bool {
     };
 }
 
-fn declarationTargetNameFromSource(text: []const u8) ?[]const u8 {
-    const dbl_colon = std.mem.indexOf(u8, text, "::") orelse return null;
-    const after = std.mem.trimStart(u8, text[dbl_colon + 2 ..], " \t");
-    if (after.len == 0) return null;
-    var end: usize = 0;
-    while (end < after.len) : (end += 1) {
-        const ch = after[end];
-        if (!(std.ascii.isAlphanumeric(ch) or ch == '_')) break;
-    }
-    if (end == 0) return null;
-    return after[0..end];
+fn validateNullPointerInitializer(self: *context.Context, expr: *ast.Expr) !bool {
+    if (!isNullInitializerExpr(expr)) return false;
+    if (expr.call_or_subscript.args.len == 0) return true;
+    emitDeclInitializerDiagnostic(self, "NULL() initialization at (1) may not have MOLD");
+    return error.InvalidArgumentCount;
 }
 
 fn derivedTypeHasNonConstantCharacterComponentLen(self: *context.Context, derived_name: []const u8) bool {
@@ -643,60 +594,29 @@ fn derivedTypeHasNonConstantCharacterComponentLen(self: *context.Context, derive
     return false;
 }
 
-fn findDisallowedInitializationIntrinsic(expr: *ast.Expr) ?[]const u8 {
-    return switch (expr.*) {
-        .call_or_subscript => |call| {
-            if (std.ascii.eqlIgnoreCase(call.name, "c_loc") or std.ascii.eqlIgnoreCase(call.name, "c_funloc")) {
-                return call.name;
+pub fn validateStructureConstructorComponentSpecs(self: *context.Context, item: ast.Declarator) !void {
+    const init = item.init orelse return;
+    if (init.* != .call_or_subscript) return;
+    const info = symbols_mod.lookupDerivedType(self, init.call_or_subscript.name) orelse return;
+    for (info.components) |component| {
+        for (component.dims) |dim| {
+            const bounds: []const ?*ast.Expr = switch (dim.*) {
+                .dim_range => |range| &.{ range.lower, range.upper, range.stride },
+                else => &.{dim},
+            };
+            for (bounds) |bound| {
+                const expr = bound orelse continue;
+                if (expr.* != .array_constructor) continue;
+                const source = self.sourceForExpr(init) orelse ast.SourceRef{};
+                self.setDiagnostic(
+                    if (source.line == 0) 1 else source.line,
+                    if (source.column == 0) 1 else source.column,
+                    catalog.semantic.invalid_argument_type.code,
+                    "Bad array spec of component in the structure constructor",
+                    source.text,
+                );
+                return error.ArgumentTypeMismatch;
             }
-            for (call.args) |arg| {
-                if (findDisallowedInitializationIntrinsic(arg)) |name| return name;
-            }
-            return null;
-        },
-        .unary => |un| findDisallowedInitializationIntrinsic(un.expr),
-        .binary => |bin| findDisallowedInitializationIntrinsic(bin.left) orelse findDisallowedInitializationIntrinsic(bin.right),
-        .component => |comp| findDisallowedInitializationIntrinsic(comp.base),
-        .substring => |sub| blk: {
-            for (sub.args) |arg| {
-                if (findDisallowedInitializationIntrinsic(arg)) |name| break :blk name;
-            }
-            if (sub.start) |start| {
-                if (findDisallowedInitializationIntrinsic(start)) |name| break :blk name;
-            }
-            if (sub.end) |end| {
-                if (findDisallowedInitializationIntrinsic(end)) |name| break :blk name;
-            }
-            break :blk null;
-        },
-        .dim_range => |range| blk: {
-            if (range.lower) |lower| {
-                if (findDisallowedInitializationIntrinsic(lower)) |name| break :blk name;
-            }
-            if (findDisallowedInitializationIntrinsic(range.upper)) |name| break :blk name;
-            if (range.stride) |stride| {
-                if (findDisallowedInitializationIntrinsic(stride)) |name| break :blk name;
-            }
-            break :blk null;
-        },
-        .array_constructor => |ctor| blk: {
-            for (ctor.items) |item| {
-                if (findDisallowedInitializationIntrinsic(item)) |name| break :blk name;
-            }
-            break :blk null;
-        },
-        .complex_literal => |lit| findDisallowedInitializationIntrinsic(lit.real) orelse findDisallowedInitializationIntrinsic(lit.imag),
-        .implied_do => |ido| blk: {
-            for (ido.items) |item| {
-                if (findDisallowedInitializationIntrinsic(item)) |name| break :blk name;
-            }
-            if (findDisallowedInitializationIntrinsic(ido.start)) |name| break :blk name;
-            if (findDisallowedInitializationIntrinsic(ido.end)) |name| break :blk name;
-            if (ido.step) |step| {
-                if (findDisallowedInitializationIntrinsic(step)) |name| break :blk name;
-            }
-            break :blk null;
-        },
-        else => null,
-    };
+        }
+    }
 }

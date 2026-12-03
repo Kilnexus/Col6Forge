@@ -32,7 +32,7 @@ pub fn makeContainsStmt(line: logical_line.LogicalLine) Stmt {
 
 pub fn stmtKeepsSpecificationPartOpen(stmt_node: ast.Stmt) bool {
     return switch (stmt_node.node) {
-        .use_stmt, .data => true,
+        .use_stmt, .data, .entry => true,
         else => false,
     };
 }
@@ -50,37 +50,32 @@ pub fn rejectProgramUnitEndInsideBlock(diag_bag: *parse_diag.Bag, line: logical_
         line.span.start_line,
         if (line.segments.len > 0) line.segments[0].column else 1,
         catalog.parser.unexpected_token.code,
-        "Expecting END BLOCK statement",
+        "Expecting END BLOCK statement; Unexpected end of file",
         line.text,
     );
     return error.UnexpectedToken;
 }
 
 pub fn isEndDoLine(lp: LineParser) bool {
-    const end_span = lp.keywordSpan("END") orelse return false;
-    const next_idx = lp.index + end_span;
-    if (next_idx >= lp.tokens.len) return false;
-    const next_tok = lp.tokens[next_idx];
-    if (next_tok.kind != .identifier) return false;
-    return context.eqNoCase(lp.tokenText(next_tok), "DO");
+    return isEndConstructLine(lp, "ENDDO", "DO");
 }
 
 pub fn isEndIfLine(lp: LineParser) bool {
-    const end_span = lp.keywordSpan("END") orelse return false;
-    const next_idx = lp.index + end_span;
-    if (next_idx >= lp.tokens.len) return false;
-    const next_tok = lp.tokens[next_idx];
-    if (next_tok.kind != .identifier) return false;
-    return context.eqNoCase(lp.tokenText(next_tok), "IF");
+    return isEndConstructLine(lp, "ENDIF", "IF");
 }
 
 pub fn isEndBlockLine(lp: LineParser) bool {
+    return isEndConstructLine(lp, "ENDBLOCK", "BLOCK");
+}
+
+fn isEndConstructLine(lp: LineParser, joined: []const u8, suffix: []const u8) bool {
+    if (lp.isKeywordSplit(joined)) return true;
     const end_span = lp.keywordSpan("END") orelse return false;
     const next_idx = lp.index + end_span;
     if (next_idx >= lp.tokens.len) return false;
     const next_tok = lp.tokens[next_idx];
     if (next_tok.kind != .identifier) return false;
-    return context.eqNoCase(lp.tokenText(next_tok), "BLOCK");
+    return context.eqNoCase(lp.tokenText(next_tok), suffix);
 }
 
 fn expectedProgramUnitEndMessage(kind: ProgramUnitKind) []const u8 {

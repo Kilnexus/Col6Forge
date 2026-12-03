@@ -2,7 +2,6 @@ const common = @import("common.zig");
 const std = common.std;
 const builtin = common.builtin;
 const Col6Forge = common.Col6Forge;
-const fallback_policy = common.fallback_policy;
 const RuntimeBackend = common.RuntimeBackend;
 const CACHE_SCHEMA_VERSION = common.CACHE_SCHEMA_VERSION;
 const HOST_CACHE_TAG = common.HOST_CACHE_TAG;
@@ -42,6 +41,10 @@ pub fn collectTestCases(
         try list.append(allocator, .{ .input_path = input_path, .case_dir = case_dir, .work_name = work_name });
     }
 
+    if (list.items.len == 0) {
+        list.deinit(allocator);
+        return error.NoTestCases;
+    }
     std.sort.heap(TestCase, list.items, {}, testCaseLessThan);
     return list.toOwnedSlice(allocator);
 }
@@ -118,4 +121,16 @@ test "verify runner default dialect skips legacy FM719 cases" {
     try std.testing.expect(shouldSkipDefaultLegacyCase("FM719.f", .default));
     try std.testing.expect(shouldSkipDefaultLegacyCase("FM719.FOR", .default));
     try std.testing.expect(!shouldSkipDefaultLegacyCase("fcvs21_f95/FM719.f", .f77_legacy));
+}
+
+test "verify runner fails when the filter selects no cases" {
+    try std.testing.expectError(
+        error.NoTestCases,
+        collectTestCases(
+            std.testing.allocator,
+            "tests/NIST_F78_test_suite",
+            "no-such-verify-case-zzz",
+            .default,
+        ),
+    );
 }

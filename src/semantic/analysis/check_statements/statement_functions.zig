@@ -22,6 +22,14 @@ pub fn validateAssignment(self: *context.Context, assign: ast.Assignment) CheckE
     if (statementFunctionNameIsDummy(self, stmt_fn.name)) {
         return emitCurrentStmtConstraint(self, "Unclassifiable statement");
     }
+    if (statementFunctionHasPointerOrAllocatableAttribute(self, stmt_fn.name)) {
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Statement function '{s}' at (1) may not have pointer or allocatable attribute",
+            .{stmt_fn.name},
+        ) catch "Statement function may not have pointer or allocatable attribute";
+        return emitCurrentStmtConstraint(self, message);
+    }
     for (stmt_fn.args) |arg| {
         if (arg.* != .identifier) continue;
         if (std.ascii.eqlIgnoreCase(stmt_fn.name, arg.identifier)) {
@@ -88,7 +96,6 @@ pub fn validateCalls(self: *context.Context, expr_node: *ast.Expr) CheckError!vo
 fn statementFunctionRef(self: *context.Context, assign: ast.Assignment) ?StatementFunctionRef {
     if (assign.target.* != .call_or_subscript) return null;
     const call = assign.target.call_or_subscript;
-    if (call.args.len == 0) return null;
     for (call.args) |arg| {
         if (arg.* != .identifier) return null;
     }
@@ -111,6 +118,12 @@ fn findStatementFunctionDefinition(self: *context.Context, name: []const u8) ?St
 fn statementFunctionNameIsDummy(self: *context.Context, name: []const u8) bool {
     const idx = resolve_symbols.findSymbolIndex(self, name) orelse return false;
     return self.symbols.items[idx].storage == .dummy;
+}
+
+fn statementFunctionHasPointerOrAllocatableAttribute(self: *context.Context, name: []const u8) bool {
+    const idx = resolve_symbols.findSymbolIndex(self, name) orelse return false;
+    const symbol = self.symbols.items[idx];
+    return symbol.is_pointer or symbol.is_allocatable;
 }
 
 fn statementFunctionArgIsArray(self: *context.Context, name: []const u8) bool {

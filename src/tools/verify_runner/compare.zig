@@ -2,7 +2,6 @@ const common = @import("common.zig");
 const std = common.std;
 const builtin = common.builtin;
 const Col6Forge = common.Col6Forge;
-const fallback_policy = common.fallback_policy;
 const RuntimeBackend = common.RuntimeBackend;
 const CACHE_SCHEMA_VERSION = common.CACHE_SCHEMA_VERSION;
 const HOST_CACHE_TAG = common.HOST_CACHE_TAG;
@@ -124,11 +123,17 @@ fn linesEquivalentWithNumericTolerance(expected: []const u8, actual: []const u8)
     var exp_idx: usize = 0;
     var act_idx: usize = 0;
     while (true) {
+        const exp_ws_start = exp_idx;
+        const act_ws_start = act_idx;
         while (exp_idx < expected.len and std.ascii.isWhitespace(expected[exp_idx])) : (exp_idx += 1) {}
         while (act_idx < actual.len and std.ascii.isWhitespace(actual[act_idx])) : (act_idx += 1) {}
 
         if (exp_idx == expected.len and act_idx == actual.len) return true;
         if (exp_idx == expected.len or act_idx == actual.len) return false;
+        if ((exp_idx != exp_ws_start) != (act_idx != act_ws_start) and
+            exp_ws_start > 0 and act_ws_start > 0 and
+            isTokenByte(expected[exp_ws_start - 1]) and isTokenByte(expected[exp_idx]) and
+            isTokenByte(actual[act_ws_start - 1]) and isTokenByte(actual[act_idx])) return false;
 
         if (parseNumericToken(expected, exp_idx)) |exp_tok| {
             if (parseNumericToken(actual, act_idx)) |act_tok| {
@@ -143,6 +148,10 @@ fn linesEquivalentWithNumericTolerance(expected: []const u8, actual: []const u8)
         exp_idx += 1;
         act_idx += 1;
     }
+}
+
+fn isTokenByte(byte: u8) bool {
+    return std.ascii.isAlphanumeric(byte) or byte == '_';
 }
 
 const NumericToken = struct {
@@ -301,10 +310,10 @@ test "findCompanionInputPath prefers normalized DAT companion" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.writeFile(.{ .sub_path = "FM923.DAT", .data = "normalized\n" });
-    try tmp.dir.writeFile(.{ .sub_path = "FM923.DAT.ORIG", .data = "original\n" });
+    try tmp.dir.writeFile(common.zig_api.defaultIo(), .{ .sub_path = "FM923.DAT", .data = "normalized\n" });
+    try tmp.dir.writeFile(common.zig_api.defaultIo(), .{ .sub_path = "FM923.DAT.ORIG", .data = "original\n" });
 
-    const case_dir = try tmp.dir.realpathAlloc(allocator, ".");
+    const case_dir = try tmp.dir.realPathFileAlloc(testing.io, ".", allocator);
     defer allocator.free(case_dir);
 
     const input_path = try findCompanionInputPath(allocator, case_dir, "tests/NIST_F78_test_suite/FCSV78/FM923.FOR");
@@ -321,9 +330,9 @@ test "findCompanionInputPath returns null without DAT companion" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.writeFile(.{ .sub_path = "FM923.DAT.ORIG", .data = "original\n" });
+    try tmp.dir.writeFile(common.zig_api.defaultIo(), .{ .sub_path = "FM923.DAT.ORIG", .data = "original\n" });
 
-    const case_dir = try tmp.dir.realpathAlloc(allocator, ".");
+    const case_dir = try tmp.dir.realPathFileAlloc(testing.io, ".", allocator);
     defer allocator.free(case_dir);
 
     const input_path = try findCompanionInputPath(allocator, case_dir, "tests/NIST_F78_test_suite/FCSV78/FM923.FOR");
@@ -331,4 +340,3 @@ test "findCompanionInputPath returns null without DAT companion" {
 
     try testing.expect(input_path == null);
 }
-

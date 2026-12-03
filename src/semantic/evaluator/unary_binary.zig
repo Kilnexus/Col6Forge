@@ -63,22 +63,41 @@ pub fn evalBinary(op: ast.BinaryOp, left: ConstValue, right: ConstValue, resolve
         const l = toComplex(left) orelse return null;
         const r = toComplex(right) orelse return null;
         const result_is_double = l.is_double or r.is_double;
+        const checked_complex = struct {
+            fn make(real: f64, imag: f64, is_double: bool) !ConstValue {
+                if (!std.math.isFinite(real) or !std.math.isFinite(imag)) return error.ArithmeticOverflow;
+                return .{ .complex = .{ .real = real, .imag = imag, .is_double = is_double } };
+            }
+        };
         return switch (op) {
-            .add => .{ .complex = .{ .real = l.real + r.real, .imag = l.imag + r.imag, .is_double = result_is_double } },
-            .sub => .{ .complex = .{ .real = l.real - r.real, .imag = l.imag - r.imag, .is_double = result_is_double } },
-            .mul => .{ .complex = .{
-                .real = (l.real * r.real) - (l.imag * r.imag),
-                .imag = (l.real * r.imag) + (l.imag * r.real),
-                .is_double = result_is_double,
-            } },
+            .add => try checked_complex.make(l.real + r.real, l.imag + r.imag, result_is_double),
+            .sub => try checked_complex.make(l.real - r.real, l.imag - r.imag, result_is_double),
+            .mul => try checked_complex.make(
+                (l.real * r.real) - (l.imag * r.imag),
+                (l.real * r.imag) + (l.imag * r.real),
+                result_is_double,
+            ),
             .div => blk: {
                 const denom = (r.real * r.real) + (r.imag * r.imag);
-                if (denom == 0.0) break :blk .{ .complex = .{ .real = 0.0, .imag = 0.0, .is_double = result_is_double } };
-                break :blk .{ .complex = .{
-                    .real = ((l.real * r.real) + (l.imag * r.imag)) / denom,
-                    .imag = ((l.imag * r.real) - (l.real * r.imag)) / denom,
-                    .is_double = result_is_double,
-                } };
+                if (denom == 0.0) return error.DivisionByZero;
+                break :blk try checked_complex.make(
+                    ((l.real * r.real) + (l.imag * r.imag)) / denom,
+                    ((l.imag * r.real) - (l.real * r.imag)) / denom,
+                    result_is_double,
+                );
+            },
+            .power => blk: {
+                const exponent = if (right == .complex) r.real else r.real;
+                const magnitude = std.math.hypot(l.real, l.imag);
+                if (magnitude == 0.0 and exponent < 0.0) return error.DivisionByZero;
+                const log_magnitude = @log(magnitude);
+                const angle = std.math.atan2(l.imag, l.real);
+                const scaled = std.math.exp(exponent * log_magnitude);
+                break :blk try checked_complex.make(
+                    scaled * @cos(exponent * angle),
+                    scaled * @sin(exponent * angle),
+                    true,
+                );
             },
             .eq => .{ .logical = l.real == r.real and l.imag == r.imag },
             .ne => .{ .logical = l.real != r.real or l.imag != r.imag },
@@ -98,12 +117,21 @@ pub fn evalBinary(op: ast.BinaryOp, left: ConstValue, right: ConstValue, resolve
         const l = toReal(left);
         const r = toReal(right);
         const result_is_double = constValueIsDoubleReal(left) or constValueIsDoubleReal(right);
+        const checked_real = struct {
+            fn make(value: f64, is_double: bool) !ConstValue {
+                if (!std.math.isFinite(value)) return error.ArithmeticOverflow;
+                return .{ .real = .{ .value = value, .is_double = is_double } };
+            }
+        };
         return switch (op) {
-            .add => .{ .real = .{ .value = l + r, .is_double = result_is_double } },
-            .sub => .{ .real = .{ .value = l - r, .is_double = result_is_double } },
-            .mul => .{ .real = .{ .value = l * r, .is_double = result_is_double } },
-            .div => .{ .real = .{ .value = l / r, .is_double = result_is_double } },
-            .power => .{ .real = .{ .value = std.math.pow(f64, l, r), .is_double = true } },
+            .add => try checked_real.make(l + r, result_is_double),
+            .sub => try checked_real.make(l - r, result_is_double),
+            .mul => try checked_real.make(l * r, result_is_double),
+            .div => blk: {
+                if (r == 0.0) return error.DivisionByZero;
+                break :blk try checked_real.make(l / r, result_is_double);
+            },
+            .power => try checked_real.make(std.math.pow(f64, l, r), true),
             .eq => .{ .logical = l == r },
             .ne => .{ .logical = l != r },
             .lt => .{ .logical = l < r },
@@ -165,15 +193,18 @@ fn negateConst(value: ConstValue) ?ConstValue {
 }
 
 fn intPow(base: i64, exp: i64) !i64 {
-    if (exp < 0) return error.NegativeIntegerExponent;
+    if (exp < 0) {
+        if (base == 0) return error.DivisionByZero;
+        return error.NegativeIntegerExponent;
+    }
     if (exp == 0) return 1;
     var result: i64 = 1;
     var factor = base;
     var rem: u64 = @intCast(exp);
     while (rem != 0) {
-        if ((rem & 1) != 0) result = try checkedMulI64(result, factor);
+        if ((rem & 1) != 0) result = checkedMulI64(result, factor) catch return error.ArithmeticOverflow;
         rem >>= 1;
-        if (rem != 0) factor = try checkedMulI64(factor, factor);
+        if (rem != 0) factor = checkedMulI64(factor, factor) catch return error.ArithmeticOverflow;
     }
     return result;
 }

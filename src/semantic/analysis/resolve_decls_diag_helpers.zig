@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("../../ast/nodes.zig");
 const catalog = @import("../../common/error_catalog.zig");
+const use_association = @import("../../common/use_association.zig");
 const context = @import("context.zig");
 
 pub fn emitCurrentDeclSimpleDiagnostic(self: *context.Context, code: []const u8, message: []const u8) void {
@@ -12,6 +13,32 @@ pub fn emitCurrentDeclSimpleDiagnostic(self: *context.Context, code: []const u8,
         message,
         decl_source.text,
     );
+}
+
+pub fn importedUseConflictMessage(
+    self: *context.Context,
+    target_name: []const u8,
+    current_decl: ast.DeclSource,
+    prior_decl: ast.DeclSource,
+) ?[]const u8 {
+    const current_owner = current_decl.owner_name orelse return null;
+    const prior_owner = prior_decl.owner_name orelse return null;
+    if (std.ascii.eqlIgnoreCase(current_owner, prior_owner)) return null;
+
+    for (self.unit.use_imports) |use_stmt| {
+        if (!std.ascii.eqlIgnoreCase(use_stmt.module_name, current_owner)) continue;
+        const remote_name = use_association.remoteNameForLocal(use_stmt, target_name) orelse continue;
+        const suffix = if (std.ascii.eqlIgnoreCase(target_name, remote_name))
+            "symbol"
+        else
+            "rename symbol";
+        return std.fmt.allocPrint(
+            self.arena,
+            "Symbol '{s}' at (1) conflicts with the {s}",
+            .{ target_name, suffix },
+        ) catch null;
+    }
+    return null;
 }
 
 fn emitCurrentDeclNamedDiagnostic(
@@ -53,7 +80,7 @@ pub fn emitCharacterLenScalarIntegerDiagnostic(self: *context.Context) void {
         if (decl_source.line == 0) 1 else decl_source.line,
         if (decl_source.column == 0) 1 else decl_source.column,
         catalog.semantic.invalid_char_len.code,
-        "Scalar INTEGER expression",
+        "Scalar INTEGER expression expected",
         decl_source.text,
     );
 }

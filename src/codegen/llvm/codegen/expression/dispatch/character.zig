@@ -3,6 +3,7 @@ const ast = @import("../../../../input.zig");
 const ir = @import("../../../../ir.zig");
 const common = @import("../../common.zig");
 const cg_context = @import("../../context/mod.zig");
+const const_eval = @import("../../context/support/const_eval.zig");
 const utils = @import("../../utils.zig");
 
 const binary = @import("../binary.zig");
@@ -12,6 +13,7 @@ const intrinsics = @import("../intrinsics/mod.zig");
 const memory = @import("../memory.zig");
 
 const int_eval = @import("int_eval.zig");
+const derived_queries = @import("../../context/support/derived_queries.zig");
 const helpers = @import("character/helpers.zig");
 const lengths = @import("character/lengths.zig");
 const resolution = @import("resolution.zig");
@@ -25,6 +27,7 @@ const Context = shared.Context;
 const ValueRef = shared.ValueRef;
 const EmitError = shared.EmitError;
 const copyCharacterBytesConst = helpers.copyCharacterBytesConst;
+const emitCharacterParameterPlan = helpers.emitCharacterParameterPlan;
 const internalLiteralSubstringArgOmitted = helpers.internalLiteralSubstringArgOmitted;
 const isInternalLiteralSubstringName = helpers.isInternalLiteralSubstringName;
 const isRepeatIntrinsicName = helpers.isRepeatIntrinsicName;
@@ -57,7 +60,7 @@ pub fn isCharacterExpr(ctx: *Context, expr: *Expr) bool {
         .substring => true,
         .literal => |lit| lit.kind == .string or lit.kind == .hollerith,
         .binary => |bin| bin.op == .concat,
-        .component => |comp| characterComponentLayout(ctx, comp) != null or
+        .component => |comp| derived_queries.characterComponentLayout(ctx, comp) != null or
             (comp.has_parens and lengths.typeBoundCharacterResultLen(ctx, comp) != null),
         .implied_do => |implied| implied.items.len != 0 and isCharacterExpr(ctx, implied.items[0]),
         else => false,
@@ -70,7 +73,9 @@ fn intrinsicCharacterResultSourceExpr(call_or_sub: ast.CallOrSubscript) ?*Expr {
         std.ascii.eqlIgnoreCase(call_or_sub.name, "reshape") or
         std.ascii.eqlIgnoreCase(call_or_sub.name, "cshift") or
         std.ascii.eqlIgnoreCase(call_or_sub.name, "eoshift") or
-        std.ascii.eqlIgnoreCase(call_or_sub.name, "merge"))
+        std.ascii.eqlIgnoreCase(call_or_sub.name, "merge") or
+        std.ascii.eqlIgnoreCase(call_or_sub.name, "adjustl") or
+        std.ascii.eqlIgnoreCase(call_or_sub.name, "adjustr"))
     {
         return call_or_sub.args[0];
     }
@@ -134,7 +139,7 @@ pub fn constantCharacterLenForExpr(ctx: *Context, expr: *Expr) ?usize {
             return left_len + right_len;
         },
         .component => |comp| {
-            if (characterComponentLayout(ctx, comp)) |component| {
+            if (derived_queries.characterComponentLayout(ctx, comp)) |component| {
                 if (isCharacterComponentSubstringRef(component, comp)) return componentSubstringLen(ctx, comp, component);
                 return componentCharacterConstLen(component);
             }
@@ -197,13 +202,21 @@ pub fn emitInternalLiteralSubstringPlan(ctx: *Context, builder: anytype, args: [
 }
 
 pub fn emitCharacterValuePlan(ctx: *Context, builder: anytype, expr: *Expr) EmitError!?CharacterValuePlan {
-    if (try emitCharacterValuePlanImpl(ctx, builder, expr, ctx.stmt_func_stack.items.len)) |plan| {
+    const source = ctx.sourceForExpr(expr);
+    const maybe_plan = emitCharacterValuePlanImpl(ctx, builder, expr, ctx.stmt_func_stack.items.len) catch |err| {
+        if (!ctx.hasDiagnostic()) {
+            if (source) |src| ctx.setDiagnosticFromSource(src, err);
+        }
+        return err;
+    };
+    if (maybe_plan) |plan| {
         return try shared.validatedCharacterValuePlan(plan);
     }
     return null;
 }
 
 pub fn emitCharacterSymbolLenValue(ctx: *Context, name: []const u8, sym: ast.sema.Symbol) !ValueRef {
+    if (ctx.char_arg_lens.get(name)) |len_val| return len_val;
     if (sym.effectiveCharLenKind() == .constant or sym.effectiveCharLenKind() == .none) {
         if (common.constantCharacterLen(sym)) |char_len| {
             return try ctx.constI32(@intCast(char_len));
@@ -212,7 +225,6 @@ pub fn emitCharacterSymbolLenValue(ctx: *Context, name: []const u8, sym: ast.sem
     if (sym.effectiveCharLen()) |char_len| {
         return try ctx.constI32(@intCast(char_len));
     }
-    if (ctx.char_arg_lens.get(name)) |len_val| return len_val;
     return try ctx.constI32(1);
 }
 
@@ -265,30 +277,7 @@ pub fn emitCharacterValuePlanImpl(
             }
             const sym = ctx.findSymbol(name) orelse return null;
             if (!sym.isCharacter()) return null;
-            if (sym.kind == .parameter) {
-                if (sym.const_value) |cv| {
-                    if (cv == .string) {
-                        const bytes = cv.string;
-                        const buf_name = try ctx.nextTemp();
-                        if (bytes.len <= 1) {
-                            try builder.alloca(buf_name, .i8);
-                        } else {
-                            try builder.allocaArray(buf_name, .i8, bytes.len);
-                        }
-                        const buf_ptr = ValueRef{ .name = buf_name, .ty = .ptr, .is_ptr = true };
-                        try copyCharacterBytesConst(ctx, builder, buf_ptr, bytes, 0);
-                        const len_val = try ctx.constI32(@intCast(bytes.len));
-                        return try shared.validatedCharacterValuePlan(.{
-                            .ptr = buf_ptr,
-                            .logical_len = len_val,
-                            .storage_len = len_val,
-                            .logical_len_const = bytes.len,
-                            .storage_len_const = bytes.len,
-                            .kind = .literal_temp,
-                        });
-                    }
-                }
-            }
+            if (try emitCharacterParameterPlan(ctx, builder, sym)) |plan| return plan;
             const len_val = try emitCharacterSymbolLenValue(ctx, name, sym);
             return try shared.validatedCharacterValuePlan(.{
                 .ptr = try ctx.getPointer(name),
@@ -402,8 +391,11 @@ pub fn emitCharacterValuePlanImpl(
             try validateConstantSubstringBounds(ctx, sub);
             const sym = ctx.findSymbol(sub.name) orelse return null;
             if (!sym.isCharacter()) return null;
+            const parameter_plan = if (sub.args.len == 0) try emitCharacterParameterPlan(ctx, builder, sym) else null;
             const base_ptr = if (sub.args.len > 0)
                 try memory.emitSubscriptPtr(ctx, builder, .{ .name = sub.name, .args = sub.args })
+            else if (parameter_plan) |plan|
+                plan.ptr
             else
                 try ctx.getPointer(sub.name);
             var start_val = utils.oneValue();
@@ -478,7 +470,7 @@ pub fn emitCharacterValuePlanImpl(
             });
         },
         .component => |comp| {
-            if (characterComponentLayout(ctx, comp)) |component| {
+            if (derived_queries.characterComponentLayout(ctx, comp)) |component| {
                 return try emitCharacterComponentPlan(ctx, builder, comp, component);
             }
             if (!comp.has_parens) return null;
@@ -696,7 +688,7 @@ fn emitCharacterLenValueImpl(ctx: *Context, builder: anytype, expr: *Expr, subst
             return try binary.emitAdd(ctx, builder, left_len, right_len);
         },
         .component => |comp| {
-            if (characterComponentLayout(ctx, comp)) |component| {
+            if (derived_queries.characterComponentLayout(ctx, comp)) |component| {
                 return emitCharacterComponentLenValue(ctx, builder, comp, component);
             }
             if (!comp.has_parens) return null;
@@ -716,14 +708,6 @@ fn coerceCharacterLenToI32(ctx: *Context, builder: anytype, len_val: ValueRef) E
     return casting.coerceCheckedI32(ctx, builder, len_val);
 }
 
-fn characterComponentLayout(ctx: *Context, comp: ast.ComponentExpr) ?cg_context.DerivedComponentLayout {
-    const base_type_name = ctx.derivedTypeNameForExpr(comp.base) orelse return null;
-    const component = ctx.lookupDerivedComponentLayout(base_type_name, comp.name) orelse return null;
-    if (component.procedure) return null;
-    if (component.type_spec.lowered_kind != .character) return null;
-    return component;
-}
-
 fn componentCharacterConstLen(component: cg_context.DerivedComponentLayout) ?usize {
     return component.type_spec.char_len;
 }
@@ -740,6 +724,22 @@ fn emitCharacterComponentPlan(
     comp: ast.ComponentExpr,
     component: cg_context.DerivedComponentLayout,
 ) EmitError!CharacterValuePlan {
+    if (!comp.has_parens and component.dims.len == 0) {
+        if (const_eval.componentConstValue(ctx, comp.base, comp.name)) |value| {
+            if (value == .string) {
+                const len = component.type_spec.char_len orelse value.string.len;
+                const len_val = try ctx.constI32(@intCast(len));
+                return try shared.validatedCharacterValuePlan(.{
+                    .ptr = casting.emitConstTyped(ctx, builder, value, .character),
+                    .logical_len = len_val,
+                    .storage_len = len_val,
+                    .logical_len_const = len,
+                    .storage_len_const = len,
+                    .kind = .literal_temp,
+                });
+            }
+        }
+    }
     const ptr = try memory.emitComponentPtr(ctx, builder, comp);
     const len_val = try emitCharacterComponentLenValue(ctx, builder, comp, component) orelse return error.NonConstantCharacterLength;
     const const_len = if (isCharacterComponentSubstringRef(component, comp))

@@ -3,17 +3,66 @@ const ast = @import("../../../ast/nodes.zig");
 const catalog = @import("../../../common/error_catalog.zig");
 const context = @import("../context.zig");
 const resolve_const = @import("../resolve_const.zig");
+const resolve_expr = @import("../resolve_expr.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
+const assumed_size = @import("../assumed_size.zig");
 
 pub const CheckError = anyerror;
 
 pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void {
+    if (exprContainsComponentReference(init.value) and assumed_size.exprReferencesInvalidDimensions(self, init.value)) {
+        return emitDataTargetDiagnostic(self, init.value, "Syntax error in DATA statement; a data value shall not be a component reference");
+    }
+    if (dataTargetHasCoindex(init.target)) {
+        return emitDataTargetDiagnostic(self, init.target, "cannot have a coindex");
+    }
+    if (isNullPointerInit(init.value)) {
+        // DATA ptr /NULL()/ is the standard way to null-initialize a pointer.
+        var pointer_target = false;
+        if (dataTargetComponent(self, init.target)) |component| {
+            if (component.pointer) pointer_target = true;
+        }
+        if (rootDataTargetName(init.target)) |name| {
+            if (resolve_symbols.findSymbolIndex(self, name)) |idx| {
+                if (self.symbols.items[idx].is_pointer) pointer_target = true;
+            }
+        }
+        if (pointer_target) {
+            // A pointer array may only be null-initialized as a whole object;
+            // a section/element reference is "not a full array".
+            if (init.target.* == .call_or_subscript) {
+                const target_call = init.target.call_or_subscript;
+                if (resolve_symbols.findSymbolIndex(self, target_call.name)) |idx| {
+                    const sym = self.symbols.items[idx];
+                    var full = target_call.args.len == 0 or target_call.args.len == sym.dims.len;
+                    if (full and target_call.args.len != 0) {
+                        for (target_call.args) |arg| {
+                            if (arg.* != .dim_range) {
+                                full = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (!full) return emitDataTargetDiagnostic(self, init.target, "must be a full array");
+                }
+            }
+            return;
+        }
+    }
+    if (dataTargetComponent(self, init.target)) |component| {
+        if (component.pointer) return emitDataTargetDiagnostic(self, init.target, "has the pointer attribute");
+        if (component.allocatable) return emitDataTargetDiagnostic(self, init.target, "cannot have the ALLOCATABLE attribute");
+    }
     const name = rootDataTargetName(init.target) orelse return;
     const idx = resolve_symbols.findSymbolIndex(self, name) orelse return;
     const sym = self.symbols.items[idx];
+    if (self.unit.kind == .block_data and sym.storage != .common) {
+        return emitDataTargetDiagnostic(self, init.target, "must be in COMMON");
+    }
 
     if (declaratorHasInitializer(self, name)) return emitDataTargetDiagnostic(self, init.target, "already is initialized");
     if (sym.is_allocatable) return emitDataTargetDiagnostic(self, init.target, "Cannot change attributes: conflicts with ALLOCATABLE");
+    if (sym.is_pointer) return emitDataTargetDiagnostic(self, init.target, "part-ref with pointer attribute is not rightmost part-ref of data-stmt-object");
     if (sym.storage == .dummy) return emitDataTargetDiagnostic(self, init.target, "conflicts with DUMMY attribute");
     if (sym.is_host_associated) {
         const message = if (self.unit.kind == .function) "Host associated variable" else "Cannot change attributes";
@@ -31,8 +80,45 @@ pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void
         return emitDataTargetDiagnostic(self, init.target, "non-constant array in DATA");
     }
     if ((try resolve_const.evalConst(self, init.value)) == null) {
+        if (exprContainsComponentReference(init.value)) {
+            return emitDataTargetDiagnostic(self, init.value, "Syntax error in DATA statement; a data value shall not be a non-constant component reference");
+        }
         return emitDataTargetDiagnostic(self, init.value, "non-constant initialization");
     }
+}
+
+fn isNullPointerInit(expr: *ast.Expr) bool {
+    return switch (expr.*) {
+        .call_or_subscript => |call| std.ascii.eqlIgnoreCase(call.name, "null") and call.args.len == 0,
+        else => false,
+    };
+}
+
+fn dataTargetHasCoindex(expr: *ast.Expr) bool {
+    return switch (expr.*) {
+        .call_or_subscript => |call| call.coindexed,
+        .component => |comp| comp.coindexed or dataTargetHasCoindex(comp.base),
+        else => false,
+    };
+}
+
+fn dataTargetComponent(
+    self: *context.Context,
+    expr: *ast.Expr,
+) ?context.Context.DerivedTypeInfo.ComponentInfo {
+    const component = switch (expr.*) {
+        .component => |component| component,
+        .implied_do => |implied_do| {
+            for (implied_do.items) |item| {
+                if (dataTargetComponent(self, item)) |found| return found;
+            }
+            return null;
+        },
+        else => return null,
+    };
+    const base_spec = resolve_expr.exprTypeSpec(self, component.base) catch return null;
+    const derived_name = base_spec.derived_type_name orelse return null;
+    return resolve_symbols.lookupDerivedComponent(self, derived_name, component.name);
 }
 
 fn rootDataTargetName(expr: *ast.Expr) ?[]const u8 {
@@ -121,4 +207,19 @@ fn emitDataTargetDiagnostic(self: *context.Context, expr: *ast.Expr, message: []
         source.text,
     );
     return error.InvalidArgumentCount;
+}
+
+fn exprContainsComponentReference(expr: *ast.Expr) bool {
+    return switch (expr.*) {
+        .component => true,
+        .binary => |bin| exprContainsComponentReference(bin.left) or exprContainsComponentReference(bin.right),
+        .unary => |un| exprContainsComponentReference(un.expr),
+        .call_or_subscript => |call| blk: {
+            for (call.args) |arg| {
+                if (exprContainsComponentReference(arg)) break :blk true;
+            }
+            break :blk false;
+        },
+        else => false,
+    };
 }

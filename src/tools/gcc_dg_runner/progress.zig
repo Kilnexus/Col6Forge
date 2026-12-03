@@ -64,7 +64,10 @@ pub const LogState = struct {
         self.lock();
         defer self.unlock();
         var buffer: [4096]u8 = undefined;
-        var writer = file.writer(&buffer);
+        // Streaming writer: every call must append at the current file position.
+        // A positional writer starts at offset 0 each call and overwrites the
+        // log whenever stdout/stderr is redirected to a regular file.
+        var writer = file.writerStreaming(&buffer);
         writer.interface.print(fmt, args) catch {};
         writer.interface.flush() catch {};
     }
@@ -123,4 +126,3 @@ fn formatDuration(buf: []u8, total_ms: u64) []const u8 {
     const hours = total_seconds / 3600;
     return std.fmt.bufPrint(buf, "{d:0>2}:{d:0>2}:{d:0>2}", .{ hours, minutes, seconds }) catch "00:00:00";
 }
-

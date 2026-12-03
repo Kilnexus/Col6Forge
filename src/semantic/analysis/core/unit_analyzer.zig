@@ -63,7 +63,7 @@ pub const UnitAnalyzer = struct {
         range_check: bool,
         diag_bag: ?*diag.Bag,
     ) UnitAnalyzer {
-        var ctx = context.Context.init(
+        var ctx = context.Context.initWithDiagnostics(
             arena,
             unit.*,
             known_function_type_specs,
@@ -75,23 +75,8 @@ pub const UnitAnalyzer = struct {
             known_host_owner,
             target_layout,
             range_check,
+            diag_bag,
         );
-        if (diag_bag != null) {
-            ctx = context.Context.initWithDiagnostics(
-                arena,
-                unit.*,
-                known_function_type_specs,
-                known_procedure_sigs,
-                known_host_parameters,
-                known_host_derived_types,
-                known_host_interface_sources,
-                known_host_abstract_interfaces,
-                known_host_owner,
-                target_layout,
-                range_check,
-                diag_bag,
-            );
-        }
         ctx.bindUnitBacking(unit);
         return .{
             .ctx = ctx,
@@ -100,6 +85,14 @@ pub const UnitAnalyzer = struct {
     }
 
     pub fn analyze(self: *UnitAnalyzer) !symbols.SemanticUnit {
+        return self.analyzeImpl(false);
+    }
+
+    pub fn analyzeForHir(self: *UnitAnalyzer) !symbols.SemanticUnit {
+        return self.analyzeImpl(true);
+    }
+
+    fn analyzeImpl(self: *UnitAnalyzer, preserve_context: bool) !symbols.SemanticUnit {
         var ctx = &self.ctx;
         var resolver = resolve_units.Resolver.init(ctx, self.initial_implicit);
         var first_err: ?anyerror = null;
@@ -115,7 +108,7 @@ pub const UnitAnalyzer = struct {
             if (first_err == null) first_err = err;
         };
         if (first_err) |err| return err;
-        const exported_symbols = try exportedSemanticSymbols(ctx);
+        const exported_symbols = try exportedSemanticSymbols(ctx, preserve_context);
         return .{
             .name = ctx.unit.name,
             .kind = ctx.unit.kind,
@@ -126,8 +119,8 @@ pub const UnitAnalyzer = struct {
     }
 };
 
-fn exportedSemanticSymbols(ctx: *context.Context) ![]symbols.Symbol {
-    if (ctx.unit.owner_name == null or ctx.known_host_parameters.count() == 0) {
+fn exportedSemanticSymbols(ctx: *context.Context, preserve_context: bool) ![]symbols.Symbol {
+    if (!preserve_context and (ctx.unit.owner_name == null or ctx.known_host_parameters.count() == 0)) {
         return ctx.symbols.toOwnedSlice();
     }
 
@@ -136,7 +129,7 @@ fn exportedSemanticSymbols(ctx: *context.Context) ![]symbols.Symbol {
 
     var host_it = ctx.known_host_parameters.iterator();
     while (host_it.next()) |entry| {
-        const host_sym = entry.value_ptr.*.normalized();
+        const host_sym = entry.value_ptr.*;
         if (host_sym.kind != .parameter) continue;
         if (containsSymbolNamed(out.items, host_sym.name)) continue;
 
@@ -164,4 +157,3 @@ pub fn recordSemanticError(ctx: *context.Context, err: anyerror) void {
     const info = catalog.semanticInfoFor(err);
     ctx.setDiagnostic(1, 1, info.code, info.message, "");
 }
-

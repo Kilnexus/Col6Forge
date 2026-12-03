@@ -42,6 +42,14 @@ fn tryEmitLoopForUnit(
     after_mode: LoopAfterMode,
     end_next: []const u8,
 ) EmitError!?usize {
+    const prev_stmt = ctx.current_stmt;
+    ctx.setCurrentStmt(stmt);
+    defer if (prev_stmt) |previous| {
+        ctx.setCurrentStmt(previous);
+    } else {
+        ctx.clearCurrentStmt();
+    };
+
     const loop_end_label = switch (stmt.node) {
         .do_loop => |loop| loop.end_label,
         .do_while => |loop| loop.end_label,
@@ -75,6 +83,14 @@ fn tryEmitLoopForList(
     end_idx: usize,
     end_next: []const u8,
 ) EmitError!?usize {
+    const prev_stmt = ctx.current_stmt;
+    ctx.setCurrentStmt(stmt);
+    defer if (prev_stmt) |previous| {
+        ctx.setCurrentStmt(previous);
+    } else {
+        ctx.clearCurrentStmt();
+    };
+
     const loop_end_label = switch (stmt.node) {
         .do_loop => |loop| loop.end_label,
         .do_while => |loop| loop.end_label,
@@ -93,6 +109,128 @@ fn tryEmitLoopForList(
     return end_label_idx + 1;
 }
 
+/// Statically lower a SELECT TYPE construct whose selector type cannot be
+/// extended in this unit: the single `type is (T)` clause is the only reachable
+/// branch, so emit it inline with the associate name aliased to the selector.
+fn emitStaticSelectType(
+    ctx: *Context,
+    builder: anytype,
+    block: anytype,
+    next_block: []const u8,
+) EmitError!bool {
+    const selector_name = switch (block.selector.*) {
+        .identifier => |name| name,
+        else => return false,
+    };
+    // A coindexed selector (`select type (a => x[1])`) needs image handling;
+    // leave it to the run-time dispatch diagnostic.
+    if (ctx.sourceForExpr(block.selector)) |source| {
+        if (std.mem.indexOfScalar(u8, source.text, '[') != null) return false;
+    }
+    if (block.clauses.len == 1 and block.clauses[0].kind == .class_default) {
+        // Only a CLASS DEFAULT clause: every dynamic type reaches it, so no
+        // dispatch is needed.
+        return emitStaticSelectClauseBody(ctx, builder, block, block.clauses[0], next_block);
+    }
+    const sym = ctx.findSymbol(selector_name) orelse return false;
+    if (sym.dims.len != 0) return false;
+    if (!sym.type_spec.polymorphic) return false;
+    const declared_type = sym.type_spec.derived_type_name orelse return false;
+    if (block.clauses.len != 1) return false;
+    const clause = block.clauses[0];
+    const clause_type = clause.derived_type_name orelse return false;
+    if (!std.ascii.eqlIgnoreCase(clause_type, declared_type)) return false;
+    switch (clause.kind) {
+        // `class is (T)` also matches every extension of T, so it is
+        // statically true for a `class(T)` selector regardless of descendants.
+        .class_is => {},
+        // `type is (T)` only matches the exact type: require no extension.
+        .type_is => if (derivedTypeHasDescendant(ctx, declared_type)) return false,
+        .class_default => return false,
+    }
+
+    return emitStaticSelectClauseBody(ctx, builder, block, clause, next_block);
+}
+
+/// Emit the body of the single statically-selected SELECT TYPE clause. Simple
+/// statements are emitted with a shared continuation label; an empty body only
+/// needs the fall-through branch. Control-flow statements inside the clause are
+/// not supported yet.
+fn emitStaticSelectClauseBody(
+    ctx: *Context,
+    builder: anytype,
+    block: anytype,
+    clause: anytype,
+    next_block: []const u8,
+) EmitError!bool {
+    const selector_name = switch (block.selector.*) {
+        .identifier => |name| name,
+        else => return false,
+    };
+    if (!staticSelectStmtsSupported(block.leading_stmts)) return false;
+    if (!staticSelectStmtsSupported(clause.stmts)) return false;
+
+    var previous_alias: ?context.ValueRef = null;
+    if (block.associate_name) |assoc| {
+        const selector_ptr = ctx.getPointer(selector_name) catch return false;
+        previous_alias = ctx.locals.get(assoc);
+        try ctx.locals.put(assoc, selector_ptr);
+    }
+    defer if (block.associate_name) |assoc| {
+        if (previous_alias) |previous| {
+            ctx.locals.put(assoc, previous) catch {};
+        } else {
+            _ = ctx.locals.remove(assoc);
+        }
+    };
+
+    if (block.leading_stmts.len + clause.stmts.len == 0) {
+        if (next_block.len != 0) try brIfNeeded(builder, next_block);
+        return true;
+    }
+    const done_label = try ctx.nextLabel("select_type_static_done");
+    for (block.leading_stmts) |stmt| {
+        _ = try emitStmt(ctx, builder, stmt, done_label, null);
+    }
+    for (clause.stmts) |stmt| {
+        _ = try emitStmt(ctx, builder, stmt, done_label, null);
+    }
+    try builder.label(done_label);
+    if (next_block.len != 0) try brIfNeeded(builder, next_block);
+    return true;
+}
+
+fn staticSelectStmtsSupported(stmts: anytype) bool {
+    for (stmts) |stmt| {
+        switch (stmt.node) {
+            .assignment, .pointer_assignment, .call, .write, .read, .allocate, .deallocate, .nullify, .use_stmt, .goto, .computed_goto, .assigned_goto => {},
+            else => return false,
+        }
+    }
+    return true;
+}
+
+fn derivedTypeHasDescendant(ctx: *Context, type_name: []const u8) bool {
+    var has_descendant = false;
+    var changed = true;
+    var descendants = std.StringHashMap(void).init(ctx.allocator);
+    defer descendants.deinit();
+    while (changed) {
+        changed = false;
+        var it = ctx.derived_type_layouts.iterator();
+        while (it.next()) |entry| {
+            const parent = entry.value_ptr.parent_name orelse continue;
+            const matches = std.ascii.eqlIgnoreCase(parent, type_name) or descendants.contains(parent);
+            if (!matches) continue;
+            if (descendants.contains(entry.key_ptr.*)) continue;
+            descendants.put(entry.key_ptr.*, {}) catch return true;
+            has_descendant = true;
+            changed = true;
+        }
+    }
+    return has_descendant;
+}
+
 pub fn emitStmt(
     ctx: *Context,
     builder: anytype,
@@ -101,9 +239,14 @@ pub fn emitStmt(
     local_label_map: ?*const std.StringHashMap([]const u8),
 ) EmitError!bool {
     const prev_source = ctx.current_source;
+    const prev_stmt = ctx.current_stmt;
     ctx.setCurrentStmt(stmt);
     ctx.clearCurrentSource();
-    defer ctx.clearCurrentStmt();
+    defer if (prev_stmt) |previous| {
+        ctx.setCurrentStmt(previous);
+    } else {
+        ctx.clearCurrentStmt();
+    };
     defer ctx.setCurrentSource(prev_source);
 
     return emitStmtInner(ctx, builder, stmt, next_block, local_label_map) catch |err| {
@@ -139,18 +282,15 @@ fn emitStmtInner(
             try brIfNeeded(builder, next_block);
             return true;
         },
-        .associate_block => {
-            try brIfNeeded(builder, next_block);
+        .associate_block => |block| {
+            if (block.select_rank != null) return error.SelectRankUnsupported;
+            return error.AssociateNotLowered;
+        },
+        .select_type_block => |block| {
+            if (!try emitStaticSelectType(ctx, builder, block, next_block)) return error.SelectTypeUnsupported;
             return true;
         },
-        .select_type_block => {
-            try brIfNeeded(builder, next_block);
-            return true;
-        },
-        .orphan_select_type_clause => {
-            try brIfNeeded(builder, next_block);
-            return true;
-        },
+        .orphan_select_type_clause => return error.OrphanSelectTypeClause,
         .assign_label => |assign| {
             try execution.emitAssignLabel(ctx, builder, assign);
             try brIfNeeded(builder, next_block);
@@ -212,6 +352,7 @@ fn emitStmtInner(
             try brIfNeeded(builder, next_block);
             return true;
         },
+        .flush, .wait => return false,
         .rewind => |rewind| {
             const terminated = try io.emitRewind(ctx, builder, rewind, next_block, local_label_map);
             if (!terminated) {

@@ -490,12 +490,6 @@ fn emitConstructorActualReductionAll(
     return acc;
 }
 
-fn supportsConstructorActualReduction(actual: ArrayActualPlan, ctor: ConstructorView) bool {
-    if (actual.elem_ty == .i8) return false;
-    const count = staticActualElementCount(actual) orelse return false;
-    return count == ctor.count;
-}
-
 fn ensureConstructorActualReductionShape(
     ctx: *Context,
     builder: anytype,
@@ -616,106 +610,9 @@ fn emitMergeViewWholeArrayReductionAll(
     return emitWholeArrayCompareReductionAll(ctx, builder, op, left_expr, right_expr, left, right, false, emitMergeViewElement, emitWholeArrayElement);
 }
 
-fn analyzeMergeComparePlan(ctx: *Context, builder: anytype, expr_node: *Expr) EmitError!?MergeComparePlan {
-    if (expr_node.* != .call_or_subscript) return null;
-    const call = expr_node.call_or_subscript;
-    if (!std.ascii.eqlIgnoreCase(call.name, "merge")) return null;
-    if (call.args.len != 3) return null;
-
-    const true_actual = try array_actuals.resolveArrayActual(ctx, builder, call.args[0]);
-    const false_actual = try array_actuals.resolveArrayActual(ctx, builder, call.args[1]);
-    const mask_actual = try array_actuals.resolveArrayActual(ctx, builder, call.args[2]);
-    const basis = true_actual orelse false_actual orelse mask_actual orelse return null;
-    try basis.validate();
-
-    return .{
-        .elem_ty = basis.elem_ty,
-        .true_actual = true_actual,
-        .true_scalar = if (true_actual == null) try emitMergeScalarOperand(ctx, builder, call.args[0], basis.elem_ty) else null,
-        .false_actual = false_actual,
-        .false_scalar = if (false_actual == null) try emitMergeScalarOperand(ctx, builder, call.args[1], basis.elem_ty) else null,
-        .mask_actual = mask_actual,
-        .mask_scalar = if (mask_actual == null) try emitLogicalCast(ctx, builder, try dispatch.emitExpr(ctx, builder, call.args[2])) else null,
-    };
-}
-
 fn emitMergeScalarOperand(ctx: *Context, builder: anytype, expr_node: *Expr, elem_ty: IRType) EmitError!ValueRef {
     const value = try dispatch.emitExpr(ctx, builder, expr_node);
     return if (value.ty == elem_ty) value else try casting.coerce(ctx, builder, value, elem_ty);
-}
-
-fn emitMergePlanElement(
-    ctx: *Context,
-    builder: anytype,
-    plan: MergeComparePlan,
-    idx: usize,
-) EmitError!ValueRef {
-    const idx_val = try ctx.constI64(@intCast(idx));
-    const mask = if (plan.mask_actual) |actual|
-        try emitLogicalCast(ctx, builder, try array_actuals.emitArrayActualElement(ctx, builder, idx_val, actual))
-    else
-        plan.mask_scalar.?;
-    const when_true = if (plan.true_actual) |actual|
-        try array_actuals.emitArrayActualElement(ctx, builder, idx_val, actual)
-    else
-        plan.true_scalar.?;
-    const when_false = if (plan.false_actual) |actual|
-        try array_actuals.emitArrayActualElement(ctx, builder, idx_val, actual)
-    else
-        plan.false_scalar.?;
-    const select_name = try ctx.nextTemp();
-    try builder.select(select_name, plan.elem_ty, mask, when_true, when_false);
-    return .{ .name = select_name, .ty = plan.elem_ty, .is_ptr = false };
-}
-
-fn emitWholeArrayMergeReduction(
-    ctx: *Context,
-    builder: anytype,
-    op: ast.BinaryOp,
-    left_expr: *Expr,
-    left: WholeArrayView,
-    right_expr: *Expr,
-    right: MergeComparePlan,
-) EmitError!ValueRef {
-    const count = left.count orelse return error.UnsupportedIntrinsicType;
-    return emitIndexedCompareReduction(ctx, builder, op, left_expr, right_expr, count, utils.zeroValue(.i1), left, right, emitWholeArrayElement, emitMergePlanElement, .or_);
-}
-
-fn emitMergeWholeArrayReduction(
-    ctx: *Context,
-    builder: anytype,
-    op: ast.BinaryOp,
-    left_expr: *Expr,
-    left: MergeComparePlan,
-    right_expr: *Expr,
-    right: WholeArrayView,
-) EmitError!ValueRef {
-    const count = right.count orelse return error.UnsupportedIntrinsicType;
-    return emitIndexedCompareReduction(ctx, builder, op, left_expr, right_expr, count, utils.zeroValue(.i1), left, right, emitMergePlanElement, emitWholeArrayElement, .or_);
-}
-
-fn emitWholeArrayMergeReductionAll(
-    ctx: *Context,
-    builder: anytype,
-    op: ast.BinaryOp,
-    left_expr: *Expr,
-    left: WholeArrayView,
-    right_expr: *Expr,
-    right: MergeComparePlan,
-) EmitError!ValueRef {
-    return emitWholeArrayCompareReductionAll(ctx, builder, op, left_expr, right_expr, left, right, true, emitWholeArrayElement, emitMergePlanElement);
-}
-
-fn emitMergeWholeArrayReductionAll(
-    ctx: *Context,
-    builder: anytype,
-    op: ast.BinaryOp,
-    left_expr: *Expr,
-    left: MergeComparePlan,
-    right_expr: *Expr,
-    right: WholeArrayView,
-) EmitError!ValueRef {
-    return emitWholeArrayCompareReductionAll(ctx, builder, op, left_expr, right_expr, left, right, false, emitMergePlanElement, emitWholeArrayElement);
 }
 
 fn emitWholeArrayWholeArrayReduction(

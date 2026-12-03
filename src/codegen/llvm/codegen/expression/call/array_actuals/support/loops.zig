@@ -119,6 +119,14 @@ pub fn emitBinaryArrayActualLoop(
     const loop_head = try ctx.nextLabel("binary_arg_head");
     const loop_body = try ctx.nextLabel("binary_arg_body");
     const loop_exit = try ctx.nextLabel("binary_arg_exit");
+    const character_pair = characterArrayPair(left_actual, right_actual);
+    const idx_ptr = if (character_pair) blk: {
+        const name = try ctx.nextTemp();
+        try builder.alloca(name, .i64);
+        const ptr = ValueRef{ .name = name, .ty = .ptr, .is_ptr = true };
+        try builder.store(primitives.i64Const(ctx, 0), ptr);
+        break :blk ptr;
+    } else null;
     const next_name = try ctx.nextTemp();
     try builder.br(loop_preheader);
 
@@ -127,37 +135,47 @@ pub fn emitBinaryArrayActualLoop(
 
     try builder.label(loop_head);
     const idx_name = try ctx.nextTemp();
-    try builder.phi(idx_name, .i64, &.{
-        .{ .value = primitives.i64Const(ctx, 0), .label = loop_preheader },
-        .{ .value = .{ .name = next_name, .ty = .i64, .is_ptr = false }, .label = loop_body },
-    });
+    if (idx_ptr) |ptr| {
+        try builder.load(idx_name, .i64, ptr);
+    } else {
+        try builder.phi(idx_name, .i64, &.{
+            .{ .value = primitives.i64Const(ctx, 0), .label = loop_preheader },
+            .{ .value = .{ .name = next_name, .ty = .i64, .is_ptr = false }, .label = loop_body },
+        });
+    }
     const idx_val = ValueRef{ .name = idx_name, .ty = .i64, .is_ptr = false };
     const cond_name = try ctx.nextTemp();
     try builder.compare(cond_name, "icmp", "slt", .i64, idx_val, elem_count);
     try builder.brCond(.{ .name = cond_name, .ty = .i1, .is_ptr = false }, loop_body, loop_exit);
 
     try builder.label(loop_body);
-    const lhs = if (left_actual) |actual|
-        try emitArrayActualElement(ctx, builder, idx_val, actual)
-    else
-        left_scalar orelse return error.InvalidAbiState;
-    const rhs = if (right_actual) |actual|
-        try emitArrayActualElement(ctx, builder, idx_val, actual)
-    else
-        right_scalar orelse return error.InvalidAbiState;
-    const result_raw = switch (op) {
-        .eq, .ne, .lt, .le, .gt, .ge => if (lhs.ty == .i8 and rhs.ty == .i8)
-            try emitLenOneCharacterElementCompare(ctx, builder, op, lhs, rhs)
+    const result_raw = if (character_pair) blk: {
+        const lhs = (try emitCharacterArrayElementPlan(ctx, builder, left_actual.?, idx_val)) orelse return error.InvalidCharacterValuePlan;
+        const rhs = (try emitCharacterArrayElementPlan(ctx, builder, right_actual.?, idx_val)) orelse return error.InvalidCharacterValuePlan;
+        break :blk try dispatch.emitCharCompare(ctx, builder, op, lhs, rhs);
+    } else blk: {
+        const lhs = if (left_actual) |actual|
+            try emitArrayActualElement(ctx, builder, idx_val, actual)
         else
-            try binary.emitBinary(ctx, builder, op, lhs, rhs),
-        .and_, .or_, .eqv, .neqv => try binary.emitBinary(
-            ctx,
-            builder,
-            op,
-            try coerceLogicalMaskValue(ctx, builder, lhs),
-            try coerceLogicalMaskValue(ctx, builder, rhs),
-        ),
-        else => try binary.emitBinary(ctx, builder, op, lhs, rhs),
+            left_scalar orelse return error.InvalidAbiState;
+        const rhs = if (right_actual) |actual|
+            try emitArrayActualElement(ctx, builder, idx_val, actual)
+        else
+            right_scalar orelse return error.InvalidAbiState;
+        break :blk switch (op) {
+            .eq, .ne, .lt, .le, .gt, .ge => if (lhs.ty == .i8 and rhs.ty == .i8)
+                try emitLenOneCharacterElementCompare(ctx, builder, op, lhs, rhs)
+            else
+                try binary.emitBinary(ctx, builder, op, lhs, rhs),
+            .and_, .or_, .eqv, .neqv => try binary.emitBinary(
+                ctx,
+                builder,
+                op,
+                try coerceLogicalMaskValue(ctx, builder, lhs),
+                try coerceLogicalMaskValue(ctx, builder, rhs),
+            ),
+            else => try binary.emitBinary(ctx, builder, op, lhs, rhs),
+        };
     };
     const result_val = if (result_raw.ty == result_ty)
         result_raw
@@ -169,9 +187,49 @@ pub fn emitBinaryArrayActualLoop(
     try builder.store(result_val, .{ .name = dst_elem_ptr_name, .ty = .ptr, .is_ptr = true });
 
     try builder.binary(next_name, "add", .i64, idx_val, primitives.i64Const(ctx, 1));
+    if (idx_ptr) |ptr| {
+        try builder.store(.{ .name = next_name, .ty = .i64, .is_ptr = false }, ptr);
+    }
     try builder.br(loop_head);
 
     try builder.label(loop_exit);
+}
+
+fn characterArrayPair(left: ?ArrayActualPlan, right: ?ArrayActualPlan) bool {
+    const lhs = left orelse return false;
+    const rhs = right orelse return false;
+    return lhs.elem_ty == .i8 and rhs.elem_ty == .i8 and lhs.character_len != null and rhs.character_len != null;
+}
+
+pub fn emitCharacterArrayElementPlan(
+    ctx: *Context,
+    builder: anytype,
+    actual: ArrayActualPlan,
+    idx: ValueRef,
+) !?dispatch.CharacterValuePlan {
+    if (actual.elem_ty != .i8) return null;
+    const logical_len = actual.character_len orelse actual.address_scale;
+    const ptr = try emitArrayActualElementPtr(
+        ctx,
+        builder,
+        actual.base_ptr,
+        actual.elem_ty,
+        actual.extents,
+        actual.multipliers,
+        actual.address_scale,
+        actual.contiguous,
+        idx,
+    );
+    const plan = dispatch.CharacterValuePlan{
+        .ptr = ptr,
+        .logical_len = logical_len,
+        .storage_len = logical_len,
+        .logical_len_const = null,
+        .storage_len_const = null,
+        .kind = .direct_symbol,
+    };
+    try plan.validate();
+    return plan;
 }
 
 fn emitLenOneCharacterElementCompare(
@@ -325,7 +383,8 @@ pub fn actualAddressScaleForSymbol(
 }
 
 pub fn isIntrinsicArrayConversionArg(ctx: *Context, call: ast.CallOrSubscript) bool {
-    if (call.args.len != 1) return false;
+    if (call.args.len != 1 and !(call.args.len == 2 and
+        (std.ascii.eqlIgnoreCase(call.name, "INT") or std.ascii.eqlIgnoreCase(call.name, "REAL")))) return false;
     const callee = ctx.findSymbol(call.name) orelse return false;
     if (!callee.is_intrinsic) return false;
     if (!isIntrinsicArrayConversionName(call.name)) return false;
@@ -333,13 +392,10 @@ pub fn isIntrinsicArrayConversionArg(ctx: *Context, call: ast.CallOrSubscript) b
 }
 
 fn isIntrinsicArrayConversionName(name: []const u8) bool {
-    return std.ascii.eqlIgnoreCase(name, "REAL") or
-        std.ascii.eqlIgnoreCase(name, "FLOAT") or
-        std.ascii.eqlIgnoreCase(name, "SNGL") or
-        std.ascii.eqlIgnoreCase(name, "DBLE") or
-        std.ascii.eqlIgnoreCase(name, "INT") or
-        std.ascii.eqlIgnoreCase(name, "IFIX") or
-        std.ascii.eqlIgnoreCase(name, "IDINT");
+    inline for (.{ "REAL", "FLOAT", "SNGL", "DBLE", "INT", "IFIX", "IDINT" }) |candidate| {
+        if (std.ascii.eqlIgnoreCase(name, candidate)) return true;
+    }
+    return false;
 }
 
 pub fn isArrayValuedExpr(ctx: *Context, expr: *Expr) bool {

@@ -25,17 +25,7 @@ jobs:
 
       - name: Install Zig 0.16.0
         shell: bash
-        run: |
-          set -euo pipefail
-          ZIG_VERSION=0.16.0
-          ZIG_DIR="$RUNNER_TEMP/zig-$ZIG_VERSION"
-          if [[ ! -x "$ZIG_DIR/zig" ]]; then
-            mkdir -p "$ZIG_DIR"
-            curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
-            tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-            mv "$RUNNER_TEMP/zig-x86_64-linux-${ZIG_VERSION}"/* "$ZIG_DIR"/
-          fi
-          echo "$ZIG_DIR" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-zig.sh 0.16.0
 
       - name: Ensure gfortran
         shell: bash

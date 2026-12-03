@@ -3,9 +3,9 @@ const ast = @import("../../ast/nodes.zig");
 const decl_queries = @import("../../ast/decl_queries.zig");
 const case_insensitive = @import("../../common/case_insensitive.zig");
 const catalog = @import("../../common/error_catalog.zig");
+const iso_fortran_env = @import("../../common/iso_fortran_env.zig");
 const symbols = @import("../symbol/mod.zig");
 const context = @import("context.zig");
-const constants = @import("resolve_const.zig");
 const decl_scan = @import("decl_scan.zig");
 const decls = @import("resolve_decls.zig");
 const common_entity_queries = @import("common_entity_queries.zig");
@@ -14,17 +14,11 @@ const select_type_char_clause = @import("select_type_char_clause.zig");
 const expressions = @import("resolve_expr.zig");
 const symbols_mod = @import("resolve_symbols.zig");
 const procedure_interfaces = @import("check_statements/procedure_interfaces.zig");
+const use_imports = @import("use_imports.zig");
+
+const installUseImports = use_imports.installUseImports;
 
 const ResolveError = expressions.ResolveError;
-
-pub fn preinstallUseImports(self: *context.Context) ResolveError!void {
-    if (self.use_imports_preinstalled) return;
-    for (self.unit.stmts) |stmt| {
-        if (stmt.node != .use_stmt) continue;
-        try installUseImports(self, stmt.node.use_stmt);
-    }
-    self.use_imports_preinstalled = true;
-}
 
 pub fn resolveStmt(self: *context.Context, stmt: ast.Stmt) ResolveError!void {
     const prev_stmt = self.current_stmt;
@@ -38,6 +32,14 @@ pub fn resolveStmt(self: *context.Context, stmt: ast.Stmt) ResolveError!void {
 pub fn resolveStmtNode(self: *context.Context, node: ast.StmtNode) ResolveError!void {
     switch (node) {
         .assignment => |assign| {
+            if (assign.target.* == .identifier and
+                symbols_mod.findSymbolIndex(self, assign.target.identifier) == null and
+                symbols_mod.lookupHostAssociatedParameter(self, assign.target.identifier) == null and
+                !symbols_mod.knownProcedureIsLexicallyVisible(self, assign.target.identifier) and
+                symbols_mod.lookupKnownProcedureSig(self, assign.target.identifier) != null)
+            {
+                _ = try symbols_mod.ensureDeclaredSymbol(self, assign.target.identifier);
+            }
             try expressions.resolveExpr(self, assign.target);
             try expressions.resolveExpr(self, assign.value);
         },
@@ -152,6 +154,7 @@ pub fn resolveStmtNode(self: *context.Context, node: ast.StmtNode) ResolveError!
                 try expressions.resolveExpr(self, ctrl.value);
             }
         },
+        .flush, .wait => {},
         .rewind => |rewind| {
             try expressions.resolveExpr(self, rewind.unit);
         },
@@ -240,7 +243,24 @@ pub fn resolveStmtNode(self: *context.Context, node: ast.StmtNode) ResolveError!
             try expressions.resolveExpr(self, arith.condition);
         },
         .pause => {},
-        .stop => {},
+        .stop => |stop| {
+            if (stop.code) |code| {
+                try expressions.resolveExpr(self, code);
+                const spec = expressions.exprTypeSpec(self, code) catch null;
+                if (spec) |s| {
+                    if (s.lowered_kind != .integer and s.lowered_kind != .character) {
+                        self.setDiagnostic(
+                            if (self.current_stmt) |current| (if (current.source_line == 0) 1 else current.source_line) else 1,
+                            if (self.current_stmt) |current| (if (current.source_column == 0) 1 else current.source_column) else 1,
+                            catalog.semantic.assignment_type_mismatch.code,
+                            "STOP code must be a scalar INTEGER or CHARACTER value",
+                            if (self.current_stmt) |current| current.source_text else "",
+                        );
+                        if (!self.usesExplicitDiagnosticBag()) return error.AssignmentTypeMismatch;
+                    }
+                }
+            }
+        },
         .do_loop => |loop| {
             _ = try symbols_mod.ensureSymbol(self, loop.var_name);
             try expressions.resolveExpr(self, loop.start);
@@ -449,153 +469,6 @@ fn selectTypeClauseResolvedSpec(
     return try select_type_char_clause.applySelectTypeCharacterClauseLength(self, spec, clause);
 }
 
-fn installUseImports(self: *context.Context, use_stmt: ast.UseStmt) ResolveError!void {
-    if (isIsoCBindingModule(use_stmt.module_name)) {
-        try installIsoCBindingImports(self, use_stmt);
-        if (use_stmt.has_only) return;
-    }
-
-    if (use_stmt.has_only and use_stmt.only_items.len == 0) return;
-
-    if (!use_stmt.has_only and use_stmt.only_items.len == 0) {
-        try bindKnownModuleUseImports(self, use_stmt.module_name);
-        return;
-    }
-
-    const may_have_builtin_consts = isIsoFortranEnvModule(use_stmt.module_name);
-    for (use_stmt.only_items) |item| {
-        if (item.generic_spec) continue;
-        if (useImportConflictsWithCurrentUnit(self, item.local_name)) {
-            emitUseImportConflictDiagnostic(self, use_stmt, item.local_name);
-            continue;
-        }
-        if (may_have_builtin_consts) {
-            if (symbols_mod.findBuiltinModuleConstant(self, use_stmt.module_name, item.remote_name)) |builtin| {
-                try bindBuiltinUseImport(self, item.local_name, builtin);
-                continue;
-            }
-        }
-        try bindKnownUseImportFromModule(self, use_stmt.module_name, item.local_name, item.remote_name);
-    }
-}
-
-fn installIsoCBindingImports(self: *context.Context, use_stmt: ast.UseStmt) ResolveError!void {
-    const c_ptr_local = localIsoCBindingName(use_stmt, "c_ptr");
-    const c_funptr_local = localIsoCBindingName(use_stmt, "c_funptr");
-
-    if (use_stmt.has_only) {
-        for (use_stmt.only_items) |item| {
-            if (item.generic_spec) continue;
-            if (unitAlreadyHasImportedUseDecl(self, use_stmt.module_name, item.local_name)) continue;
-            if (try bindIsoCBindingBuiltin(self, item.local_name, item.remote_name, c_ptr_local, c_funptr_local)) continue;
-            try bindKnownUseImport(self, item.local_name, item.remote_name);
-        }
-        return;
-    }
-
-    for (isoCBindingDerivedTypeNames()) |remote_name| {
-        if (isRenamedUseImport(use_stmt, remote_name)) continue;
-        if (unitAlreadyHasImportedUseDecl(self, use_stmt.module_name, remote_name)) continue;
-        _ = try bindIsoCBindingBuiltin(self, remote_name, remote_name, c_ptr_local, c_funptr_local);
-    }
-    for (isoCBindingConstantNames()) |remote_name| {
-        if (isRenamedUseImport(use_stmt, remote_name)) continue;
-        if (unitAlreadyHasImportedUseDecl(self, use_stmt.module_name, remote_name)) continue;
-        _ = try bindIsoCBindingBuiltin(self, remote_name, remote_name, c_ptr_local, c_funptr_local);
-    }
-    for (use_stmt.only_items) |item| {
-        if (item.generic_spec) continue;
-        if (unitAlreadyHasImportedUseDecl(self, use_stmt.module_name, item.local_name)) continue;
-        if (try bindIsoCBindingBuiltin(self, item.local_name, item.remote_name, c_ptr_local, c_funptr_local)) continue;
-        try bindKnownUseImport(self, item.local_name, item.remote_name);
-    }
-}
-
-fn bindIsoCBindingBuiltin(
-    self: *context.Context,
-    local_name: []const u8,
-    remote_name: []const u8,
-    c_ptr_local: []const u8,
-    c_funptr_local: []const u8,
-) ResolveError!bool {
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_ptr")) {
-        try bindIsoCBindingDerivedType(self, local_name);
-        return true;
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_funptr")) {
-        try bindIsoCBindingDerivedType(self, local_name);
-        return true;
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_null_ptr")) {
-        try bindIsoCBindingNamedConstant(self, local_name, symbols.TypeSpec.fromDerived(c_ptr_local), try zeroHandleConstValue(self));
-        return true;
-    }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_null_funptr")) {
-        try bindIsoCBindingNamedConstant(self, local_name, symbols.TypeSpec.fromDerived(c_funptr_local), try zeroHandleConstValue(self));
-        return true;
-    }
-    if (iso_c_binding_constants.builtinConstant(remote_name)) |builtin| {
-        try bindBuiltinUseImport(self, local_name, builtin);
-        return true;
-    }
-    return false;
-}
-
-fn bindIsoCBindingDerivedType(self: *context.Context, local_name: []const u8) ResolveError!void {
-    try symbols_mod.registerDerivedType(self, .{
-        .name = local_name,
-        .bind_c = true,
-    });
-}
-
-fn bindIsoCBindingNamedConstant(
-    self: *context.Context,
-    local_name: []const u8,
-    type_spec: symbols.TypeSpec,
-    const_value: ?symbols.ConstValue,
-) ResolveError!void {
-    const idx = try symbols_mod.ensureSymbol(self, local_name);
-    const sym = &self.symbols.items[idx];
-    sym.name = local_name;
-    sym.applyTypeSpec(type_spec);
-    sym.dims = &.{};
-    sym.kind = .parameter;
-    sym.storage = .local;
-    sym.const_value = const_value;
-    sym.type_explicit = true;
-}
-
-fn zeroHandleConstValue(self: *context.Context) !symbols.ConstValue {
-    const bytes = try self.arena.alloc(u8, @sizeOf(usize));
-    @memset(bytes, 0);
-    return .{ .string = bytes };
-}
-
-fn localIsoCBindingName(use_stmt: ast.UseStmt, remote_name: []const u8) []const u8 {
-    for (use_stmt.only_items) |item| {
-        if (item.generic_spec) continue;
-        if (std.ascii.eqlIgnoreCase(item.remote_name, remote_name)) return item.local_name;
-    }
-    return remote_name;
-}
-
-fn isRenamedUseImport(use_stmt: ast.UseStmt, remote_name: []const u8) bool {
-    for (use_stmt.only_items) |item| {
-        if (item.generic_spec) continue;
-        if (!std.ascii.eqlIgnoreCase(item.remote_name, remote_name)) continue;
-        return !std.ascii.eqlIgnoreCase(item.local_name, remote_name);
-    }
-    return false;
-}
-
-fn isoCBindingDerivedTypeNames() []const []const u8 {
-    return &.{ "c_ptr", "c_funptr" };
-}
-
-fn isoCBindingConstantNames() []const []const u8 {
-    return iso_c_binding_constants.constant_names[0..];
-}
-
 fn shouldMarkCallTargetAsExternal(sym: symbols.Symbol) bool {
     if (sym.is_external or sym.is_intrinsic) return false;
     if (sym.is_pointer) return false;
@@ -645,252 +518,4 @@ fn emitImplicitNoneExternalCallDiagnostic(
         source.text,
     );
     return error.UnexpectedTypeDecl;
-}
-
-fn unitAlreadyHasImportedUseDecl(self: *context.Context, module_name: []const u8, local_name: []const u8) bool {
-    for (self.unit.decls, 0..) |decl_node, idx| {
-        const decl_source = if (idx < self.unit.decl_sources.len) self.unit.decl_sources[idx] else ast.DeclSource{};
-        const owner_name = decl_source.owner_name orelse continue;
-        if (!std.ascii.eqlIgnoreCase(owner_name, module_name)) continue;
-        const exported_name = decl_queries.exportedName(decl_node) orelse continue;
-        if (std.ascii.eqlIgnoreCase(exported_name, local_name)) return true;
-    }
-    return false;
-}
-
-fn bindKnownUseImport(self: *context.Context, local_name: []const u8, remote_name: []const u8) ResolveError!void {
-    if (symbols_mod.lookupKnownProcedureSig(self, remote_name)) |sig| {
-        const idx = try symbols_mod.ensureSymbol(self, local_name);
-        const sym = &self.symbols.items[idx];
-        sym.name = local_name;
-        sym.is_external = true;
-        sym.is_pointer = sig.is_pointer;
-        sym.kind = switch (sig.kind) {
-            .module => sym.kind,
-            .function => .function,
-            .subroutine => .subroutine,
-            else => sym.kind,
-        };
-        if (sig.kind == .function) {
-            if (symbols_mod.lookupKnownFunctionResolvedSpec(self, remote_name)) |type_spec| {
-                sym.applyTypeSpec(type_spec);
-                sym.type_explicit = true;
-            }
-        }
-        return;
-    }
-
-    if (symbols_mod.lookupKnownFunctionResolvedSpec(self, remote_name)) |type_spec| {
-        const idx = try symbols_mod.ensureSymbol(self, local_name);
-        const sym = &self.symbols.items[idx];
-        sym.name = local_name;
-        sym.is_external = true;
-        sym.kind = .function;
-        sym.applyTypeSpec(type_spec);
-        sym.type_explicit = true;
-        return;
-    }
-}
-
-fn bindKnownUseImportFromModule(
-    self: *context.Context,
-    module_name: []const u8,
-    local_name: []const u8,
-    remote_name: []const u8,
-) ResolveError!void {
-    if (unitAlreadyHasImportedUseDecl(self, module_name, local_name)) return;
-
-    if (symbols_mod.lookupKnownProcedureSigInOwner(self, module_name, remote_name)) |sig| {
-        const idx = try symbols_mod.ensureSymbol(self, local_name);
-        const sym = &self.symbols.items[idx];
-        sym.name = local_name;
-        sym.is_external = true;
-        sym.is_pointer = sig.is_pointer;
-        sym.kind = switch (sig.kind) {
-            .module => sym.kind,
-            .function => .function,
-            .subroutine => .subroutine,
-            else => sym.kind,
-        };
-        if (sig.kind == .function) {
-            if (sig.result_type_spec) |type_spec| {
-                sym.applyTypeSpec(type_spec);
-                sym.type_explicit = true;
-            } else if (symbols_mod.lookupKnownFunctionTypeSpecInOwner(self, module_name, remote_name)) |type_spec| {
-                sym.applyTypeSpec(type_spec);
-                sym.type_explicit = true;
-            }
-        }
-        return;
-    }
-
-    if (symbols_mod.lookupKnownFunctionTypeSpecInOwner(self, module_name, remote_name)) |type_spec| {
-        const idx = try symbols_mod.ensureSymbol(self, local_name);
-        const sym = &self.symbols.items[idx];
-        sym.name = local_name;
-        sym.is_external = true;
-        sym.kind = .function;
-        sym.applyTypeSpec(type_spec);
-        sym.type_explicit = true;
-        return;
-    }
-
-    if (!isIsoCBindingModule(module_name)) {
-        if (try bindKnownDataUseImportFromModule(self, module_name, local_name, remote_name)) return;
-    }
-
-    try bindKnownUseImport(self, local_name, remote_name);
-}
-
-fn bindKnownDataUseImportFromModule(
-    self: *context.Context,
-    module_name: []const u8,
-    local_name: []const u8,
-    remote_name: []const u8,
-) ResolveError!bool {
-    for (self.unit.decls, 0..) |decl_node, decl_idx| {
-        const decl_source = if (decl_idx < self.unit.decl_sources.len) self.unit.decl_sources[decl_idx] else ast.DeclSource{};
-        const owner_name = decl_source.owner_name orelse continue;
-        if (!std.ascii.eqlIgnoreCase(owner_name, module_name)) continue;
-        switch (decl_node) {
-            .type_decl => |type_decl| {
-                for (type_decl.items) |item| {
-                    if (!std.ascii.eqlIgnoreCase(item.name, remote_name)) continue;
-                    const prev_decl_idx = self.current_decl_index;
-                    const prev_decl_source = self.current_decl_source;
-                    self.setCurrentDeclIndex(decl_idx);
-                    self.setCurrentDeclSource(decl_source);
-                    defer self.setCurrentDeclIndex(prev_decl_idx);
-                    defer self.setCurrentDeclSource(prev_decl_source);
-
-                    var local_item = item;
-                    local_item.name = local_name;
-                    const resolved_type = try decls.resolvedDeclTypeSpec(
-                        self,
-                        type_decl.type_kind,
-                        type_decl.derived_type_name,
-                        type_decl.kind_selector,
-                        type_decl.polymorphic,
-                        type_decl.assumed_type,
-                    );
-                    try decls.applyDeclarator(
-                        self,
-                        resolved_type,
-                        local_item,
-                        .local,
-                        true,
-                        type_decl.allocatable,
-                        type_decl.pointer,
-                        type_decl.target,
-                        type_decl.contiguous,
-                        false,
-                    );
-                    if (symbols_mod.findSymbolIndex(self, local_name)) |idx| {
-                        self.symbols.items[idx].is_host_associated = true;
-                        self.symbols.items[idx].host_owner_name = owner_name;
-                    }
-                    return true;
-                }
-            },
-            else => {},
-        }
-    }
-    return false;
-}
-
-fn bindKnownModuleUseImports(self: *context.Context, module_name: []const u8) ResolveError!void {
-    var seen = std.StringHashMap(void).init(self.arena);
-    for (self.unit.decls, 0..) |decl_node, idx| {
-        const decl_source = if (idx < self.unit.decl_sources.len) self.unit.decl_sources[idx] else ast.DeclSource{};
-        const owner_name = decl_source.owner_name orelse continue;
-        if (!std.ascii.eqlIgnoreCase(owner_name, module_name)) continue;
-        const exported_name = decl_queries.exportedName(decl_node) orelse continue;
-        const lowered = try case_insensitive.lowerDup(self.arena, exported_name);
-        if (seen.contains(lowered)) continue;
-        try seen.put(lowered, {});
-        try bindKnownUseImportFromModule(self, module_name, exported_name, exported_name);
-    }
-
-    var proc_it = self.known_procedure_sigs.iterator();
-    while (proc_it.next()) |entry| {
-        const key = entry.key_ptr.*;
-        const sep = std.mem.lastIndexOf(u8, key, "::") orelse continue;
-        if (!std.ascii.eqlIgnoreCase(key[0..sep], module_name)) continue;
-        const remote_name = key[sep + 2 ..];
-        const lowered = try case_insensitive.lowerDup(self.arena, remote_name);
-        if (seen.contains(lowered)) continue;
-        try seen.put(lowered, {});
-        try bindKnownUseImportFromModule(self, module_name, remote_name, remote_name);
-    }
-
-    var fn_it = self.known_function_type_specs.iterator();
-    while (fn_it.next()) |entry| {
-        const key = entry.key_ptr.*;
-        const sep = std.mem.lastIndexOf(u8, key, "::") orelse continue;
-        if (!std.ascii.eqlIgnoreCase(key[0..sep], module_name)) continue;
-        const remote_name = key[sep + 2 ..];
-        const lowered = try case_insensitive.lowerDup(self.arena, remote_name);
-        if (seen.contains(lowered)) continue;
-        try seen.put(lowered, {});
-        try bindKnownUseImportFromModule(self, module_name, remote_name, remote_name);
-    }
-}
-
-fn bindBuiltinUseImport(
-    self: *context.Context,
-    local_name: []const u8,
-    builtin: context.Context.BuiltinConstant,
-) ResolveError!void {
-    const idx = try symbols_mod.ensureSymbol(self, local_name);
-    const sym = &self.symbols.items[idx];
-    sym.name = local_name;
-    sym.applyTypeSpec(builtin.type_spec);
-    sym.dims = &.{};
-    sym.kind = .parameter;
-    sym.storage = .local;
-    sym.const_value = builtin.value;
-    sym.type_explicit = true;
-}
-
-fn isIsoFortranEnvModule(module_name: []const u8) bool {
-    const target = "iso_fortran_env";
-    if (module_name.len != target.len) return false;
-    var buf: [32]u8 = undefined;
-    for (module_name, 0..) |ch, i| buf[i] = std.ascii.toLower(ch);
-    return std.mem.eql(u8, buf[0..module_name.len], target);
-}
-
-fn isIsoCBindingModule(module_name: []const u8) bool {
-    const target = "iso_c_binding";
-    if (module_name.len != target.len) return false;
-    var buf: [32]u8 = undefined;
-    for (module_name, 0..) |ch, i| buf[i] = std.ascii.toLower(ch);
-    return std.mem.eql(u8, buf[0..module_name.len], target);
-}
-
-fn useImportConflictsWithCurrentUnit(self: *context.Context, local_name: []const u8) bool {
-    if (self.unit.kind != .subroutine and self.unit.kind != .function) return false;
-    if (std.ascii.eqlIgnoreCase(local_name, self.unit.name)) return true;
-    if (self.unit.result_name) |result_name| {
-        if (std.ascii.eqlIgnoreCase(local_name, result_name)) return true;
-    }
-    return false;
-}
-
-fn emitUseImportConflictDiagnostic(
-    self: *context.Context,
-    use_stmt: ast.UseStmt,
-    local_name: []const u8,
-) void {
-    const source = use_stmt.source;
-    const line = if (source.line == 0) 1 else source.line;
-    const col = if (source.column == 0) 1 else source.column;
-    const message = std.fmt.allocPrint(self.arena, "'{s}' conflicts with the current program unit", .{local_name}) catch "conflicts with the current program unit";
-    self.setDiagnostic(
-        line,
-        col,
-        catalog.semantic.duplicate_declaration.code,
-        message,
-        source.text,
-    );
 }

@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../../../ast/nodes.zig");
+const catalog = @import("../../../common/error_catalog.zig");
 const case_insensitive = @import("../../../common/case_insensitive.zig");
 const context = @import("../context.zig");
 const symbols = @import("../../symbol/mod.zig");
@@ -54,8 +55,32 @@ pub fn equivalenceDesignator(self: *context.Context, expr_node: *ast.Expr) !Equi
             const sym = self.symbols.items[idx];
             const kind: ResolvedRefKind = resolvedKindFor(self, expr_node) orelse
                 (if (sym.dims.len > 0) ResolvedRefKind.subscript else ResolvedRefKind.call);
-            if (kind != .subscript) return error.InvalidEquivalence;
-            const byte_offset = (try designatorArrayByteOffset(self, sym, call.args)) orelse return error.InvalidEquivalence;
+            if (kind != .subscript) {
+                if (call.args.len != 0 and subscriptUsesVariable(self, call.args)) {
+                    const source = self.current_decl_source orelse ast.DeclSource{};
+                    self.setDiagnostic(
+                        if (source.line == 0) 1 else source.line,
+                        if (source.column == 0) 1 else source.column,
+                        catalog.semantic.invalid_equivalence.code,
+                        "Subscript in EQUIVALENCE statement at (1) is a variable; a constant subscript is required",
+                        source.text,
+                    );
+                }
+                return error.InvalidEquivalence;
+            }
+            const byte_offset = (try designatorArrayByteOffset(self, sym, call.args)) orelse {
+                if (subscriptUsesVariable(self, call.args)) {
+                    const source = self.current_decl_source orelse ast.DeclSource{};
+                    self.setDiagnostic(
+                        if (source.line == 0) 1 else source.line,
+                        if (source.column == 0) 1 else source.column,
+                        catalog.semantic.invalid_equivalence.code,
+                        "Subscript in EQUIVALENCE statement at (1) is a variable; a constant subscript is required",
+                        source.text,
+                    );
+                }
+                return error.InvalidEquivalence;
+            };
             return .{
                 .name = call.name,
                 .symbol_idx = idx,
@@ -159,60 +184,6 @@ fn findEquivalenceRoot(self: *context.Context, idx: usize) !usize {
 }
 
 const lowerDup = case_insensitive.lowerDup;
-
-fn hasCommonBlock(self: *context.Context, target: ?[]const u8) !bool {
-    try ensureCommonBlockIndex(self);
-    if (target == null) return self.common_block_names.contains(blankCommonKey());
-    var key_buf: [512]u8 = undefined;
-    const name = target.?;
-    if (name.len <= key_buf.len) {
-        for (name, 0..) |ch, i| key_buf[i] = std.ascii.toLower(ch);
-        return self.common_block_names.contains(key_buf[0..name.len]);
-    }
-    const key = lowerDup(self.arena, name) catch return false;
-    return self.common_block_names.contains(key);
-}
-
-fn ensureCommonBlockIndex(self: *context.Context) !void {
-    if (self.common_blocks_indexed) return;
-    for (self.unit.decls) |decl| {
-        if (decl != .common) continue;
-        for (decl.common.blocks) |block| {
-            const key = try commonBlockKeyDup(self.arena, block.name);
-            try self.common_block_names.put(key, {});
-        }
-    }
-    self.common_blocks_indexed = true;
-}
-
-fn commonBlockKeyDup(allocator: std.mem.Allocator, name: ?[]const u8) ![]const u8 {
-    if (name == null) return blankCommonKey();
-    return lowerDup(allocator, name.?);
-}
-
-fn blankCommonKey() []const u8 {
-    return "\x00";
-}
-
-fn ensureImplicitRuleNoOverlap(self: *context.Context, start: u8, end: u8) !void {
-    for (self.implicit.items) |existing| {
-        if (isDefaultImplicitRule(existing)) continue;
-        if (!rangesOverlap(start, end, existing.start, existing.end)) continue;
-        return error.InvalidImplicitRule;
-    }
-}
-
-fn isDefaultImplicitRule(rule: symbols.ImplicitRule) bool {
-    if (rule.type_spec.char_len != null) return false;
-    if (rule.start == 'I' and rule.end == 'N' and rule.type_spec.lowered_kind == .integer) return true;
-    if (rule.start == 'A' and rule.end == 'H' and rule.type_spec.lowered_kind == .real) return true;
-    if (rule.start == 'O' and rule.end == 'Z' and rule.type_spec.lowered_kind == .real) return true;
-    return false;
-}
-
-fn rangesOverlap(a_start: u8, a_end: u8, b_start: u8, b_end: u8) bool {
-    return !(a_end < b_start or b_end < a_start);
-}
 
 fn designatorArrayByteOffset(self: *context.Context, sym: symbols.Symbol, args: []*ast.Expr) !?i64 {
     if (sym.dims.len == 0) {
@@ -336,4 +307,23 @@ fn tripletExtent(lower: i64, upper: i64, stride: i64) ?i64 {
     const delta = subNoOverflow(upper, lower) orelse return null;
     const steps = divTruncNoOverflow(delta, stride) orelse return null;
     return addNoOverflow(steps, 1);
+}
+
+fn subscriptUsesVariable(self: *context.Context, args: []const *ast.Expr) bool {
+    for (args) |arg| {
+        switch (arg.*) {
+            .identifier => |name| {
+                const idx = symbols_mod.findSymbolIndex(self, name) orelse continue;
+                if (self.symbols.items[idx].kind != .parameter) return true;
+            },
+            .binary => |bin| {
+                if (subscriptUsesVariable(self, &.{ bin.left, bin.right })) return true;
+            },
+            .unary => |un| {
+                if (subscriptUsesVariable(self, &.{un.expr})) return true;
+            },
+            else => {},
+        }
+    }
+    return false;
 }

@@ -5,7 +5,9 @@ const symbols = @import("../symbol/mod.zig");
 const context = @import("context.zig");
 const resolve_expr = @import("resolve_expr.zig");
 const resolve_symbols = @import("resolve_symbols.zig");
+const decl_name_queries = @import("decl_name_queries.zig");
 const expr_diagnostics = @import("expr_diagnostics.zig");
+const decl_diag = @import("resolve_decls_diag_helpers.zig");
 
 pub fn assumedSizeDimIndex(dims: []const *ast.Expr) ?usize {
     var found: ?usize = null;
@@ -30,7 +32,7 @@ pub fn validateDeclaratorDims(
 ) !void {
     if (item.dims.len == 0) return;
 
-    if (storage != .dummy and allow_parameter_implied_shape and hasAnyAssumedSizeDim(item.dims)) {
+    if (storage != .dummy and allow_parameter_implied_shape and allDimsAssumedSize(item.dims)) {
         try normalizeParameterImpliedShapeDims(self, item.dims);
         return;
     }
@@ -46,8 +48,9 @@ pub fn validateDeclaratorDims(
     }
 
     if (assumed_idx == null) return;
-    if (storage != .dummy) {
-        return emitCurrentDeclDiagnostic(self, "must be a dummy argument");
+    if (storage != .dummy and !decl_name_queries.unitDeclaresName(self.unit, item.name, .cray_pointee)) {
+        if (resolve_symbols.findSymbolIndex(self, item.name)) |idx| self.symbols.items[idx].invalid_dimensions = true;
+        return emitCurrentDeclDiagnostic(self, "Assumed size array at (1) must be a dummy argument");
     }
 }
 
@@ -63,6 +66,14 @@ fn normalizeParameterImpliedShapeDims(self: *context.Context, dims: []const *ast
             .assumed_shape = false,
         } };
     }
+}
+
+fn allDimsAssumedSize(dims: []const *ast.Expr) bool {
+    if (dims.len == 0) return false;
+    for (dims) |dim| {
+        if (!dimIsAssumedSize(dim)) return false;
+    }
+    return true;
 }
 
 fn hasAnyAssumedSizeDim(dims: []const *ast.Expr) bool {
@@ -110,7 +121,11 @@ pub fn exprNeedsExplicitLastUpperBound(self: *context.Context, expr: *ast.Expr) 
         .identifier => exprRootDims(self, expr) != null,
         .call_or_subscript => |call| missingLastUpperBoundForArgs(self, expr, call.args),
         .component => |comp| missingLastUpperBoundForArgs(self, expr, comp.args),
-        .substring => |sub| missingLastUpperBoundForArgs(self, expr, sub.args),
+        .substring => |sub| blk: {
+            const dims = exprRootDims(self, expr) orelse break :blk false;
+            if (dims.len == 1 and sub.args.len == 0) break :blk sub.end == null;
+            break :blk missingLastUpperBoundForArgs(self, expr, sub.args);
+        },
         else => false,
     };
 }
@@ -124,18 +139,11 @@ pub fn shapeAssumedSizeMessage(self: *context.Context, expr: *ast.Expr) []const 
 }
 
 pub fn emitExprDiagnostic(self: *context.Context, expr: *ast.Expr, message: []const u8) anyerror {
-    return expr_diagnostics.emitExprAssignmentMismatch(self, expr, message);
+    return expr_diagnostics.emitExprKindDiagnostic(self, expr, .assignment_mismatch, message);
 }
 
 fn emitCurrentDeclDiagnostic(self: *context.Context, message: []const u8) anyerror {
-    const source = self.current_decl_source orelse ast.DeclSource{};
-    self.setDiagnostic(
-        if (source.line == 0) 1 else source.line,
-        if (source.column == 0) 1 else source.column,
-        catalog.semantic.invalid_argument_count.code,
-        message,
-        source.text,
-    );
+    decl_diag.emitCurrentDeclSimpleDiagnostic(self, catalog.semantic.invalid_argument_count.code, message);
     return error.InvalidArgumentCount;
 }
 
@@ -205,4 +213,26 @@ pub fn derivedTypeHasDefaultInitializer(self: *context.Context, derived_name: []
         return false;
     }
     return false;
+}
+
+pub fn exprReferencesInvalidDimensions(self: *context.Context, expr: *ast.Expr) bool {
+    return switch (expr.*) {
+        .identifier => |name| blk: {
+            const idx = resolve_symbols.findSymbolIndex(self, name) orelse break :blk false;
+            break :blk self.symbols.items[idx].invalid_dimensions;
+        },
+        .component => |comp| exprReferencesInvalidDimensions(self, comp.base),
+        .substring => |sub| blk: {
+            const idx = resolve_symbols.findSymbolIndex(self, sub.name) orelse break :blk false;
+            break :blk self.symbols.items[idx].invalid_dimensions;
+        },
+        .call_or_subscript => |call| blk: {
+            for (call.args) |arg| {
+                if (exprReferencesInvalidDimensions(self, arg)) break :blk true;
+            }
+            const idx = resolve_symbols.findSymbolIndex(self, call.name) orelse break :blk false;
+            break :blk self.symbols.items[idx].invalid_dimensions;
+        },
+        else => false,
+    };
 }

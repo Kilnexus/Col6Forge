@@ -122,7 +122,7 @@ fn appendAssignedTargetFromEntry(
     label_text: []const u8,
     target_block: []const u8,
 ) !void {
-    const branch_value = std.fmt.parseInt(i64, label_text, 10) catch return error.InvalidLabelValue;
+    const branch_value = std.fmt.parseInt(i64, label_text, 10) catch return;
     if (seen.contains(branch_value)) return;
     try seen.put(branch_value, {});
     try targets.append(allocator, .{

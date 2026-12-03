@@ -3,13 +3,33 @@ const ast = @import("../../ast/nodes.zig");
 const catalog = @import("../../common/error_catalog.zig");
 const context = @import("context.zig");
 
+pub fn validateDeferredFunctionResult(self: *context.Context, decl: ast.TypeDecl, item: ast.Declarator) !void {
+    if (self.unit.kind != .function) return;
+    const result_name = self.unit.result_name orelse self.unit.name;
+    if (!std.ascii.eqlIgnoreCase(item.name, result_name)) return;
+    if (!item.char_len_deferred) return;
+    if (decl.allocatable or decl.pointer) return;
+
+    const source = self.current_decl_source orelse ast.DeclSource{};
+    const message = std.fmt.allocPrint(
+        self.arena,
+        "Function result '{s}' at (1) has a deferred type parameter but is neither ALLOCATABLE nor POINTER",
+        .{item.name},
+    ) catch "has a deferred type parameter";
+    self.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.invalid_char_len.code,
+        message,
+        source.text,
+    );
+    return error.InvalidCharLen;
+}
+
 pub fn validateOptionalDummyLength(
     self: *context.Context,
     item: ast.Declarator,
 ) !void {
-    if (self.unit.kind != .function) return;
-    const result_name = self.unit.result_name orelse self.unit.name;
-    if (!std.ascii.eqlIgnoreCase(item.name, result_name)) return;
     const len_expr = item.char_len orelse return;
     if (!exprReferencesOptionalDummy(self, len_expr)) return;
 
@@ -18,7 +38,7 @@ pub fn validateOptionalDummyLength(
         if (source.line == 0) 1 else source.line,
         if (source.column == 0) 1 else source.column,
         catalog.semantic.invalid_char_len.code,
-        "cannot be OPTIONAL",
+        "Character length expression must not reference an OPTIONAL dummy argument; cannot be OPTIONAL",
         source.text,
     );
     return error.InvalidCharLen;

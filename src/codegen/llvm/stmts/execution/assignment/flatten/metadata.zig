@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../../../../../input.zig");
 const common = @import("../../../../codegen/common.zig");
 const context = @import("../../../../codegen/context/mod.zig");
+const declarator_initializers = @import("../../../../codegen/context/support/declarator_initializers.zig");
 
 const Context = context.Context;
 
@@ -53,41 +54,5 @@ fn shapeProductFromArrayConstructor(ctor: ast.ArrayConstructor) ?usize {
 }
 
 pub fn findDeclaratorInitializerExpr(ctx: *Context, name: []const u8) ?*ast.Expr {
-    for (ctx.unit.decls) |decl| {
-        switch (decl) {
-            .type_decl => |type_decl| {
-                for (type_decl.items) |item| {
-                    if (!std.ascii.eqlIgnoreCase(item.name, name)) continue;
-                    if (item.init) |init_expr| return init_expr;
-                }
-            },
-            .parameter => |param_decl| {
-                for (param_decl.assigns) |assign| {
-                    if (std.ascii.eqlIgnoreCase(assign.name, name)) return assign.value;
-                }
-            },
-            else => {},
-        }
-    }
-    return null;
-}
-
-pub fn declaresParameterValue(ctx: *Context, name: []const u8) bool {
-    for (ctx.unit.decls) |decl| {
-        switch (decl) {
-            .type_decl => |type_decl| {
-                if (!type_decl.parameter) continue;
-                for (type_decl.items) |item| {
-                    if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
-                }
-            },
-            .parameter => |param_decl| {
-                for (param_decl.assigns) |assign| {
-                    if (std.ascii.eqlIgnoreCase(assign.name, name)) return true;
-                }
-            },
-            else => {},
-        }
-    }
-    return false;
+    return declarator_initializers.find(ctx.unit, name);
 }

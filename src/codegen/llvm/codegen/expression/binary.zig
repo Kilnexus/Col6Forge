@@ -55,6 +55,7 @@ pub fn emitBinary(ctx: *Context, builder: anytype, op: BinaryOp, lhs: ValueRef, 
             try builder.binary(tmp, if (op == .eq) "and" else "or", .i1, real_ref, imag_ref);
             return .{ .name = tmp, .ty = .i1, .is_ptr = false };
         }
+        if ((lhs.ty == .i1) != (rhs.ty == .i1)) return error.UnsupportedLogicalOp;
     }
     const common_ty = ir.commonType(lhs.ty, rhs.ty);
     var left = lhs;

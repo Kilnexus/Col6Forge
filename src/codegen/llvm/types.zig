@@ -51,4 +51,3 @@ test "typeFromKind and irTypeText map types" {
     try testing.expectEqualStrings("double", irTypeText(.f64));
     try testing.expectEqualStrings("ptr", irTypeText(.ptr));
 }
-

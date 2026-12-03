@@ -121,12 +121,12 @@ test "unformatted io lowering streams mixed scalars, multiple implied-do blocks 
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "unformatted_stream.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "unformatted_stream.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @col6forge_unformatted_write_stream_begin") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_unformatted_write_stream_typed") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_unformatted_write_stream_n") != null);
@@ -204,14 +204,14 @@ test "unformatted io lowering streams strided array sections" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "unformatted_section_stream.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "unformatted_section_stream.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_unformatted_write_stream_n") != null);
-    try testing.expect(std.mem.indexOf(u8, output, ", i32 2, ptr %") != null);
+    try testing.expect(common.outputHasI32MulBy(output, 2));
     try testing.expect(std.mem.indexOf(u8, output, "col6forge_write_unformatted_i32_n") == null);
 }
 
@@ -285,14 +285,14 @@ test "unformatted io lowering streams negative-stride array sections" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "unformatted_neg_section_stream.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "unformatted_neg_section_stream.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_unformatted_write_stream_n") != null);
-    try testing.expect(std.mem.indexOf(u8, output, ", i32 -2, ptr %") != null);
+    try testing.expect(common.outputHasI32MulBy(output, -2));
     try testing.expect(std.mem.indexOf(u8, output, "col6forge_write_unformatted_i32_n") == null);
 }
 
@@ -321,7 +321,7 @@ test "list-directed write lowers substring-style array section refs marked as su
         .label = null,
         .node = .{ .write = .{
             .unit = unit_expr,
-            .format = .none,
+            .format = .list_directed,
             .rec = null,
             .args = write_args,
             .err_label = null,
@@ -365,12 +365,12 @@ test "list-directed write lowers substring-style array section refs marked as su
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "list_substring_section_write.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "list_substring_section_write.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_write_list_v") != null);
 }
 
@@ -453,15 +453,15 @@ test "direct io lowering uses dimension multiplier and signed implied-do step" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "direct_implied_stride.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "direct_implied_stride.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @col6forge_direct_write_stream_begin") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_write_direct_stream_n") != null);
-    try testing.expect(std.mem.indexOf(u8, output, ", i32 -8, ptr %") != null);
+    try testing.expect(common.outputHasI32MulBy(output, -2));
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_direct_write_stream_finish") != null);
     try testing.expect(std.mem.indexOf(u8, output, "col6forge_write_direct_mix_v_n") == null);
 }
@@ -566,12 +566,12 @@ test "direct io lowering streams mixed scalars and multiple implied-do blocks" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "direct_stream.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "direct_stream.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @col6forge_direct_write_stream_begin") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_write_direct_stream_typed") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_write_direct_stream_n") != null);
@@ -589,6 +589,7 @@ test "list-directed io lowering uses dimension multiplier and signed implied-do 
     const a = arena.allocator();
 
     const unit_expr = try makeLiteralExpr(a, .integer, "6");
+    const n_expr = try makeIdentExpr(a, "N");
     const i_expr = try makeIdentExpr(a, "I");
     const one_expr = try makeLiteralExpr(a, .integer, "1");
     const eight_expr = try makeLiteralExpr(a, .integer, "8");
@@ -607,7 +608,7 @@ test "list-directed io lowering uses dimension multiplier and signed implied-do 
         .items = implied_items,
         .var_name = "I",
         .start = eight_expr,
-        .end = one_expr,
+        .end = n_expr,
         .step = minus_two_expr,
     } };
 
@@ -644,8 +645,10 @@ test "list-directed io lowering uses dimension multiplier and signed implied-do 
     arr_dims[0] = dim4;
     arr_dims[1] = dim8;
 
-    const sem_symbols = try a.alloc(input.sema.Symbol, 1);
-    sem_symbols[0] = makeLocalArraySymbol("A", .integer, arr_dims);
+    const sem_symbols = try a.alloc(input.sema.Symbol, 3);
+    sem_symbols[0] = makeLocalScalarSymbol("N", .integer);
+    sem_symbols[1] = makeLocalScalarSymbol("I", .integer);
+    sem_symbols[2] = makeLocalArraySymbol("A", .integer, arr_dims);
 
     const sem_unit = input.sema.SemanticUnit{
         .name = "S",
@@ -658,15 +661,15 @@ test "list-directed io lowering uses dimension multiplier and signed implied-do 
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "list_implied_stride.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "list_implied_stride.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @col6forge_list_write_stream_begin") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_write_list_stream_n") != null);
-    try testing.expect(std.mem.indexOf(u8, output, ", i32 -8, ptr %") != null);
+    try testing.expect(common.outputHasI32MulBy(output, -2));
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_list_write_stream_finish") != null);
     try testing.expect(std.mem.indexOf(u8, output, "col6forge_write_list_mix_v_n") == null);
 }
@@ -770,17 +773,15 @@ test "list-directed io lowering streams mixed scalars and multiple implied-do bl
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "list_stream.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "list_stream.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call ptr @col6forge_list_write_stream_begin") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_write_list_stream_typed") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_write_list_stream_n") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @col6forge_list_write_stream_finish") != null);
     try testing.expect(std.mem.indexOf(u8, output, "col6forge_write_list_mix_v_n") == null);
 }
-
-

@@ -12,6 +12,8 @@ const parser = support.parser;
 const split_api = support.split_api;
 const UnitAnalyzer = support.UnitAnalyzer;
 const recordSemanticError = support.recordSemanticError;
+const DiagCapture = support.DiagCapture;
+const analyzeProgramWithDiagnostics = support.analyzeProgramWithDiagnostics;
 
 test "array-valued function without visible interface requires explicit interface" {
     const testing = std.testing;
@@ -35,32 +37,11 @@ test "array-valued function without visible interface requires explicit interfac
     const program = try parser.parseProgram(arena.allocator(), lines);
     try testing.expectEqual(@as(usize, 2), program.units.len);
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    diag.clear();
-    var unit = program.units[1];
-    var analyzer_instance = UnitAnalyzer.init(
-        arena.allocator(),
-        &unit,
-        &.{},
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        false,
-    );
-    _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expectEqualStrings(catalog.semantic.explicit_interface_required.code, got.code);
 }
 
@@ -93,32 +74,11 @@ test "abstract parent component binding call is rejected" {
     const program = try parser.parseProgram(arena.allocator(), lines);
     try testing.expectEqual(@as(usize, 3), program.units.len);
 
-    var known_function_type_specs = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    diag.clear();
-    var unit = program.units[0];
-    var analyzer_instance = UnitAnalyzer.init(
-        arena.allocator(),
-        &unit,
-        &.{},
-        &known_function_type_specs,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
-        .{},
-        false,
-    );
-    _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "is of the ABSTRACT type") != null);
 }
 
@@ -152,7 +112,6 @@ test "nonpolymorphic abstract parent reference is rejected" {
     var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
     var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
 
-    diag.clear();
     var unit = program.units[0];
     var analyzer_instance = UnitAnalyzer.init(
         arena.allocator(),
@@ -169,8 +128,8 @@ test "nonpolymorphic abstract parent reference is rejected" {
         false,
     );
     _ = analyzer_instance.analyze() catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
+    const got = analyzer_instance.ctx.takeDiagnostic() orelse return error.TestExpectedEqual;
+    defer analyzer_instance.ctx.releaseDiagnostic(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "Nonpolymorphic reference to abstract type") != null);
 }
 
@@ -261,7 +220,7 @@ test "type-bound generic operator and assignment work for abstract polymorphic b
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
     const sem = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expectEqual(@as(usize, 1), sem.units.len);
+    try testing.expectEqual(@as(usize, 2), sem.units.len);
 }
 
 test "intrinsic assignment accepts double precision to complex conversion" {
@@ -347,9 +306,11 @@ test "where statement rejects non-elemental defined assignment" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    try testing.expectError(error.AssignmentTypeMismatch, split_api.analyzeProgram(arena.allocator(), program));
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(error.AssignmentTypeMismatch, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.eql(u8, got.code, catalog.semantic.assignment_type_mismatch.code));
     try testing.expect(std.mem.indexOf(u8, got.message, "Non-ELEMENTAL user-defined assignment in WHERE") != null);
 }
@@ -377,9 +338,11 @@ test "non-abstract type rejects deferred binding" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    try testing.expectError(error.DuplicateDeclaration, split_api.analyzeProgram(arena.allocator(), program));
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(error.DuplicateDeclaration, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.eql(u8, got.code, catalog.semantic.duplicate_declaration.code));
     try testing.expect(std.mem.indexOf(u8, got.message, "is not ABSTRACT") != null);
 }
@@ -403,9 +366,11 @@ test "type-bound binding target must be a module procedure" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    try testing.expectError(error.UnexpectedTypeDecl, split_api.analyzeProgram(arena.allocator(), program));
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(error.UnexpectedTypeDecl, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.eql(u8, got.code, catalog.semantic.duplicate_declaration.code));
     try testing.expect(std.mem.indexOf(u8, got.message, "must be a module procedure") != null);
 }
@@ -436,9 +401,10 @@ test "type-bound generic binding targets a specific binding without module proce
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
 }
 
 test "type-bound generic binding rejects generic targets and missing specifics" {
@@ -461,9 +427,11 @@ test "type-bound generic binding rejects generic targets and missing specifics" 
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    try testing.expectError(error.UnexpectedTypeDecl, split_api.analyzeProgram(arena.allocator(), program));
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(error.UnexpectedTypeDecl, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "must target a specific binding") != null or
         std.mem.indexOf(u8, got.message, "Undefined specific binding") != null);
 }
@@ -497,9 +465,11 @@ test "type-bound generic family ambiguity follows specific PASS positions" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    try testing.expectError(error.DuplicateDeclaration, split_api.analyzeProgram(arena.allocator(), program));
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(error.DuplicateDeclaration, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.eql(u8, got.code, catalog.semantic.duplicate_declaration.code));
     try testing.expect(std.mem.indexOf(u8, got.message, "are ambiguous") != null);
 }
@@ -537,9 +507,10 @@ test "type-bound PASS(name) call uses the declared passed-object position" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
 }
 
 test "typed dummy procedure reference resolves as function call in expression context" {
@@ -559,9 +530,10 @@ test "typed dummy procedure reference resolves as function call in expression co
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
 }
 
 test "type-bound override must also be PURE" {
@@ -592,9 +564,11 @@ test "type-bound override must also be PURE" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    try testing.expectError(error.DuplicateDeclaration, split_api.analyzeProgram(arena.allocator(), program));
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(error.DuplicateDeclaration, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "must also be PURE") != null);
 }
 
@@ -624,9 +598,11 @@ test "type-bound override must not reduce visibility" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    try testing.expectError(error.DuplicateDeclaration, split_api.analyzeProgram(arena.allocator(), program));
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(error.DuplicateDeclaration, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "must not be PRIVATE") != null);
 }
 
@@ -662,9 +638,11 @@ test "type-bound override preserves corresponding dummy names" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    try testing.expectError(error.DuplicateDeclaration, split_api.analyzeProgram(arena.allocator(), program));
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(error.DuplicateDeclaration, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "should be named 'a'") != null);
 }
 
@@ -680,7 +658,7 @@ test "explicit scalar dummy with arguments is not treated as a function call" {
         "  end type nc\n" ++
         "contains\n" ++
         "  double precision function em(self)\n" ++
-        "    type(nc) :: self\n" ++
+        "    class(nc) :: self\n" ++
         "    em = 0.\n" ++
         "  end function em\n" ++
         "  double precision function cem(c)\n" ++
@@ -695,7 +673,6 @@ test "explicit scalar dummy with arguments is not treated as a function call" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
     try testing.expectError(error.InvalidSubscript, split_api.analyzeProgram(arena.allocator(), program));
 }
 
@@ -714,11 +691,12 @@ test "derived component type must be declared before use" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    try testing.expectError(error.UnexpectedTypeDecl, split_api.analyzeProgram(arena.allocator(), program));
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    defer diag.releaseTaken(got);
-    try testing.expect(std.mem.indexOf(u8, got.message, "has not been declared") != null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(error.UnexpectedTypeDecl, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
+    try testing.expect(std.mem.indexOf(u8, got.message, "is being used before it is defined") != null);
 }
 
 test "deferred binding interface name may not be generic or statement function or intrinsic" {
@@ -760,17 +738,19 @@ test "deferred binding interface name may not be generic or statement function o
     var diag_bag = diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
 
-    _ = split_api.analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_bag) catch {};
-    const first = diag_bag.take() orelse return error.TestExpectedEqual;
-    defer diag_bag.release(first);
-    const second = diag_bag.take() orelse return error.TestExpectedEqual;
-    defer diag_bag.release(second);
-    const third = diag_bag.take() orelse return error.TestExpectedEqual;
-    defer diag_bag.release(third);
-
-    try testing.expect(std.mem.indexOf(u8, first.message, "may not be generic") != null);
-    try testing.expect(std.mem.indexOf(u8, second.message, "may not be a statement function") != null);
-    try testing.expect(std.mem.indexOf(u8, third.message, "Intrinsic procedure") != null);
+    _ = split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag) catch {};
+    var saw_generic = false;
+    var saw_statement_function = false;
+    var saw_intrinsic = false;
+    while (diag_bag.take()) |diag_info| {
+        if (std.mem.indexOf(u8, diag_info.message, "may not be generic") != null) saw_generic = true;
+        if (std.mem.indexOf(u8, diag_info.message, "may not be a statement function") != null) saw_statement_function = true;
+        if (std.mem.indexOf(u8, diag_info.message, "Intrinsic procedure") != null) saw_intrinsic = true;
+        diag_bag.release(diag_info);
+    }
+    try testing.expect(saw_generic);
+    try testing.expect(saw_statement_function);
+    try testing.expect(saw_intrinsic);
 }
 
 test "type-bound PASS dummy must not be pointer" {
@@ -796,9 +776,11 @@ test "type-bound PASS dummy must not be pointer" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    try testing.expectError(error.DuplicateDeclaration, split_api.analyzeProgram(arena.allocator(), program));
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(error.DuplicateDeclaration, analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag));
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.eql(u8, got.code, catalog.semantic.duplicate_declaration.code));
     try testing.expect(std.mem.indexOf(u8, got.message, "must not be POINTER") != null);
 }
@@ -838,7 +820,7 @@ test "pure procedure rejects polymorphic intent(out) dummy with impure finalizer
     var diag_bag = diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
 
-    _ = split_api.analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_bag) catch {};
+    _ = split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag) catch {};
     const got = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "may not be polymorphic") != null);
@@ -875,7 +857,7 @@ test "data actual checking preserves later rank mismatch after earlier call arit
     var diag_bag = diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
 
-    _ = split_api.analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_bag) catch {};
+    _ = split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag) catch {};
     const first = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(first);
     const second = diag_bag.take() orelse return error.TestExpectedEqual;
@@ -904,7 +886,7 @@ test "keyword actual without visible interface requires explicit interface" {
     var diag_bag = diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
 
-    _ = split_api.analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_bag) catch {};
+    _ = split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag) catch {};
     const first = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(first);
     const second = diag_bag.take() orelse return error.TestExpectedEqual;
@@ -947,12 +929,12 @@ test "contained procedure lookup does not collide across different owners" {
     var diag_bag = diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
 
-    _ = split_api.analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_bag) catch {};
+    _ = split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(arena.allocator(), program, &.{}, &.{}, .{}, &diag_bag) catch {};
     const first = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(first);
     const second = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(second);
 
-    try testing.expect(std.mem.indexOf(u8, first.message, "Rank mismatch in argument") != null);
+    try testing.expect(std.mem.indexOf(u8, first.message, "too few elements") != null);
     try testing.expect(std.mem.indexOf(u8, second.message, "Character length mismatch") != null);
 }

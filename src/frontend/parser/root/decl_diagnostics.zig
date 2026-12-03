@@ -85,13 +85,71 @@ fn staticShapeForExpr(
     return switch (expr_node.*) {
         .array_constructor => |ctor| blk: {
             const out = try arena.alloc(i64, 1);
-            out[0] = @intCast(ctor.items.len);
+            out[0] = (try staticConstructorElementCount(arena, ctor.items, param_ints, array_names)) orelse return null;
             break :blk out;
         },
         .identifier => |name| shapeFromArrayInfo(arena, array_names.get(name)),
         .call_or_subscript => |call| try staticShapeForSubscript(arena, call, param_ints, array_names),
         else => null,
     };
+}
+
+fn staticConstructorElementCount(
+    arena: std.mem.Allocator,
+    items: []*ast.Expr,
+    param_ints: *const std.StringHashMap(i64),
+    array_names: *const std.StringHashMap(array_info.ArrayInfo),
+) std.mem.Allocator.Error!?i64 {
+    var total: i64 = 0;
+    for (items) |item| {
+        const item_count = switch (item.*) {
+            .array_constructor => |ctor| (try staticConstructorElementCount(arena, ctor.items, param_ints, array_names)) orelse return null,
+            .implied_do => |implied| (try staticImpliedDoElementCount(arena, implied, param_ints, array_names)) orelse return null,
+            .identifier, .call_or_subscript => blk: {
+                const shape = try staticShapeForExpr(arena, item, param_ints, array_names) orelse break :blk 1;
+                var count: i64 = 1;
+                for (shape) |extent| {
+                    const mul = @mulWithOverflow(count, extent);
+                    if (mul[1] != 0) return null;
+                    count = mul[0];
+                }
+                break :blk count;
+            },
+            else => 1,
+        };
+        const sum = @addWithOverflow(total, item_count);
+        if (sum[1] != 0) return null;
+        total = sum[0];
+    }
+    return total;
+}
+
+fn staticImpliedDoElementCount(
+    arena: std.mem.Allocator,
+    implied: ast.ImpliedDo,
+    param_ints: *const std.StringHashMap(i64),
+    array_names: *const std.StringHashMap(array_info.ArrayInfo),
+) std.mem.Allocator.Error!?i64 {
+    const start = root_spec_eval.evalParamInt(implied.start, param_ints) orelse return null;
+    const end = root_spec_eval.evalParamInt(implied.end, param_ints) orelse return null;
+    const step = if (implied.step) |expr| root_spec_eval.evalParamInt(expr, param_ints) orelse return null else 1;
+    if (step == 0 or step == std.math.minInt(i64)) return null;
+
+    const iterations = if (step > 0) blk: {
+        if (end < start) break :blk 0;
+        const diff = @subWithOverflow(end, start);
+        if (diff[1] != 0) return null;
+        break :blk @divFloor(diff[0], step) + 1;
+    } else blk: {
+        if (start < end) break :blk 0;
+        const diff = @subWithOverflow(start, end);
+        if (diff[1] != 0) return null;
+        break :blk @divFloor(diff[0], -step) + 1;
+    };
+    const body_count = (try staticConstructorElementCount(arena, implied.items, param_ints, array_names)) orelse return null;
+    const total = @mulWithOverflow(iterations, body_count);
+    if (total[1] != 0) return null;
+    return total[0];
 }
 
 fn shapeFromArrayInfo(

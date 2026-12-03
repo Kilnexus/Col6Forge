@@ -6,6 +6,7 @@ const call_mod = @import("call/mod.zig");
 
 pub const emitExpr = dispatch.emitExpr;
 pub const emitLValue = dispatch.emitLValue;
+pub const emitDefaultComponentInitializers = dispatch.emitDefaultComponentInitializers;
 pub const emitCharacterLenValue = dispatch.emitCharacterLenValue;
 pub const emitCharacterLenValueOrOne = dispatch.emitCharacterLenValueOrOne;
 pub const emitCharacterSymbolLenValue = dispatch.emitCharacterSymbolLenValue;
@@ -36,5 +37,5 @@ pub const loadI32 = memory.loadI32;
 pub const emitCall = call_mod.emitCall;
 pub const emitIndirectCall = call_mod.emitIndirectCall;
 test {
-    _ = @import("tests.zig");
+    _ = @import("tests/mod.zig");
 }

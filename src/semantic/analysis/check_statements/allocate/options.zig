@@ -102,6 +102,9 @@ pub fn checkAllocationOptions(
                 if (targets.violatesVariableDefinitionContext(self, option.value)) {
                     return targets.emitVariableDefinitionContextDiagnostic(self, option.source, option.value);
                 }
+                if (optionReferencesAllocationObject(self, option.value, items, deps)) {
+                    return emitSameStatementDiagnostic(self, option, is_allocate);
+                }
             },
             .errmsg => {
                 if (saw_errmsg) return duplicateTag(self, option, "Redundant ERRMSG");
@@ -122,12 +125,16 @@ pub fn checkAllocationOptions(
                 if (targets.violatesVariableDefinitionContext(self, option.value)) {
                     return targets.emitVariableDefinitionContextDiagnostic(self, option.source, option.value);
                 }
+                if (optionReferencesAllocationObject(self, option.value, items, deps)) {
+                    return emitSameStatementDiagnostic(self, option, is_allocate);
+                }
             },
             .source => {
                 if (saw_mold) return duplicateTag(self, option, "conflicts with MOLD tag");
                 if (has_type_spec) return duplicateTag(self, option, "conflicts with the typespec");
                 if (saw_source) return duplicateTag(self, option, "Redundant SOURCE");
                 saw_source = true;
+                try rejectNullSourceOrMold(self, option);
                 try checkAllocateOptionTypeCompatibility(self, items, option, deps);
             },
             .mold => {
@@ -135,6 +142,7 @@ pub fn checkAllocationOptions(
                 if (has_type_spec) return duplicateTag(self, option, "conflicts with the typespec");
                 if (saw_mold) return duplicateTag(self, option, "Redundant MOLD");
                 saw_mold = true;
+                try rejectNullSourceOrMold(self, option);
                 try checkAllocateOptionTypeCompatibility(self, items, option, deps);
             },
         }
@@ -153,6 +161,19 @@ pub fn checkAllocationOptions(
             return error.DuplicateDeclaration;
         }
     }
+}
+
+fn rejectNullSourceOrMold(self: *context.Context, option: ast.AllocationOption) CheckError!void {
+    if (option.value.* != .call_or_subscript or
+        !std.ascii.eqlIgnoreCase(option.value.call_or_subscript.name, "null")) return;
+    self.setDiagnostic(
+        if (option.source.line == 0) 1 else option.source.line,
+        if (option.source.column == 0) 1 else option.source.column,
+        catalog.semantic.invalid_argument_count.code,
+        "NULL cannot be used as source-expr in ALLOCATE",
+        option.source.text,
+    );
+    return error.InvalidArgumentCount;
 }
 
 pub fn checkDeallocateOptions(
@@ -237,15 +258,16 @@ fn checkAllocateOptionTypeCompatibility(
 
 fn allocationOptionReferencesTarget(self: *context.Context, expr: *ast.Expr, target: *ast.Expr, comptime deps: anytype) bool {
     return switch (expr.*) {
-        .identifier => targetExprMatchesName(target, expr.identifier),
+        .identifier => designatorMatchesTarget(target, expr),
         .call_or_subscript => |call| blk: {
-            if (targetExprMatchesName(target, call.name)) break :blk true;
+            if (designatorMatchesTarget(target, expr)) break :blk true;
             for (call.args) |arg| {
                 if (allocationOptionReferencesTarget(self, arg, target, deps)) break :blk true;
             }
             break :blk false;
         },
         .component => |comp| blk: {
+            if (designatorMatchesTarget(target, expr)) break :blk true;
             if (allocationOptionReferencesTarget(self, comp.base, target, deps)) break :blk true;
             for (comp.args) |arg| {
                 if (allocationOptionReferencesTarget(self, arg, target, deps)) break :blk true;
@@ -259,7 +281,7 @@ fn allocationOptionReferencesTarget(self: *context.Context, expr: *ast.Expr, tar
             break :blk false;
         },
         .substring => |sub| blk: {
-            if (targetExprMatchesName(target, sub.name)) break :blk true;
+            if (designatorMatchesTarget(target, expr)) break :blk true;
             for (sub.args) |arg| {
                 if (allocationOptionReferencesTarget(self, arg, target, deps)) break :blk true;
             }
@@ -289,13 +311,90 @@ fn allocationOptionReferencesTarget(self: *context.Context, expr: *ast.Expr, tar
     };
 }
 
-fn targetExprMatchesName(target: *ast.Expr, name: []const u8) bool {
-    return switch (target.*) {
-        .identifier => std.ascii.eqlIgnoreCase(target.identifier, name),
-        .component => targetExprMatchesName(target.component.base, name),
-        .call_or_subscript => std.ascii.eqlIgnoreCase(target.call_or_subscript.name, name),
-        else => false,
+/// A STAT/ERRMSG variable may not name an allocation object of the same
+/// statement, nor a subobject of one.
+fn optionReferencesAllocationObject(
+    self: *context.Context,
+    option_value: *ast.Expr,
+    items: []const ast.AllocateItem,
+    comptime deps: anytype,
+) bool {
+    for (items) |item| {
+        if (allocationOptionReferencesTarget(self, option_value, item.target, deps)) return true;
+    }
+    return false;
+}
+
+fn emitSameStatementDiagnostic(
+    self: *context.Context,
+    option: ast.AllocationOption,
+    is_allocate: bool,
+) CheckError {
+    const kind = if (is_allocate) "ALLOCATE" else "DEALLOCATE";
+    const specifier = switch (option.kind) {
+        .stat => "STAT",
+        .errmsg => "ERRMSG",
+        else => "specifier",
     };
+    const message = std.fmt.allocPrint(
+        self.arena,
+        "{s}-variable at (1) may not reference an allocation object within the same {s} statement",
+        .{ specifier, kind },
+    ) catch "specifier may not reference an allocation object in the same statement";
+    self.setDiagnostic(
+        if (option.source.line == 0) 1 else option.source.line,
+        if (option.source.column == 0) 1 else option.source.column,
+        catalog.semantic.specifier_references_allocation_object.code,
+        message,
+        option.source.text,
+    );
+    return error.AssignmentTypeMismatch;
+}
+
+/// Compare full designators (base and component chain), so `album%file` and
+/// `album%count` are distinct even though they share the same root object. A
+/// subobject of the target still counts as a reference.
+fn designatorMatchesTarget(target: *ast.Expr, candidate: *ast.Expr) bool {
+    var target_buf: [512]u8 = undefined;
+    var candidate_buf: [512]u8 = undefined;
+    const target_len = designatorPath(target, &target_buf) orelse return false;
+    const candidate_len = designatorPath(candidate, &candidate_buf) orelse return false;
+    const target_path = target_buf[0..target_len];
+    const candidate_path = candidate_buf[0..candidate_len];
+    if (std.mem.eql(u8, target_path, candidate_path)) return true;
+    if (candidate_path.len <= target_path.len + 1) return false;
+    if (candidate_path[target_path.len] != '%') return false;
+    return std.mem.eql(u8, candidate_path[0..target_path.len], target_path);
+}
+
+fn designatorPath(expr_node: *const ast.Expr, buf: *[512]u8) ?usize {
+    var len: usize = 0;
+    return if (appendDesignatorPath(expr_node, buf, &len)) len else null;
+}
+
+fn appendDesignatorPath(expr_node: *const ast.Expr, buf: *[512]u8, len: *usize) bool {
+    const name = switch (expr_node.*) {
+        .identifier => |name| name,
+        .call_or_subscript => |call| call.name,
+        .component => |comp| {
+            if (!appendDesignatorPath(comp.base, buf, len)) return false;
+            if (len.* >= buf.len) return false;
+            buf[len.*] = '%';
+            len.* += 1;
+            return appendLowerName(comp.name, buf, len);
+        },
+        else => return false,
+    };
+    return appendLowerName(name, buf, len);
+}
+
+fn appendLowerName(name: []const u8, buf: *[512]u8, len: *usize) bool {
+    if (len.* + name.len > buf.len) return false;
+    for (name) |ch| {
+        buf[len.*] = std.ascii.toLower(ch);
+        len.* += 1;
+    }
+    return true;
 }
 
 fn isParameterInquiryExpr(expr: *ast.Expr) bool {

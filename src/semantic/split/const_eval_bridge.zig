@@ -31,7 +31,7 @@ pub fn commonElementCount(sem_unit: *const SemanticUnit, dims: []*ast.Expr) !usi
     var total: usize = 1;
     for (dims) |dim_expr| {
         const val = try commonDimSize(sem_unit, dim_expr);
-        if (val <= 0) return error.CommonBlockMismatch;
+        if (val < 0) return error.CommonBlockMismatch;
         const dim_u: usize = @intCast(val);
         const mul = @mulWithOverflow(total, dim_u);
         if (mul[1] != 0) return error.CommonBlockMismatch;
@@ -49,10 +49,15 @@ pub fn commonDimSize(sem_unit: *const SemanticUnit, dim_expr: *ast.Expr) !i64 {
                 (try evalConstInt(sem_unit, lower_expr)) orelse return error.CommonBlockMismatch
             else
                 1;
-            return upper - lower + 1;
+            const difference = @subWithOverflow(upper, lower);
+            if (difference[1] != 0) return error.CommonBlockMismatch;
+            const extent = @addWithOverflow(difference[0], 1);
+            if (extent[1] != 0) return error.CommonBlockMismatch;
+            return @max(extent[0], 0);
         },
         else => {
-            return (try evalConstInt(sem_unit, dim_expr)) orelse return error.CommonBlockMismatch;
+            const upper = (try evalConstInt(sem_unit, dim_expr)) orelse return error.CommonBlockMismatch;
+            return @max(upper, 0);
         },
     }
 }

@@ -9,6 +9,7 @@ const resolution = @import("../dispatch/resolution.zig");
 const casting = @import("../casting.zig");
 const utils = @import("../../utils.zig");
 const procedure_name_resolution = @import("../procedure_name_resolution.zig");
+const managed_slots = @import("../../context/support/managed_slots.zig");
 
 const Expr = shared.Expr;
 const IRType = shared.IRType;
@@ -210,9 +211,35 @@ pub fn callableProcedurePointer(
     return null;
 }
 
+fn addressableSymbolPtr(ctx: *Context, builder: anytype, name: []const u8) !ValueRef {
+    // Managed allocatables keep their data pointer in an entry-block slot;
+    // loading it here keeps argument pointers valid across control-flow merges.
+    if (managed_slots.get(ctx, name)) |slot| {
+        const loaded_name = try ctx.nextTemp();
+        try builder.load(loaded_name, .ptr, slot);
+        return .{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
+    }
+    // Scalar derived-type locals hold the object address in a pointer slot
+    // (see installFunctionLocals). Pass the object, not the slot: the callee
+    // dereferences derived-type dummies as object pointers.
+    if (ctx.findSymbol(name)) |sym| {
+        if (sym.loweredKind() == .derived and sym.dims.len == 0 and
+            sym.storage != .dummy and !sym.is_pointer and !sym.is_allocatable)
+        {
+            const slot = try ctx.getPointer(name);
+            const loaded_name = try ctx.nextTemp();
+            try builder.load(loaded_name, .ptr, slot);
+            return .{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
+        }
+    }
+    return ctx.getPointer(name);
+}
+
 fn emitArgPointerDetailed(ctx: *Context, builder: anytype, expr: *Expr) !ArgPointerResult {
     if (try resolveArrayActual(ctx, builder, expr)) |actual| {
-        return .{ .ptr = actual.base_ptr, .owned_heap_ptr = actual.owned_heap_ptr, .descriptor_actual = actual };
+        if (actual.base_ptr.name.len != 0) {
+            return .{ .ptr = actual.base_ptr, .owned_heap_ptr = actual.owned_heap_ptr, .descriptor_actual = actual };
+        }
     }
     switch (expr.*) {
         .identifier => |name| {
@@ -275,9 +302,12 @@ fn emitArgPointerDetailed(ctx: *Context, builder: anytype, expr: *Expr) !ArgPoin
                 try builder.store(.{ .name = "0", .ty = .i8, .is_ptr = false }, ptr);
                 return .{ .ptr = ptr };
             }
-            return .{ .ptr = try ctx.getPointer(name) };
+            return .{ .ptr = try addressableSymbolPtr(ctx, builder, name) };
         },
         .call_or_subscript => |call| {
+            if (std.ascii.eqlIgnoreCase(call.name, "null")) {
+                return .{ .ptr = .{ .name = "null", .ty = .ptr, .is_ptr = true } };
+            }
             var kind = ctx.ref_kinds.get(@as(usize, @intFromPtr(expr))) orelse .unknown;
             if (kind == .unknown) {
                 if (ctx.findSymbol(call.name)) |sym| {
@@ -306,11 +336,15 @@ fn emitArgPointerDetailed(ctx: *Context, builder: anytype, expr: *Expr) !ArgPoin
             }
             // Non-subscript call expressions are not addressable.
         },
-        .component => {
+        .component => |comp| {
             if (try analyzeAddressableArrayActual(ctx, builder, expr)) |actual| {
                 return .{ .ptr = actual.base_ptr, .owned_heap_ptr = actual.owned_heap_ptr, .descriptor_actual = actual };
             }
-            return .{ .ptr = try dispatch.emitLValue(ctx, builder, expr) };
+            if (ctx.derivedTypeNameForExpr(comp.base)) |base_type_name| {
+                if (ctx.lookupDerivedComponentLayout(base_type_name, comp.name)) |component| {
+                    if (!component.procedure) return .{ .ptr = try dispatch.emitLValue(ctx, builder, expr) };
+                }
+            }
         },
         .substring => {
             if (try analyzeAddressableArrayActual(ctx, builder, expr)) |actual| {

@@ -6,6 +6,7 @@ const binary = @import("../binary.zig");
 const casting = @import("../casting.zig");
 const complex = @import("../complex.zig");
 const dispatch = @import("../dispatch/mod.zig");
+const const_eval = @import("../../context/support/const_eval.zig");
 const literal_utils = @import("../../../../../semantic/evaluator/literals.zig");
 const shared = @import("shared.zig");
 const Expr = shared.Expr;
@@ -18,24 +19,51 @@ const isIntegerType = shared.isIntegerType;
 const isRealType = shared.isRealType;
 const emitIntrinsicUnaryFloatValue = shared.emitIntrinsicUnaryFloatValue;
 const constFloat = shared.constFloat;
+pub fn emitIntrinsicAint(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    return emitIntrinsicRoundedReal(ctx, builder, args, "trunc");
+}
+
 pub fn emitIntrinsicAnint(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    if (args.len != 1) return error.InvalidIntrinsicCall;
+    return emitIntrinsicRoundedReal(ctx, builder, args, "round");
+}
+
+fn emitIntrinsicRoundedReal(ctx: *Context, builder: anytype, args: []*Expr, base: []const u8) EmitError!ValueRef {
+    if (args.len == 0 or args.len > 2) return error.InvalidIntrinsicCall;
     var value = try dispatch.emitExpr(ctx, builder, args[0]);
     if (value.ty != .f32 and value.ty != .f64) {
         value = try casting.coerce(ctx, builder, value, .f32);
     }
-    return emitIntrinsicUnaryFloatValue(ctx, builder, "round", value);
+    const rounded = try emitIntrinsicUnaryFloatValue(ctx, builder, base, value);
+    if (args.len == 1) return rounded;
+    const result_ty = realKindToIRType(evalConstIntArg(ctx, args[1]) orelse return error.UnsupportedIntrinsicType) orelse
+        return error.UnsupportedIntrinsicType;
+    return casting.coerce(ctx, builder, rounded, result_ty);
 }
 
 pub fn emitIntrinsicNint(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    if (args.len != 1) return error.InvalidIntrinsicCall;
+    return emitIntrinsicRoundedInt(ctx, builder, args, "round");
+}
+
+pub fn emitIntrinsicCeiling(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    return emitIntrinsicRoundedInt(ctx, builder, args, "ceil");
+}
+
+pub fn emitIntrinsicFloor(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    return emitIntrinsicRoundedInt(ctx, builder, args, "floor");
+}
+
+fn emitIntrinsicRoundedInt(ctx: *Context, builder: anytype, args: []*Expr, base: []const u8) EmitError!ValueRef {
+    if (args.len == 0 or args.len > 2) return error.InvalidIntrinsicCall;
     var value = try dispatch.emitExpr(ctx, builder, args[0]);
     if (value.ty != .f32 and value.ty != .f64) {
         value = try casting.coerce(ctx, builder, value, .f32);
     }
-    const rounded = try emitIntrinsicUnaryFloatValue(ctx, builder, "round", value);
+    const rounded = try emitIntrinsicUnaryFloatValue(ctx, builder, base, value);
     const tmp = try ctx.nextTemp();
-    const int_ty = ctx.defaultIntegerIRType();
+    const int_ty = if (args.len == 2)
+        (integerKindToIRType(evalConstIntArg(ctx, args[1]) orelse return error.UnsupportedIntrinsicType) orelse return error.UnsupportedIntrinsicType)
+    else
+        ctx.defaultIntegerIRType();
     try builder.cast(tmp, "fptosi", rounded.ty, rounded, int_ty);
     return .{ .name = tmp, .ty = int_ty, .is_ptr = false };
 }
@@ -95,61 +123,84 @@ pub fn emitIntrinsicDconjg(ctx: *Context, builder: anytype, args: []*Expr) EmitE
 
 pub fn emitIntrinsicCmplx(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     if (args.len == 0 or args.len > 3) return error.InvalidIntrinsicCall;
-    var real = try dispatch.emitExpr(ctx, builder, args[0]);
-    if (complex.isComplexType(real.ty)) {
+    const real: ?ValueRef = if (isBozLiteral(args[0])) null else try dispatch.emitExpr(ctx, builder, args[0]);
+    if (real != null and complex.isComplexType(real.?.ty)) {
         if (args.len == 2) return error.UnsupportedIntrinsicType;
         const target = if (args.len == 3)
             (switch (evalConstIntArg(ctx, args[2]) orelse return error.UnsupportedIntrinsicType) {
                 8 => IRType.complex_f64,
                 else => IRType.complex_f32,
             })
-        else if (real.ty == .complex_f64)
+        else if (real.?.ty == .complex_f64)
             IRType.complex_f64
         else
             IRType.complex_f32;
-        return complex.coerceToComplex(ctx, builder, real, target);
+        return complex.coerceToComplex(ctx, builder, real.?, target);
     }
 
     var imag: ?ValueRef = null;
-    if (args.len == 2) {
-        imag = try dispatch.emitExpr(ctx, builder, args[1]);
-        if (complex.isComplexType(imag.?.ty)) return error.UnsupportedIntrinsicType;
+    if (args.len >= 2) {
+        if (!isBozLiteral(args[1])) {
+            imag = try dispatch.emitExpr(ctx, builder, args[1]);
+            if (complex.isComplexType(imag.?.ty)) return error.UnsupportedIntrinsicType;
+        }
     }
 
     const elem_ty: IRType = if (args.len == 3)
         (realKindToIRType(evalConstIntArg(ctx, args[2]) orelse return error.UnsupportedIntrinsicType) orelse return error.UnsupportedIntrinsicType)
-    else if (real.ty == .f64 or (imag != null and imag.?.ty == .f64))
+    else if ((real != null and real.?.ty == .f64) or (imag != null and imag.?.ty == .f64))
         .f64
     else
         .f32;
     const target_ty: IRType = if (elem_ty == .f64) .complex_f64 else .complex_f32;
 
-    real = try casting.coerce(ctx, builder, real, elem_ty);
-    var imag_val = imag orelse utils.zeroValue(elem_ty);
+    var real_val = real orelse try emitBozReal(ctx, builder, args[0], elem_ty);
+    if (real_val.ty != elem_ty) real_val = try casting.coerce(ctx, builder, real_val, elem_ty);
+    var imag_val = imag orelse if (args.len >= 2)
+        try emitBozReal(ctx, builder, args[1], elem_ty)
+    else
+        utils.zeroValue(elem_ty);
     if (imag_val.ty != elem_ty) imag_val = try casting.coerce(ctx, builder, imag_val, elem_ty);
 
-    return complex.buildComplex(ctx, builder, real, imag_val, target_ty);
+    return complex.buildComplex(ctx, builder, real_val, imag_val, target_ty);
 }
 
 pub fn emitIntrinsicDcmplx(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     if (args.len == 0 or args.len > 2) return error.InvalidIntrinsicCall;
-    var real = try dispatch.emitExpr(ctx, builder, args[0]);
-    if (complex.isComplexType(real.ty)) {
+    const real: ?ValueRef = if (isBozLiteral(args[0])) null else try dispatch.emitExpr(ctx, builder, args[0]);
+    if (real != null and complex.isComplexType(real.?.ty)) {
         if (args.len != 1) return error.UnsupportedIntrinsicType;
-        return complex.coerceToComplex(ctx, builder, real, .complex_f64);
+        return complex.coerceToComplex(ctx, builder, real.?, .complex_f64);
     }
 
     var imag: ?ValueRef = null;
     if (args.len == 2) {
-        imag = try dispatch.emitExpr(ctx, builder, args[1]);
-        if (complex.isComplexType(imag.?.ty)) return error.UnsupportedIntrinsicType;
+        if (!isBozLiteral(args[1])) {
+            imag = try dispatch.emitExpr(ctx, builder, args[1]);
+            if (complex.isComplexType(imag.?.ty)) return error.UnsupportedIntrinsicType;
+        }
     }
 
-    real = try casting.coerce(ctx, builder, real, .f64);
-    var imag_val = imag orelse utils.zeroValue(.f64);
+    var real_val = real orelse try emitBozReal(ctx, builder, args[0], .f64);
+    if (real_val.ty != .f64) real_val = try casting.coerce(ctx, builder, real_val, .f64);
+    var imag_val = imag orelse if (args.len == 2)
+        try emitBozReal(ctx, builder, args[1], .f64)
+    else
+        utils.zeroValue(.f64);
     if (imag_val.ty != .f64) imag_val = try casting.coerce(ctx, builder, imag_val, .f64);
 
-    return complex.buildComplex(ctx, builder, real, imag_val, .complex_f64);
+    return complex.buildComplex(ctx, builder, real_val, imag_val, .complex_f64);
+}
+
+fn isBozLiteral(expr: *Expr) bool {
+    return expr.* == .literal and expr.literal.kind == .string and literal_utils.parseBozDigits(expr.literal.text) != null;
+}
+
+fn emitBozReal(ctx: *Context, builder: anytype, expr: *Expr, real_ty: IRType) EmitError!ValueRef {
+    const bit_width: u7 = if (real_ty == .f64) 64 else 32;
+    const value = literal_utils.parseBozLowBits(expr.literal.text, bit_width) orelse return error.UnsupportedIntrinsicType;
+    const int_ty: IRType = if (bit_width == 64) .i64 else .i32;
+    return casting.coerce(ctx, builder, .{ .name = try ctx.intLiteral(value), .ty = int_ty, .is_ptr = false }, real_ty);
 }
 
 pub fn emitIntrinsicFloat(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
@@ -158,6 +209,7 @@ pub fn emitIntrinsicFloat(ctx: *Context, builder: anytype, args: []*Expr) EmitEr
         (realKindToIRType(evalConstIntArg(ctx, args[1]) orelse return error.UnsupportedIntrinsicType) orelse return error.UnsupportedIntrinsicType)
     else
         .f32;
+    if (isBozLiteral(args[0])) return emitBozReal(ctx, builder, args[0], target_ty);
     var value = try dispatch.emitExpr(ctx, builder, args[0]);
     if (complex.isComplexType(value.ty)) {
         const complex_ty: IRType = if (target_ty == .f64) .complex_f64 else .complex_f32;
@@ -302,18 +354,7 @@ pub fn emitIntrinsicHuge(ctx: *Context, args: []*Expr) EmitError!ValueRef {
 }
 
 fn evalConstIntArg(ctx: *Context, arg: *Expr) ?i64 {
-    switch (arg.*) {
-        .literal => |lit| {
-            if (lit.kind != .integer) return null;
-            return std.fmt.parseInt(i64, lit.text, 10) catch null;
-        },
-        .identifier => |name| {
-            const sym = ctx.findSymbol(name) orelse return null;
-            const cv = sym.const_value orelse return null;
-            return if (cv == .integer) cv.integer else null;
-        },
-        else => return null,
-    }
+    return const_eval.evalConstInt(ctx, arg);
 }
 
 pub fn emitIntrinsicDpmpar(ctx: *Context, args: []*Expr) EmitError!ValueRef {
@@ -379,8 +420,22 @@ pub fn emitIntrinsicInt(ctx: *Context, builder: anytype, args: []*Expr) EmitErro
         (integerKindToIRType(evalConstIntArg(ctx, args[1]) orelse return error.UnsupportedIntrinsicType) orelse return error.UnsupportedIntrinsicType)
     else
         ctx.defaultIntegerIRType();
-    if (emitBozIntLiteral(ctx, args[0], int_ty)) |boz| return boz;
-    var value = try dispatch.emitExpr(ctx, builder, args[0]);
+    return emitIntrinsicIntToType(ctx, builder, args[0], int_ty);
+}
+
+pub fn emitIntrinsicInt2(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 1) return error.InvalidIntrinsicCall;
+    return emitIntrinsicIntToType(ctx, builder, args[0], .i32);
+}
+
+pub fn emitIntrinsicInt8(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 1) return error.InvalidIntrinsicCall;
+    return emitIntrinsicIntToType(ctx, builder, args[0], .i64);
+}
+
+fn emitIntrinsicIntToType(ctx: *Context, builder: anytype, arg: *Expr, int_ty: IRType) EmitError!ValueRef {
+    if (emitBozIntLiteral(ctx, arg, int_ty)) |boz| return boz;
+    var value = try dispatch.emitExpr(ctx, builder, arg);
     if (complex.isComplexType(value.ty)) {
         const target = if (value.ty == .complex_f64) IRType.complex_f64 else IRType.complex_f32;
         value = try complex.coerceToComplex(ctx, builder, value, target);
@@ -448,6 +503,23 @@ pub fn emitIntrinsicBitBinary(ctx: *Context, builder: anytype, args: []*Expr, op
     const tmp = try ctx.nextTemp();
     try builder.binary(tmp, op_text, common_ty, left, right);
     return .{ .name = tmp, .ty = common_ty, .is_ptr = false };
+}
+
+pub fn emitIntrinsicMerge(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 3) return error.InvalidIntrinsicCall;
+    var true_value = try dispatch.emitExpr(ctx, builder, args[0]);
+    var false_value = try dispatch.emitExpr(ctx, builder, args[1]);
+    var mask = try dispatch.emitExpr(ctx, builder, args[2]);
+    if (true_value.ty == .ptr or false_value.ty == .ptr) return error.UnsupportedIntrinsicType;
+
+    const result_ty = ir.commonType(true_value.ty, false_value.ty);
+    if (true_value.ty != result_ty) true_value = try casting.coerce(ctx, builder, true_value, result_ty);
+    if (false_value.ty != result_ty) false_value = try casting.coerce(ctx, builder, false_value, result_ty);
+    if (mask.ty != .i1) mask = try casting.coerce(ctx, builder, mask, .i1);
+
+    const result_name = try ctx.nextTemp();
+    try builder.select(result_name, result_ty, mask, true_value, false_value);
+    return .{ .name = result_name, .ty = result_ty, .is_ptr = false };
 }
 
 pub fn emitIntrinsicIshft(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {

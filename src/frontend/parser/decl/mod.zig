@@ -15,6 +15,13 @@ const ImplicitRule = common.ImplicitRule;
 pub const ParsedCharacterLen = common.ParsedCharacterLen;
 
 pub fn isDeclarationStart(lp: LineParser) bool {
+    {
+        var head = lp;
+        if (head.peek() != null) {
+            _ = head.next();
+            if (head.peekIs(.equals)) return false;
+        }
+    }
     if (lp.isKeywordSplit("TYPE")) {
         var scan = lp;
         _ = scan.consumeKeyword("TYPE");
@@ -30,10 +37,31 @@ pub fn isDeclarationStart(lp: LineParser) bool {
     if (type_specs.isDoubleComplexTypeStart(lp)) return true;
     if (type_specs.isDoublePrecisionTypeStart(lp)) return true;
     if (type_specs.isDerivedTypeDeclStart(lp)) return true;
-    return lp.isKeywordSplit("DIMENSION") or lp.isKeywordSplit("ALLOCATABLE") or lp.isKeywordSplit("POINTER") or lp.isKeywordSplit("PARAMETER") or lp.isKeywordSplit("COMMON") or lp.isKeywordSplit("EQUIVALENCE") or lp.isKeywordSplit("IMPLICIT") or lp.isKeywordSplit("EXTERNAL") or lp.isKeywordSplit("INTRINSIC") or lp.isKeywordSplit("SAVE") or lp.isKeywordSplit("PROCEDURE") or lp.isKeywordSplit("IMPORT") or lp.isKeywordSplit("INTENT") or lp.isKeywordSplit("OPTIONAL") or lp.isKeywordSplit("VALUE") or lp.isKeywordSplit("BIND") or lp.isKeywordSplit("NAMELIST");
+    if (lp.isKeywordSplit("TARGET") or lp.isKeywordSplit("ASYNCHRONOUS") or lp.isKeywordSplit("VOLATILE")) return true;
+    return lp.isKeywordSplit("DIMENSION") or lp.isKeywordSplit("ALLOCATABLE") or lp.isKeywordSplit("POINTER") or lp.isKeywordSplit("PARAMETER") or lp.isKeywordSplit("COMMON") or lp.isKeywordSplit("EQUIVALENCE") or lp.isKeywordSplit("IMPLICIT") or lp.isKeywordSplit("EXTERNAL") or isLegacyExternalPrefix(lp) or lp.isKeywordSplit("INTRINSIC") or lp.isKeywordSplit("SAVE") or lp.isKeywordSplit("PROCEDURE") or lp.isKeywordSplit("IMPORT") or lp.isKeywordSplit("INTENT") or lp.isKeywordSplit("OPTIONAL") or lp.isKeywordSplit("VALUE") or lp.isKeywordSplit("BIND") or lp.isKeywordSplit("NAMELIST");
 }
 
 pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
+    if (lp.isKeywordSplit("GENERIC")) {
+        _ = lp.consumeKeyword("GENERIC");
+        _ = declarators.consumeDoubleColon(lp);
+        const generic_name = lp.readName(arena) orelse return error.MissingName;
+        _ = lp.expect(.equals) orelse return error.UnexpectedToken;
+        _ = lp.expect(.greater) orelse return error.UnexpectedToken;
+        var names = std.array_list.Managed([]const u8).init(arena);
+        var name_sources = std.array_list.Managed(ast.DeclSource).init(arena);
+        while (true) {
+            const specific_name = lp.readName(arena) orelse return error.MissingName;
+            try names.append(specific_name);
+            try name_sources.append(.{});
+            if (!lp.consume(.comma)) break;
+        }
+        return .{ .interface_block = .{
+            .name = generic_name,
+            .specific_procedures = try names.toOwnedSlice(),
+            .specific_procedure_sources = try name_sources.toOwnedSlice(),
+        } };
+    }
     if (lp.isKeywordSplit("IMPORT")) {
         _ = lp.consumeKeyword("IMPORT");
         _ = declarators.consumeDoubleColon(lp);
@@ -64,10 +92,36 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
         _ = declarators.consumeDoubleColon(lp);
         return .{ .value = .{ .names = try declarators.parseNameList(lp, arena) } };
     }
+    if (lp.isKeywordSplit("TARGET")) {
+        _ = lp.consumeKeyword("TARGET");
+        _ = declarators.consumeDoubleColon(lp);
+        return .{ .dimension = .{
+            .items = try parseStandaloneAttributeItems(lp, arena, true),
+            .target = true,
+        } };
+    }
+    if (lp.isKeywordSplit("ASYNCHRONOUS")) {
+        _ = lp.consumeKeyword("ASYNCHRONOUS");
+        _ = declarators.consumeDoubleColon(lp);
+        return .{ .dimension = .{
+            .items = try parseStandaloneAttributeItems(lp, arena, false),
+            .asynchronous = true,
+        } };
+    }
+    if (lp.isKeywordSplit("VOLATILE")) {
+        _ = lp.consumeKeyword("VOLATILE");
+        _ = declarators.consumeDoubleColon(lp);
+        return .{ .dimension = .{
+            .items = try parseStandaloneAttributeItems(lp, arena, false),
+            .volatile_attr = true,
+        } };
+    }
     if (lp.isKeywordSplit("NAMELIST")) {
         _ = lp.consumeKeyword("NAMELIST");
-        try consumeNamelistDecl(lp, arena);
-        return .{ .import = .{ .names = &.{} } };
+        return .{ .import = .{
+            .names = &.{},
+            .namelist_groups = try parseNamelistGroups(lp, arena),
+        } };
     }
     if (lp.isKeywordSplit("IMPLICIT")) {
         _ = lp.consumeKeyword("IMPLICIT");
@@ -121,9 +175,11 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
         // We materialize pointer variables as INTEGER declarations so they are
         // visible under IMPLICIT NONE and later semantic/type checks.
         if (lp.peekIs(.l_paren)) {
+            const cray = try parseCrayPointerDeclarators(lp, arena);
             return .{ .type_decl = .{
                 .type_kind = .integer,
-                .items = try parseCrayPointerDeclarators(lp, arena),
+                .items = cray.items,
+                .cray_pointee_names = cray.pointees,
             } };
         }
         _ = declarators.consumeDoubleColon(lp);
@@ -181,8 +237,8 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
         }
         return .{ .equivalence = .{ .groups = try groups.toOwnedSlice() } };
     }
-    if (lp.isKeywordSplit("EXTERNAL")) {
-        _ = lp.consumeKeyword("EXTERNAL");
+    if (lp.isKeywordSplit("EXTERNAL") or isLegacyExternalPrefix(lp.*)) {
+        if (!lp.consumeKeyword("EXTERNAL")) _ = lp.consumeKeywordPrefix("EXTERNAL");
         _ = declarators.consumeDoubleColon(lp);
         return .{ .external = .{ .names = try declarators.parseNameList(lp, arena) } };
     }
@@ -224,6 +280,7 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
             .nopass = attrs.nopass,
             .pass_name = attrs.pass_name,
             .private = attrs.private,
+            .public = attrs.public,
         } };
     }
     if (lp.isKeywordSplit("BIND")) {
@@ -248,10 +305,17 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
         .type_kind = type_spec.type_kind,
         .kind_selector = type_spec.kind_selector,
         .derived_type_name = type_spec.derived_type_name,
+        .derived_type_actuals = type_spec.derived_type_actuals,
+        .derived_type_actuals_present = type_spec.derived_type_actuals_present,
         .polymorphic = type_spec.polymorphic,
         .assumed_type = type_spec.assumed_type,
         .items = try declarators.parseDeclarators(lp, arena, default_char_len, attrs.dimension, attrs.pointer),
         .parameter = attrs.parameter,
+        .kind_parameter = attrs.kind_parameter,
+        .len_parameter = attrs.len_parameter,
+        .private = attrs.private,
+        .public = attrs.public,
+        .protected = attrs.protected,
         .save = attrs.save,
         .allocatable = attrs.allocatable,
         .pointer = attrs.pointer,
@@ -259,6 +323,7 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
         .optional = attrs.optional,
         .intent = attrs.intent,
         .external = attrs.external,
+        .intrinsic_named_constant = attrs.intrinsic_named_constant,
         .asynchronous = attrs.asynchronous,
         .contiguous = attrs.contiguous,
         .value_attr = attrs.value_attr,
@@ -268,33 +333,46 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
     } };
 }
 
-fn consumeNamelistDecl(lp: *LineParser, arena: std.mem.Allocator) !void {
+fn isLegacyExternalPrefix(lp: LineParser) bool {
+    if (!lp.line.fixed_form) return false;
+    if (!lp.isKeywordPrefix("EXTERNAL")) return false;
+    return lp.index + 1 < lp.tokens.len and lp.tokens[lp.index + 1].kind == .comma;
+}
+
+fn parseNamelistGroups(lp: *LineParser, arena: std.mem.Allocator) ![]const ast.NamelistGroup {
+    var groups = std.array_list.Managed(ast.NamelistGroup).init(arena);
     while (lp.peek()) |_| {
         _ = lp.expect(.slash) orelse return error.UnexpectedToken;
-        _ = lp.readName(arena) orelse return error.MissingName;
+        const name = lp.readName(arena) orelse return error.MissingName;
         _ = lp.expect(.slash) orelse return error.UnexpectedToken;
-        try consumeNamelistNames(lp, arena);
+        try groups.append(.{ .name = name, .objects = try parseNamelistObjects(lp, arena) });
+        if (lp.peekIs(.slash)) continue;
         if (!lp.consume(.comma)) break;
     }
+    if (groups.items.len == 0) return error.MissingName;
+    return groups.toOwnedSlice();
 }
 
-fn consumeNamelistNames(lp: *LineParser, arena: std.mem.Allocator) !void {
-    var parsed_any = false;
+fn parseNamelistObjects(lp: *LineParser, arena: std.mem.Allocator) ![]const []const u8 {
+    var objects = std.array_list.Managed([]const u8).init(arena);
     while (lp.peek()) |_| {
         if (lp.peekIs(.slash)) break;
-        if (lp.consume(.comma)) {
-            if (lp.peekIs(.slash)) break;
-            continue;
-        }
-        _ = lp.readName(arena) orelse return error.MissingName;
-        parsed_any = true;
-        _ = lp.consume(.comma);
+        try objects.append(lp.readName(arena) orelse return error.MissingName);
+        if (!lp.consume(.comma)) break;
+        if (lp.peek() == null) return error.UnexpectedToken;
     }
-    if (!parsed_any) return error.MissingName;
+    if (objects.items.len == 0) return error.MissingName;
+    return objects.toOwnedSlice();
 }
 
-fn parseCrayPointerDeclarators(lp: *LineParser, arena: std.mem.Allocator) ![]ast.Declarator {
+const CrayPointerDeclarators = struct {
+    items: []ast.Declarator,
+    pointees: []const []const u8,
+};
+
+fn parseCrayPointerDeclarators(lp: *LineParser, arena: std.mem.Allocator) !CrayPointerDeclarators {
     var out = std.array_list.Managed(ast.Declarator).init(arena);
+    var pointees = std.array_list.Managed([]const u8).init(arena);
     while (true) {
         _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
         const pointer_name = lp.readName(arena) orelse return error.MissingName;
@@ -307,13 +385,29 @@ fn parseCrayPointerDeclarators(lp: *LineParser, arena: std.mem.Allocator) ![]ast
 
         // Pointee name is required, but pointee typing/shape is handled by the
         // regular declaration stream.
-        _ = lp.readName(arena) orelse return error.MissingName;
+        const pointee_name = lp.readName(arena) orelse return error.MissingName;
+        try pointees.append(pointee_name);
         if (lp.peekIs(.l_paren)) try consumeBalancedParens(lp);
 
         _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
         if (!lp.consume(.comma)) break;
     }
-    return out.toOwnedSlice();
+    return .{ .items = try out.toOwnedSlice(), .pointees = try pointees.toOwnedSlice() };
+}
+
+fn parseStandaloneAttributeItems(
+    lp: *LineParser,
+    arena: std.mem.Allocator,
+    allow_array_spec: bool,
+) ![]ast.Declarator {
+    const items = try declarators.parseDeclarators(lp, arena, .{}, null, false);
+    if (items.len == 0 or lp.peek() != null) return error.UnexpectedToken;
+    for (items) |item| {
+        if ((!allow_array_spec and item.dims.len != 0) or item.char_len != null or item.char_len_deferred or item.init != null) {
+            return error.UnexpectedToken;
+        }
+    }
+    return items;
 }
 
 fn consumeBalancedParens(lp: *LineParser) !void {

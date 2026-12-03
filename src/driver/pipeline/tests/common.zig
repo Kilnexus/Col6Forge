@@ -26,10 +26,12 @@ pub const PipelineDiagCapture = struct {
         expected_err: anyerror,
     ) !diag.Diagnostic {
         self.bag.clear();
-        try std.testing.expectError(
-            expected_err,
-            runPipelineWithOptionsAndDiagnostics(allocator, input_path, emit, options, &self.bag),
-        );
+        if (runPipelineWithOptionsAndDiagnostics(allocator, input_path, emit, options, &self.bag)) |result| {
+            allocator.free(result.output);
+            return error.TestUnexpectedError;
+        } else |err| {
+            if (err != expected_err) return error.TestUnexpectedError;
+        }
         return self.bag.take() orelse error.TestExpectedEqual;
     }
 
@@ -43,11 +45,16 @@ pub const PipelineDiagCapture = struct {
 };
 
 pub fn writeTempSourceFile(tmp: *std.testing.TmpDir, allocator: std.mem.Allocator, file_name: []const u8, source: []const u8) ![]u8 {
-    var file = try tmp.dir.createFile(file_name, .{ .truncate = true });
-    defer file.close();
-    try file.writeAll(source);
+    const file = try tmp.dir.createFile(std.testing.io, file_name, .{ .truncate = true });
+    defer file.close(std.testing.io);
+    try file.writeStreamingAll(std.testing.io, source);
 
-    const dir_path = try tmp.dir.realpathAlloc(allocator, ".");
+    const dir_path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
     defer allocator.free(dir_path);
     return std.fs.path.join(allocator, &.{ dir_path, file_name });
+}
+
+pub fn runPipelineAndFreeOutput(allocator: std.mem.Allocator, input_path: []const u8, diag_bag: *diag.Bag) !void {
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, input_path, .llvm, .{}, diag_bag);
+    allocator.free(result.output);
 }

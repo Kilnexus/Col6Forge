@@ -276,8 +276,8 @@ test "col6forge_write_fmt_d_implied honors signed stride" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    const dir_path = try tmp.dir.realpathAlloc(allocator, ".");
-    defer allocator.free(dir_path);
+    var dir_path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const dir_path = dir_path_buffer[0..try tmp.dir.realPath(testing.io, &dir_path_buffer)];
     const file_name = "fmt_d_implied_neg.txt";
     const file_path = try std.fs.path.join(allocator, &.{ dir_path, file_name });
     defer allocator.free(file_path);
@@ -307,7 +307,7 @@ test "col6forge_write_fmt_d_implied honors signed stride" {
     );
 
     col6forge_close(unit, 0);
-    const written = try tmp.dir.readFileAlloc(allocator, file_name, 256);
+    const written = try tmp.dir.readFileAlloc(testing.io, file_name, allocator, .limited(256));
     defer allocator.free(written);
 
     const first = std.mem.indexOf(u8, written, "0.44D+02") orelse return error.TestUnexpectedResult;
@@ -322,8 +322,8 @@ test "col6forge_write_fmt_i32_implied wraps integer vectors with reversion" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    const dir_path = try tmp.dir.realpathAlloc(allocator, ".");
-    defer allocator.free(dir_path);
+    var dir_path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const dir_path = dir_path_buffer[0..try tmp.dir.realPath(testing.io, &dir_path_buffer)];
     const file_name = "fmt_i_implied.txt";
     const file_path = try std.fs.path.join(allocator, &.{ dir_path, file_name });
     defer allocator.free(file_path);
@@ -353,7 +353,7 @@ test "col6forge_write_fmt_i32_implied wraps integer vectors with reversion" {
     );
 
     col6forge_close(unit, 0);
-    const written = try tmp.dir.readFileAlloc(allocator, file_name, 256);
+    const written = try tmp.dir.readFileAlloc(testing.io, file_name, allocator, .limited(256));
     defer allocator.free(written);
 
     try testing.expect(std.mem.indexOf(u8, written, "    M   :      11    22") != null);

@@ -16,7 +16,7 @@ pub fn validateTypeDecl(
     if (declared_type.lowered_kind != .derived or !declared_type.polymorphic) return;
     if (self.unit.kind == .function) {
         const result_name = self.unit.result_name orelse self.unit.name;
-        if (std.ascii.eqlIgnoreCase(sym.name, result_name) and declared_type.derived_type_name == null) return;
+        if (std.ascii.eqlIgnoreCase(sym.name, result_name) and declared_type.derived_type_name == null and declared_type.assumed_type) return;
     }
     if (sym.storage == .dummy or sym.is_allocatable or sym.is_pointer) return;
 
@@ -40,9 +40,12 @@ pub fn validateTypeDecl(
         line,
         column,
         catalog.semantic.invalid_unlimited_polymorphic_entity.code,
-        "must be dummy, allocatable or pointer",
+        catalog.semantic.invalid_unlimited_polymorphic_entity.message,
         decl_source.text,
-        &.{.{ .text = "A polymorphic data entity must be a dummy argument, POINTER, or ALLOCATABLE object." }},
+        &.{
+            .{ .text = "A polymorphic data entity must be a dummy argument, POINTER, or ALLOCATABLE object." },
+            .{ .text = "This constraint applies to every CLASS variable." },
+        },
         &.{.{ .text = "Add POINTER or ALLOCATABLE, or move this CLASS entity to a dummy argument list." }},
     );
     return error.InvalidUnlimitedPolymorphicEntity;

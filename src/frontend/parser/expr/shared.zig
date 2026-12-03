@@ -83,6 +83,7 @@ pub fn currentSource(lp: LineParser) SourceRef {
             .line = tok.line,
             .column = tok.column,
             .text = lp.line.text,
+            .text_offset = tok.start,
         };
     }
     return .{

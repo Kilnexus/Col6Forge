@@ -44,6 +44,21 @@ const SectionClass = enum {
     unknown,
 };
 
+/// Accept a sequence-associated actual argument for an explicit-shape or
+/// assumed-size dummy of any rank (F2018 15.5.2.11). Returns false when the
+/// actual is not a sequence-association candidate; reports too-few elements.
+pub fn acceptSequenceAssociationActual(
+    self: *context.Context,
+    formal: context.Context.ProcedureSig.ArgSig,
+    actual_expr: *ast.Expr,
+) CheckError!bool {
+    if (formal.rank == 0 or formal.requires_descriptor or formal.value_attr) return false;
+    const available = (try sequenceAssociationAvailableElements(self, actual_expr)) orelse return false;
+    if (formalRequiredElementCount(formal)) |required| {
+        if (available < required) return emitTooFewActualElementsDiagnostic(self, actual_expr, formal.name);
+    }
+    return true;
+}
 
 pub fn checkExplicitShapeElementSufficiency(
     self: *context.Context,
@@ -51,7 +66,8 @@ pub fn checkExplicitShapeElementSufficiency(
     actual_expr: *ast.Expr,
 ) CheckError!void {
     const required = formalRequiredElementCount(formal) orelse return;
-    const available = actualWholeArrayElementCount(self, actual_expr) orelse return;
+    const available = actualWholeArrayElementCount(self, actual_expr) orelse
+        (try sequenceAssociationAvailableElements(self, actual_expr)) orelse return;
     if (available < required) {
         return emitTooFewActualElementsDiagnostic(self, actual_expr, formal.name);
     }
@@ -92,6 +108,18 @@ fn actualWholeArrayElementCount(self: *context.Context, expr: *ast.Expr) ?usize 
         .component => |comp| {
             const component = componentInfoForExpr(self, comp) orelse return null;
             return arrayElementCountForDims(self, component.dims);
+        },
+        .substring => |sub| {
+            if (sub.start != null or sub.end != null) return null;
+            const idx = resolve_symbols.findSymbolIndex(self, sub.name) orelse return null;
+            const dims = self.symbols.items[idx].dims;
+            if (dims.len == 0) return null;
+            if (sub.args.len != 0) {
+                if (sub.args.len != dims.len) return null;
+                if (!sectionHasArraySelection(self, sub.args)) return null;
+                return sectionElementCount(self, dims, sub.args);
+            }
+            return arrayElementCountForDims(self, dims);
         },
         else => return null,
     }
@@ -381,7 +409,6 @@ pub fn getLowercaseMapPtr(
     return null;
 }
 
-
 pub fn sectionIsDefinitelyNoncontiguous(
     self: *context.Context,
     dims: []const *ast.Expr,
@@ -472,4 +499,3 @@ pub fn rangeExtent(self: *context.Context, dim: *ast.Expr, range: ast.DimRange) 
     const stride = if (range.stride) |stride_expr| constIntValue(self, stride_expr) orelse return null else 1;
     return tripletExtent(lower, upper, stride);
 }
-

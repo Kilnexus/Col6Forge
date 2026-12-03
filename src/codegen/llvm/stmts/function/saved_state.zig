@@ -4,6 +4,9 @@ const llvm_types = @import("../../types.zig");
 const context = @import("../../codegen/context/mod.zig");
 const common = @import("../../codegen/common.zig");
 const pure_helpers = @import("../../codegen/context/support/pure_helpers.zig");
+const const_eval = @import("../../codegen/context/support/const_eval.zig");
+const expression = @import("../../codegen/expression/mod.zig");
+const memory_intrinsics = @import("../../shared/memory_intrinsics.zig");
 const execution = @import("../execution/mod.zig");
 const utils = @import("../../codegen/utils.zig");
 
@@ -11,6 +14,10 @@ const Context = context.Context;
 const ValueRef = context.ValueRef;
 
 const EmitError = anyerror;
+
+fn constI64(ctx: *Context, value: i64) ValueRef {
+    return .{ .name = ctx.intLiteral(value) catch unreachable, .ty = .i64, .is_ptr = false };
+}
 
 pub const SaveInfo = struct {
     save_all: bool,
@@ -162,7 +169,7 @@ pub fn installSavedGlobals(
         try builder.commonGlobal(global_name, total_size, alignment);
         try ctx.locals.put(sym.name, .{ .name = base_name, .ty = .ptr, .is_ptr = true });
         if (savedSymbolNeedsRuntimeArrayDescriptor(sym)) {
-            try installSavedDeferredArrayDescriptor(ctx, builder, sym, global_name);
+            try installGlobalArrayDescriptor(ctx, builder, sym, global_name);
         }
     }
 }
@@ -179,7 +186,13 @@ fn savedSymbolNeedsRuntimeArrayDescriptor(sym: ast.sema.Symbol) bool {
     return false;
 }
 
-fn installSavedDeferredArrayDescriptor(
+const GlobalArrayDescriptorField = enum {
+    lower,
+    extent,
+    multiplier,
+};
+
+pub fn installGlobalArrayDescriptor(
     ctx: *Context,
     builder: anytype,
     sym: ast.sema.Symbol,
@@ -195,20 +208,78 @@ fn installSavedDeferredArrayDescriptor(
     errdefer ctx.allocator.free(multiplier_slots);
 
     for (sym.dims, 0..) |_, idx| {
-        const lower_name = try std.fmt.allocPrint(ctx.allocator, "{s}__lower_{d}", .{ global_name, idx });
-        try builder.commonGlobal(lower_name, @sizeOf(i64), @alignOf(i64));
-        lower_slots[idx] = .{ .name = try std.fmt.allocPrint(ctx.allocator, "@{s}", .{lower_name}), .ty = .ptr, .is_ptr = true };
-
-        const extent_name = try std.fmt.allocPrint(ctx.allocator, "{s}__extent_{d}", .{ global_name, idx });
-        try builder.commonGlobal(extent_name, @sizeOf(i64), @alignOf(i64));
-        extent_slots[idx] = .{ .name = try std.fmt.allocPrint(ctx.allocator, "@{s}", .{extent_name}), .ty = .ptr, .is_ptr = true };
-
-        const multiplier_name = try std.fmt.allocPrint(ctx.allocator, "{s}__mult_{d}", .{ global_name, idx });
-        try builder.commonGlobal(multiplier_name, @sizeOf(i64), @alignOf(i64));
-        multiplier_slots[idx] = .{ .name = try std.fmt.allocPrint(ctx.allocator, "@{s}", .{multiplier_name}), .ty = .ptr, .is_ptr = true };
+        lower_slots[idx] = try globalArrayDescriptorSlot(ctx, builder, global_name, .lower, idx);
+        extent_slots[idx] = try globalArrayDescriptorSlot(ctx, builder, global_name, .extent, idx);
+        multiplier_slots[idx] = try globalArrayDescriptorSlot(ctx, builder, global_name, .multiplier, idx);
     }
 
     try ctx.setRuntimeArrayDescriptor(sym.name, lower_slots, extent_slots, multiplier_slots);
+}
+
+pub fn declareGlobalArrayDescriptor(
+    ctx: *Context,
+    builder: anytype,
+    sym: ast.sema.Symbol,
+    global_name: []const u8,
+) EmitError!void {
+    for (0..sym.dims.len) |idx| {
+        _ = try globalArrayDescriptorSlot(ctx, builder, global_name, .lower, idx);
+        _ = try globalArrayDescriptorSlot(ctx, builder, global_name, .extent, idx);
+        _ = try globalArrayDescriptorSlot(ctx, builder, global_name, .multiplier, idx);
+    }
+}
+
+pub fn publishRuntimeArrayDescriptorToGlobals(
+    ctx: *Context,
+    builder: anytype,
+    sym: ast.sema.Symbol,
+    global_name: []const u8,
+) EmitError!void {
+    const desc = ctx.runtimeArrayDescriptor(sym.name) orelse return error.InvalidAbiState;
+    if (desc.rank != sym.dims.len) return error.InvalidArrayDim;
+
+    for (0..desc.rank) |idx| {
+        try publishRuntimeArrayDescriptorSlot(ctx, builder, global_name, .lower, idx, desc.lower_slots[idx]);
+        try publishRuntimeArrayDescriptorSlot(ctx, builder, global_name, .extent, idx, desc.extent_slots[idx]);
+        try publishRuntimeArrayDescriptorSlot(ctx, builder, global_name, .multiplier, idx, desc.multiplier_slots[idx]);
+    }
+}
+
+fn publishRuntimeArrayDescriptorSlot(
+    ctx: *Context,
+    builder: anytype,
+    global_name: []const u8,
+    field: GlobalArrayDescriptorField,
+    idx: usize,
+    source_slot: ValueRef,
+) EmitError!void {
+    const value_name = try ctx.nextTemp();
+    try builder.load(value_name, .i64, source_slot);
+    try builder.store(
+        .{ .name = value_name, .ty = .i64, .is_ptr = false },
+        try globalArrayDescriptorSlot(ctx, builder, global_name, field, idx),
+    );
+}
+
+fn globalArrayDescriptorSlot(
+    ctx: *Context,
+    builder: anytype,
+    global_name: []const u8,
+    field: GlobalArrayDescriptorField,
+    idx: usize,
+) EmitError!ValueRef {
+    const suffix = switch (field) {
+        .lower => "lower",
+        .extent => "extent",
+        .multiplier => "mult",
+    };
+    const slot_name = try std.fmt.allocPrint(ctx.allocator, "{s}__{s}_{d}", .{ global_name, suffix, idx });
+    const marker = try std.fmt.allocPrint(ctx.allocator, "__array_descriptor_global__{s}", .{slot_name});
+    if (!ctx.defined.contains(marker)) {
+        try builder.commonGlobal(slot_name, @sizeOf(i64), @alignOf(i64));
+        try ctx.defined.put(marker, {});
+    }
+    return .{ .name = try std.fmt.allocPrint(ctx.allocator, "@{s}", .{slot_name}), .ty = .ptr, .is_ptr = true };
 }
 
 fn emitParameterArrayInitializers(ctx: *Context, builder: anytype) EmitError!void {
@@ -225,12 +296,148 @@ fn emitParameterArrayInitializers(ctx: *Context, builder: anytype) EmitError!voi
                 for (type_decl.items) |item| {
                     const init_expr = item.init orelse continue;
                     if (!ctx.locals.contains(item.name)) continue;
+                    if (try emitDerivedParameterInitializer(ctx, builder, item.name)) continue;
+                    if (try emitComputedParameterArrayInit(ctx, builder, item.name, init_expr)) continue;
                     try emitNamedInitializerAssign(ctx, builder, item.name, init_expr);
                 }
             },
             else => {},
         }
     }
+}
+
+/// Emit a parameter integer array whose initializer is a per-element constant
+/// expression over array extents (SHAPE / MASKL / MASKR). Returns false when
+/// the initializer needs the generic assignment path.
+fn emitComputedParameterArrayInit(
+    ctx: *Context,
+    builder: anytype,
+    name: []const u8,
+    init_expr: *ast.Expr,
+) EmitError!bool {
+    const sym = ctx.findSymbol(name) orelse return false;
+    if (sym.kind != .parameter or sym.dims.len == 0 or sym.loweredKind() != .integer) return false;
+    const count = ctx.arrayElemCountForSymbol(sym) catch return false;
+    if (count == 0) return true;
+    const storage = ctx.locals.get(name) orelse return false;
+    for (0..count) |idx| {
+        const value = (try evalComputedIntegerElement(ctx, init_expr, idx)) orelse return false;
+        const gep_name = try ctx.nextTemp();
+        const idx_name = try ctx.intLiteral(@intCast(idx));
+        try builder.gep(gep_name, .i32, storage, .{ .name = idx_name, .ty = .i32, .is_ptr = false });
+        try builder.store(
+            .{ .name = try ctx.intLiteral(value), .ty = .i32, .is_ptr = false },
+            .{ .name = gep_name, .ty = .ptr, .is_ptr = true },
+        );
+    }
+    return true;
+}
+
+fn evalComputedIntegerElement(ctx: *Context, expr: *ast.Expr, idx: usize) EmitError!?i64 {
+    switch (expr.*) {
+        .literal => |lit| {
+            if (lit.kind != .integer) return null;
+            return std.fmt.parseInt(i64, lit.text, 10) catch null;
+        },
+        .call_or_subscript => |call| {
+            if (std.ascii.eqlIgnoreCase(call.name, "shape") and call.args.len == 1) {
+                const arg = call.args[0];
+                const arg_name = switch (arg.*) {
+                    .identifier => |n| n,
+                    else => return null,
+                };
+                const arg_sym = ctx.findSymbol(arg_name) orelse return null;
+                if (idx >= arg_sym.dims.len) return null;
+                return @intCast(parameterArrayDimExtent(ctx, arg_sym.dims[idx]) catch return null);
+            }
+            const mask_left: ?bool = if (std.ascii.eqlIgnoreCase(call.name, "maskl"))
+                true
+            else if (std.ascii.eqlIgnoreCase(call.name, "maskr"))
+                false
+            else
+                null;
+            if (mask_left) |is_left| {
+                if (call.args.len != 1) return null;
+                const inner = (try evalComputedIntegerElement(ctx, call.args[0], idx)) orelse return null;
+                return parameterIntegerMask(inner, is_left);
+            }
+            return null;
+        },
+        else => return null,
+    }
+}
+
+fn parameterArrayDimExtent(ctx: *Context, dim_expr: *ast.Expr) EmitError!usize {
+    var lower: i64 = 1;
+    const upper_expr: *ast.Expr = switch (dim_expr.*) {
+        .dim_range => |range| blk: {
+            if (range.assumed_shape) return error.NonConstantInteger;
+            if (range.lower) |l| lower = evalDimInt(ctx, l) orelse return error.NonConstantInteger;
+            break :blk range.upper;
+        },
+        else => dim_expr,
+    };
+    const upper = evalDimInt(ctx, upper_expr) orelse return error.NonConstantInteger;
+    if (upper < lower) return 0;
+    return @intCast(upper - lower + 1);
+}
+
+fn evalDimInt(ctx: *Context, expr: *ast.Expr) ?i64 {
+    if (const_eval.evalConstInt(ctx, expr)) |value| return value;
+    switch (expr.*) {
+        .unary => |un| {
+            if (un.op == .minus) {
+                if (evalDimInt(ctx, un.expr)) |value| return -value;
+            }
+            return null;
+        },
+        .literal => |lit| {
+            if (lit.kind != .integer) return null;
+            return std.fmt.parseInt(i64, lit.text, 10) catch null;
+        },
+        else => return null,
+    }
+}
+
+fn parameterIntegerMask(count: i64, left: bool) i64 {
+    const bits: i64 = 32;
+    if (count <= 0) return 0;
+    if (count >= bits) return -1;
+    const shift: u5 = @intCast(bits - count);
+    const all: u32 = 0xFFFFFFFF;
+    const shifted: u32 = if (left) all << shift else all >> shift;
+    return @as(i32, @bitCast(shifted));
+}
+
+fn emitDerivedParameterInitializer(ctx: *Context, builder: anytype, name: []const u8) EmitError!bool {
+    const sym = ctx.findSymbol(name) orelse return false;
+    if (sym.kind != .parameter or sym.loweredKind() != .derived) return false;
+    const value = sym.const_value orelse return false;
+    if (value != .string) return false;
+    const type_name = sym.type_spec.derived_type_name orelse return false;
+    const layout = ctx.findDerivedTypeLayout(type_name) orelse return false;
+    if (value.string.len != layout.size or layout.size == 0) return false;
+    const count = if (sym.dims.len == 0) 1 else ctx.arrayElemCountForSymbol(sym) catch return false;
+    var base_ptr = try ctx.getPointer(name);
+    if (sym.dims.len == 0) {
+        const loaded_name = try ctx.nextTemp();
+        try builder.load(loaded_name, .ptr, base_ptr);
+        base_ptr = .{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
+    }
+    const source_ptr = expression.emitConstTyped(ctx, builder, value, .derived);
+    const copy_size = constI64(ctx, @intCast(layout.size));
+    for (0..count) |idx| {
+        const offset = idx * layout.size;
+        const target_ptr = if (offset == 0)
+            base_ptr
+        else blk: {
+            const gep_name = try ctx.nextTemp();
+            try builder.gep(gep_name, .i8, base_ptr, constI64(ctx, @intCast(offset)));
+            break :blk ValueRef{ .name = gep_name, .ty = .ptr, .is_ptr = true };
+        };
+        try memory_intrinsics.emitMemcpyBytes(ctx, builder, target_ptr, source_ptr, copy_size);
+    }
+    return true;
 }
 
 fn emitDeclaratorInitializersByClass(

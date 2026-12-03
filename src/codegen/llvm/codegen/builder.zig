@@ -484,10 +484,10 @@ fn emitCString(writer: anytype, bytes: []const u8) !void {
 
 test "callTyped serializes typed arguments" {
     const testing = std.testing;
-    var buf = std.array_list.Managed(u8).init(testing.allocator);
+    var buf: std.Io.Writer.Allocating = .init(testing.allocator);
     defer buf.deinit();
 
-    const writer = buf.writer();
+    const writer = &buf.writer;
     var builder = Builder(@TypeOf(writer)).init(writer);
     const args = [_]ValueRef{
         .{ .name = "%x", .ty = .i32, .is_ptr = false },
@@ -495,15 +495,15 @@ test "callTyped serializes typed arguments" {
     };
     try builder.callTyped("%t0", .i32, "foo", &args);
 
-    try testing.expectEqualStrings("  %t0 = call i32 @foo(i32 %x, ptr %p)\n", buf.items);
+    try testing.expectEqualStrings("  %t0 = call i32 @foo(i32 %x, ptr %p)\n", buf.written());
 }
 
 test "callIndirectTyped serializes typed arguments" {
     const testing = std.testing;
-    var buf = std.array_list.Managed(u8).init(testing.allocator);
+    var buf: std.Io.Writer.Allocating = .init(testing.allocator);
     defer buf.deinit();
 
-    const writer = buf.writer();
+    const writer = &buf.writer;
     var builder = Builder(@TypeOf(writer)).init(writer);
     const args = [_]ValueRef{
         .{ .name = "%x", .ty = .i32, .is_ptr = false },
@@ -511,15 +511,15 @@ test "callIndirectTyped serializes typed arguments" {
     };
     try builder.callIndirectTyped(null, .void, "%fp", &args);
 
-    try testing.expectEqualStrings("  call void %fp(i32 %x, i32 %len)\n", buf.items);
+    try testing.expectEqualStrings("  call void %fp(i32 %x, i32 %len)\n", buf.written());
 }
 
 test "switchBr serializes switch terminator" {
     const testing = std.testing;
-    var buf = std.array_list.Managed(u8).init(testing.allocator);
+    var buf: std.Io.Writer.Allocating = .init(testing.allocator);
     defer buf.deinit();
 
-    const writer = buf.writer();
+    const writer = &buf.writer;
     var builder = Builder(@TypeOf(writer)).init(writer);
     const selector = ValueRef{ .name = "%sel", .ty = .i32, .is_ptr = false };
     const cases = [_]Builder(@TypeOf(writer)).SwitchCase{
@@ -533,7 +533,7 @@ test "switchBr serializes switch terminator" {
             "    i32 1, label %L10\n" ++
             "    i32 2, label %L20\n" ++
             "  ]\n",
-        buf.items,
+        buf.written(),
     );
 }
 
@@ -546,10 +546,10 @@ fn emitNormalizedSourcePath(writer: anytype, path: []const u8) !void {
 
 test "indirectBr serializes indirect branch terminator" {
     const testing = std.testing;
-    var buf = std.array_list.Managed(u8).init(testing.allocator);
+    var buf: std.Io.Writer.Allocating = .init(testing.allocator);
     defer buf.deinit();
 
-    const writer = buf.writer();
+    const writer = &buf.writer;
     var builder = Builder(@TypeOf(writer)).init(writer);
     const addr = ValueRef{ .name = "%addr", .ty = .ptr, .is_ptr = false };
     const destinations = [_][]const u8{ "L10", "L20" };
@@ -557,34 +557,34 @@ test "indirectBr serializes indirect branch terminator" {
 
     try testing.expectEqualStrings(
         "  indirectbr ptr %addr, [ label %L10, label %L20 ]\n",
-        buf.items,
+        buf.written(),
     );
 }
 
 test "storeBlockAddress serializes blockaddress store" {
     const testing = std.testing;
-    var buf = std.array_list.Managed(u8).init(testing.allocator);
+    var buf: std.Io.Writer.Allocating = .init(testing.allocator);
     defer buf.deinit();
 
-    const writer = buf.writer();
+    const writer = &buf.writer;
     var builder = Builder(@TypeOf(writer)).init(writer);
     const slot_ptr = ValueRef{ .name = "%slot", .ty = .ptr, .is_ptr = true };
     try builder.storeBlockAddress("f_unit", "L10", slot_ptr);
 
     try testing.expectEqualStrings(
         "  store ptr blockaddress(@f_unit, %L10), ptr %slot\n",
-        buf.items,
+        buf.written(),
     );
 }
 
 test "moduleHeader normalizes source filename separators" {
     const testing = std.testing;
-    var buf = std.array_list.Managed(u8).init(testing.allocator);
+    var buf: std.Io.Writer.Allocating = .init(testing.allocator);
     defer buf.deinit();
 
-    const writer = buf.writer();
+    const writer = &buf.writer;
     var builder = Builder(@TypeOf(writer)).init(writer);
     try builder.moduleHeader("tests\\NIST_F78_test_suite\\fcvs21_f95\\FM903.f");
 
-    try testing.expect(std.mem.indexOf(u8, buf.items, "source_filename = \"tests/NIST_F78_test_suite/fcvs21_f95/FM903.f\"") != null);
+    try testing.expect(std.mem.indexOf(u8, buf.written(), "source_filename = \"tests/NIST_F78_test_suite/fcvs21_f95/FM903.f\"") != null);
 }

@@ -29,11 +29,8 @@ pub fn rewriteAndAppend(
 
     if (std.mem.startsWith(u8, compact_stmt, "INTEGER,PARAMETER::WP=KIND(1.D0)")) {
         kind_state.* = .double;
-        return;
-    }
-    if (std.mem.startsWith(u8, compact_stmt, "INTEGER,PARAMETER::WP=KIND(1.E0)")) {
+    } else if (std.mem.startsWith(u8, compact_stmt, "INTEGER,PARAMETER::WP=KIND(1.E0)")) {
         kind_state.* = .single;
-        return;
     }
     if (predicates.semicolonOutsideStrings(stmt.text)) |semi_idx| {
         const head = try mapped_text.trimMappedTextRange(allocator, stmt, 0, semi_idx);
@@ -71,6 +68,16 @@ pub fn rewriteAndAppend(
                 return;
             }
             if (predicates.hasRewritableParameterArrayConstructorAssign(simplified)) {
+                if (preserveParameterArrayDeclaration(simplified)) {
+                    // The parser handles PARAMETER declarations with a simple
+                    // array constructor initializer directly (including the
+                    // DIMENSION attribute). Keeping the declaration preserves
+                    // the PARAMETER attribute, which a DATA rewrite would drop.
+                    try mapped_text.appendMappedLogicalLine(list, try mapped_text.dupMappedText(allocator, stmt), start_line, end_line);
+                    return;
+                }
+                // Complex constructors (LBOUND/RESHAPE/implied DO/derived type
+                // elements) still take the historical DATA rewrite path.
                 var scalar_names = std.array_list.Managed(u8).init(allocator);
                 defer scalar_names.deinit();
                 var scalar_assigns = std.array_list.Managed(u8).init(allocator);
@@ -92,10 +99,12 @@ pub fn rewriteAndAppend(
                                     std.mem.trim(u8, name[0..idx], " \t")
                                 else
                                     name;
-                                const decl_text = if (lparen_idx != null)
-                                    try std.fmt.allocPrint(allocator, "{s} {s}", .{ mapped, name })
+                                const declared_name = if (lparen_idx != null)
+                                    try allocator.dupe(u8, name)
                                 else
-                                    try std.fmt.allocPrint(allocator, "{s} {s}({d})", .{ mapped, base_name, count });
+                                    try std.fmt.allocPrint(allocator, "{s}({d})", .{ base_name, count });
+                                defer allocator.free(declared_name);
+                                const decl_text = try formatGeneratedDeclaration(allocator, mapped, declared_name);
                                 try mapped_text.appendGeneratedLogicalLine(list, decl_text, stmt.segments, start_line, end_line);
                                 const data_text = try std.fmt.allocPrint(allocator, "DATA {s} /{s}/", .{ base_name, elems });
                                 try mapped_text.appendGeneratedLogicalLine(list, data_text, stmt.segments, start_line, end_line);
@@ -114,7 +123,7 @@ pub fn rewriteAndAppend(
                 }
 
                 if (scalar_names.items.len > 0) {
-                    const decl_text = try std.fmt.allocPrint(allocator, "{s} {s}", .{ mapped, scalar_names.items });
+                    const decl_text = try formatGeneratedDeclaration(allocator, mapped, scalar_names.items);
                     try mapped_text.appendGeneratedLogicalLine(list, decl_text, stmt.segments, start_line, end_line);
                 }
                 if (scalar_assigns.items.len > 0) {
@@ -126,7 +135,7 @@ pub fn rewriteAndAppend(
             const names = try parameters.extractAssignNames(allocator, simplified);
             defer allocator.free(names);
             if (names.len > 0) {
-                const decl_text = try std.fmt.allocPrint(allocator, "{s} {s}", .{ mapped, names });
+                const decl_text = try formatGeneratedDeclaration(allocator, mapped, names);
                 try mapped_text.appendGeneratedLogicalLine(list, decl_text, stmt.segments, start_line, end_line);
             }
             const param_text = try std.fmt.allocPrint(allocator, "PARAMETER ({s})", .{simplified});
@@ -139,6 +148,11 @@ pub fn rewriteAndAppend(
     }
 
     try mapped_text.appendMappedLogicalLine(list, try mapped_text.dupMappedText(allocator, stmt), start_line, end_line);
+}
+
+fn formatGeneratedDeclaration(allocator: std.mem.Allocator, type_spec: []const u8, names: []const u8) ![]u8 {
+    const separator = if (predicates.indexOfTopLevelScalar(type_spec, ',') != null) " :: " else " ";
+    return std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ type_spec, separator, names });
 }
 
 fn removeParameterAttribute(allocator: std.mem.Allocator, left: []const u8) ![]const u8 {
@@ -164,4 +178,94 @@ fn removeParameterAttribute(allocator: std.mem.Allocator, left: []const u8) ![]c
     }
 
     return out.toOwnedSlice();
+}
+
+fn preserveParameterArrayDeclaration(assigns: []const u8) bool {
+    var rest = assigns;
+    var saw_array = false;
+    while (true) {
+        const sep = predicates.indexOfTopLevelScalar(rest, ',') orelse rest.len;
+        const seg = std.mem.trim(u8, rest[0..sep], " \t");
+        if (seg.len != 0) {
+            if (std.mem.indexOfScalar(u8, seg, '=')) |eq_idx| {
+                const value = std.mem.trim(u8, seg[eq_idx + 1 ..], " \t");
+                if (predicates.isArrayConstructor(value)) {
+                    saw_array = true;
+                    if (!isSimpleArrayConstructorValue(value)) return false;
+                }
+            }
+        }
+        if (sep == rest.len) break;
+        rest = rest[sep + 1 ..];
+    }
+    return saw_array;
+}
+
+fn isSimpleArrayConstructorValue(value: []const u8) bool {
+    const elems = predicates.arrayConstructorElements(value);
+    var rest = elems;
+    while (true) {
+        const sep = predicates.indexOfTopLevelScalar(rest, ',') orelse rest.len;
+        const elem = std.mem.trim(u8, rest[0..sep], " \t");
+        if (!isSimpleArrayConstructorElement(elem)) return false;
+        if (sep == rest.len) break;
+        rest = rest[sep + 1 ..];
+    }
+    return true;
+}
+
+fn isSimpleArrayConstructorElement(text: []const u8) bool {
+    if (text.len == 0) return false;
+    if (isCharacterOnlyStructureConstructor(text)) return true;
+    var quote: u8 = 0;
+    for (text) |ch| {
+        if (quote != 0) {
+            if (ch == quote) quote = 0;
+            continue;
+        }
+        switch (ch) {
+            '\'', '"' => quote = ch,
+            '0'...'9', '+', '-', '.', '_', 'e', 'E', 'd', 'D' => {},
+            else => return false,
+        }
+    }
+    return quote == 0;
+}
+
+fn isCharacterOnlyStructureConstructor(text: []const u8) bool {
+    const open = std.mem.indexOfScalar(u8, text, '(') orelse return false;
+    if (!std.mem.endsWith(u8, text, ")")) return false;
+    const name = std.mem.trim(u8, text[0..open], " \t");
+    if (name.len == 0) return false;
+    for (name) |ch| {
+        if (!std.ascii.isAlphanumeric(ch) and ch != '_') return false;
+    }
+    const args = text[open + 1 .. text.len - 1];
+    var i: usize = 0;
+    var saw_string = false;
+    while (i < args.len) {
+        const ch = args[i];
+        switch (ch) {
+            ' ', '\t', ',' => i += 1,
+            '\'', '"' => {
+                const quote = ch;
+                i += 1;
+                while (i < args.len) {
+                    if (args[i] == quote) {
+                        if (i + 1 < args.len and args[i + 1] == quote) {
+                            i += 2;
+                            continue;
+                        }
+                        break;
+                    }
+                    i += 1;
+                }
+                if (i >= args.len) return false;
+                i += 1;
+                saw_string = true;
+            },
+            else => return false,
+        }
+    }
+    return saw_string;
 }

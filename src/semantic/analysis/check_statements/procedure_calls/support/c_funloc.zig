@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("../../../../../ast/nodes.zig");
 const context = @import("../../../context.zig");
+const decl_name_queries = @import("../../../decl_name_queries.zig");
 const resolve_expr = @import("../../../resolve_expr.zig");
 const resolve_symbols = @import("../../../resolve_symbols.zig");
 const procedure_interfaces = @import("../../procedure_interfaces.zig");
@@ -37,7 +38,7 @@ fn exprIsProcedureTarget(self: *context.Context, expr_node: *ast.Expr) bool {
         .identifier => |name| blk: {
             if (resolve_symbols.lookupKnownProcedureSig(self, name) != null) break :blk true;
             if (procedure_interfaces.findVisibleProcedureSource(self, name) != null) break :blk true;
-            if (procedureDeclaratorIsPointer(self, name)) break :blk true;
+            if (decl_name_queries.declaratorIsPointer(self.unit, name, .procedure)) break :blk true;
             const idx = resolve_symbols.findSymbolIndex(self, name) orelse break :blk false;
             const sym = self.symbols.items[idx];
             break :blk sym.kind == .function or sym.kind == .subroutine or sym.is_external;
@@ -52,15 +53,4 @@ fn exprIsProcedureTarget(self: *context.Context, expr_node: *ast.Expr) bool {
         },
         else => false,
     };
-}
-
-fn procedureDeclaratorIsPointer(self: *context.Context, name: []const u8) bool {
-    for (self.unit.decls) |decl| {
-        if (decl != .procedure) continue;
-        if (!decl.procedure.pointer) continue;
-        for (decl.procedure.items) |item| {
-            if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
-        }
-    }
-    return false;
 }

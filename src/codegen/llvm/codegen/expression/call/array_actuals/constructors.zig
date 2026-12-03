@@ -3,7 +3,6 @@ const ast = @import("../../../../../input.zig");
 const memory = @import("../../memory.zig");
 const dispatch = @import("../../dispatch/mod.zig");
 const casting = @import("../../casting.zig");
-const flatten_mod = @import("../../../../stmts/execution/assignment/flatten/mod.zig");
 const io_utils = @import("../../../../stmts/io/utils.zig");
 const character_buffers = @import("../../../../shared/character_buffers.zig");
 const shared = @import("../shared.zig");
@@ -24,15 +23,18 @@ pub fn analyzeRuntimeGeneratedArrayConstructorActual(
     if (ctor.items[0].* != .implied_do) return null;
     const implied = ctor.items[0].implied_do;
     if (implied.items.len != 1) return null;
-    if (!flatten_mod.isRuntimeWholeArrayImpliedDo(ctx, implied)) return null;
-
     const item_expr = implied.items[0];
-    const elem_ty = try casting.exprType(ctx, item_expr);
-    if (elem_ty == .ptr or elem_ty == .void or elem_ty == .i8 or elem_ty == .v2f32) return null;
+    const char_len = if (dispatch.isCharacterExpr(ctx, item_expr))
+        dispatch.constantCharacterLenForExpr(ctx, item_expr) orelse return null
+    else
+        null;
+    const elem_ty: IRType = if (char_len != null) .i8 else try casting.exprType(ctx, item_expr);
+    if (elem_ty == .ptr or elem_ty == .void or (elem_ty == .i8 and char_len == null) or elem_ty == .v2f32) return null;
+    const address_scale = support.i64Const(ctx, @intCast(char_len orelse 1));
 
     var loop_count = try io_utils.emitImpliedFinalCount(ctx, builder, implied.start, implied.end, implied.step);
     if (loop_count.ty != .i64) loop_count = try casting.coerce(ctx, builder, loop_count, .i64);
-    const dst_ptr = try support.emitHeapArrayTempPointer(ctx, builder, elem_ty, loop_count);
+    const dst_ptr = try support.emitHeapArrayTempPointerScaled(ctx, builder, elem_ty, loop_count, address_scale);
 
     const iter_sym = ctx.findSymbol(implied.var_name) orelse return null;
     const iter_ptr = try ctx.getPointer(implied.var_name);
@@ -73,11 +75,19 @@ pub fn analyzeRuntimeGeneratedArrayConstructorActual(
     try builder.brCond(.{ .name = cond_name, .ty = .i1, .is_ptr = false }, loop_body, loop_exit);
 
     try builder.label(loop_body);
-    const elem_ptr_name = try ctx.nextTemp();
-    try builder.gep(elem_ptr_name, elem_ty, dst_ptr, idx_val);
-    var value = try dispatch.emitExpr(ctx, builder, item_expr);
-    if (value.ty != elem_ty) value = try casting.coerce(ctx, builder, value, elem_ty);
-    try builder.store(value, .{ .name = elem_ptr_name, .ty = .ptr, .is_ptr = true });
+    if (char_len) |_| {
+        const elem_ptr = try character_buffers.emitContiguousCharacterElementPtr(ctx, builder, dst_ptr, address_scale, idx_val);
+        const plan = (try dispatch.emitCharacterValuePlan(ctx, builder, item_expr)) orelse return null;
+        var src_len = plan.logical_len;
+        if (src_len.ty != .i64) src_len = try casting.coerce(ctx, builder, src_len, .i64);
+        try character_buffers.emitCopyCharacterBytesPadded(ctx, builder, elem_ptr, address_scale, plan.ptr, src_len);
+    } else {
+        const elem_ptr_name = try ctx.nextTemp();
+        try builder.gep(elem_ptr_name, elem_ty, dst_ptr, idx_val);
+        var value = try dispatch.emitExpr(ctx, builder, item_expr);
+        if (value.ty != elem_ty) value = try casting.coerce(ctx, builder, value, elem_ty);
+        try builder.store(value, .{ .name = elem_ptr_name, .ty = .ptr, .is_ptr = true });
+    }
 
     const cur_iter_name = try ctx.nextTemp();
     try builder.load(cur_iter_name, iter_ty, iter_ptr);
@@ -104,7 +114,7 @@ pub fn analyzeRuntimeGeneratedArrayConstructorActual(
         .elem_ty = elem_ty,
         .extents = extents,
         .multipliers = multipliers,
-        .address_scale = support.i64Const(ctx, 1),
+        .address_scale = address_scale,
         .storage = .materialized_temp,
         .owned_heap_ptr = dst_ptr,
         .contiguous = true,

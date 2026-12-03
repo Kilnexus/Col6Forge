@@ -26,10 +26,13 @@ const applyListItemToArg = shared.applyListItemToArg;
 
 extern fn fopen(filename: [*:0]const u8, mode: [*:0]const u8) ?*shared.FILE;
 extern fn fclose(stream: *shared.FILE) c_int;
+extern fn col6forge_close(unit: c_int, status: c_int) void;
 
 test "list index helpers detect arithmetic overflow" {
     try std.testing.expectEqual(@as(usize, 12), offsetIndex(3, 4).?);
     try std.testing.expectEqual(@as(usize, 24), complexOffsetIndex(3, 4).?);
+    try std.testing.expect(offsetIndex(-1, 4) == null);
+    try std.testing.expect(offsetIndex(1, 0) == null);
     var values: [4]c_int = .{ 11, 22, 33, 44 };
     const back = offsetBytes(@ptrCast(&values[3]), -2 * @as(i64, @sizeOf(c_int))).?;
     const back_val: *c_int = @ptrCast(@alignCast(back));
@@ -42,6 +45,7 @@ test "list index helpers detect arithmetic overflow" {
 
 test "list stream io sequences typed and block transfers across one record" {
     const unit: c_int = 64;
+    defer col6forge_close(unit, 2);
 
     var pre_in: c_int = 7;
     var mid1_in: [2]c_int = .{ 11, 22 };
@@ -83,6 +87,7 @@ test "list stream io sequences typed and block transfers across one record" {
 
 test "empty list read consumes one record" {
     const unit: c_int = 65;
+    defer col6forge_close(unit, 2);
 
     var first_in: c_int = 111;
     var second_in: c_int = 222;
@@ -120,8 +125,8 @@ test "list item reader handles nulls, repeats, and complex items" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.writeFile(.{ .sub_path = "input.txt", .data = ", (2.0, 3.0),,6.0D0, 2*,\n" });
-    const path = try tmp.dir.realpathAlloc(std.testing.allocator, "input.txt");
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "input.txt", .data = ", (2.0, 3.0),,6.0D0, 2*,\n" });
+    const path = try tmp.dir.realPathFileAlloc(std.testing.io, "input.txt", std.testing.allocator);
     defer std.testing.allocator.free(path);
 
     const path_z = try std.testing.allocator.dupeZ(u8, path);
@@ -170,15 +175,14 @@ test "list reader keeps trailing quote literal across records for character item
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.writeFile(.{
+    try tmp.dir.writeFile(std.testing.io, .{
         .sub_path = "input.txt",
-        .data =
-            "'ABCDEF'                                                                    'UVW\n" ++
+        .data = "'ABCDEF'                                                                    'UVW\n" ++
             "XYZ'\n" ++
             "'CAN''T, AND/OR   WON''T'\n" ++
             "'1234567890' '12345678' '1234567890123'\n",
     });
-    const path = try tmp.dir.realpathAlloc(std.testing.allocator, "input.txt");
+    const path = try tmp.dir.realPathFileAlloc(std.testing.io, "input.txt", std.testing.allocator);
     defer std.testing.allocator.free(path);
 
     const path_z = try std.testing.allocator.dupeZ(u8, path);
@@ -212,11 +216,11 @@ test "list reader preserves quoted character payload after repeat prefix" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.writeFile(.{
+    try tmp.dir.writeFile(std.testing.io, .{
         .sub_path = "input.txt",
         .data = "2*'A,B',Z\n",
     });
-    const path = try tmp.dir.realpathAlloc(std.testing.allocator, "input.txt");
+    const path = try tmp.dir.realPathFileAlloc(std.testing.io, "input.txt", std.testing.allocator);
     defer std.testing.allocator.free(path);
 
     const path_z = try std.testing.allocator.dupeZ(u8, path);

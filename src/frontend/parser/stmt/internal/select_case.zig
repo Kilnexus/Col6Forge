@@ -181,6 +181,7 @@ pub fn parseSelectCaseStatement(
 
         const case_header = try parseCaseHeader(arena, &case_lp, selector_for_clauses);
         diagnoseInvalidIntegerCaseSpecification(diag_bag, line, case_header.ranges, selector_integer_kind);
+        diagnoseNonIntegerCaseBound(diag_bag, line, case_header.ranges, selector_integer_kind);
         diagnoseCharacterCaseOverlap(arena, diag_bag, line, case_header.ranges, seen_character_ranges.items);
         try appendCharacterCaseRanges(arena, &seen_character_ranges, case_header.ranges);
         diagnoseIntegerCaseOverlap(diag_bag, line, case_header.ranges, seen_integer_ranges.items);
@@ -222,6 +223,11 @@ pub fn parseSelectCaseStatement(
     }
 
     if (!hoist_selector) {
+        var pending_idx = tail.len;
+        while (pending_idx > 1) {
+            pending_idx -= 1;
+            try do_ctx.pushPending(tail[pending_idx]);
+        }
         return .{ .label = label, .node = tail[0].node };
     }
 
@@ -232,6 +238,11 @@ pub fn parseSelectCaseStatement(
         .source_column = defaultSourceColumn(lp.line),
         .source_text = lp.line.text,
     };
+    var pending_idx = tail.len;
+    while (pending_idx > 1) {
+        pending_idx -= 1;
+        try do_ctx.pushPending(tail[pending_idx]);
+    }
     try do_ctx.pushPending(lowered_stmt);
 
     const tmp_target = try makeIdentifierExpr(arena, selector_tmp_name.?);
@@ -596,7 +607,7 @@ fn selectorIntegerKindValue(
     const info = array_names.get(name) orelse return null;
     if (info.rank != 0) return null;
     if (info.type_kind != .integer) return null;
-    return info.kind_value;
+    return info.kind_value orelse 4;
 }
 
 fn characterCaseBound(expr_node: *Expr) ?struct { kind_value: i64, bytes: []const u8 } {
@@ -662,4 +673,60 @@ fn quotedLiteralStart(text: []const u8) ?usize {
         if ((text[i] == '\'' or text[i] == '"') and text[i - 1] == '_') return i;
     }
     return null;
+}
+
+fn diagnoseNonIntegerCaseBound(
+    diag_bag: *parse_diag.Bag,
+    line: logical_line.LogicalLine,
+    ranges: []const CaseSelectorRange,
+    selector_kind_value: ?i64,
+) void {
+    if (selector_kind_value == null) return;
+    for (ranges) |range| {
+        if (range.lower) |bound| {
+            if (exprIsNonIntegerCaseBound(bound)) {
+                emitNonIntegerCaseBound(diag_bag, line);
+                return;
+            }
+        }
+        if (range.upper) |bound| {
+            if (exprIsNonIntegerCaseBound(bound)) {
+                emitNonIntegerCaseBound(diag_bag, line);
+                return;
+            }
+        }
+    }
+}
+
+fn exprIsNonIntegerCaseBound(expr_node: *Expr) bool {
+    return switch (expr_node.*) {
+        .literal => |lit| lit.kind == .real or lit.kind == .string or lit.kind == .logical or
+            std.mem.indexOfAny(u8, lit.text, ",)") != null,
+        .call_or_subscript => |call| blk: {
+            const spec_names = [_][]const u8{ "huge", "tiny", "epsilon", "digits", "precision", "range", "spacing", "nearest" };
+            var spec = false;
+            for (spec_names) |name| {
+                if (std.ascii.eqlIgnoreCase(call.name, name)) spec = true;
+            }
+            if (!spec) break :blk false;
+            for (call.args) |arg| {
+                if (exprIsNonIntegerCaseBound(arg)) break :blk true;
+            }
+            break :blk false;
+        },
+        .complex_literal => true,
+        .binary => |bin| exprIsNonIntegerCaseBound(bin.left) or exprIsNonIntegerCaseBound(bin.right),
+        .unary => |un| exprIsNonIntegerCaseBound(un.expr),
+        else => false,
+    };
+}
+
+fn emitNonIntegerCaseBound(diag_bag: *parse_diag.Bag, line: logical_line.LogicalLine) void {
+    diag_bag.set(
+        line.span.start_line,
+        defaultSourceColumn(line),
+        catalog.parser.unexpected_token.code,
+        "Expression in CASE statement at (1) must be of type INTEGER",
+        line.text,
+    );
 }

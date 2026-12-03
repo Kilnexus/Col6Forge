@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("../../../../../../input.zig");
 const intrinsics = @import("../../../intrinsics/mod.zig");
+const complex = @import("../../../complex.zig");
 const shared = @import("../../shared.zig");
 const primitives = @import("../support/primitives.zig");
 
@@ -25,7 +26,10 @@ pub fn analyzeElementalUnaryFloatIntrinsicActual(
     const src_actual = (try api.resolveArrayActual(ctx, builder, call.args[0])) orelse return null;
     try src_actual.validate();
     if (src_actual.extents.len == 0) return null;
-    switch (src_actual.elem_ty) {
+    const is_conjg = std.ascii.eqlIgnoreCase(intrinsic_base, "conjg");
+    if (is_conjg) {
+        if (src_actual.elem_ty != .complex_f32 and src_actual.elem_ty != .complex_f64) return null;
+    } else switch (src_actual.elem_ty) {
         .f32, .f64 => {},
         else => return null,
     }
@@ -53,7 +57,10 @@ pub fn analyzeElementalUnaryFloatIntrinsicActual(
 
     try builder.label(loop_body);
     const src_val = try api.emitArrayActualElement(ctx, builder, idx_val, src_actual);
-    const result_val = try intrinsics.emitIntrinsicUnaryFloatValue(ctx, builder, intrinsic_base, src_val);
+    const result_val = if (is_conjg)
+        try complex.emitComplexConjg(ctx, builder, src_val)
+    else
+        try intrinsics.emitIntrinsicUnaryFloatValue(ctx, builder, intrinsic_base, src_val);
     const dst_elem_ptr_name = try ctx.nextTemp();
     try builder.gep(dst_elem_ptr_name, src_actual.elem_ty, dst_ptr, idx_val);
     try builder.store(result_val, .{ .name = dst_elem_ptr_name, .ty = .ptr, .is_ptr = true });
@@ -78,6 +85,7 @@ pub fn analyzeElementalUnaryFloatIntrinsicActual(
 }
 
 fn classifyUnaryFloatIntrinsic(name: []const u8) ?[]const u8 {
+    if (std.ascii.eqlIgnoreCase(name, "conjg")) return "conjg";
     if (std.ascii.eqlIgnoreCase(name, "sqrt") or std.ascii.eqlIgnoreCase(name, "dsqrt")) return "sqrt";
     if (std.ascii.eqlIgnoreCase(name, "sin") or std.ascii.eqlIgnoreCase(name, "dsin")) return "sin";
     if (std.ascii.eqlIgnoreCase(name, "cos") or std.ascii.eqlIgnoreCase(name, "dcos")) return "cos";

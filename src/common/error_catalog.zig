@@ -14,10 +14,15 @@ pub const pipeline = struct {
     pub const generic = ErrorInfo{ .code = "CF0000", .message = "unclassified pipeline failure" };
     pub const input_not_found = ErrorInfo{ .code = "CF0001", .message = "input file not found" };
     pub const normalize_failed = ErrorInfo{ .code = "CF0002", .message = "failed to normalize source form" };
+    pub const include_cycle = ErrorInfo{ .code = "CF0003", .message = "cyclic INCLUDE dependency" };
+    pub const include_depth_exceeded = ErrorInfo{ .code = "CF0004", .message = "INCLUDE nesting exceeds pipeline limit" };
+    pub const include_expansion_too_large = ErrorInfo{ .code = "CF0005", .message = "expanded INCLUDE content exceeds pipeline limit" };
+    pub const include_not_found = ErrorInfo{ .code = "CF0006", .message = "INCLUDE file not found" };
+    pub const include_not_regular_file = ErrorInfo{ .code = "CF0007", .message = "is not a regular file" };
 };
 
 pub const lexer = struct {
-    pub const unexpected_character = ErrorInfo{ .code = "CF1001", .message = "unexpected character" };
+    pub const unexpected_character = ErrorInfo{ .code = "CF1001", .message = "Invalid character" };
     pub const invalid_hollerith = ErrorInfo{ .code = "CF1002", .message = "invalid Hollerith literal" };
     pub const hollerith_length_overflow = ErrorInfo{ .code = "CF1003", .message = "Hollerith length overflow" };
 };
@@ -76,7 +81,10 @@ pub const parser = struct {
     pub const invalid_select_rank_syntax = ErrorInfo{ .code = "CF2050", .message = "invalid SELECT RANK syntax" };
     pub const invalid_procedure_decl_syntax = ErrorInfo{ .code = "CF2051", .message = "invalid PROCEDURE declaration syntax" };
     pub const invalid_derived_type_decl_syntax = ErrorInfo{ .code = "CF2052", .message = "invalid derived-type declaration syntax" };
+    pub const invalid_statement_label = ErrorInfo{ .code = "CF2053", .message = "invalid statement label" };
     pub const failed_to_understand = ErrorInfo{ .code = "CF2099", .message = "parser failed to understand source" };
+    pub const invalid_end_block_name = ErrorInfo{ .code = "CF2100", .message = "Syntax error in END BLOCK statement" };
+    pub const cray_pointer_disabled = ErrorInfo{ .code = "CF2101", .message = "Cray pointer syntax requires the -fcray-pointer option" };
 };
 
 pub const semantic = struct {
@@ -115,7 +123,7 @@ pub const semantic = struct {
     pub const allocate_type_incompatible = ErrorInfo{ .code = "CF3133", .message = "allocate-object is type incompatible with typespec" };
     pub const invalid_unlimited_polymorphic_entity = ErrorInfo{ .code = "CF3134", .message = "CLASS(*) entity must be dummy, allocatable or pointer" };
     pub const explicit_interface_required = ErrorInfo{ .code = "CF3135", .message = "Explicit interface required for this procedure call" };
-    pub const has_explicit_interface = ErrorInfo{ .code = "CF3136", .message = "procedure has an explicit interface already; Expecting END PROGRAM statement after invalid contained definition" };
+    pub const has_explicit_interface = ErrorInfo{ .code = "CF3136", .message = "procedure at (1) has an explicit interface already; is already defined; Expecting END PROGRAM statement after invalid contained definition" };
     pub const invalid_argument_arity = ErrorInfo{ .code = "CF3137", .message = "wrong number of procedure arguments" };
     pub const invalid_argument_rank = ErrorInfo{ .code = "CF3138", .message = "procedure argument rank mismatch" };
     pub const invalid_argument_type = ErrorInfo{ .code = "CF3139", .message = "procedure argument type mismatch" };
@@ -180,6 +188,11 @@ pub const semantic = struct {
     pub const assignment_pointer_designator_mismatch = ErrorInfo{ .code = "CF3200", .message = "pointer assignment designator mismatch" };
     pub const assignment_c_interop_pointer_mismatch = ErrorInfo{ .code = "CF3201", .message = "C interoperability pointer assignment mismatch" };
     pub const assignment_repeat_result_mismatch = ErrorInfo{ .code = "CF3202", .message = "REPEAT result assignment mismatch" };
+    pub const arithmetic_overflow = ErrorInfo{ .code = "CF3207", .message = "arithmetic overflow in constant expression" };
+    pub const arithmetic_nan = ErrorInfo{ .code = "CF3209", .message = "arithmetic NaN in constant expression" };
+    pub const realloc_lhs_required = ErrorInfo{ .code = "CF3210", .message = "allocatable assignment requires -frealloc-lhs" };
+    pub const use_associated_equivalence_object = ErrorInfo{ .code = "CF3211", .message = "use-associated variable is an EQUIVALENCE object" };
+    pub const specifier_references_allocation_object = ErrorInfo{ .code = "CF3212", .message = "STAT/ERRMSG variable references an allocation object in the same statement" };
     pub const assignment_intrinsic_result_mismatch = ErrorInfo{ .code = "CF3203", .message = "intrinsic result assignment mismatch" };
     pub const invalid_data_stmt_reference = ErrorInfo{ .code = "CF3204", .message = "invalid DATA statement designator reference" };
     pub const invalid_component_data_reference = ErrorInfo{ .code = "CF3205", .message = "invalid derived-component data reference" };
@@ -225,12 +238,16 @@ pub const codegen = struct {
     pub const non_constant_character_length = ErrorInfo{ .code = "CF4135", .message = "non-constant CHARACTER length in storage-backed lowering path" };
     pub const implied_do_expansion_too_large = ErrorInfo{ .code = "CF4136", .message = "implied DO expansion exceeds compilation limit" };
     pub const substring_exceeds_string_length = ErrorInfo{ .code = "CF4137", .message = "substring bound exceeds the string length" };
+    pub const select_type_unsupported = ErrorInfo{ .code = "CF4138", .message = "SELECT TYPE requires run-time type dispatch, which is not implemented" };
+    pub const select_rank_unsupported = ErrorInfo{ .code = "CF4139", .message = "SELECT RANK requires run-time rank dispatch, which is not implemented" };
+    pub const associate_not_lowered = ErrorInfo{ .code = "CF4140", .message = "ASSOCIATE block reached code generation without being lowered" };
     pub const generic = ErrorInfo{ .code = "CF4199", .message = "code generation failed" };
 };
 
 pub fn parserInfoFor(err: anyerror) ErrorInfo {
     return switch (err) {
         error.UnexpectedToken => parser.unexpected_token,
+        error.InvalidEndBlockName => parser.invalid_end_block_name,
         error.UnexpectedEOF => parser.unexpected_eof,
         error.ExpectedProgramUnit => parser.expected_program_unit,
         error.MissingName => parser.missing_name,
@@ -258,6 +275,7 @@ pub fn semanticInfoFor(err: anyerror) ErrorInfo {
         error.PowerUnsupported => semantic.power_unsupported,
         error.UnsupportedImpliedDo => semantic.unsupported_implied_do,
         error.NumberTooLong => semantic.number_too_long,
+        error.ArithmeticOverflow => semantic.arithmetic_overflow,
         error.UnexpectedTypeDecl => semantic.unexpected_type_decl,
         error.AssignmentTypeMismatch => semantic.assignment_type_mismatch,
         error.InvalidSubscript => semantic.invalid_subscript,
@@ -331,6 +349,9 @@ pub fn codegenInfoFor(err: anyerror) ErrorInfo {
         error.EmitLimitExceeded => codegen.emit_limit_exceeded,
         error.UnexpectedToken => codegen.unexpected_token,
         error.MissingRecordNumber => codegen.missing_record_number,
+        error.SelectTypeUnsupported, error.OrphanSelectTypeClause => codegen.select_type_unsupported,
+        error.SelectRankUnsupported => codegen.select_rank_unsupported,
+        error.AssociateNotLowered => codegen.associate_not_lowered,
         else => codegen.generic,
     };
 }
@@ -339,6 +360,11 @@ pub const doc_entries = [_]DocEntry{
     doc(pipeline.generic, "pipeline"),
     doc(pipeline.input_not_found, "pipeline"),
     doc(pipeline.normalize_failed, "pipeline"),
+    doc(pipeline.include_cycle, "pipeline"),
+    doc(pipeline.include_depth_exceeded, "pipeline"),
+    doc(pipeline.include_expansion_too_large, "pipeline"),
+    doc(pipeline.include_not_found, "pipeline"),
+    doc(pipeline.include_not_regular_file, "pipeline"),
     doc(lexer.unexpected_character, "lexer"),
     doc(lexer.invalid_hollerith, "lexer"),
     doc(lexer.hollerith_length_overflow, "lexer"),
@@ -394,7 +420,9 @@ pub const doc_entries = [_]DocEntry{
     doc(parser.invalid_select_rank_syntax, "parser"),
     doc(parser.invalid_procedure_decl_syntax, "parser"),
     doc(parser.invalid_derived_type_decl_syntax, "parser"),
+    doc(parser.invalid_statement_label, "parser"),
     doc(parser.failed_to_understand, "parser"),
+    doc(parser.invalid_end_block_name, "parser"),
     doc(semantic.missing_unit_scope, "semantic"),
     doc(semantic.missing_scope, "semantic"),
     doc(semantic.invalid_char_len, "semantic"),
@@ -537,6 +565,9 @@ pub const doc_entries = [_]DocEntry{
     doc(codegen.non_constant_character_length, "codegen"),
     doc(codegen.implied_do_expansion_too_large, "codegen"),
     doc(codegen.substring_exceeds_string_length, "codegen"),
+    doc(codegen.select_type_unsupported, "codegen"),
+    doc(codegen.select_rank_unsupported, "codegen"),
+    doc(codegen.associate_not_lowered, "codegen"),
     doc(codegen.generic, "codegen"),
 };
 
@@ -577,6 +608,6 @@ fn verifyDocEntries() void {
 }
 
 comptime {
-    @setEvalBranchQuota(100000);
+    @setEvalBranchQuota(1_000_000);
     verifyDocEntries();
 }

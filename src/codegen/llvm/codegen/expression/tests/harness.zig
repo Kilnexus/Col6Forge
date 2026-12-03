@@ -6,6 +6,7 @@ const ir = @import("../../../../ir.zig");
 const _context = @import("../../context/mod.zig");
 const _builder_mod = @import("../../builder.zig");
 const expression = @import("../mod.zig");
+const call = @import("../call/mod.zig");
 
 pub const std = _std;
 pub const ast = _ast;
@@ -46,7 +47,7 @@ pub const loadValue = expression.loadValue;
 pub const loadI32 = expression.loadI32;
 pub const emitCall = expression.emitCall;
 pub const emitIndirectCall = expression.emitIndirectCall;
-pub const emitArgPointer = expression.emitArgPointer;
+pub const emitArgPointer = call.emitArgPointer;
 
 pub fn makeTestSymbol(
     name: []const u8,
@@ -61,19 +62,27 @@ pub fn makeTestSymbol(
 }
 
 pub const TestHarness = struct {
+    backing_allocator: std.mem.Allocator,
     arena: std.heap.ArenaAllocator,
     unit: ast.ProgramUnit,
     sem_unit: sema.SemanticUnit,
     decls: std.StringHashMap(_context.IRDecl),
     defined: std.StringHashMap(void),
+    formats: std.StringHashMap(_context.FormatInfo),
+    inline_formats: std.AutoHashMap(usize, _context.FormatInfo),
+    string_pool: _context.StringPool,
     intrinsic_wrappers: std.StringHashMap(_context.IntrinsicWrapperKind),
     known_procedure_sigs: _context.CaseInsensitiveStringHashMap(ast.sema.KnownProcedureSig),
     diag_bag: codegen_diag.Bag,
     ctx: Context,
 
-    pub fn init(allocator: std.mem.Allocator) !TestHarness {
-        var arena = std.heap.ArenaAllocator.init(allocator);
-        const a = arena.allocator();
+    pub fn init(allocator: std.mem.Allocator) !*TestHarness {
+        const self = try allocator.create(TestHarness);
+        errdefer allocator.destroy(self);
+        self.backing_allocator = allocator;
+        self.arena = std.heap.ArenaAllocator.init(allocator);
+        errdefer self.arena.deinit();
+        const a = self.arena.allocator();
 
         const empty_exprs = try a.alloc(*ast.Expr, 0);
         const dim_expr = try a.create(ast.Expr);
@@ -113,14 +122,14 @@ pub const TestHarness = struct {
             .local,
         );
 
-        const sem_unit = sema.SemanticUnit{
+        self.sem_unit = sema.SemanticUnit{
             .name = "UNIT",
             .kind = .subroutine,
             .symbols = symbols,
             .implicit_rules = try a.alloc(sema.ImplicitRule, 0),
             .resolved_refs = try a.alloc(sema.ResolvedRef, 0),
         };
-        const unit = ast.ProgramUnit{
+        self.unit = ast.ProgramUnit{
             .kind = .subroutine,
             .name = "UNIT",
             .args = &[_][]const u8{},
@@ -128,41 +137,50 @@ pub const TestHarness = struct {
             .stmts = try a.alloc(ast.Stmt, 0),
         };
 
-        var decls = std.StringHashMap(_context.IRDecl).init(a);
-        var defined = std.StringHashMap(void).init(a);
-        var formats = std.StringHashMap(_context.FormatInfo).init(a);
-        var inline_formats = std.AutoHashMap(usize, _context.FormatInfo).init(a);
-        var string_pool = _context.StringPool.init(a);
-        var intrinsic_wrappers = std.StringHashMap(_context.IntrinsicWrapperKind).init(a);
-        var known_procedure_sigs = _context.CaseInsensitiveStringHashMap(ast.sema.KnownProcedureSig).initContext(a, .{});
-        var diag_bag = codegen_diag.Bag.init(a);
-        var ctx = try Context.init(a, "test.f", unit, &sem_unit, &decls, &defined, &formats, &inline_formats, &string_pool, &intrinsic_wrappers, &known_procedure_sigs, .{}, &diag_bag);
-        try ctx.locals.put("A", .{ .name = "%a", .ty = .ptr, .is_ptr = true });
-        try ctx.locals.put("ARR", .{ .name = "%arr", .ty = .ptr, .is_ptr = true });
-        try ctx.locals.put("ARR2", .{ .name = "%arr2", .ty = .ptr, .is_ptr = true });
-        try ctx.locals.put("CARR", .{ .name = "%carr", .ty = .ptr, .is_ptr = true });
+        self.decls = std.StringHashMap(_context.IRDecl).init(a);
+        self.defined = std.StringHashMap(void).init(a);
+        self.formats = std.StringHashMap(_context.FormatInfo).init(a);
+        self.inline_formats = std.AutoHashMap(usize, _context.FormatInfo).init(a);
+        self.string_pool = _context.StringPool.init(a);
+        self.intrinsic_wrappers = std.StringHashMap(_context.IntrinsicWrapperKind).init(a);
+        self.known_procedure_sigs = _context.CaseInsensitiveStringHashMap(ast.sema.KnownProcedureSig).initContext(a, .{});
+        self.diag_bag = codegen_diag.Bag.init(a);
+        self.ctx = try Context.init(
+            a,
+            "test.f",
+            self.unit,
+            &self.sem_unit,
+            &self.decls,
+            &self.defined,
+            &self.formats,
+            &self.inline_formats,
+            &self.string_pool,
+            &self.intrinsic_wrappers,
+            &self.known_procedure_sigs,
+            .{},
+            &self.diag_bag,
+        );
+        try self.ctx.locals.put("A", .{ .name = "%a", .ty = .ptr, .is_ptr = true });
+        try self.ctx.locals.put("ARR", .{ .name = "%arr", .ty = .ptr, .is_ptr = true });
+        try self.ctx.locals.put("ARR2", .{ .name = "%arr2", .ty = .ptr, .is_ptr = true });
+        try self.ctx.locals.put("CARR", .{ .name = "%carr", .ty = .ptr, .is_ptr = true });
 
-        return .{
-            .arena = arena,
-            .unit = unit,
-            .sem_unit = sem_unit,
-            .decls = decls,
-            .defined = defined,
-            .intrinsic_wrappers = intrinsic_wrappers,
-            .known_procedure_sigs = known_procedure_sigs,
-            .diag_bag = diag_bag,
-            .ctx = ctx,
-        };
+        return self;
     }
 
     pub fn deinit(self: *TestHarness) void {
+        const allocator = self.backing_allocator;
         self.ctx.deinit();
         self.decls.deinit();
         self.defined.deinit();
+        self.formats.deinit();
+        self.inline_formats.deinit();
+        self.string_pool.deinit();
         self.intrinsic_wrappers.deinit();
         self.known_procedure_sigs.deinit();
         self.diag_bag.deinit();
         self.arena.deinit();
+        allocator.destroy(self);
     }
 };
 

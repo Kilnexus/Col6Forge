@@ -7,6 +7,10 @@ pub const TokenStream = struct {
     line: logical_line.LogicalLine,
     tokens: []lexer.Token,
     index: usize,
+    /// Whether a `[...]` codimension/coindex suffix may be consumed after a
+    /// designator. Enabled by default; I/O lists disable it so coindexed I/O
+    /// items keep the previous (unsupported) behavior.
+    allow_codimension_suffix: bool = true,
 
     pub fn init(line: logical_line.LogicalLine, tokens: []lexer.Token) TokenStream {
         return .{ .line = line, .tokens = tokens, .index = 0 };
@@ -100,6 +104,21 @@ pub const TokenStream = struct {
     pub fn consumeKeyword(self: *TokenStream, text: []const u8) bool {
         const count = self.keywordSpan(text) orelse return false;
         self.index += count;
+        return true;
+    }
+
+    pub fn isKeywordPrefix(self: TokenStream, text: []const u8) bool {
+        const tok = self.peek() orelse return false;
+        if (tok.kind != .identifier) return false;
+        const token_text = self.tokenText(tok);
+        return token_text.len > text.len and std.ascii.startsWithIgnoreCase(token_text, text);
+    }
+
+    pub fn consumeKeywordPrefix(self: *TokenStream, text: []const u8) bool {
+        if (!self.isKeywordPrefix(text)) return false;
+        self.tokens[self.index].start += text.len;
+        self.tokens[self.index].column += text.len;
+        self.tokens[self.index].range.start.column += text.len;
         return true;
     }
 };

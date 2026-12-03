@@ -103,6 +103,66 @@ pub fn setParseDiagnosticForLine(
     column: usize,
     err: anyerror,
 ) void {
+    if (err == error.InvalidIntentAttribute) {
+        diag_bag.set(
+            line_no,
+            column,
+            catalog.parser.invalid_procedure_decl_syntax.code,
+            "Bad INTENT specification",
+            line.text,
+        );
+        return;
+    }
+    if (err == error.InvalidAttributeName) {
+        diag_bag.set(
+            line_no,
+            column,
+            catalog.parser.invalid_procedure_decl_syntax.code,
+            "Invalid character in attribute name",
+            line.text,
+        );
+        return;
+    }
+    if (err == error.MissingName and std.mem.indexOfScalar(u8, line.text, '%') != null) {
+        diag_bag.set(
+            line_no,
+            column,
+            catalog.parser.unexpected_token.code,
+            "Invalid character '%' in identifier",
+            line.text,
+        );
+        return;
+    }
+    if (err == error.UnexpectedToken and isMalformedTypeSpecLine(line.text)) {
+        diag_bag.set(
+            line_no,
+            column,
+            catalog.parser.invalid_derived_type_decl_syntax.code,
+            "Malformed type-spec",
+            line.text,
+        );
+        return;
+    }
+    if (err == error.UnexpectedToken and isUnclassifiableDeclLine(line.text)) {
+        diag_bag.set(
+            line_no,
+            column,
+            catalog.parser.unexpected_token.code,
+            "Unclassifiable statement at (1)",
+            line.text,
+        );
+        return;
+    }
+    if (err == error.MissingArgumentList) {
+        diag_bag.set(
+            line_no,
+            column,
+            catalog.parser.invalid_procedure_decl_syntax.code,
+            "Expected formal argument list",
+            line.text,
+        );
+        return;
+    }
     if (err == error.DuplicateAttribute) {
         diag_bag.set(
             line_no,
@@ -179,4 +239,42 @@ pub fn lineAtIndexOrLast(
     if (lines.len == 0) return fallback;
     if (idx < lines.len) return lines[idx];
     return lines[lines.len - 1];
+}
+
+fn isMalformedTypeSpecLine(text: []const u8) bool {
+    const trimmed = std.mem.trim(u8, text, " \t");
+    if (!startsWithSpecWord(trimmed, "type") and !startsWithSpecWord(trimmed, "class")) return false;
+    const open = std.mem.indexOfScalar(u8, trimmed, '(') orelse return false;
+    return std.mem.indexOfScalar(u8, trimmed[open..], ')') == null;
+}
+fn startsWithSpecWord(text: []const u8, word: []const u8) bool {
+    if (!std.ascii.startsWithIgnoreCase(text, word)) return false;
+    if (text.len == word.len) return true;
+    const next = text[word.len];
+    return !(std.ascii.isAlphanumeric(next) or next == '_');
+}
+
+pub fn isUnclassifiableDeclLine(text: []const u8) bool {
+    if (std.mem.indexOf(u8, text, "::") == null) return false;
+    const trimmed = std.mem.trim(u8, text, " \t");
+    if (trimmed.len == 0) return false;
+    const first = trimmed[0];
+    if (!std.ascii.isAlphabetic(first)) return false;
+    if (std.mem.indexOfAny(u8, trimmed, "=(&") != null) return false;
+    var word_end: usize = 0;
+    while (word_end < trimmed.len and (std.ascii.isAlphabetic(trimmed[word_end]) or trimmed[word_end] == '_')) : (word_end += 1) {}
+    const keywords = [_][]const u8{
+        "use",      "import",        "implicit",  "parameter", "data",      "common",      "equivalence",
+        "namelist", "external",      "intrinsic", "save",      "dimension", "allocatable", "pointer",
+        "target",   "optional",      "intent",    "public",    "private",   "procedure",   "generic",
+        "sequence", "bind",          "module",    "contains",  "end",       "if",          "do",
+        "while",    "select",        "case",      "where",     "forall",    "call",        "print",
+        "write",    "read",          "open",      "close",     "allocate",  "deallocate",  "return",
+        "stop",     "block",         "associate", "entry",     "interface", "subroutine",  "function",
+        "program",  "implicit_none",
+    };
+    for (keywords) |keyword| {
+        if (std.ascii.eqlIgnoreCase(trimmed[0..word_end], keyword)) return false;
+    }
+    return true;
 }

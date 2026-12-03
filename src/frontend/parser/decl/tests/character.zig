@@ -330,4 +330,3 @@ test "parseDecl handles CHARACTER*2 declaration with D-number declarator" {
         else => return error.UnexpectedToken,
     }
 }
-

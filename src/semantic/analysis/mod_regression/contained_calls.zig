@@ -1,19 +1,11 @@
 const std = @import("std");
 const ast = @import("../../../ast/nodes.zig");
-const symbols = @import("../../symbol/mod.zig");
-const context = @import("../context.zig");
-const resolve_units = @import("../resolve_units.zig");
-const check_statements = @import("../check_statements/mod.zig");
-const procedure_calls = @import("../check_statements/procedure_calls.zig");
 const diag = @import("../../diagnostic.zig");
 const free_form = @import("../../../frontend/free_form.zig");
 const parser = @import("../../../frontend/parser/mod.zig");
 const split_api = @import("../../split/api/mod.zig");
-const analysis = @import("../mod.zig");
 
-const UnitAnalyzer = analysis.UnitAnalyzer;
-
-test "whole-array component actual preserves integer array type for contained call" {
+test "whole-array component actual preserves integer rank-one HIR for contained call" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
@@ -39,52 +31,38 @@ test "whole-array component actual preserves integer array type for contained ca
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
 
-    var known_fn_types = std.StringHashMap(symbols.TypeSpec).init(arena.allocator());
-    var known_procedure_sigs = std.StringHashMap(context.Context.ProcedureSig).init(arena.allocator());
-    var known_host_parameters = std.StringHashMap(symbols.Symbol).init(arena.allocator());
-    var known_host_derived_types = std.StringHashMap(context.Context.DerivedTypeInfo).init(arena.allocator());
-    var known_host_interface_sources = std.StringHashMap(ast.DeclSource).init(arena.allocator());
-    var known_host_abstract_interfaces = std.StringHashMap(void).init(arena.allocator());
-
-    const mutable_program = program;
-    try @import("../../split/api/analyze.zig").seedKnownProcedures(arena.allocator(), &.{}, &.{}, &known_fn_types, &known_procedure_sigs);
-    try @import("../../split/api/analyze.zig").inferProgramProcedures(arena.allocator(), mutable_program, &known_fn_types, &known_procedure_sigs);
-    try @import("../../split/api/interfaces.zig").installExplicitInterfaceProcedures(arena.allocator(), mutable_program, &known_fn_types, &known_procedure_sigs);
-    try @import("../../split/api/interfaces.zig").installSingleTargetGenericInterfaces(arena.allocator(), mutable_program, &known_fn_types, &known_procedure_sigs);
-
-    const unit = &mutable_program.units[0];
-    var unit_analyzer = UnitAnalyzer.init(
+    const result = try split_api.analyzeProgramWithKnownAndOptionsAndDiagnosticsToHir(
         arena.allocator(),
-        unit,
+        program,
         &.{},
-        &known_fn_types,
-        &known_procedure_sigs,
-        &known_host_parameters,
-        &known_host_derived_types,
-        &known_host_interface_sources,
-        &known_host_abstract_interfaces,
-        null,
+        &.{},
         .{},
-        false,
+        &diag_bag,
     );
+    try testing.expect(!diag_bag.has());
+    try testing.expectEqual(@as(usize, 2), result.hir.units.len);
 
-    var resolver = resolve_units.Resolver.init(&unit_analyzer.ctx, &.{});
-    try resolver.run();
+    const host = &result.hir.units[0];
+    var call_count: usize = 0;
+    var actual_expr: ?*ast.Expr = null;
+    for (host.syntax.stmts) |stmt| {
+        if (stmt.node != .call) continue;
+        call_count += 1;
+        const call = stmt.node.call;
+        try testing.expectEqual(@as(usize, 2), call.args.len);
+        try testing.expect(call.args[1] == .expr);
+        actual_expr = call.args[1].expr.value;
+    }
+    try testing.expectEqual(@as(usize, 1), call_count);
+    const component_expr = actual_expr orelse return error.TestExpectedEqual;
+    try testing.expect(component_expr.* == .component);
 
-    const stmt = unit.stmts[0];
-    const actual_expr = stmt.node.call.args[1].expr.value;
-    const resolve_expr = @import("../resolve_expr.zig");
-    try resolve_expr.resolveExpr(&unit_analyzer.ctx, actual_expr);
-    const actual_spec = try resolve_expr.exprTypeSpec(&unit_analyzer.ctx, actual_expr);
-    try testing.expectEqual(ast.TypeKind.integer, actual_spec.lowered_kind);
-    try testing.expectEqual(@as(usize, 1), procedure_calls.procedureActualExprRank(&unit_analyzer.ctx, actual_expr));
-
-    unit_analyzer.ctx.setCurrentStmt(stmt);
-    unit_analyzer.ctx.setCurrentSource(if (stmt.node.call.source.line != 0) stmt.node.call.source else null);
-    try procedure_calls.checkProcedureActualArgsForCall(&unit_analyzer.ctx, stmt.node.call.name, stmt.node.call.args, .{
-        .dummyArgTypeCompatible = check_statements.dummyArgTypeCompatible,
-    });
+    const info = host.exprInfo(component_expr) orelse return error.TestExpectedEqual;
+    try testing.expectEqual(ast.TypeKind.integer, info.type_spec.lowered_kind);
+    try testing.expectEqual(@as(usize, 1), info.rank);
 }
 
 test "whole-array component actual survives full program semantic analysis" {

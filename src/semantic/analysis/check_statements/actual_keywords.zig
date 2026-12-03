@@ -4,8 +4,12 @@ const context = @import("../context.zig");
 
 pub fn exprHasOwnKeyword(self: *context.Context, arg: *ast.Expr, keyword: []const u8) bool {
     const source = self.sourceForExpr(arg) orelse return false;
-    if (source.column == 0 or source.column > source.text.len) return false;
-    return sourceTextHasKeywordImmediatelyBefore(source.text[0 .. source.column - 1], keyword);
+    const offset = source.text_offset orelse blk: {
+        if (source.column == 0) return false;
+        break :blk source.column - 1;
+    };
+    if (offset > source.text.len) return false;
+    return sourceTextHasKeywordImmediatelyBefore(source.text[0..offset], keyword);
 }
 
 pub fn sourceHasKeywordAssignment(text: []const u8, keyword: []const u8) bool {

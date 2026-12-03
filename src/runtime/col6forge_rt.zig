@@ -1,5 +1,15 @@
 pub const COL6FORGE_MAX_UNITS = 256;
 pub const COL6FORGE_FILENAME_MAX = 4096;
+const version = @import("version.zig");
+
+pub export fn col6forge_runtime_abi_version() callconv(.c) u32 {
+    return version.runtime_abi;
+}
+
+test "runtime ABI export matches the public contract" {
+    const std = @import("std");
+    try std.testing.expectEqual(version.runtime_abi, col6forge_runtime_abi_version());
+}
 
 pub const DirectUnit = extern struct {
     recl: c_int,

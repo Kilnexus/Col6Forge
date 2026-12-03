@@ -8,7 +8,6 @@ const common = @import("verify_runner/common.zig");
 const std = common.std;
 const builtin = common.builtin;
 const Col6Forge = common.Col6Forge;
-const fallback_policy = common.fallback_policy;
 const HOST_CACHE_TAG = common.HOST_CACHE_TAG;
 const zig_api = common.zig_api;
 
@@ -27,13 +26,11 @@ const PipelineProfileCollector = cli.PipelineProfileCollector;
 const parseArgs = cli.parseArgs;
 const printParseArgError = cli.printParseArgError;
 const printUsage = cli.printUsage;
-const emitFallbackSummary = cli.emitFallbackSummary;
 const collectTestCases = cases.collectTestCases;
 const defaultGfortran = cases.defaultGfortran;
 const LogState = runtime.LogState;
 const Progress = runtime.Progress;
 const DirLocks = runtime.DirLocks;
-const defaultJobs = runtime.defaultJobs;
 const prepareRuntimeArtifacts = runtime.prepareRuntimeArtifacts;
 const cleanupWorkDir = runner_io.cleanupWorkDir;
 const computeRuntimeCacheKey = runner_io.computeRuntimeCacheKey;
@@ -68,7 +65,6 @@ pub fn main(init: std.process.Init) !void {
     var log_state: LogState = .{};
     var profile_collector = PipelineProfileCollector.init(options.profile_summary);
     defer profile_collector.deinit(allocator);
-    var fallback_tracker = fallback_policy.Tracker.init(options.fallback_policy);
 
     const root_path = try allocator.dupe(u8, ".");
     defer allocator.free(root_path);
@@ -115,11 +111,12 @@ pub fn main(init: std.process.Init) !void {
     const ref_compiler_cache_key = try computeReferenceCompilerCacheKey(allocator, gfortran_cmd, options.timeout_ms);
     defer allocator.free(ref_compiler_cache_key);
 
-    const cases_list = try collectTestCases(arena_allocator, options.tests_dir, options.filter, options.dialect);
-    if (cases_list.len == 0) {
-        log_state.stdout("no .f tests found\n", .{});
-        return;
-    }
+    const cases_list = collectTestCases(arena_allocator, options.tests_dir, options.filter, options.dialect) catch |err| {
+        if (err == error.NoTestCases) {
+            log_state.stderr("no .f test cases selected\n", .{});
+        }
+        return err;
+    };
 
     var progress = try Progress.init(cases_list.len);
     defer progress.deinit();
@@ -158,11 +155,9 @@ pub fn main(init: std.process.Init) !void {
     }
     if (failures > 0) {
         profile_collector.print(&log_state);
-        try emitFallbackSummary(&log_state, &fallback_tracker);
         log_state.stderr("verification failed: {d}\n", .{failures});
         return error.VerificationFailed;
     }
     profile_collector.print(&log_state);
-    try emitFallbackSummary(&log_state, &fallback_tracker);
     log_state.stdout("verification passed\n", .{});
 }

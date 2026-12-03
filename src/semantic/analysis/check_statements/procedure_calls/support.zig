@@ -1,27 +1,21 @@
 const std = @import("std");
 const ast = @import("../../../../ast/nodes.zig");
-const common_diag = @import("../../../../common/diagnostic.zig");
 const catalog = @import("../../../../common/error_catalog.zig");
 const procedure_pass = @import("../../../../common/procedure_pass.zig");
-const free_form = @import("../../../../frontend/free_form.zig");
-const parser = @import("../../../../frontend/parser/mod.zig");
 const symbols = @import("../../../symbol/mod.zig");
-const procedure_inference = @import("../../../split/api/procedure_inference.zig");
+const literal_utils = @import("../../../evaluator/literals.zig");
 const context = @import("../../context.zig");
-const constants = @import("../../resolve_const.zig");
 const resolve_expr = @import("../../resolve_expr.zig");
 const resolve_symbols = @import("../../resolve_symbols.zig");
-const abstract_expr_use = @import("../abstract_expr_use.zig");
+const type_bound_generics = @import("../../type_bound_generics.zig");
 const leaf_helpers = @import("../leaf_helpers.zig");
 const procedure_call_actual_traits = @import("../procedure_call_actual_traits.zig");
 const procedure_call_diagnostics = @import("../procedure_call_diagnostics.zig");
 const procedure_interfaces = @import("../procedure_interfaces.zig");
+const do_iterators = @import("../do_iterators.zig");
 
 pub const CheckError = anyerror;
-const DiagnosticSource = procedure_call_diagnostics.DiagnosticSource;
-const Advice = procedure_call_diagnostics.Advice;
 const invalidArgumentAdvice = procedure_call_diagnostics.invalidArgumentAdvice;
-const appendUniqueDeclSource = procedure_call_diagnostics.appendUniqueDeclSource;
 const emitStructuredProcedureDiagnostic = procedure_call_diagnostics.emitStructuredProcedureDiagnostic;
 const emitProcedureActualDiagnostic = procedure_call_diagnostics.emitProcedureActualDiagnostic;
 const emitProcedureActualCallDiagnostic = procedure_call_diagnostics.emitProcedureActualCallDiagnostic;
@@ -30,14 +24,13 @@ const emitVariableDefinitionContextDiagnostic = procedure_call_diagnostics.emitV
 const exprIsVariableDefinitionActual = procedure_call_diagnostics.exprIsVariableDefinitionActual;
 const abstractPassedObjectTypeName = procedure_call_actual_traits.abstractPassedObjectTypeName;
 const emitAbstractPassedObjectDiagnostic = procedure_call_actual_traits.emitAbstractPassedObjectDiagnostic;
-const hasProcedureActualCallArg = procedure_call_actual_traits.hasProcedureActualCallArg;
-const hasProcedureActualExprArg = procedure_call_actual_traits.hasProcedureActualExprArg;
 const hasExplicitInterfaceSensitiveCallArg = procedure_call_actual_traits.hasExplicitInterfaceSensitiveCallArg;
 const hasExplicitInterfaceSensitiveExprArg = procedure_call_actual_traits.hasExplicitInterfaceSensitiveExprArg;
 const hasKeywordActualCallArg = procedure_call_actual_traits.hasKeywordActualCallArg;
 
 const intrinsics = @import("support/intrinsics.zig");
 const actuals = @import("support/actuals.zig");
+const ambiguity = @import("support/ambiguity.zig");
 const implicit_external = @import("support/implicit_external.zig");
 const sequence_association = @import("support/sequence_association.zig");
 const resolution = @import("support/resolution.zig");
@@ -86,7 +79,6 @@ const isIsoCBindingDerivedType = intrinsics.isIsoCBindingDerivedType;
 const isoCBindingAliasMatches = intrinsics.isoCBindingAliasMatches;
 const emitIntrinsicArgDiagnostic = intrinsics.emitIntrinsicArgDiagnostic;
 const exprHasPointerAttribute = intrinsics.exprHasPointerAttribute;
-const sourceFromDirectUseModule = actuals.sourceFromDirectUseModule;
 const checkTypeBoundProcedureActual = actuals.checkTypeBoundProcedureActual;
 const typeBoundProcedureSig = actuals.typeBoundProcedureSig;
 const checkProcedureActualArg = actuals.checkProcedureActualArg;
@@ -99,7 +91,7 @@ const procedureComponentSig = actuals.procedureComponentSig;
 const checkDataActualArgCompatibility = actuals.checkDataActualArgCompatibility;
 const shouldWarnExternalExplicitInterfaceActualTypeMismatch = actuals.shouldWarnExternalExplicitInterfaceActualTypeMismatch;
 const currentUnitDeclaresExternalProcedure = actuals.currentUnitDeclaresExternalProcedure;
-const identifierIsProcedureDesignatorForDataActual = actuals.identifierIsProcedureDesignatorForDataActual;
+pub const identifierIsProcedureDesignatorForDataActual = actuals.identifierIsProcedureDesignatorForDataActual;
 pub const rejectDefinitelyNoncontiguousPointerAssociation = actuals.rejectDefinitelyNoncontiguousPointerAssociation;
 const calleeAllowsElementalArrayActuals = actuals.calleeAllowsElementalArrayActuals;
 const isNullPointerIntrinsic = actuals.isNullPointerIntrinsic;
@@ -162,6 +154,17 @@ const shouldFallbackVisibleGenericToIntrinsicForCallActuals = resolution.shouldF
 const exprActualsCouldMatchProcedureSig = resolution.exprActualsCouldMatchProcedureSig;
 const callActualsCouldMatchProcedureSig = resolution.callActualsCouldMatchProcedureSig;
 const exprActualCouldMatchFormal = resolution.exprActualCouldMatchFormal;
+const currentProcedureDiagnosticSource = ambiguity.currentProcedureDiagnosticSource;
+pub const emitAmbiguousReferenceDiagnostic = ambiguity.emitAmbiguousReferenceDiagnostic;
+pub const emitAmbiguousVisibleGenericDiagnostic = ambiguity.emitAmbiguousVisibleGenericDiagnostic;
+pub const hasVisibleGenericInterface = ambiguity.hasVisibleGenericInterface;
+pub const preludeSpecificInterfaceProcedureCount = ambiguity.preludeSpecificInterfaceProcedureCount;
+pub const findPreludeSpecificInterfaceSource = ambiguity.findPreludeSpecificInterfaceSource;
+pub const appendPreludeSpecificInterfaceSources = ambiguity.appendPreludeSpecificInterfaceSources;
+pub const currentUnitConflictsWithPreludeProcedure = ambiguity.currentUnitConflictsWithPreludeProcedure;
+pub const isCurrentUnitAmbiguousResultRef = ambiguity.isCurrentUnitAmbiguousResultRef;
+pub const hasAmbiguousVisibleGenericInterface = ambiguity.hasAmbiguousVisibleGenericInterface;
+pub const checkCallReference = ambiguity.checkCallReference;
 
 pub fn identifierRequiresArgumentList(self: *context.Context, expr: *ast.Expr) bool {
     if (expr.* != .identifier) return false;
@@ -264,14 +267,24 @@ pub fn checkProcedureActualArgsForCall(
     args: []const ast.CallArg,
     comptime deps: anytype,
 ) CheckError!void {
+    if (!resolve_symbols.isIntrinsicName(callee_name)) {
+        for (args) |arg| switch (arg) {
+            .expr => |actual| if (exprIsBozLiteral(actual.value)) {
+                return emitProcedureActualDiagnostic(self, actual.value, error.InvalidArgumentCount, "BOZ literal constant cannot appear as an actual argument");
+            },
+            .alt_return => {},
+        };
+    }
     try rejectUndeclaredSelfProcedureActualForCall(self, callee_name, args);
     try checkImplicitExternalCallConsistencyForCall(self, callee_name, args);
     const sig = try resolvedProcedureSigForCallActuals(self, callee_name, args, deps) orelse return;
     if (resolve_symbols.isIntrinsicName(callee_name) and !(try callActualsCouldMatchProcedureSig(self, sig, args, deps))) return;
+    try rejectImpureProcedureReference(self, callee_name, sig, true);
     if (!procedure_interfaces.calleeHasVisibleExplicitInterface(self, callee_name)) {
         try checkKnownImplicitProcedureScalarActualArgsForCall(self, sig, args, deps);
         return;
     }
+    try rejectUnknownCallKeywords(self, sig, args);
     if (sig.args.len == 0) return;
     const bound_actuals = try bindCallActualsToFormals(self, sig, args);
     for (sig.args, 0..) |formal, formal_idx| {
@@ -292,10 +305,18 @@ pub fn checkProcedureActualArgsForExprCall(
     args: []*ast.Expr,
     comptime deps: anytype,
 ) CheckError!void {
+    if (!resolve_symbols.isIntrinsicName(callee_name)) {
+        for (args) |arg| {
+            if (exprIsBozLiteral(arg)) {
+                return emitProcedureActualDiagnostic(self, arg, error.InvalidArgumentCount, "BOZ literal constant cannot appear as an actual argument");
+            }
+        }
+    }
     try rejectUndeclaredSelfProcedureActualForExpr(self, callee_name, args);
     try checkImplicitExternalCallConsistencyForExpr(self, callee_name, args);
     const sig = try resolvedProcedureSigForExprActuals(self, callee_name, args, deps) orelse return;
     if (resolve_symbols.isIntrinsicName(callee_name) and !(try exprActualsCouldMatchProcedureSig(self, sig, args, deps))) return;
+    try rejectImpureProcedureReference(self, callee_name, sig, false);
     if (!procedure_interfaces.calleeHasVisibleExplicitInterface(self, callee_name)) {
         try checkKnownImplicitProcedureScalarActualArgsForExprCall(self, sig, args, deps);
         return;
@@ -314,6 +335,93 @@ pub fn checkProcedureActualArgsForExprCall(
     }
 }
 
+fn rejectUnknownCallKeywords(
+    self: *context.Context,
+    sig: context.Context.ProcedureSig,
+    args: []const ast.CallArg,
+) CheckError!void {
+    for (args) |arg| {
+        if (arg != .expr) continue;
+        const actual = arg.expr;
+        const keyword = actual.keyword orelse continue;
+        var found = false;
+        var best_name: ?[]const u8 = null;
+        var best_distance: usize = std.math.maxInt(usize);
+        for (sig.args) |formal| {
+            if (std.ascii.eqlIgnoreCase(formal.name, keyword)) {
+                found = true;
+                break;
+            }
+            const distance = keywordEditDistance(keyword, formal.name);
+            if (distance < best_distance) {
+                best_distance = distance;
+                best_name = formal.name;
+            }
+        }
+        if (found) continue;
+        const message = if (best_name != null and best_distance <= 2)
+            std.fmt.allocPrint(
+                self.arena,
+                "Keyword argument '{s}' at (1) is not in the procedure; did you mean '{s}'?",
+                .{ keyword, best_name.? },
+            ) catch "is not in the procedure"
+        else
+            std.fmt.allocPrint(
+                self.arena,
+                "Keyword argument '{s}' at (1) is not in the procedure",
+                .{keyword},
+            ) catch "is not in the procedure";
+        return emitProcedureActualDiagnostic(self, actual.value, error.InvalidArgumentCount, message);
+    }
+}
+
+fn keywordEditDistance(left: []const u8, right: []const u8) usize {
+    if (left.len == 0) return right.len;
+    if (right.len == 0) return left.len;
+    var row: [128]usize = undefined;
+    if (right.len >= row.len) return std.math.maxInt(usize);
+    for (0..right.len + 1) |j| row[j] = j;
+    for (left, 0..) |left_ch, i| {
+        var previous = row[0];
+        row[0] = i + 1;
+        for (right, 0..) |right_ch, j| {
+            const current = row[j + 1];
+            const substitution = previous + @intFromBool(std.ascii.toLower(left_ch) != std.ascii.toLower(right_ch));
+            row[j + 1] = @min(@min(row[j + 1] + 1, row[j] + 1), substitution);
+            previous = current;
+        }
+    }
+    return row[right.len];
+}
+
+fn exprIsBozLiteral(expr: *ast.Expr) bool {
+    return expr.* == .literal and expr.literal.kind == .string and literal_utils.parseBozDigits(expr.literal.text) != null;
+}
+
+fn rejectImpureProcedureReference(
+    self: *context.Context,
+    name: []const u8,
+    sig: context.Context.ProcedureSig,
+    is_call_stmt: bool,
+) CheckError!void {
+    if (!do_iterators.requiresPureProcedureReference(self) or sig.pure) return;
+    return emitNamedProcedureDiagnostic(
+        self,
+        name,
+        error.InvalidArgumentCount,
+        if (is_call_stmt) "Subroutine call to an impure procedure is not PURE" else "Reference to impure function",
+    );
+}
+
+pub fn rejectImpureIntrinsicCall(self: *context.Context, name: []const u8) CheckError!void {
+    if (!do_iterators.requiresPureProcedureReference(self)) return;
+    if (!std.ascii.eqlIgnoreCase(name, "random_number") and
+        !std.ascii.eqlIgnoreCase(name, "random_seed") and
+        !std.ascii.eqlIgnoreCase(name, "random_init")) return;
+    if (currentUnitDeclaresExternalProcedure(self, name)) return;
+    return emitNamedProcedureDiagnostic(self, name, error.InvalidArgumentCount, "Intrinsic subroutine is not PURE");
+}
+
 pub fn checkTypeBoundProcedureComponent(
     self: *context.Context,
     passed_object: *ast.Expr,
@@ -330,13 +438,32 @@ pub fn checkTypeBoundProcedureComponent(
             if (is_call_stmt) error.InvalidArgumentCount else error.InvalidSubscript,
         );
     }
-    const sig = typeBoundProcedureSig(self, binding) orelse {
-        return if (is_call_stmt)
-            emitProcedureActualDiagnostic(self, passed_object, error.InvalidArgumentCount, "should be a SUBROUTINE")
-        else
-            emitProcedureActualDiagnostic(self, passed_object, error.InvalidSubscript, "should be a FUNCTION");
-    };
-    if (self.unit.pure and !sig.pure) {
+    const generic_specific = if (binding.is_generic)
+        try type_bound_generics.lookupTypeBoundGenericSpecific(
+            self,
+            binding.name,
+            passed_object,
+            args,
+            if (is_call_stmt) .subroutine else .function,
+            deps,
+        )
+    else
+        null;
+    const sig = if (binding.is_generic)
+        (generic_specific orelse return emitProcedureActualDiagnostic(
+            self,
+            passed_object,
+            if (is_call_stmt) error.InvalidArgumentCount else error.InvalidSubscript,
+            "no matching specific binding",
+        )).sig
+    else
+        typeBoundProcedureSig(self, binding) orelse {
+            return if (is_call_stmt)
+                emitProcedureActualDiagnostic(self, passed_object, error.InvalidArgumentCount, "should be a SUBROUTINE")
+            else
+                emitProcedureActualDiagnostic(self, passed_object, error.InvalidSubscript, "should be a FUNCTION");
+        };
+    if (do_iterators.requiresPureProcedureReference(self) and !sig.pure) {
         return if (is_call_stmt)
             emitProcedureActualDiagnostic(self, passed_object, error.InvalidArgumentCount, "is not PURE")
         else
@@ -358,7 +485,12 @@ pub fn checkTypeBoundProcedureComponent(
         return error.InvalidArgumentCount;
     }
 
-    const pass_idx = if (binding.nopass) null else procedure_pass.procedurePassArgIndex(sig.args, binding.pass_name);
+    const pass_idx = if (generic_specific) |specific|
+        specific.pass_idx
+    else if (binding.nopass)
+        null
+    else
+        procedure_pass.procedurePassArgIndex(sig.args, binding.pass_name);
     var actual_idx: usize = 0;
     var formal_idx: usize = 0;
     while (formal_idx < sig.args.len) : (formal_idx += 1) {
@@ -388,7 +520,7 @@ pub fn checkProcedureComponent(
             emitProcedureActualDiagnostic(self, passed_object, error.InvalidSubscript, "should be a FUNCTION");
     };
     if (sig) |resolved_sig| {
-        if (self.unit.pure and !resolved_sig.pure) {
+        if (do_iterators.requiresPureProcedureReference(self) and !resolved_sig.pure) {
             return if (is_call_stmt)
                 emitProcedureActualDiagnostic(self, passed_object, error.InvalidArgumentCount, "is not PURE")
             else
@@ -530,6 +662,14 @@ pub fn validateProcedurePointerAssignmentValue(
     if (procedurePointerAssignmentValueSig(self, value_expr) != null) return;
     switch (value_expr.*) {
         .identifier => |name| {
+            if (std.ascii.eqlIgnoreCase(name, self.unit.name) and !self.unit.recursive) {
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "Function '{s}' at (1) is invalid as proc-target in procedure pointer assignment",
+                    .{name},
+                ) catch "is invalid as proc-target in procedure pointer assignment";
+                return emitProcedureActualDiagnostic(self, value_expr, error.InvalidArgumentCount, message);
+            }
             if (resolvedProcedureSig(self, name) != null) return;
             if (procedure_interfaces.hasVisibleProcedureReference(self, name)) return;
             if (resolve_symbols.isIntrinsicName(name)) return;
@@ -597,6 +737,7 @@ pub fn countCallAltReturnArgs(args: []ast.CallArg) usize {
 pub fn checkKnownProcedureCallArity(
     self: *context.Context,
     name: []const u8,
+    matched_generic_sig: ?context.Context.ProcedureSig,
     got_expr: usize,
     got_alt_return: usize,
     is_call_stmt: bool,
@@ -620,23 +761,30 @@ pub fn checkKnownProcedureCallArity(
         return;
     }
 
-    if (!procedure_interfaces.calleeHasVisibleExplicitInterface(self, name)) return;
+    if (matched_generic_sig == null and
+        resolve_symbols.isIntrinsicName(name) and
+        !currentUnitDeclaresExternalProcedure(self, name) and
+        resolve_symbols.lookupKnownProcedureSig(self, name) == null) return;
 
-    if (resolvedProcedureSig(self, name)) |sig| {
-        if (is_call_stmt and sig.kind != .subroutine) {
-            return emitNamedProcedureDiagnostic(self, name, error.InvalidArgumentCount, "actual argument is not a subroutine");
+    const sig = matched_generic_sig orelse resolvedProcedureSig(self, name);
+    if (!procedure_interfaces.calleeHasVisibleExplicitInterface(self, name) and
+        !(sig != null and sig.?.definition_known_from_current_program)) return;
+
+    if (sig) |resolved_sig| {
+        if (is_call_stmt and resolved_sig.kind != .subroutine) {
+            return emitNamedProcedureDiagnostic(self, name, error.InvalidArgumentCount, "actual argument is not a subroutine; the function has a type");
         }
-        if (!is_call_stmt and sig.kind != .function) {
+        if (!is_call_stmt and resolved_sig.kind != .function) {
             return emitNamedProcedureDiagnostic(self, name, error.InvalidArgumentCount, "actual argument is not a function");
         }
-        const min_expr = minimumRequiredProcedureArgs(sig);
+        const min_expr = minimumRequiredProcedureArgs(resolved_sig);
         if (got_expr < min_expr) {
             return emitNamedProcedureDiagnostic(self, name, error.InvalidArgumentCount, "Missing actual argument");
         }
-        if (got_expr > sig.arg_count) {
+        if (got_expr > resolved_sig.arg_count) {
             return emitNamedProcedureDiagnostic(self, name, error.InvalidArgumentCount, "wrong number of arguments");
         }
-        if (is_call_stmt and got_alt_return != sig.alt_return_count) {
+        if (is_call_stmt and got_alt_return != resolved_sig.alt_return_count) {
             return emitNamedProcedureDiagnostic(self, name, error.InvalidArgumentCount, "wrong number of arguments");
         }
         if (!is_call_stmt and got_alt_return != 0) {
@@ -682,129 +830,6 @@ pub fn emitNamedProcedureDiagnostic(
     return err;
 }
 
-pub fn emitAmbiguousReferenceDiagnostic(self: *context.Context, name: []const u8) void {
-    const primary = currentProcedureDiagnosticSource(self) orelse return;
-    const advice = ambiguousReferenceAdvice();
-    var sources = std.array_list.Managed(ast.DeclSource).init(self.arena);
-    appendPreludeSpecificInterfaceSources(self, &sources, name) catch {};
-    if (sources.items.len != 0) {
-        emitStructuredProcedureDiagnostic(
-            self,
-            primary,
-            catalog.semantic.duplicate_declaration.code,
-            "ambiguous reference",
-            "ambiguous reference here",
-            advice.notes,
-            advice.helps,
-            sources.items,
-            "conflicting visible procedure here",
-        );
-        return;
-    }
-    self.setDiagnosticDetailed(
-        primary.line,
-        primary.column,
-        catalog.semantic.duplicate_declaration.code,
-        "ambiguous reference",
-        primary.text,
-        advice.notes,
-        advice.helps,
-    );
-}
-
-pub fn emitAmbiguousVisibleGenericDiagnostic(
-    self: *context.Context,
-    name: []const u8,
-    err: anyerror,
-) CheckError {
-    const primary = currentProcedureDiagnosticSource(self) orelse return err;
-    const advice = ambiguousVisibleGenericAdvice();
-    var sources = std.array_list.Managed(ast.DeclSource).init(self.arena);
-    procedure_interfaces.appendAmbiguousVisibleGenericSpecificSources(self, &sources, name) catch {};
-    if (sources.items.len != 0) {
-        emitStructuredProcedureDiagnostic(
-            self,
-            primary,
-            catalog.semantic.duplicate_declaration.code,
-            "Ambiguous interfaces",
-            "call site conflicts here",
-            advice.notes,
-            advice.helps,
-            sources.items,
-            "conflicting visible generic specific here",
-        );
-        return err;
-    }
-    self.setDiagnosticDetailed(
-        primary.line,
-        primary.column,
-        catalog.semantic.duplicate_declaration.code,
-        "Ambiguous interfaces",
-        primary.text,
-        advice.notes,
-        advice.helps,
-    );
-    return err;
-}
-
-fn currentProcedureDiagnosticSource(self: *context.Context) ?DiagnosticSource {
-    if (self.current_source) |src| {
-        return .{
-            .line = if (src.line == 0) 1 else src.line,
-            .column = if (src.column == 0) 1 else src.column,
-            .text = src.text,
-        };
-    }
-    if (self.current_stmt) |stmt| {
-        return .{
-            .line = if (stmt.source_line == 0) 1 else stmt.source_line,
-            .column = if (stmt.source_column == 0) 1 else stmt.source_column,
-            .text = stmt.source_text,
-        };
-    }
-    return null;
-}
-
-fn currentProcedureSourceRef(self: *context.Context) ast.SourceRef {
-    if (self.current_source) |src| return src;
-    if (self.current_stmt) |stmt| {
-        return .{
-            .line = stmt.source_line,
-            .column = stmt.source_column,
-            .text = stmt.source_text,
-        };
-    }
-    return .{};
-}
-
-fn ambiguousReferenceAdvice() struct {
-    notes: []const common_diag.DiagnosticMessage,
-    helps: []const common_diag.DiagnosticMessage,
-} {
-    return .{
-        .notes = &[_]common_diag.DiagnosticMessage{
-            .{ .text = "this reference resolves to more than one visible procedure with the same name" },
-        },
-        .helps = &[_]common_diag.DiagnosticMessage{
-            .{ .text = "rename one declaration or avoid importing conflicting unnamed interfaces into the same scope" },
-        },
-    };
-}
-
-fn ambiguousVisibleGenericAdvice() struct {
-    notes: []const common_diag.DiagnosticMessage,
-    helps: []const common_diag.DiagnosticMessage,
-} {
-    return .{
-        .notes = &[_]common_diag.DiagnosticMessage{
-            .{ .text = "visible generic interface specifics are indistinguishable for this call" },
-        },
-        .helps = &[_]common_diag.DiagnosticMessage{
-            .{ .text = "make one specific distinguishable by required dummy arguments or avoid importing conflicting generic interfaces" },
-        },
-    };
-}
-
 pub fn checkExplicitInterfaceRequirementForCallArgs(
     self: *context.Context,
     name: []const u8,
@@ -812,26 +837,24 @@ pub fn checkExplicitInterfaceRequirementForCallArgs(
     symbol_idx: ?usize,
 ) CheckError!void {
     if (leaf_helpers.lookupIntrinsicArity(self, name) != null) return;
+    if (symbol_idx orelse resolve_symbols.findSymbolIndex(self, name)) |idx| {
+        if (self.symbols.items[idx].is_intrinsic) return;
+    }
     if (procedure_interfaces.calleeHasVisibleExplicitInterface(self, name)) return;
     if (procedure_interfaces.calleeRequiresExplicitInterface(self, name)) {
         return error.ExplicitInterfaceRequired;
     }
-    const has_procedure_actual = hasProcedureActualCallArg(self, args);
     const has_interface_sensitive_actual = hasExplicitInterfaceSensitiveCallArg(self, args);
     const has_keyword_actual = hasKeywordActualCallArg(args);
     if (symbol_idx orelse resolve_symbols.findSymbolIndex(self, name)) |idx| {
         const sym = self.symbols.items[idx];
-        if (sym.is_intrinsic or (sym.is_external and !has_procedure_actual and !has_interface_sensitive_actual and !has_keyword_actual)) return;
+        if (sym.is_intrinsic or (sym.is_external and !has_interface_sensitive_actual and !has_keyword_actual)) return;
     }
     if (has_keyword_actual) {
         return error.ExplicitInterfaceRequired;
     }
     for (args) |arg| {
         if (arg != .expr) continue;
-        if (procedure_interfaces.isProcedureActualExpr(self, arg.expr.value)) {
-            self.setCurrentSource(self.sourceForExpr(arg.expr.value));
-            return emitProcedureActualDiagnostic(self, arg.expr.value, error.InvalidArgumentCount, "Interface mismatch in dummy procedure");
-        }
         if (procedure_interfaces.requiresExplicitInterfaceForActual(self, arg.expr.value)) {
             self.setCurrentSource(self.sourceForExpr(arg.expr.value));
             if (procedure_interfaces.explicitInterfaceRestrictionMessageForActual(self, arg.expr.value)) |message| {
@@ -863,122 +886,18 @@ pub fn checkExplicitInterfaceRequirementForExprArgs(
     if (procedure_interfaces.calleeRequiresExplicitInterface(self, name)) {
         return error.ExplicitInterfaceRequired;
     }
-    const has_procedure_actual = hasProcedureActualExprArg(self, args);
     const has_interface_sensitive_actual = hasExplicitInterfaceSensitiveExprArg(self, args);
     if (symbol_idx orelse resolve_symbols.findSymbolIndex(self, name)) |idx| {
         const sym = self.symbols.items[idx];
-        if (sym.is_intrinsic or (sym.is_external and !has_procedure_actual and !has_interface_sensitive_actual)) return;
+        if (sym.is_intrinsic or (sym.is_external and !has_interface_sensitive_actual)) return;
     }
     for (args) |arg| {
         if (procedure_interfaces.requiresExplicitInterfaceForActual(self, arg)) {
             self.setCurrentSource(self.sourceForExpr(arg));
-            if (procedure_interfaces.isProcedureActualExpr(self, arg)) {
-                return emitProcedureActualDiagnostic(self, arg, error.InvalidArgumentCount, "Interface mismatch in dummy procedure");
-            }
             if (procedure_interfaces.explicitInterfaceRestrictionMessageForActual(self, arg)) |message| {
                 return emitProcedureActualDiagnostic(self, arg, error.InvalidArgumentCount, message);
             }
             return error.ExplicitInterfaceRequired;
         }
     }
-}
-
-pub fn hasVisibleGenericInterface(self: *context.Context, name: []const u8) bool {
-    for (self.unit.decls) |decl| {
-        if (decl != .interface_block) continue;
-        const interface_name = decl.interface_block.name orelse continue;
-        if (std.ascii.eqlIgnoreCase(interface_name, name)) return true;
-    }
-    return false;
-}
-
-pub fn preludeSpecificInterfaceProcedureCount(self: *context.Context, name: []const u8) usize {
-    var count: usize = 0;
-    var decl_idx: usize = 0;
-    while (decl_idx < self.unit.prelude_decl_count and decl_idx < self.unit.decls.len) : (decl_idx += 1) {
-        const decl = self.unit.decls[decl_idx];
-        if (decl != .interface_block) continue;
-        if (decl.interface_block.name != null) continue;
-        for (decl.interface_block.procedure_headers) |proc_header| {
-            if (std.ascii.eqlIgnoreCase(proc_header.name, name)) count += 1;
-        }
-        for (decl.interface_block.procedures) |proc_name| {
-            if (procedure_interfaces.interfaceBlockHasProcedureHeader(decl.interface_block, proc_name)) continue;
-            if (std.ascii.eqlIgnoreCase(proc_name, name)) count += 1;
-        }
-        for (decl.interface_block.specific_procedures) |proc_name| {
-            if (std.ascii.eqlIgnoreCase(proc_name, name)) count += 1;
-        }
-    }
-    return count;
-}
-
-pub fn findPreludeSpecificInterfaceSource(self: *context.Context, name: []const u8) ?ast.DeclSource {
-    var sources = std.array_list.Managed(ast.DeclSource).init(self.arena);
-    appendPreludeSpecificInterfaceSources(self, &sources, name) catch return null;
-    return if (sources.items.len != 0) sources.items[0] else null;
-}
-
-pub fn appendPreludeSpecificInterfaceSources(
-    self: *context.Context,
-    out: *std.array_list.Managed(ast.DeclSource),
-    name: []const u8,
-) !void {
-    if (self.unit.is_module_procedure and std.ascii.eqlIgnoreCase(name, self.unit.name)) return;
-    var decl_idx: usize = 0;
-    while (decl_idx < self.unit.prelude_decl_count and decl_idx < self.unit.decls.len) : (decl_idx += 1) {
-        const decl = self.unit.decls[decl_idx];
-        if (decl != .interface_block) continue;
-        if (decl.interface_block.name != null) continue;
-        for (decl.interface_block.procedure_headers) |proc_header| {
-            if (!std.ascii.eqlIgnoreCase(proc_header.name, name)) continue;
-            try appendUniqueDeclSource(out, proc_header.source);
-        }
-        for (decl.interface_block.procedures, 0..) |proc_name, idx| {
-            if (procedure_interfaces.interfaceBlockHasProcedureHeader(decl.interface_block, proc_name)) continue;
-            if (!std.ascii.eqlIgnoreCase(proc_name, name)) continue;
-            if (idx < decl.interface_block.procedure_sources.len) {
-                try appendUniqueDeclSource(out, decl.interface_block.procedure_sources[idx]);
-            }
-        }
-        for (decl.interface_block.specific_procedures, 0..) |proc_name, idx| {
-            if (!std.ascii.eqlIgnoreCase(proc_name, name)) continue;
-            if (idx < decl.interface_block.specific_procedure_sources.len) {
-                try appendUniqueDeclSource(out, decl.interface_block.specific_procedure_sources[idx]);
-            }
-        }
-    }
-}
-
-pub fn currentUnitConflictsWithPreludeProcedure(self: *context.Context, name: []const u8) bool {
-    return findPreludeSpecificInterfaceSource(self, name) != null;
-}
-
-pub fn isCurrentUnitAmbiguousResultRef(self: *context.Context, expr: *ast.Expr) bool {
-    const name = switch (expr.*) {
-        .identifier => |ident| ident,
-        else => return false,
-    };
-    if (!std.ascii.eqlIgnoreCase(name, self.unit.name)) return false;
-    if (!currentUnitConflictsWithPreludeProcedure(self, name)) return false;
-    emitAmbiguousReferenceDiagnostic(self, name);
-    return true;
-}
-
-pub fn hasAmbiguousVisibleGenericInterface(self: *context.Context, name: []const u8) bool {
-    var sources = std.array_list.Managed(ast.DeclSource).init(self.arena);
-    procedure_interfaces.appendAmbiguousVisibleGenericSpecificSources(self, &sources, name) catch return false;
-    if (sources.items.len == 0) return false;
-
-    var has_direct_use_source = false;
-    var has_non_direct_use_source = false;
-    for (sources.items) |source| {
-        if (sourceFromDirectUseModule(self, source)) {
-            has_direct_use_source = true;
-        } else {
-            has_non_direct_use_source = true;
-        }
-        if (has_direct_use_source and has_non_direct_use_source) return false;
-    }
-    return true;
 }

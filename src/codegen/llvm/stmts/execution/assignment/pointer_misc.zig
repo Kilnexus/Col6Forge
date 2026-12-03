@@ -85,21 +85,20 @@ fn emitNullifyItem(ctx: *Context, builder: anytype, item: *ast.Expr) EmitError!v
 }
 
 fn emitNullifyNamedItem(ctx: *Context, builder: anytype, name: []const u8) EmitError!void {
+    const sym = ctx.findSymbol(name) orelse return error.UnknownSymbol;
+    if (!sym.is_pointer) return error.AssignmentTypeMismatch;
+    try builder.store(.{ .name = "null", .ty = .ptr, .is_ptr = false }, try ctx.getPointer(name));
+
     if (ctx.runtimeArrayDescriptor(name)) |desc| {
-        try ctx.locals.put(name, .{ .name = "null", .ty = .ptr, .is_ptr = true });
         for (0..desc.rank) |dim_idx| {
             try builder.store(character_mod.constI64(ctx, 1), desc.lower_slots[dim_idx]);
             try builder.store(character_mod.constI64(ctx, 0), desc.extent_slots[dim_idx]);
             try builder.store(character_mod.constI64(ctx, if (dim_idx == 0) 1 else 0), desc.multiplier_slots[dim_idx]);
         }
-    } else {
-        try ctx.locals.put(name, .{ .name = "null", .ty = .ptr, .is_ptr = true });
     }
 
-    if (ctx.findSymbol(name)) |sym| {
-        if (sym.isCharacter() and sym.effectiveCharLenKind() == .deferred) {
-            try ctx.char_arg_lens.put(name, .{ .name = try ctx.intLiteral(0), .ty = .i32, .is_ptr = false });
-        }
+    if (sym.isCharacter() and sym.effectiveCharLenKind() == .deferred) {
+        try ctx.char_arg_lens.put(name, .{ .name = try ctx.intLiteral(0), .ty = .i32, .is_ptr = false });
     }
 }
 

@@ -71,12 +71,12 @@ test "DO loop lowering keeps trip count and iterator in SSA" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "do_loop_ssa.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "do_loop_ssa.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, " = phi i64 ") != null);
     try testing.expectEqual(@as(usize, 0), std.mem.count(u8, output, "alloca i64"));
     try testing.expectEqual(@as(usize, 1), std.mem.count(u8, output, "alloca i32"));
@@ -136,12 +136,12 @@ test "DO loop lowering traps on runtime zero step" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "do_loop_zero_step.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "do_loop_zero_step.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "@col6forge_set_runtime_source_context") != null);
     try testing.expect(std.mem.indexOf(u8, output, "@col6forge_report_runtime_check_failure") != null);
     try testing.expect(std.mem.indexOf(u8, output, "zero DO loop step") != null);
@@ -197,10 +197,10 @@ test "codegen rejects REAL DO control variable fallback" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try testing.expectError(error.UnsupportedControlFlow, emitModuleToWriter(&writer, allocator, program, sem_prog, "do_loop_real_var.f", .{}));
+    const writer = &buffer.writer;
+    try testing.expectError(error.UnsupportedControlFlow, emitModuleToWriter(writer, allocator, program, sem_prog, "do_loop_real_var.f", .{}));
 }
 
 test "WHERE lowering rejects rank-mismatched mask and target arrays" {
@@ -263,10 +263,10 @@ test "WHERE lowering rejects rank-mismatched mask and target arrays" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try testing.expectError(error.InvalidSubscript, emitModuleToWriter(&writer, allocator, program, sem_prog, "where_rank_mismatch.f", .{}));
+    const writer = &buffer.writer;
+    try testing.expectError(error.InvalidSubscript, emitModuleToWriter(writer, allocator, program, sem_prog, "where_rank_mismatch.f", .{}));
 }
 
 test "WHERE lowering inserts runtime shape guard for extent mismatch" {
@@ -324,12 +324,12 @@ test "WHERE lowering inserts runtime shape guard for extent mismatch" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "where_extent_guard.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "where_extent_guard.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "where_shape_fail") != null);
     try testing.expect(std.mem.indexOf(u8, output, "@col6forge_set_runtime_source_context") != null);
     try testing.expect(std.mem.indexOf(u8, output, "@col6forge_report_runtime_check_failure") != null);
@@ -398,14 +398,12 @@ test "WHERE lowering rejects same-element-count but different-shape arrays" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "where_same_count_diff_shape.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "where_same_count_diff_shape.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "where_shape_fail") != null);
     try testing.expect(std.mem.indexOf(u8, output, "@col6forge_report_runtime_check_failure") != null);
 }
-
-

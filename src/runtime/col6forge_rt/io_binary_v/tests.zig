@@ -142,36 +142,37 @@ test "typed direct io roundtrip preserves logical arrays with element stride" {
         .{ .{ 1, 1 }, .{ 1, 1 } },
         .{ .{ 1, 1 }, .{ 1, 0 } },
     };
-    var write_args: [7]?*anyopaque = .{
+    var write_args: [6]?*anyopaque = .{
         @ptrCast(&header_in[0]),
         @ptrCast(&header_in[1]),
         @ptrCast(&header_in[2]),
         @ptrCast(&header_in[3]),
         @ptrCast(&header_in[4]),
         @ptrCast(&header_in[5]),
-        @ptrCast(&logicals_in),
     };
-    const write_kinds: [7]u8 = .{ 'i', 'i', 'i', 'i', 'i', 'i', 'l' };
-    const write_lens: [7]c_int = .{ 0, 0, 0, 0, 0, 0, 0 };
-    col6forge_write_direct_typed(unit, rec, &write_args, &write_kinds, &write_lens, 7);
+    const write_kinds: [6]u8 = .{ 'i', 'i', 'i', 'i', 'i', 'i' };
+    const write_lens: [6]c_int = .{ 0, 0, 0, 0, 0, 0 };
+    try std.testing.expectEqual(
+        @as(c_int, 0),
+        col6forge_write_direct_mix_v_n(unit, rec, &write_args, &write_kinds, &write_lens, 6, 'l', 8, 1, @ptrCast(&logicals_in), null, null, null, 0),
+    );
 
     var header_out: [6]c_int = .{ 0, 0, 0, 0, 0, 0 };
     var logicals_out: [2][2][2]c_int = .{
         .{ .{ 0, 0 }, .{ 0, 0 } },
         .{ .{ 0, 0 }, .{ 0, 0 } },
     };
-    var read_args: [7]?*anyopaque = .{
+    var read_args: [6]?*anyopaque = .{
         @ptrCast(&header_out[0]),
         @ptrCast(&header_out[1]),
         @ptrCast(&header_out[2]),
         @ptrCast(&header_out[3]),
         @ptrCast(&header_out[4]),
         @ptrCast(&header_out[5]),
-        @ptrCast(&logicals_out),
     };
-    const status = col6forge_read_direct_typed(unit, rec, &read_args, &write_kinds, &write_lens, 7);
+    const status = col6forge_read_direct_mix_v_n(unit, rec, &read_args, &write_kinds, &write_lens, 6, 'l', 8, 1, @ptrCast(&logicals_out), null, null, null, 0);
 
-    try std.testing.expectEqual(@as(c_int, 0), status);
+    try std.testing.expectEqual(@as(c_int, 14), status);
     try std.testing.expectEqualSlices(c_int, header_in[0..], header_out[0..]);
     try std.testing.expectEqualDeep(logicals_in, logicals_out);
 }
@@ -276,10 +277,10 @@ test "direct io preserves negative-stride block transfers" {
     col6forge_open_direct(unit, 2 * @sizeOf(c_int));
 
     var vals_in: [4]c_int = .{ 11, 22, 33, 44 };
-    try std.testing.expectEqual(@as(c_int, 0), col6forge_write_direct_i32_n(unit, rec, 2, -2, &vals_in[3]));
+    try std.testing.expectEqual(@as(c_int, 0), col6forge_write_direct_i32_n(unit, rec, 2, -2, @ptrCast(&vals_in[3])));
 
     var vals_out: [4]c_int = .{ 0, 0, 0, 0 };
-    try std.testing.expectEqual(@as(c_int, 2), col6forge_read_direct_i32_n(unit, rec, 2, -2, &vals_out[3]));
+    try std.testing.expectEqual(@as(c_int, 2), col6forge_read_direct_i32_n(unit, rec, 2, -2, @ptrCast(&vals_out[3])));
 
     try std.testing.expectEqual(@as(c_int, 22), vals_out[1]);
     try std.testing.expectEqual(@as(c_int, 44), vals_out[3]);
@@ -403,9 +404,9 @@ test "typed direct and unformatted io support i64 payloads" {
     col6forge_open_direct(direct_unit, 8);
 
     var direct_in: i64 = 3000000000;
-    try std.testing.expectEqual(@as(c_int, 0), col6forge_write_direct_i64_n(direct_unit, rec, 1, 1, &direct_in));
+    try std.testing.expectEqual(@as(c_int, 0), col6forge_write_direct_i64_n(direct_unit, rec, 1, 1, @ptrCast(&direct_in)));
     var direct_out: i64 = 0;
-    try std.testing.expectEqual(@as(c_int, 1), col6forge_read_direct_i64_n(direct_unit, rec, 1, 1, &direct_out));
+    try std.testing.expectEqual(@as(c_int, 1), col6forge_read_direct_i64_n(direct_unit, rec, 1, 1, @ptrCast(&direct_out)));
     try std.testing.expectEqual(direct_in, direct_out);
 
     const unformatted_unit: c_int = 60;

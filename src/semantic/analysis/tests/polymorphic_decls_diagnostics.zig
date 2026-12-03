@@ -1,5 +1,6 @@
 const support = @import("support.zig");
 const std = support.std;
+const catalog = support.catalog;
 const diag = support.diag;
 const free_form = support.free_form;
 const parser = support.parser;
@@ -46,7 +47,7 @@ test "rewritten polymorphic parameter declaration still reports parameter attrib
     try testing.expect(bagContainsMessageAtLine(&diag_bag, 5, "PARAMETER attribute"));
 }
 
-test "assumed type named constant reports assumed type before parameter initializer fallout" {
+test "assumed type named constant reports assumed-type constraint" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
@@ -65,16 +66,23 @@ test "assumed type named constant reports assumed type before parameter initiali
 
     var diag_bag = diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
-    _ = split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(
+    _ = try split_api.analyzeProgramWithKnownAndOptionsAndDiagnostics(
         arena.allocator(),
         program,
         &.{},
         &.{},
         .{},
         &diag_bag,
-    ) catch {};
+    );
 
-    try testing.expect(bagContainsMessageAtLine(&diag_bag, 4, "Assumed type of variable"));
+    const got = diag_bag.take() orelse return error.TestExpectedEqual;
+    defer diag_bag.release(got);
+    try testing.expectEqual(@as(usize, 4), got.line);
+    try testing.expectEqualStrings(catalog.semantic.invalid_unlimited_polymorphic_entity.code, got.code);
+    try testing.expectEqualStrings(
+        "Assumed type of variable 'x' is only permitted for dummy arguments",
+        got.message,
+    );
 }
 
 test "polymorphic function result still rejects non dummy allocatable pointer result" {

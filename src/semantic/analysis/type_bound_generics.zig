@@ -9,7 +9,7 @@ const binding_search = @import("type_bound_binding_search.zig");
 
 const BindingInfo = context.Context.DerivedTypeInfo.BindingInfo;
 
-const GenericSpecific = struct {
+pub const GenericSpecific = struct {
     sig: context.Context.ProcedureSig,
     pass_idx: ?usize,
 };
@@ -22,12 +22,24 @@ pub fn lookupTypeBoundGenericSig(
     required_kind: ast.ProgramUnitKind,
     comptime deps: anytype,
 ) !?context.Context.ProcedureSig {
+    const specific = try lookupTypeBoundGenericSpecific(self, generic_name, passed_object, extra_actuals, required_kind, deps) orelse return null;
+    return specific.sig;
+}
+
+pub fn lookupTypeBoundGenericSpecific(
+    self: *context.Context,
+    generic_name: []const u8,
+    passed_object: *ast.Expr,
+    extra_actuals: []const *ast.Expr,
+    required_kind: ast.ProgramUnitKind,
+    comptime deps: anytype,
+) !?GenericSpecific {
     const passed_spec = try resolve_expr.exprTypeSpec(self, passed_object);
     if (passed_spec.lowered_kind != .derived) return null;
     const derived_name = passed_spec.derived_type_name orelse return null;
 
     var current = resolve_symbols.lookupDerivedType(self, derived_name) orelse return null;
-    var matched: ?context.Context.ProcedureSig = null;
+    var matched: ?GenericSpecific = null;
     while (true) {
         for (current.bindings) |binding| {
             if (!binding.is_generic) continue;
@@ -36,7 +48,7 @@ pub fn lookupTypeBoundGenericSig(
             if (target.sig.kind != required_kind) continue;
             if (!genericSpecificMatchesActuals(self, target, passed_object, extra_actuals, deps)) continue;
             if (matched != null) return null;
-            matched = target.sig;
+            matched = target;
         }
         const parent_name = current.parent_name orelse break;
         current = resolve_symbols.lookupDerivedType(self, parent_name) orelse break;

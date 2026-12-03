@@ -1,10 +1,8 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-const has_legacy_fs = @hasDecl(std.fs, "cwd");
-
 threadlocal var threaded_io_ready: bool = false;
-threadlocal var threaded_io: if (has_legacy_fs) void else std.Io.Threaded = if (has_legacy_fs) {} else undefined;
+threadlocal var threaded_io: std.Io.Threaded = undefined;
 
 fn optionFieldOr(options: anytype, comptime field_name: []const u8, default_value: anytype) @TypeOf(default_value) {
     const T = @TypeOf(options);
@@ -43,7 +41,6 @@ fn mapAccessOptions(options: anytype) std.Io.Dir.AccessOptions {
 }
 
 fn io() std.Io {
-    if (comptime has_legacy_fs) unreachable;
     if (!threaded_io_ready) {
         threaded_io = std.Io.Threaded.init(std.heap.page_allocator, .{});
         threaded_io_ready = true;
@@ -55,50 +52,7 @@ pub fn defaultIo() std.Io {
     return io();
 }
 
-pub const File = if (has_legacy_fs) struct {
-    raw: std.fs.File,
-
-    pub fn stdout() File {
-        return .{ .raw = std.fs.File.stdout() };
-    }
-
-    pub fn stderr() File {
-        return .{ .raw = std.fs.File.stderr() };
-    }
-
-    pub fn stdin() File {
-        return .{ .raw = std.fs.File.stdin() };
-    }
-
-    pub fn close(self: File) void {
-        self.raw.close();
-    }
-
-    pub fn read(self: File, buffer: []u8) !usize {
-        return self.raw.read(buffer);
-    }
-
-    pub fn readToEndAlloc(self: File, allocator: std.mem.Allocator, max_bytes: usize) ![]u8 {
-        return self.raw.readToEndAlloc(allocator, max_bytes);
-    }
-
-    pub fn writeAll(self: File, bytes: []const u8) !void {
-        try self.raw.writeAll(bytes);
-    }
-
-    pub fn setExecutable(self: File) !void {
-        if (builtin.os.tag == .windows) return;
-        try self.raw.chmod(0o777);
-    }
-
-    pub fn writer(self: File, buffer: []u8) @TypeOf(self.raw.writer(buffer)) {
-        return self.raw.writer(buffer);
-    }
-
-    pub fn isTty(self: File) bool {
-        return self.raw.isTty();
-    }
-} else struct {
+pub const File = struct {
     raw: std.Io.File,
 
     pub fn stdout() File {
@@ -152,62 +106,16 @@ pub const File = if (has_legacy_fs) struct {
         return self.raw.writer(io(), buffer);
     }
 
+    pub fn writerStreaming(self: File, buffer: []u8) @TypeOf(self.raw.writerStreaming(io(), buffer)) {
+        return self.raw.writerStreaming(io(), buffer);
+    }
+
     pub fn isTty(self: File) bool {
         return self.raw.isTty(io()) catch false;
     }
 };
 
-pub const Dir = if (has_legacy_fs) struct {
-    raw: std.fs.Dir,
-
-    pub fn cwd() Dir {
-        return .{ .raw = std.fs.cwd() };
-    }
-
-    pub fn createFile(self: Dir, path: []const u8, flags: anytype) !File {
-        return .{ .raw = try self.raw.createFile(path, flags) };
-    }
-
-    pub fn readFileAlloc(self: Dir, allocator: std.mem.Allocator, path: []const u8, max_size: usize) ![]u8 {
-        return self.raw.readFileAlloc(allocator, path, max_size);
-    }
-
-    pub fn makePath(self: Dir, path: []const u8) !void {
-        try self.raw.makePath(path);
-    }
-
-    pub fn rename(self: Dir, old_path: []const u8, new_path: []const u8) !void {
-        try self.raw.rename(old_path, new_path);
-    }
-
-    pub fn deleteFile(self: Dir, path: []const u8) !void {
-        try self.raw.deleteFile(path);
-    }
-
-    pub fn deleteTree(self: Dir, path: []const u8) !void {
-        try self.raw.deleteTree(path);
-    }
-
-    pub fn access(self: Dir, path: []const u8, options: anytype) !void {
-        try self.raw.access(path, options);
-    }
-
-    pub fn openFile(self: Dir, path: []const u8, options: anytype) !File {
-        return .{ .raw = try self.raw.openFile(path, options) };
-    }
-
-    pub fn openDir(self: Dir, path: []const u8, options: anytype) !Dir {
-        return .{ .raw = try self.raw.openDir(path, options) };
-    }
-
-    pub fn close(self: Dir) void {
-        self.raw.close();
-    }
-
-    pub fn walk(self: Dir, allocator: std.mem.Allocator) @TypeOf(self.raw.walk(allocator)) {
-        return self.raw.walk(allocator);
-    }
-} else struct {
+pub const Dir = struct {
     raw: std.Io.Dir,
 
     pub fn cwd() Dir {
@@ -264,31 +172,18 @@ pub fn cwd() Dir {
 }
 
 pub fn openFileAbsolute(path: []const u8, options: anytype) !File {
-    if (comptime has_legacy_fs) {
-        return .{ .raw = try std.fs.openFileAbsolute(path, options) };
-    }
     return .{ .raw = try std.Io.Dir.openFileAbsolute(io(), path, mapOpenFileOptions(options)) };
 }
 
 pub fn openDirAbsolute(path: []const u8, options: anytype) !Dir {
-    if (comptime has_legacy_fs) {
-        return .{ .raw = try std.fs.openDirAbsolute(path, options) };
-    }
     return .{ .raw = try std.Io.Dir.openDirAbsolute(io(), path, mapOpenDirOptions(options)) };
 }
 
 pub fn createFileAbsolute(path: []const u8, flags: anytype) !File {
-    if (comptime has_legacy_fs) {
-        return .{ .raw = try std.fs.createFileAbsolute(path, flags) };
-    }
     return .{ .raw = try std.Io.Dir.createFileAbsolute(io(), path, mapCreateFileOptions(flags)) };
 }
 
 pub fn deleteFileAbsolute(path: []const u8) !void {
-    if (comptime has_legacy_fs) {
-        try std.fs.deleteFileAbsolute(path);
-        return;
-    }
     try std.Io.Dir.deleteFileAbsolute(io(), path);
 }
 
@@ -305,24 +200,14 @@ pub fn deleteTreePath(path: []const u8) !void {
 }
 
 pub fn accessAbsolute(path: []const u8, options: anytype) !void {
-    if (comptime has_legacy_fs) {
-        try std.fs.accessAbsolute(path, options);
-        return;
-    }
     try std.Io.Dir.accessAbsolute(io(), path, mapAccessOptions(options));
 }
 
 pub fn nowNs() i128 {
-    if (@hasDecl(std.time, "nanoTimestamp")) {
-        return std.time.nanoTimestamp();
-    }
     return @as(i128, @intCast(std.Io.Clock.awake.now(io()).nanoseconds));
 }
 
 pub fn unixMs() i64 {
-    if (@hasDecl(std.time, "milliTimestamp")) {
-        return std.time.milliTimestamp();
-    }
     return @intCast(@divTrunc(std.Io.Clock.real.now(io()).nanoseconds, std.time.ns_per_ms));
 }
 

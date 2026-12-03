@@ -2,7 +2,6 @@ const std = @import("std");
 const ast = @import("../../../../../ast/nodes.zig");
 const symbols = @import("../../../../symbol/mod.zig");
 const intrinsic_signature = @import("../../../../intrinsic_signature.zig");
-const procedure_inference = @import("../../../../split/api/procedure_inference.zig");
 const context = @import("../../../context.zig");
 const resolve_expr = @import("../../../resolve_expr.zig");
 const resolve_symbols = @import("../../../resolve_symbols.zig");
@@ -10,12 +9,12 @@ const assumed_size = @import("../../../assumed_size.zig");
 const expr_attributes = @import("../../../expr_attributes.zig");
 const abstract_expr_use = @import("../../abstract_expr_use.zig");
 const leaf_helpers = @import("../../leaf_helpers.zig");
-const procedure_call_actual_traits = @import("../../procedure_call_actual_traits.zig");
 const procedure_call_diagnostics = @import("../../procedure_call_diagnostics.zig");
 const procedure_interfaces = @import("../../procedure_interfaces.zig");
 const allocatable_actuals = @import("allocatable_actuals.zig");
 const do_actuals = @import("do_actuals.zig");
 const intrinsics = @import("intrinsics.zig");
+const implicit_external = @import("implicit_external.zig");
 const pointer_dummy = @import("pointer_dummy.zig");
 const resolution = @import("resolution.zig");
 const sequence_association = @import("sequence_association.zig");
@@ -26,22 +25,12 @@ const emitProcedureActualCallDiagnostic = procedure_call_diagnostics.emitProcedu
 const emitProcedureActualCallWarning = procedure_call_diagnostics.emitProcedureActualCallWarning;
 const emitVariableDefinitionContextDiagnostic = procedure_call_diagnostics.emitVariableDefinitionContextDiagnostic;
 const exprIsVariableDefinitionActual = procedure_call_diagnostics.exprIsVariableDefinitionActual;
-const abstractPassedObjectTypeName = procedure_call_actual_traits.abstractPassedObjectTypeName;
-const emitAbstractPassedObjectDiagnostic = procedure_call_actual_traits.emitAbstractPassedObjectDiagnostic;
-const hasProcedureActualCallArg = procedure_call_actual_traits.hasProcedureActualCallArg;
-const hasProcedureActualExprArg = procedure_call_actual_traits.hasProcedureActualExprArg;
-const hasExplicitInterfaceSensitiveCallArg = procedure_call_actual_traits.hasExplicitInterfaceSensitiveCallArg;
-const hasExplicitInterfaceSensitiveExprArg = procedure_call_actual_traits.hasExplicitInterfaceSensitiveExprArg;
-const hasKeywordActualCallArg = procedure_call_actual_traits.hasKeywordActualCallArg;
 const lookupProcedureDeclaratorSig = resolution.lookupProcedureDeclaratorSig;
 const resolvedProcedureSig = resolution.resolvedProcedureSig;
 const typeMismatchArgumentMessage = intrinsics.typeMismatchArgumentMessage;
 const componentInfoForExpr = sequence_association.componentInfoForExpr;
 const componentActualTypeCompatibleViaMetadata = sequence_association.componentActualTypeCompatibleViaMetadata;
-const dimensionLowerBound = sequence_association.dimensionLowerBound;
-const constIntValue = sequence_association.constIntValue;
 const sectionIsDefinitelyNoncontiguous = sequence_association.sectionIsDefinitelyNoncontiguous;
-const rangeExtent = sequence_association.rangeExtent;
 const checkExplicitShapeElementSufficiency = sequence_association.checkExplicitShapeElementSufficiency;
 const sequenceAssociationAvailableElements = sequence_association.sequenceAssociationAvailableElements;
 const formalRequiredElementCount = sequence_association.formalRequiredElementCount;
@@ -49,6 +38,14 @@ const emitTooFewActualElementsDiagnostic = sequence_association.emitTooFewActual
 const actualHasVectorSubscript = sequence_association.actualHasVectorSubscript;
 const actualIsPointerArray = sequence_association.actualIsPointerArray;
 const actualIsArraySection = sequence_association.actualIsArraySection;
+const actuals_constraints = @import("actuals_constraints.zig");
+const actualIsElementOfAssumedShapeOrPointerArray = actuals_constraints.actualIsElementOfAssumedShapeOrPointerArray;
+const intrinsicProcedurePointerSig = actuals_constraints.intrinsicProcedurePointerSig;
+const checkVolatileAndAsynchronousActualRestrictions = actuals_constraints.checkVolatileAndAsynchronousActualRestrictions;
+const checkAllocatablePolymorphicActualConstraint = actuals_constraints.checkAllocatablePolymorphicActualConstraint;
+const checkAssumedRankDummyActualConstraints = actuals_constraints.checkAssumedRankDummyActualConstraints;
+const derivedTypeHasAllocatableOrPointerComponent = actuals_constraints.derivedTypeHasAllocatableOrPointerComponent;
+const assumedTypeDummyActualMismatchMessage = actuals_constraints.assumedTypeDummyActualMismatchMessage;
 
 pub fn sourceFromDirectUseModule(self: *context.Context, source: ast.DeclSource) bool {
     const owner_name = source.owner_name orelse return false;
@@ -123,7 +120,7 @@ pub fn checkProcedureActualArg(
             return checkProcedureActualSigCompatibility(self, callee_name, formal, actual_sig, actual_expr, deps);
         },
         .identifier => |name| {
-            const actual_sig = resolve_symbols.lookupKnownProcedureSig(self, name) orelse lookupProcedureDeclaratorSig(self, name);
+            const actual_sig = resolution.actualProcedureSigForName(self, name);
             if (actual_sig) |sig| {
                 if (sig.elemental and !resolve_symbols.isIntrinsicName(name)) {
                     return emitProcedureActualCallDiagnostic(
@@ -308,24 +305,6 @@ pub fn procedurePointerAssignmentValueSig(
     };
 }
 
-fn intrinsicProcedurePointerSig(
-    self: *context.Context,
-    name: []const u8,
-) ?context.Context.ProcedureSig {
-    if (!resolve_symbols.isIntrinsicName(name)) return null;
-    const arity = leaf_helpers.lookupIntrinsicArity(self, name) orelse return null;
-    const default_result = symbols.TypeSpec.fromResolvedKind(.real, .real, null);
-    const result_spec = resolve_symbols.lookupKnownFunctionResolvedSpec(self, name) orelse
-        (intrinsic_signature.inferResultType(name, default_result, &.{}) catch return null);
-    return .{
-        .kind = .function,
-        .arg_count = arity.min,
-        .alt_return_count = 0,
-        .args = &.{},
-        .result_type_spec = result_spec,
-    };
-}
-
 pub fn structureConstructorProcedureFormalArg(
     component: context.Context.DerivedTypeInfo.ComponentInfo,
     sig: context.Context.ProcedureSig,
@@ -419,6 +398,11 @@ pub fn checkDataActualArgCompatibility(
         ) catch "Assumed-type actual argument requires assumed-type dummy";
         return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, message);
     }
+    if (!skip_no_arg_check_compat and formal.type_spec.assumed_type) {
+        if (assumedTypeDummyActualMismatchMessage(self, actual_spec)) |message| {
+            return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, message);
+        }
+    }
     if (!skip_no_arg_check_compat and !deps.dummyArgTypeCompatible(self, formal.type_spec, actual_spec)) {
         if (!componentActualTypeCompatibleViaMetadata(self, formal.type_spec, actual_expr, deps)) {
             if (shouldWarnExternalExplicitInterfaceActualTypeMismatch(self, callee_name)) {
@@ -445,6 +429,12 @@ pub fn checkDataActualArgCompatibility(
         return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "must be simply contiguous");
     }
     try pointer_dummy.checkActual(self, callee_name, formal, actual_expr);
+    if (formal.pointer and (formal.intent == .out or formal.intent == .inout) and formal.type_spec.polymorphic and actual_spec.lowered_kind == .derived and !actual_spec.polymorphic) {
+        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "must be polymorphic");
+    }
+    if (formal.pointer and characterPointerLengthMismatch(formal.type_spec, actual_spec)) {
+        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Character length mismatch");
+    }
     try checkVolatileAndAsynchronousActualRestrictions(self, callee_name, formal, actual_expr);
     if (skip_no_arg_check_compat) return;
     if (formal.requires_descriptor and assumed_size.exprNeedsExplicitLastUpperBound(self, actual_expr)) return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "cannot be an assumed-size array");
@@ -462,137 +452,14 @@ pub fn checkDataActualArgCompatibility(
         try checkExplicitShapeElementSufficiency(self, formal, actual_expr);
         return;
     }
-    if (formal.rank == 1 and !formal.requires_descriptor) {
-        if (try sequenceAssociationAvailableElements(self, actual_expr)) |available_elements| {
-            if (formalRequiredElementCount(formal)) |required_elements| {
-                if (available_elements < required_elements) {
-                    return emitTooFewActualElementsDiagnostic(self, actual_expr, formal.name);
-                }
-            }
-            return;
-        }
+    if (formal.rank != 0 and actual_rank == 0 and actualIsElementOfAssumedShapeOrPointerArray(self, actual_expr)) {
+        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Element of assumed-shape or pointer array");
+    }
+    if (try sequence_association.acceptSequenceAssociationActual(self, formal, actual_expr)) return;
+    if (formal.rank != 0 and actual_rank == 0 and actualIsElementOfAssumedShapeOrPointerArray(self, actual_expr)) {
+        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Element of assumed-shape or pointer array");
     }
     return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Rank mismatch in argument");
-}
-
-fn checkVolatileAndAsynchronousActualRestrictions(
-    self: *context.Context,
-    callee_name: ?[]const u8,
-    formal: context.Context.ProcedureSig.ArgSig,
-    actual_expr: *ast.Expr,
-) CheckError!void {
-    if (formal.asynchronous and actualHasVectorSubscript(self, actual_expr)) {
-        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "incompatible asynchronous actual argument");
-    }
-    if (!formal.volatile_attr or formal.requires_descriptor) return;
-    if (actualIsPointerArray(self, actual_expr)) {
-        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Pointer-array actual argument");
-    }
-    if (actualIsAssumedShapeOrRank(self, actual_expr)) {
-        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Assumed-shape actual argument");
-    }
-    if (actualIsArraySection(actual_expr)) {
-        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Array-section actual argument");
-    }
-}
-
-fn checkAllocatablePolymorphicActualConstraint(
-    self: *context.Context,
-    callee_name: ?[]const u8,
-    formal: context.Context.ProcedureSig.ArgSig,
-    actual_expr: *ast.Expr,
-    actual_spec: symbols.TypeSpec,
-) CheckError!void {
-    if (!formal.allocatable or !formal.type_spec.polymorphic) return;
-    if (formal.type_spec.lowered_kind != .derived or actual_spec.lowered_kind != .derived) return;
-
-    if (!actual_spec.polymorphic) {
-        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "must be polymorphic");
-    }
-    if (!exprIsAllocatableActual(self, actual_expr)) {
-        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "must be ALLOCATABLE");
-    }
-
-    const formal_name = formal.type_spec.derived_type_name orelse return;
-    const actual_name = actual_spec.derived_type_name orelse return;
-    if (!std.ascii.eqlIgnoreCase(formal_name, actual_name)) {
-        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "must have the same declared type");
-    }
-}
-
-fn checkAssumedRankDummyActualConstraints(
-    self: *context.Context,
-    callee_name: ?[]const u8,
-    formal: context.Context.ProcedureSig.ArgSig,
-    actual_expr: *ast.Expr,
-    actual_spec: symbols.TypeSpec,
-) CheckError!void {
-    if (actual_spec.assumed_type and !actualIsAssumedShapeOrRank(self, actual_expr)) {
-        const message = std.fmt.allocPrint(
-            self.arena,
-            "Assumed-type actual argument at (1) corresponding to assumed-rank dummy argument '{s}' must be assumed-shape or assumed-rank",
-            .{formal.name},
-        ) catch "Assumed-type actual argument corresponding to assumed-rank dummy must be assumed-shape or assumed-rank";
-        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, message);
-    }
-    if (formal.intent != .out) return;
-    if (!actualIsAssumedSizeOrRestrictedAssumedRank(self, actual_expr)) return;
-    if (actual_spec.polymorphic or derivedTypeNeedsIntentOutAssumedRankProtection(self, actual_spec)) {
-        return emitProcedureActualCallDiagnostic(self, callee_name, formal.name, actual_expr, error.InvalidArgumentCount, "Assumed-rank actual argument is not permitted for this INTENT(OUT) dummy");
-    }
-}
-
-fn actualIsAssumedShapeOrRank(self: *context.Context, expr_node: *ast.Expr) bool {
-    const sym = rootActualSymbol(self, expr_node) orelse return false;
-    return dimsRepresentAssumedRank(sym.dims) or dimsRepresentAssumedShape(sym.dims);
-}
-
-fn actualIsAssumedSizeOrRestrictedAssumedRank(self: *context.Context, expr_node: *ast.Expr) bool {
-    if (assumed_size.exprHasAssumedSizeArray(self, expr_node)) return true;
-    const sym = rootActualSymbol(self, expr_node) orelse return false;
-    if (!dimsRepresentAssumedRank(sym.dims)) return false;
-    return !sym.is_pointer and !sym.is_allocatable;
-}
-
-fn rootActualSymbol(self: *context.Context, expr_node: *ast.Expr) ?symbols.Symbol {
-    const name = switch (expr_node.*) {
-        .identifier => |ident| ident,
-        else => return null,
-    };
-    const idx = resolve_symbols.findSymbolIndex(self, name) orelse return null;
-    return self.symbols.items[idx];
-}
-
-fn dimsRepresentAssumedRank(dims: []const *ast.Expr) bool {
-    if (dims.len != 1) return false;
-    return switch (dims[0].*) {
-        .dim_range => |range| range.from_dotdot,
-        else => false,
-    };
-}
-
-fn dimsRepresentAssumedShape(dims: []const *ast.Expr) bool {
-    if (dims.len == 0) return false;
-    for (dims) |dim| {
-        if (dim.* != .dim_range or !dim.dim_range.assumed_shape) return false;
-    }
-    return true;
-}
-
-fn derivedTypeNeedsIntentOutAssumedRankProtection(self: *context.Context, spec: symbols.TypeSpec) bool {
-    if (spec.lowered_kind != .derived) return false;
-    const type_name = spec.derived_type_name orelse return false;
-    const info = resolve_symbols.lookupDerivedType(self, type_name) orelse return false;
-    if (info.final_subroutines.len != 0) return true;
-    for (info.components) |component| {
-        if (component.allocatable) return true;
-    }
-    if (assumed_size.derivedTypeHasDefaultInitializer(self, type_name)) return true;
-    return false;
-}
-
-fn exprIsAllocatableActual(self: *context.Context, expr_node: *ast.Expr) bool {
-    return expr_attributes.isAllocatableEntity(self, expr_node);
 }
 
 pub fn shouldWarnExternalExplicitInterfaceActualTypeMismatch(
@@ -628,9 +495,10 @@ pub fn currentUnitDeclaresExternalProcedure(self: *context.Context, name: []cons
 
 pub fn identifierIsProcedureDesignatorForDataActual(self: *context.Context, name: []const u8) bool {
     if (self.unit.kind == .function) {
-        if (std.ascii.eqlIgnoreCase(name, self.unit.name)) return false;
         if (self.unit.result_name) |result_name| {
             if (std.ascii.eqlIgnoreCase(name, result_name)) return false;
+        } else if (std.ascii.eqlIgnoreCase(name, self.unit.name)) {
+            return false;
         }
     }
 
@@ -740,14 +608,6 @@ pub fn exprIsDefinitelyNoncontiguous(self: *context.Context, expr: *ast.Expr) bo
         else => false,
     };
 }
-
-const SectionClass = enum {
-    scalar,
-    full,
-    nonfull_unit,
-    strided_nonunit,
-    unknown,
-};
 
 pub fn procedureActualExprRank(self: *context.Context, expr: *ast.Expr) usize {
     return resolve_expr.exprRank(self, expr);
@@ -861,7 +721,19 @@ pub fn procedureDummyDataArgMismatchMessage(
     if (formal.requires_descriptor != actual.requires_descriptor) return "Descriptor mismatch in argument";
     if (formal.pointer != actual.pointer) return "POINTER attribute mismatch in argument";
     if (formal.allocatable != actual.allocatable) return "ALLOCATABLE attribute mismatch in argument";
-    if (formal.type_spec.assumed_type) return null;
+    if (formal.type_spec.assumed_type) {
+        if (actual.type_spec.polymorphic) return "Assumed-type dummy argument cannot accept a polymorphic actual argument";
+        if (actual.type_spec.lowered_kind == .derived) {
+            if (actual.type_spec.derived_type_name) |derived_name| {
+                if (resolve_symbols.lookupDerivedType(self, derived_name)) |info| {
+                    if (info.parameters.len != 0 or info.bindings.len != 0 or info.final_subroutines.len != 0 or derivedTypeHasAllocatableOrPointerComponent(info)) {
+                        return "Assumed-type dummy argument cannot accept an actual argument of a derived type with type parameters, type-bound procedures, final subroutines, or allocatable/pointer components";
+                    }
+                }
+            }
+        }
+        return null;
+    }
     if (actual.type_spec.assumed_type) return typeMismatchArgumentMessage(self, actual.type_spec, formal.type_spec);
     if (formal.type_spec.polymorphic != actual.type_spec.polymorphic) return "Polymorphic mismatch in argument";
     if (formal.type_spec.lowered_kind == .character and actual.type_spec.lowered_kind == .character) {
@@ -916,6 +788,7 @@ pub fn checkKnownImplicitProcedureScalarActualArg(
     actual_expr: *ast.Expr,
     comptime deps: anytype,
 ) CheckError!void {
+    if (implicit_external.permitsLegacyArgumentMismatch(self)) return;
     if (formal.is_procedure) {
         return checkProcedureActualArg(self, null, formal, actual_expr, deps);
     }
@@ -923,16 +796,25 @@ pub fn checkKnownImplicitProcedureScalarActualArg(
     if (actual_expr.* == .identifier and identifierIsProcedureDesignatorForDataActual(self, actual_expr.identifier)) {
         return emitProcedureActualDiagnostic(self, actual_expr, error.InvalidArgumentCount, "not allowed as an actual argument");
     }
-    if (!knownImplicitProcedureScalarTypeCheckEligibleActual(self, actual_expr)) return;
     if (formal.rank != 0) return;
     if (formal.requires_descriptor or formal.pointer or formal.allocatable or formal.type_spec.polymorphic or formal.type_spec.assumed_type) return;
 
     try resolve_expr.resolveExpr(self, actual_expr);
-    if (resolve_expr.exprRank(self, actual_expr) != 0) return;
+    if (resolve_expr.exprRank(self, actual_expr) != 0) {
+        return emitProcedureActualDiagnostic(self, actual_expr, error.InvalidArgumentCount, "Rank mismatch in argument");
+    }
+    if (!knownImplicitProcedureScalarTypeCheckEligibleActual(self, actual_expr)) return;
     const actual_spec = try resolve_expr.exprTypeSpec(self, actual_expr);
     if (!deps.dummyArgTypeCompatible(self, formal.type_spec, actual_spec)) {
         return emitProcedureActualDiagnostic(self, actual_expr, error.InvalidArgumentCount, typeMismatchArgumentMessage(self, actual_spec, formal.type_spec));
     }
+}
+
+fn characterPointerLengthMismatch(formal: symbols.TypeSpec, actual: symbols.TypeSpec) bool {
+    if (formal.lowered_kind != .character or actual.lowered_kind != .character) return false;
+    if (formal.char_len_kind == .assumed or formal.char_len_kind == .deferred) return false;
+    if (actual.char_len_kind == .assumed or actual.char_len_kind == .deferred) return false;
+    return (formal.char_len orelse 1) != (actual.char_len orelse 1);
 }
 
 pub fn knownImplicitProcedureScalarTypeCheckEligibleActual(
@@ -944,7 +826,7 @@ pub fn knownImplicitProcedureScalarTypeCheckEligibleActual(
         .unary => |unary| knownImplicitProcedureScalarTypeCheckEligibleActual(self, unary.expr),
         .binary => |binary| knownImplicitProcedureScalarTypeCheckEligibleActual(self, binary.left) and
             knownImplicitProcedureScalarTypeCheckEligibleActual(self, binary.right),
-        .identifier => false,
+        .identifier => true,
         .call_or_subscript, .substring, .component, .array_constructor, .dim_range, .implied_do => false,
     };
 }

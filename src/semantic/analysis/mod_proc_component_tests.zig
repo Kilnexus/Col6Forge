@@ -1,8 +1,12 @@
 const std = @import("std");
-const diag = @import("../diagnostic.zig");
 const free_form = @import("../../frontend/free_form.zig");
 const parser = @import("../../frontend/parser/mod.zig");
 const split_api = @import("../split/api/mod.zig");
+const test_support = @import("tests/support.zig");
+
+const catalog = test_support.catalog;
+const DiagCapture = test_support.DiagCapture;
+const analyzeProgramWithDiagnostics = test_support.analyzeProgramWithDiagnostics;
 
 test "standalone assumed-length character function definition does not conflict with caller declaration" {
     const testing = std.testing;
@@ -26,9 +30,10 @@ test "standalone assumed-length character function definition does not conflict 
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
 }
 
 test "procedure component CALL uses component path with default PASS" {
@@ -66,9 +71,10 @@ test "procedure component CALL uses component path with default PASS" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
 }
 
 test "typed procedure component call accepts actual args without explicit interface" {
@@ -92,9 +98,10 @@ test "typed procedure component call accepts actual args without explicit interf
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
 }
 
 test "derived procedure component rejects generic interface references" {
@@ -119,9 +126,11 @@ test "derived procedure component rejects generic interface references" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "may not be generic") != null);
 }
 
@@ -143,9 +152,11 @@ test "derived procedure component PASS requires explicit interface and polymorph
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "NOPASS or explicit interface required") != null);
 }
 
@@ -187,9 +198,10 @@ test "derived procedure component default PASS uses current module explicit inte
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = try split_api.analyzeProgram(arena.allocator(), program);
-    try testing.expect(diag.take() == null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = try analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag);
+    try diag_capture.expectNone();
 }
 
 test "write rejects derived type with procedure pointer component" {
@@ -216,9 +228,11 @@ test "write rejects derived type with procedure pointer component" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "cannot have procedure pointer components") != null);
 }
 
@@ -242,9 +256,11 @@ test "write rejects polymorphic data transfer element" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "cannot be polymorphic") != null);
 }
 
@@ -268,17 +284,19 @@ test "write rejects polymorphic data transfer element in implicit main form" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "cannot be polymorphic") != null);
 }
 
-test "repository class_24 rejects polymorphic data transfer element" {
+test "repository class_24 rejects pointer assignment to non-target component" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const source = try std.fs.cwd().readFileAlloc(allocator, "tests/gcc-tests/gfortran.dg/class_24.f03", 1024 * 1024);
+    const source = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "tests/gcc-tests/gfortran.dg/class_24.f03", allocator, .limited(1024 * 1024));
     defer allocator.free(source);
 
     const lines = try free_form.normalizeFreeForm(allocator, source);
@@ -288,10 +306,17 @@ test "repository class_24 rejects polymorphic data transfer element" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
-    try testing.expect(std.mem.indexOf(u8, got.message, "cannot be polymorphic") != null);
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    try testing.expectError(
+        error.AssignmentTypeMismatch,
+        analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag),
+    );
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
+    try testing.expectEqual(@as(usize, 19), got.line);
+    try testing.expectEqualStrings(catalog.semantic.assignment_type_mismatch.code, got.code);
+    try testing.expectEqualStrings("Pointer assignment target is neither TARGET nor POINTER", got.message);
 }
 
 test "procedure pointer assignment rejects mismatched passed-object dummy interface" {
@@ -327,9 +352,11 @@ test "procedure pointer assignment rejects mismatched passed-object dummy interf
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "Interface mismatch in procedure pointer assignment") != null);
 }
 
@@ -362,8 +389,10 @@ test "procedure pointer assignment rejects array passed-object procedure compone
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    diag.clear();
-    _ = split_api.analyzeProgram(arena.allocator(), program) catch {};
-    const got = diag.take() orelse return error.TestExpectedEqual;
+    var diag_capture = DiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_capture.bag) catch {};
+    const got = try diag_capture.take();
+    defer diag_capture.release(got);
     try testing.expect(std.mem.indexOf(u8, got.message, "must not have the POINTER attribute") != null);
 }

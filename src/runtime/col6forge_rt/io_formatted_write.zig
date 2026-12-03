@@ -564,7 +564,7 @@ test "formatted write stream wraps integer vector across reversion" {
     try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_write_stream_next(state_any, @ptrCast(&v3), 'i', 0));
     try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_write_stream_finish(state_any));
 
-    try std.testing.expectEqualStrings("    M   :      11    22", buf[0..25]);
+    try std.testing.expectEqualStrings("    M   :      11    22", buf[0..23]);
     try std.testing.expectEqualStrings("               33", buf[40..57]);
 }
 
@@ -580,7 +580,7 @@ test "formatted write stream lowers runtime format expr for internal unit" {
     try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_write_stream_next(state_any, @ptrCast(&value), 'i', 0));
     try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_write_stream_finish(state_any));
 
-    try std.testing.expectEqualStrings("TEST:   7", buf[0..8]);
+    try std.testing.expectEqualStrings("TEST:   7", buf[0..9]);
 }
 
 test "formatted write stream flattens external tab markers into final column order" {
@@ -588,10 +588,10 @@ test "formatted write stream flattens external tab markers into final column ord
     defer out.deinit();
 
     const marked =
-        "                          123.40 567.80\x01T25\x02  12.34506.78 120.34 506.78";
+        "                         \x01R26\x02 123.40 567.80\x01T25\x02  12.34506.78 120.34 506.78";
     try std.testing.expect(flattenMarkedText(&out, marked));
     try std.testing.expectEqualStrings(
-        "                         12.34506.78 120.34 506.78 123.40 567.80",
+        "                          12.34506.78 120.34 506.78 123.40 567.80",
         out.data.?[0..out.len],
     );
 }
@@ -609,14 +609,14 @@ test "formatted write stream flushes literal-only tabbed format before finish" {
     defer flattened.deinit();
     try std.testing.expect(flattenMarkedText(&flattened, state.out.data.?[0..state.out.len]));
     try std.testing.expectEqualStrings(
-        "                         12.34506.78 120.34 506.78 123.40 567.80",
+        "                          12.34506.78 120.34 506.78 123.40 567.80",
         flattened.data.?[0..flattened.len],
     );
 }
 
 test "formatted write stream preserves trailing slash blank record" {
     var buf = [_]u8{0} ** 32;
-    const fmt = "A\n";
+    const fmt = "%I8,0,0;\n";
     const state_any = col6forge_write_internal_stream_begin(&buf, 8, 2, fmt) orelse return error.TestUnexpectedResult;
     var value: c_int = 7;
     try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_write_stream_next(state_any, @ptrCast(&value), 'i', 0));
@@ -633,7 +633,7 @@ test "formatted write stream flattens multi-line literal tab markers" {
         "                           +3.0   4.0  +12345  +25.25   5.5\n\x01T40\x02 12345   25.25   5.5";
     try std.testing.expect(flattenMarkedText(&out, marked));
     try std.testing.expectEqualStrings(
-        "                           +3.0   4.0  +12345  +25.25   5.5\n                                       12345   25.25   5.5",
+        "                           +3.0   4.0  +12345  +25.25   5.5\n                                        12345   25.25   5.5",
         out.data.?[0..out.len],
     );
 }

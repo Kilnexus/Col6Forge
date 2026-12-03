@@ -24,6 +24,70 @@ pub fn refreshHostContextFromAnalyzer(
     try collectHostAbstractInterfaceProcedures(known_host_abstract_interfaces, arena, unit);
 }
 
+pub fn clearInactiveHostContext(
+    known_host_symbols: *std.StringHashMap(symbols.Symbol),
+    known_host_derived_types: *std.StringHashMap(context.Context.DerivedTypeInfo),
+    known_host_interface_sources: *std.StringHashMap(ast.DeclSource),
+    known_host_abstract_interfaces: *std.StringHashMap(void),
+    known_host_implicit_call_sigs: *std.StringHashMap(context.Context.ImplicitCallSig),
+    host_symbols_active: *bool,
+    active_host_owner: *?[]const u8,
+    unit: ast.ProgramUnit,
+) void {
+    if (!host_symbols_active.* or unit.owner_name != null) return;
+    known_host_symbols.clearRetainingCapacity();
+    known_host_derived_types.clearRetainingCapacity();
+    known_host_interface_sources.clearRetainingCapacity();
+    known_host_abstract_interfaces.clearRetainingCapacity();
+    known_host_implicit_call_sigs.clearRetainingCapacity();
+    host_symbols_active.* = false;
+    active_host_owner.* = null;
+}
+
+pub fn refreshHostContextIfNeeded(
+    known_host_symbols: *std.StringHashMap(symbols.Symbol),
+    known_host_derived_types: *std.StringHashMap(context.Context.DerivedTypeInfo),
+    known_host_interface_sources: *std.StringHashMap(ast.DeclSource),
+    known_host_abstract_interfaces: *std.StringHashMap(void),
+    known_host_implicit_call_sigs: *std.StringHashMap(context.Context.ImplicitCallSig),
+    arena: std.mem.Allocator,
+    unit: ast.ProgramUnit,
+    derived_types: *const std.StringHashMap(context.Context.DerivedTypeInfo),
+    implicit_call_sigs: *const std.StringHashMap(context.Context.ImplicitCallSig),
+    host_symbols: []const symbols.Symbol,
+    host_symbols_active: *bool,
+    active_host_owner: *?[]const u8,
+) !void {
+    if (unit.kind != .module and !unitHasContains(unit)) return;
+    try refreshHostContextFromAnalyzer(
+        known_host_symbols,
+        known_host_derived_types,
+        known_host_interface_sources,
+        known_host_abstract_interfaces,
+        arena,
+        host_symbols,
+        derived_types,
+        unit,
+    );
+    known_host_implicit_call_sigs.clearRetainingCapacity();
+    var it = implicit_call_sigs.iterator();
+    while (it.next()) |entry| {
+        const key = try symbol_lookup.lowerDup(arena, entry.key_ptr.*);
+        try known_host_implicit_call_sigs.put(key, entry.value_ptr.*);
+    }
+    host_symbols_active.* = true;
+    active_host_owner.* = unit.name;
+}
+
+fn unitHasContains(unit: ast.ProgramUnit) bool {
+    for (unit.stmts) |stmt| {
+        if (stmt.node != .cont) continue;
+        const text = std.mem.trim(u8, stmt.source_text, " \t");
+        if (std.ascii.eqlIgnoreCase(text, "contains")) return true;
+    }
+    return false;
+}
+
 fn collectHostDerivedTypes(
     out: *std.StringHashMap(context.Context.DerivedTypeInfo),
     arena: std.mem.Allocator,

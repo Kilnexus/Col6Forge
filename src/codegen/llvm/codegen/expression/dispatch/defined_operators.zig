@@ -21,6 +21,15 @@ pub fn emitDefinedUnaryOperatorExprCall(
     if (resolution.roughExprKind(ctx, un.expr) == .logical) return null;
     const generic_name = resolution.unaryDefinedOperatorName(un.op) orelse return null;
     const proc_name = resolution.resolveSingleTargetGenericProcedureName(ctx, generic_name) orelse return null;
+    // Only use the defined operator when the operand type matches its dummy;
+    // otherwise the intrinsic unary operation applies (pr97505: `-a%a` on a
+    // double component inside the operator implementation itself).
+    if (ctx.lookupKnownProcedureSig(proc_name)) |sig| {
+        if (sig.args.len != 1) return null;
+        const dummy_kind = sig.args[0].type_spec.lowered_kind;
+        const operand_kind = resolution.roughExprKind(ctx, un.expr);
+        if (dummy_kind != operand_kind) return null;
+    }
     var actuals = [_]*Expr{un.expr};
     const ret_ty = resolution.definedUnaryOperatorResultType(ctx, expr, proc_name);
     const fn_name = try resolution.ensureExternalDeclForCall(ctx, proc_name, ret_ty, &actuals, false);
@@ -137,20 +146,7 @@ fn resolveTypeBoundBinaryProcedure(
     generic_name: []const u8,
     left: *Expr,
 ) ?resolution.ResolvedGenericProcedure {
-    const type_name = ctx.derivedTypeNameForExpr(left) orelse return null;
-    const generic_binding = ctx.lookupDerivedBinding(type_name, generic_name) orelse return null;
-    const specific_name = generic_binding.implementation_name orelse return null;
-    const specific_binding = ctx.lookupDerivedBinding(type_name, specific_name) orelse return null;
-    const proc_name = specific_binding.implementation_name orelse specific_binding.interface_name orelse specific_binding.name;
-    const lookup_name = resolution.boundProcedureLookupName(ctx, specific_binding, proc_name) catch return null;
-    const sig = ctx.lookupKnownProcedureSig(lookup_name) orelse ctx.lookupKnownProcedureSig(proc_name) orelse return null;
-    const ir_name = resolution.boundProcedureIRName(ctx, specific_binding, proc_name) catch return null;
-    return .{
-        .procedure_name = proc_name,
-        .lookup_name = lookup_name,
-        .ir_name = ir_name,
-        .sig = sig,
-    };
+    return resolution.resolveTypeBoundGenericProcedure(ctx, generic_name, left);
 }
 
 fn definedBinaryOperatorReturnType(

@@ -70,12 +70,12 @@ test "emitModuleToWriter keeps assumed-size lower-bound dummy arrays on legacy A
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "dummy_assumed_size.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "dummy_assumed_size.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "define void @s_(ptr %arg0)") != null);
 }
 
@@ -159,14 +159,14 @@ test "emitModuleToWriter declares external subroutine with descriptor-aware ABI"
         },
     };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "external_desc_call.f", .{
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "external_desc_call.f", .{
         .known_procedure_sigs = &known_proc_sigs,
     });
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "declare void @foo_(ptr, ptr, ptr)") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call void @foo_(ptr %t") != null);
 }
@@ -232,14 +232,14 @@ test "emitModuleToWriter declares external logical function with default integer
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "external_logical_call.f", .{
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "external_logical_call.f", .{
         .target = "x86_64-pc-windows-msvc",
     });
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "declare i32 @lsame_(ptr, ptr, i32, i32)") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call i32 @lsame_(") != null);
     try testing.expect(std.mem.indexOf(u8, output, "declare i1 @lsame_(") == null);
@@ -279,11 +279,11 @@ test "PAUSE lowers to runtime call with configured mode" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
+    const writer = &buffer.writer;
     try emitModuleToWriter(
-        &writer,
+        writer,
         allocator,
         program,
         sem_prog,
@@ -291,7 +291,7 @@ test "PAUSE lowers to runtime call with configured mode" {
         .{ .pause_mode = .auto },
     );
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call void @col6forge_pause_with_payload(i32 0, ptr null)") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call void @col6forge_pause_with_payload(i32 0, ptr null)\n  br label") != null);
 }
@@ -333,11 +333,11 @@ test "PAUSE string payload lowers to runtime payload call" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
+    const writer = &buffer.writer;
     try emitModuleToWriter(
-        &writer,
+        writer,
         allocator,
         program,
         sem_prog,
@@ -345,7 +345,7 @@ test "PAUSE string payload lowers to runtime payload call" {
         .{ .pause_mode = .auto },
     );
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call void @col6forge_pause_with_payload(i32 0, ptr %") != null);
     try testing.expect(std.mem.indexOf(u8, output, "INIT DONE") != null);
 }
@@ -389,12 +389,12 @@ test "ASSIGN plus no-list assigned GOTO lowers to blockaddress indirectbr path" 
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "assigned_goto_nolist.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "assigned_goto_nolist.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "store ptr blockaddress(@") != null);
     try testing.expect(std.mem.indexOf(u8, output, "indirectbr ptr %") != null);
 }
@@ -440,11 +440,11 @@ test "computed GOTO narrows widened selector through checked i32 path" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
+    const writer = &buffer.writer;
     try emitModuleToWriter(
-        &writer,
+        writer,
         allocator,
         program,
         sem_prog,
@@ -452,7 +452,7 @@ test "computed GOTO narrows widened selector through checked i32 path" {
         .{ .target_layout = .{ .default_integer_bits = 64 } },
     );
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "@llvm.trap") != null);
     try testing.expect(std.mem.indexOf(u8, output, "switch i32 %") != null);
     try testing.expect(std.mem.indexOf(u8, output, "switch i64 %") == null);
@@ -497,11 +497,11 @@ test "assigned GOTO narrows widened selector through checked i32 path" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
+    const writer = &buffer.writer;
     try emitModuleToWriter(
-        &writer,
+        writer,
         allocator,
         program,
         sem_prog,
@@ -509,10 +509,8 @@ test "assigned GOTO narrows widened selector through checked i32 path" {
         .{ .target_layout = .{ .default_integer_bits = 64 } },
     );
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "@llvm.trap") != null);
     try testing.expect(std.mem.indexOf(u8, output, "switch i32 %") != null);
     try testing.expect(std.mem.indexOf(u8, output, "switch i64 %") == null);
 }
-
-

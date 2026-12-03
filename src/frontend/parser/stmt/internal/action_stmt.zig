@@ -169,7 +169,7 @@ pub fn parseActionStmtNode(
         },
         'D' => {
             if (lp.isKeywordSplit("DEALLOCATE")) return try parseDeallocateStatement(arena, lp);
-            if (mode == .top_level and lp.isKeywordSplit("DATA") and !lineHasPointerAssignmentArrow(lp.*)) {
+            if (mode == .top_level and lp.isKeywordSplit("DATA") and !lineHasPointerAssignmentArrow(lp.*) and !dataKeywordIsVariableReference(lp.*)) {
                 return try data_stmt.parseDataStatement(arena, lp);
             }
             if (lp.isKeywordSplit("DO")) {
@@ -200,10 +200,12 @@ pub fn parseActionStmtNode(
             if (lp.isKeywordSplit("ENTRY")) {
                 if (mode != .top_level) return error.UnexpectedToken;
                 _ = lp.consumeKeyword("ENTRY");
-                const name = lp.readName(arena) orelse return error.MissingName;
+                const name = readEntryName(lp, arena) orelse return error.MissingName;
                 var args = std.array_list.Managed([]const u8).init(arena);
                 var alt_return_dummy_count: usize = 0;
+                var has_arg_list = false;
                 if (lp.consume(.l_paren)) {
+                    has_arg_list = true;
                     while (!lp.peekIs(.r_paren)) {
                         if (lp.consume(.star)) {
                             alt_return_dummy_count += 1;
@@ -231,6 +233,7 @@ pub fn parseActionStmtNode(
                         .args = try args.toOwnedSlice(),
                         .alt_return_dummy_count = alt_return_dummy_count,
                         .result_name = result_name,
+                        .has_arg_list = has_arg_list,
                     },
                 };
             }
@@ -239,6 +242,7 @@ pub fn parseActionStmtNode(
             }
         },
         'F' => {
+            if (lp.isKeywordSplit("FLUSH")) return try io.parseFlushStatement(arena, lp);
             if (mode == .top_level and lp.isKeywordSplit("FORMAT")) {
                 const items = try format.parseFormatItems(arena, line.text);
                 lp.index = lp.tokens.len;
@@ -260,7 +264,7 @@ pub fn parseActionStmtNode(
             if (lp.isKeywordSplit("OPEN")) return try io.parseOpenStatement(arena, lp);
         },
         'P' => {
-            if (lp.isKeywordSplit("PRINT")) return try io.parsePrintStatement(arena, lp);
+            if (lp.isKeywordSplit("PRINT") or isLegacyPrintPrefix(lp.*)) return try io.parsePrintStatement(arena, lp);
             if (lp.isKeywordSplit("PAUSE")) return try parsePauseStatement(arena, lp);
         },
         'R' => {
@@ -286,6 +290,7 @@ pub fn parseActionStmtNode(
             }
         },
         'W' => {
+            if (lp.isKeywordSplit("WAIT")) return try io.parseWaitStatement(arena, lp);
             if (lp.isKeywordSplit("WRITE")) return try io.parseWriteStatement(arena, lp);
             if (lp.isKeywordSplit("WHERE")) return try callbacks.parseWhereAsIfSingleFn(arena, lp);
         },
@@ -309,6 +314,12 @@ pub fn parseActionStmtNode(
     _ = lp.expect(.equals) orelse return error.UnexpectedToken;
     const value = try expr.parseExpr(lp, arena, 0);
     return .{ .assignment = .{ .target = target, .value = value } };
+}
+
+fn isLegacyPrintPrefix(lp: LineParser) bool {
+    if (!lp.line.fixed_form) return false;
+    if (!lp.isKeywordPrefix("PRINT")) return false;
+    return lp.index + 1 == lp.tokens.len or lp.tokens[lp.index + 1].kind == .comma;
 }
 
 pub fn parseInlineStmtNode(
@@ -340,10 +351,11 @@ fn parseStopStatement(arena: std.mem.Allocator, lp: *LineParser) anyerror!StmtNo
             _ = lp.consumeKeyword("STOP");
         }
     }
+    var code: ?*Expr = null;
     if (lp.peek() != null) {
-        _ = try expr.parseExpr(lp, arena, 0);
+        code = try expr.parseExpr(lp, arena, 0);
     }
-    return .{ .stop = {} };
+    return .{ .stop = .{ .code = code } };
 }
 
 fn lineHasPointerAssignmentArrow(lp: LineParser) bool {
@@ -411,6 +423,9 @@ fn parseAllocationOption(arena: std.mem.Allocator, lp: *LineParser) !AllocationO
 
 fn parseAllocateItem(arena: std.mem.Allocator, lp: *LineParser) !AllocateItem {
     const item_source = currentSource(lp.*);
+    const previous_allow = lp.allow_codimension_suffix;
+    lp.allow_codimension_suffix = true;
+    defer lp.allow_codimension_suffix = previous_allow;
     const raw_target = try expr.parseExpr(lp, arena, 0);
     const normalized = try normalizeAllocateTarget(arena, raw_target);
     return .{
@@ -526,13 +541,23 @@ fn parseDeallocateOption(arena: std.mem.Allocator, lp: *LineParser) !AllocationO
 pub fn parseUseStatement(arena: std.mem.Allocator, lp: *LineParser) anyerror!StmtNode {
     if (!lp.consumeKeyword("USE")) return error.UnexpectedToken;
 
+    var module_nature: ast.UseStmt.ModuleNature = .unspecified;
+    var syntax_error_message: ?[]const u8 = null;
     if (lp.consume(.comma)) {
-        while (!consumeDoubleColon(lp)) {
-            if (lp.peek() == null) return error.UnexpectedToken;
+        if (lp.consumeKeyword("INTRINSIC")) {
+            module_nature = .intrinsic;
+        } else if (lp.consumeKeyword("NON_INTRINSIC")) {
+            module_nature = .non_intrinsic;
+        } else {
+            syntax_error_message = "module nature shall be either INTRINSIC or NON_INTRINSIC";
             _ = lp.next();
         }
+        if (!consumeDoubleColon(lp) and syntax_error_message == null) {
+            syntax_error_message = "\"::\" was expected after module nature";
+        }
+    } else {
+        _ = consumeDoubleColon(lp);
     }
-    _ = consumeDoubleColon(lp);
 
     const module_name = lp.readName(arena) orelse return error.MissingName;
     var only_items = std.array_list.Managed(UseOnlyItem).init(arena);
@@ -551,6 +576,7 @@ pub fn parseUseStatement(arena: std.mem.Allocator, lp: *LineParser) anyerror!Stm
     return .{
         .use_stmt = .{
             .module_name = module_name,
+            .module_nature = module_nature,
             .has_only = has_only,
             .only_items = try only_items.toOwnedSlice(),
             .source = .{
@@ -558,6 +584,7 @@ pub fn parseUseStatement(arena: std.mem.Allocator, lp: *LineParser) anyerror!Stm
                 .column = 1,
                 .text = lp.line.text,
             },
+            .syntax_error_message = syntax_error_message,
         },
     };
 }
@@ -576,6 +603,7 @@ fn parseUseRenameItems(
         var generic_display_name = local_item.generic_display_name;
         if (consumeUseRenameArrow(lp)) {
             const remote_item = try parseUseOnlyName(arena, lp);
+            if (!validUseRename(local_item, remote_item)) return error.InvalidUseStatement;
             remote_name = remote_item.name;
             generic_spec = remote_item.generic_spec;
             generic_display_name = remote_item.generic_display_name;
@@ -591,6 +619,26 @@ fn parseUseRenameItems(
         if (!lp.consume(.comma)) break;
     }
     if (lp.peek() != null) return error.UnexpectedToken;
+}
+
+fn validUseRename(local_item: ParsedUseOnlyName, remote_item: ParsedUseOnlyName) bool {
+    if (local_item.generic_spec != remote_item.generic_spec) return false;
+    if (!local_item.generic_spec) return true;
+    return isDefinedOperator(local_item.generic_display_name) and
+        isDefinedOperator(remote_item.generic_display_name);
+}
+
+fn isDefinedOperator(name: []const u8) bool {
+    if (name.len < 3 or name[0] != '.' or name[name.len - 1] != '.') return false;
+    const intrinsic = [_][]const u8{
+        ".and.", ".or.",   ".not.",   ".eqv.", ".neqv.",
+        ".eq.",  ".ne.",   ".lt.",    ".le.",  ".gt.",
+        ".ge.",  ".true.", ".false.",
+    };
+    for (intrinsic) |operator| {
+        if (std.ascii.eqlIgnoreCase(name, operator)) return false;
+    }
+    return true;
 }
 
 const ParsedUseOnlyName = struct {
@@ -615,6 +663,23 @@ fn parseUseOnlyName(arena: std.mem.Allocator, lp: *LineParser) !ParsedUseOnlyNam
             .generic_spec = true,
             .generic_display_name = parsed.display_name,
         };
+    }
+    if (lp.isKeywordSplit("WRITE") or lp.isKeywordSplit("READ")) {
+        const keyword = if (lp.isKeywordSplit("WRITE")) "write" else "read";
+        _ = if (std.mem.eql(u8, keyword, "write")) lp.consumeKeyword("WRITE") else lp.consumeKeyword("READ");
+        if (lp.consume(.l_paren)) {
+            const mode = lp.readName(arena) orelse return error.MissingName;
+            _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+            if (std.ascii.eqlIgnoreCase(mode, "formatted") or std.ascii.eqlIgnoreCase(mode, "unformatted")) {
+                const normalized = try std.fmt.allocPrint(arena, "{s}({s})", .{ keyword, mode });
+                return .{
+                    .name = normalized,
+                    .generic_spec = true,
+                    .generic_display_name = normalized,
+                };
+            }
+            return error.UnexpectedToken;
+        }
     }
     return .{
         .name = lp.readName(arena) orelse return error.MissingName,
@@ -701,7 +766,10 @@ fn tryParseAmbiguousAssignment(
     lp: LineParser,
     mode: ActionParseMode,
 ) ?StmtNode {
-    _ = mode;
+    if (mode == .top_level) {
+        if (lp.isKeywordSplit("DO") and !shouldTreatDoAsAssignment(lp)) return null;
+        if (helpers.isSplitDo(lp) and !shouldTreatSplitDoAsAssignment(lp)) return null;
+    }
     if (!helpers.looksLikeBlankInsensitiveAssignment(lp)) return null;
     return helpers.tryParseBlankInsensitiveAssignment(arena, line, lp);
 }
@@ -722,10 +790,36 @@ fn consumeUseRenameArrow(lp: *LineParser) bool {
     return true;
 }
 
+fn readEntryName(lp: *LineParser, arena: std.mem.Allocator) ?[]const u8 {
+    const first = lp.peek() orelse return null;
+    if (first.kind != .identifier) return null;
+    _ = lp.next();
+    var buf = std.array_list.Managed(u8).init(arena);
+    buf.appendSlice(lp.tokenText(first)) catch return null;
+    while (lp.peek()) |tok| {
+        if (tok.kind != .identifier and tok.kind != .integer) break;
+        const text = lp.tokenText(tok);
+        if (std.ascii.eqlIgnoreCase(text, "RESULT") or std.ascii.eqlIgnoreCase(text, "BIND")) break;
+        buf.appendSlice(text) catch return null;
+        _ = lp.next();
+    }
+    return buf.toOwnedSlice() catch null;
+}
+
 fn isErrorStopStart(lp: LineParser) bool {
     if (lp.isKeywordSplit("ERRORSTOP")) return true;
     if (!lp.isKeywordSplit("ERROR")) return false;
     var scan = lp;
     _ = scan.consumeKeyword("ERROR");
     return scan.isKeywordSplit("STOP");
+}
+
+fn dataKeywordIsVariableReference(lp: LineParser) bool {
+    var probe = lp;
+    if (!probe.consumeKeyword("DATA")) return false;
+    const tok = probe.peek() orelse return false;
+    return switch (tok.kind) {
+        .percent, .equals, .plus, .minus, .star, .slash, .power, .comma => true,
+        else => false,
+    };
 }

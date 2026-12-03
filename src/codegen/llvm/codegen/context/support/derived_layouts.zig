@@ -59,6 +59,7 @@ pub fn buildSingleDerivedTypeLayout(self: anytype, derived: input.DerivedTypeDef
                 .dims = item.dims,
                 .pointer = type_decl.pointer,
                 .allocatable = type_decl.allocatable,
+                .default_initializer = item.init,
                 .offset = offset,
                 .elem_size = elem.element_size,
                 .size = total_size,
@@ -98,5 +99,6 @@ pub fn buildSingleDerivedTypeLayout(self: anytype, derived: input.DerivedTypeDef
         .components = try components.toOwnedSlice(),
         .size = size,
         .alignment = alignment,
+        .is_parameterized = derived.parameters.len != 0,
     };
 }

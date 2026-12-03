@@ -27,17 +27,7 @@ jobs:
 
       - name: Install Zig 0.16.0
         shell: bash
-        run: |
-          set -euo pipefail
-          ZIG_VERSION=0.16.0
-          ZIG_DIR="$RUNNER_TEMP/zig-$ZIG_VERSION"
-          if [[ ! -x "$ZIG_DIR/zig" ]]; then
-            mkdir -p "$ZIG_DIR"
-            curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
-            tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-            mv "$RUNNER_TEMP/zig-x86_64-linux-${ZIG_VERSION}"/* "$ZIG_DIR"/
-          fi
-          echo "$ZIG_DIR" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-zig.sh 0.16.0
 
       - name: Ensure gfortran
         shell: bash
@@ -48,6 +38,12 @@ jobs:
             sudo apt-get install -y gfortran
           fi
           gfortran --version | head -n 1
+
+      - name: Formatting
+        run: zig fmt --check build.zig build.zig.zon src devtools
+
+      - name: Default build
+        run: zig build
 
       - name: Compile checks
         run: zig build check
@@ -63,6 +59,28 @@ jobs:
           COL6FORGE_LEX_FUZZ_ITERS: "20000"
         run: zig build fuzz
 
+  windows-smoke:
+    name: Windows Smoke
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install Zig 0.16.0
+        shell: pwsh
+        run: ./.github/scripts/install-zig.ps1 -Version 0.16.0
+
+      - name: Build and test
+        run: |
+          zig build
+          zig build test
+          $cc = ".\zig-out\bin\col6forge.exe"
+          & $cc cc "tests\gcc-tests\gfortran.dg\assumed_rank_1_c.c" -c -o (Join-Path $env:RUNNER_TEMP "col6forge-smoke.obj")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $cc cc "tests\NIST_F78_test_suite\fcvs21_f95\FM715.f" -o (Join-Path $env:RUNNER_TEMP "col6forge-smoke.exe")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   architecture-audit:
     name: Architecture Audit
     runs-on: ubuntu-latest
@@ -73,20 +91,10 @@ jobs:
 
       - name: Install Zig 0.16.0
         shell: bash
-        run: |
-          set -euo pipefail
-          ZIG_VERSION=0.16.0
-          ZIG_DIR="$RUNNER_TEMP/zig-$ZIG_VERSION"
-          if [[ ! -x "$ZIG_DIR/zig" ]]; then
-            mkdir -p "$ZIG_DIR"
-            curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
-            tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-            mv "$RUNNER_TEMP/zig-x86_64-linux-${ZIG_VERSION}"/* "$ZIG_DIR"/
-          fi
-          echo "$ZIG_DIR" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-zig.sh 0.16.0
 
       - name: Architecture audit
-        run: zig build architecture-audit
+        run: zig build architecture-audit -j1
 
   golden:
     name: Golden
@@ -98,17 +106,7 @@ jobs:
 
       - name: Install Zig 0.16.0
         shell: bash
-        run: |
-          set -euo pipefail
-          ZIG_VERSION=0.16.0
-          ZIG_DIR="$RUNNER_TEMP/zig-$ZIG_VERSION"
-          if [[ ! -x "$ZIG_DIR/zig" ]]; then
-            mkdir -p "$ZIG_DIR"
-            curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
-            tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-            mv "$RUNNER_TEMP/zig-x86_64-linux-${ZIG_VERSION}"/* "$ZIG_DIR"/
-          fi
-          echo "$ZIG_DIR" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-zig.sh 0.16.0
 
       - name: Ensure gfortran
         shell: bash
@@ -121,10 +119,16 @@ jobs:
           gfortran --version | head -n 1
 
       - name: Golden tests
-        run: zig build golden -- --jobs 4
+        run: zig build golden
+
+      - name: Diagnostic golden tests
+        run: zig build diagnostic-golden
+
+      - name: CC diagnostic golden tests
+        run: zig build cc-diagnostic-golden
 
   nist-strict-verification:
-    name: NIST Strict (${{ matrix.suite_name }})
+    name: NIST verification (${{ matrix.suite_name }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -140,17 +144,7 @@ jobs:
 
       - name: Install Zig 0.16.0
         shell: bash
-        run: |
-          set -euo pipefail
-          ZIG_VERSION=0.16.0
-          ZIG_DIR="$RUNNER_TEMP/zig-$ZIG_VERSION"
-          if [[ ! -x "$ZIG_DIR/zig" ]]; then
-            mkdir -p "$ZIG_DIR"
-            curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
-            tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-            mv "$RUNNER_TEMP/zig-x86_64-linux-${ZIG_VERSION}"/* "$ZIG_DIR"/
-          fi
-          echo "$ZIG_DIR" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-zig.sh 0.16.0
 
       - name: Ensure gfortran
         shell: bash
@@ -162,8 +156,8 @@ jobs:
           fi
           gfortran --version | head -n 1
 
-      - name: NIST strict verification
-        run: zig build verify-strict ${{ matrix.build_arg }} -- --jobs 1
+      - name: NIST verification
+        run: zig build verify ${{ matrix.build_arg }}
 
   blas-verification:
     name: BLAS
@@ -175,17 +169,7 @@ jobs:
 
       - name: Install Zig 0.16.0
         shell: bash
-        run: |
-          set -euo pipefail
-          ZIG_VERSION=0.16.0
-          ZIG_DIR="$RUNNER_TEMP/zig-$ZIG_VERSION"
-          if [[ ! -x "$ZIG_DIR/zig" ]]; then
-            mkdir -p "$ZIG_DIR"
-            curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
-            tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-            mv "$RUNNER_TEMP/zig-x86_64-linux-${ZIG_VERSION}"/* "$ZIG_DIR"/
-          fi
-          echo "$ZIG_DIR" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-zig.sh 0.16.0
 
       - name: Ensure gfortran
         shell: bash
@@ -210,17 +194,7 @@ jobs:
 
       - name: Install Zig 0.16.0
         shell: bash
-        run: |
-          set -euo pipefail
-          ZIG_VERSION=0.16.0
-          ZIG_DIR="$RUNNER_TEMP/zig-$ZIG_VERSION"
-          if [[ ! -x "$ZIG_DIR/zig" ]]; then
-            mkdir -p "$ZIG_DIR"
-            curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
-            tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-            mv "$RUNNER_TEMP/zig-x86_64-linux-${ZIG_VERSION}"/* "$ZIG_DIR"/
-          fi
-          echo "$ZIG_DIR" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-zig.sh 0.16.0
 
       - name: Ensure gfortran
         shell: bash
@@ -282,17 +256,7 @@ jobs:
 
       - name: Install Zig 0.16.0
         shell: bash
-        run: |
-          set -euo pipefail
-          ZIG_VERSION=0.16.0
-          ZIG_DIR="$RUNNER_TEMP/zig-$ZIG_VERSION"
-          if [[ ! -x "$ZIG_DIR/zig" ]]; then
-            mkdir -p "$ZIG_DIR"
-            curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
-            tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-            mv "$RUNNER_TEMP/zig-x86_64-linux-${ZIG_VERSION}"/* "$ZIG_DIR"/
-          fi
-          echo "$ZIG_DIR" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-zig.sh 0.16.0
 
       - name: Ensure gfortran
         shell: bash
@@ -330,17 +294,7 @@ jobs:
 
       - name: Install Zig 0.16.0
         shell: bash
-        run: |
-          set -euo pipefail
-          ZIG_VERSION=0.16.0
-          ZIG_DIR="$RUNNER_TEMP/zig-$ZIG_VERSION"
-          if [[ ! -x "$ZIG_DIR/zig" ]]; then
-            mkdir -p "$ZIG_DIR"
-            curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
-            tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-            mv "$RUNNER_TEMP/zig-x86_64-linux-${ZIG_VERSION}"/* "$ZIG_DIR"/
-          fi
-          echo "$ZIG_DIR" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-zig.sh 0.16.0
 
       - name: Ensure gfortran
         shell: bash

@@ -24,4 +24,3 @@ pub export fn col6forge_ipow_i32(base: i32, exp: i32) callconv(.c) i32 {
 pub export fn col6forge_ipow_i64(base: i64, exp: i32) callconv(.c) i64 {
     return powi(i64, base, exp);
 }
-

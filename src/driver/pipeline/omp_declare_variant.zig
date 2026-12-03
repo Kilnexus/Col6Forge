@@ -212,7 +212,6 @@ pub fn validateDeclareVariantCompatibility(
     if (first_error) |err| return err;
 }
 
-
 fn appendDirectiveAdjustArgs(
     arena: std.mem.Allocator,
     program: ast.Program,
@@ -239,7 +238,6 @@ fn appendDirectiveAdjustArgs(
         }
     }
 }
-
 
 fn validateDirective(
     arena: std.mem.Allocator,

@@ -28,6 +28,7 @@ const lexLine = stmt_shared.lexLine;
 
 fn setParseDiagnosticFromStream(diag_bag: *parse_diag.Bag, line: logical_line.LogicalLine, lp: LineParser, err: anyerror) void {
     const info = parse_diag.errorInfo(err);
+    const concurrent_message = control_flow.doConcurrentParseErrorMessage(err);
     var line_no = line.span.start_line;
     var column: usize = 1;
     if (lp.index < lp.tokens.len) {
@@ -37,7 +38,13 @@ fn setParseDiagnosticFromStream(diag_bag: *parse_diag.Bag, line: logical_line.Lo
         line_no = lp.tokens[lp.tokens.len - 1].range.end.line;
         column = lp.tokens[lp.tokens.len - 1].range.end.column;
     }
-    diag_bag.set(line_no, column, info.code, info.message, line.text);
+    diag_bag.set(
+        line_no,
+        column,
+        if (concurrent_message != null) catalog.parser.invalid_do_concurrent_syntax.code else info.code,
+        concurrent_message orelse info.message,
+        line.text,
+    );
 }
 
 fn maybeSetBareCallLikeVariableDiagnostic(
@@ -128,18 +135,34 @@ pub fn parseStatementWithDiagnostics(
     const tokens = try lexLine(arena, line, diag_bag, lex_diag_bag);
     defer arena.free(tokens);
     var lp = LineParser.init(line, tokens);
+    consumeConstructPrefix(&lp, tokens);
     const label = line.label;
-    try control_flow_bridge.closeCompletedLabeledDoLoops(do_ctx, label);
+    const is_end_do = helpers.isEndDo(lp);
+    if (!is_end_do) try control_flow_bridge.closeCompletedLabeledDoLoops(do_ctx, label);
 
-    if (helpers.isEndDo(lp)) {
+    if (is_end_do) {
         if (!lp.consumeKeyword("ENDDO")) {
             _ = lp.consumeKeyword("END");
             _ = lp.consumeKeyword("DO");
         }
-        const loop_frame = try do_ctx.popLoopOrError();
+        const recover_after_prior_error = diag_bag.has();
+        const loop_frame = do_ctx.popLoopOrError() catch |err| {
+            diag_bag.set(
+                line.span.start_line,
+                defaultSourceColumn(line),
+                catalog.parser.unexpected_token.code,
+                "Expecting END PROGRAM statement",
+                line.text,
+            );
+            if (recover_after_prior_error) return error.UnexpectedToken;
+            return err;
+        };
         const end_label = loop_frame.cycle_label;
         if (loop_frame.exit_label) |exit_label| {
             try do_ctx.pushPending(.{ .label = exit_label, .node = .{ .cont = {} } });
+        }
+        if (label) |line_label| {
+            try do_ctx.pushPending(.{ .label = line_label, .node = .{ .cont = {} } });
         }
         index.* += 1;
         return makeStmtWithSource(line, end_label, .{ .cont = {} });
@@ -147,14 +170,26 @@ pub fn parseStatementWithDiagnostics(
     if (control_flow_bridge.isEndBlockLine(lp)) {
         const end_block_name = try control_flow_bridge.parseEndBlockName(&lp, arena);
         const frame = do_ctx.popBlock() orelse return error.UnexpectedToken;
+        const end_label: ?[]const u8 = frame.end_label;
+        var name_conflict = false;
         if (end_block_name) |name| {
-            if (frame.name == null or !context.eqNoCase(name, frame.name.?)) return error.UnexpectedToken;
+            if (frame.name == null or !context.eqNoCase(name, frame.name.?)) name_conflict = true;
+        }
+        if (name_conflict) {
+            diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.invalid_end_block_name.code,
+                "Syntax error in END BLOCK statement",
+                line.text,
+            );
+            try do_ctx.pushBlock(frame.name, frame.end_label);
         }
         if (label) |line_label| {
             try do_ctx.pushPending(.{ .label = line_label, .node = .{ .cont = {} } });
         }
         index.* += 1;
-        return makeStmtWithSource(line, frame.end_label, .{ .cont = {} });
+        return makeStmtWithSource(line, end_label, .{ .cont = {} });
     }
     if (control_flow_bridge.isBlockStartLine(lp)) {
         const block_name = try control_flow_bridge.parseBlockStartName(&lp, arena);
@@ -170,6 +205,7 @@ pub fn parseStatementWithDiagnostics(
         if (!do_lp.consumeKeyword("DO")) return error.UnexpectedToken;
         const stmt_node = control_flow.parseDoStatement(arena, &do_lp, do_ctx) catch |err| {
             setParseDiagnosticFromStream(diag_bag, line, do_lp, err);
+            if (control_flow.doConcurrentParseErrorMessage(err) != null) return error.UnexpectedToken;
             return err;
         };
         if (control_flow_bridge.loopEndLabel(stmt_node)) |cycle_label| {
@@ -248,9 +284,22 @@ pub fn parseStatementWithDiagnostics(
         index.* += 1;
         return stmt;
     }
+    if (lp.isKeywordSplit("TYPEIS")) {
+        const tok = lp.peek() orelse tokens[tokens.len - 1];
+        diag_bag.set(tok.line, tok.column, catalog.parser.unexpected_token.code, "Mangled derived type definition; TYPE IS requires a separating blank", line.text);
+        index.* += 1;
+        return error.UnexpectedToken;
+    }
     const action_node = action_stmt.parseActionStmtNode(arena, line, &lp, do_ctx, .top_level, actionCallbacks()) catch |err| {
+        if (control_flow.doConcurrentParseErrorMessage(err) != null) {
+            setParseDiagnosticFromStream(diag_bag, line, lp, err);
+            return error.UnexpectedToken;
+        }
         if (!diag_bag.has()) {
-            if (err == error.PeriodRequired) {
+            if (err == error.InvalidUseStatement) {
+                const tok = lp.peek() orelse tokens[tokens.len - 1];
+                diag_bag.set(tok.line, tok.column, catalog.parser.unexpected_token.code, "Syntax error in USE statement", line.text);
+            } else if (err == error.PeriodRequired) {
                 const tok = lp.peek() orelse tokens[tokens.len - 1];
                 diag_bag.set(tok.line, tok.column, catalog.parser.unexpected_token.code, "Period required", line.text);
             } else if (!(err == error.UnexpectedToken and
@@ -616,4 +665,25 @@ fn arrayInfoForName(array_names: *const std.StringHashMap(array_info.ArrayInfo),
         if (std.ascii.eqlIgnoreCase(entry.key_ptr.*, name)) return entry.value_ptr.*;
     }
     return null;
+}
+
+fn consumeConstructPrefix(lp: anytype, tokens: anytype) void {
+    if (lp.index + 2 >= tokens.len) return;
+    if (tokens[lp.index].kind != .identifier) return;
+    if (tokens[lp.index + 1].kind != .colon) return;
+    const keyword = lp.tokenText(tokens[lp.index + 2]);
+    const names = [_][]const u8{ "if", "where", "select", "associate", "forall", "critical" };
+    for (names) |name| {
+        if (std.ascii.eqlIgnoreCase(keyword, name)) {
+            if (std.ascii.eqlIgnoreCase(keyword, "select")) {
+                const after = lp.index + 3;
+                if (after < tokens.len) {
+                    const next_text = lp.tokenText(tokens[after]);
+                    if (std.ascii.eqlIgnoreCase(next_text, "type") or std.ascii.eqlIgnoreCase(next_text, "rank")) return;
+                }
+            }
+            lp.index += 2;
+            return;
+        }
+    }
 }

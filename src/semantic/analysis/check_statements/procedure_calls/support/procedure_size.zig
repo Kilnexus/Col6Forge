@@ -28,6 +28,12 @@ fn checkCSizeofDataInteroperability(
     expr_node: *ast.Expr,
     emitDiagnostic: fn (*context.Context, *ast.Expr, []const u8) anyerror,
 ) anyerror!void {
+    if (expr_node.* == .call_or_subscript) {
+        const call = expr_node.call_or_subscript;
+        if (call.args.len == 0 and std.ascii.eqlIgnoreCase(call.name, "null")) {
+            return emitDiagnostic(self, expr_node, "Argument of C_SIZEOF at (1) is not interoperable");
+        }
+    }
     if (assumed_size.exprNeedsExplicitLastUpperBound(self, expr_node)) {
         return emitDiagnostic(self, expr_node, "Assumed-size arrays are not interoperable");
     }

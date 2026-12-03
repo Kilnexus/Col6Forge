@@ -385,5 +385,3 @@ pub fn emitAtan2(ctx: *Context, builder: anytype, args: []*Expr) EmitError!Value
     const right = try dispatch.emitExpr(ctx, builder, args[1]);
     return emitLibmBinaryFloatValue(ctx, builder, "atan2f", "atan2", left, right);
 }
-
-

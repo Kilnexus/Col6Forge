@@ -3,6 +3,7 @@ const diag = @import("../../common/diagnostic.zig");
 const logical_line = @import("../../frontend/logical_line.zig");
 const parser = @import("../../frontend/parser/mod.zig");
 const semantic = @import("../../semantic/mod.zig");
+const hir = @import("../../hir/mod.zig");
 const codegen = @import("../../codegen/mod.zig");
 const profile_mod = @import("profile.zig");
 const diagnostics = @import("diagnostics.zig");
@@ -25,15 +26,12 @@ pub fn emitLlvmModule(
         defer codegen_diag_bag.deinit();
         const output = codegen.emitModuleWithOptionsAndDiagnostics(
             allocator,
-            .{ .units = &.{} },
-            .{ .units = &.{} },
+            hir.Program{ .target_layout = options.semantic_target_layout, .units = &.{}, .procedures = &.{} },
             input_path,
             .{
                 .bounds_check = options.bounds_check,
                 .pause_mode = options.pause_mode,
                 .target = options.target,
-                .target_layout = options.semantic_target_layout,
-                .known_procedure_sigs = options.known_procedure_sigs,
             },
             &codegen_diag_bag,
         ) catch |err| {
@@ -56,16 +54,25 @@ pub fn emitLlvmModule(
     var parse_diag_bag = parser.diagnostic.Bag.init(arena.allocator());
     defer parse_diag_bag.deinit();
     const parse_start = profile_mod.nowNs();
-    const program = parser.parseProgramWithDiagnostics(arena.allocator(), logical_lines, &parse_diag_bag) catch |err| {
+    const program = parser.parseProgramWithKnownModulesOptionsAndDiagnostics(
+        arena.allocator(),
+        logical_lines,
+        options.known_module_preludes,
+        .{
+            .default_module_private = options.default_module_private,
+            .cray_pointer = options.cray_pointer,
+        },
+        &parse_diag_bag,
+    ) catch |err| {
         if (profile) |p| {
             p.parse_ns = profile_mod.elapsedNs(parse_start);
             p.markFailure(.parse);
         }
-        diagnostics.setParseDiagnostic(diag_bag, &parse_diag_bag, input_path, contents, logical_lines, err);
+        try diagnostics.setParseDiagnostic(diag_bag, &parse_diag_bag, input_path, contents, logical_lines, err);
         return err;
     };
     if (profile) |p| p.parse_ns = profile_mod.elapsedNs(parse_start);
-    const parse_had_diagnostics = diagnostics.appendParserDiagnostics(diag_bag, &parse_diag_bag, input_path, contents, logical_lines, error.UnexpectedToken);
+    const parse_had_diagnostics = try diagnostics.appendParserDiagnostics(diag_bag, &parse_diag_bag, input_path, contents, logical_lines, error.UnexpectedToken);
     if (parse_had_diagnostics) {
         if (profile) |p| p.markFailure(.parse);
     }
@@ -74,16 +81,21 @@ pub fn emitLlvmModule(
         return err;
     };
 
-    const declare_variant_adjust_args = try omp_declare_variant.collectDeclareVariantAdjustArgs(
+    const source_declare_variant_adjust_args = try omp_declare_variant.collectDeclareVariantAdjustArgs(
         arena.allocator(),
         program,
         contents,
+    );
+    const declare_variant_adjust_args = try mergeDeclareVariantAdjustArgs(
+        arena.allocator(),
+        options.declare_variant_adjust_args,
+        source_declare_variant_adjust_args,
     );
 
     var semantic_diag_bag = semantic.diagnostic.Bag.init(arena.allocator());
     defer semantic_diag_bag.deinit();
     const semantic_start = profile_mod.nowNs();
-    const sem = semantic.analyzeProgramWithKnownAndOptionsAndDiagnostics(
+    const analysis = semantic.analyzeProgramWithKnownAndOptionsAndDiagnosticsToHir(
         arena.allocator(),
         program,
         options.known_function_types,
@@ -92,7 +104,12 @@ pub fn emitLlvmModule(
             .target_layout = options.semantic_target_layout,
             .range_check = options.range_check,
             .fbackslash = options.fbackslash,
+            .implicit_none = options.implicit_none,
             .allow_argument_mismatch = options.allow_argument_mismatch,
+            .allow_common_mismatch = options.allow_common_mismatch,
+            .allow_invalid_boz = options.allow_invalid_boz,
+            .realloc_lhs = options.realloc_lhs,
+            .max_array_constructor_elements = options.max_array_constructor_elements,
             .dialect = options.dialect,
             .declare_variant_adjust_args = declare_variant_adjust_args,
         },
@@ -111,7 +128,7 @@ pub fn emitLlvmModule(
         if (profile) |p| p.markFailure(.semantic);
         return err;
     };
-    omp_minimal_directives.validateMinimalDirectiveCompatibility(arena.allocator(), program, sem, input_path, contents, diag_bag) catch |err| {
+    omp_minimal_directives.validateMinimalDirectiveCompatibility(arena.allocator(), analysis.semantic, input_path, contents, diag_bag) catch |err| {
         if (profile) |p| p.markFailure(.semantic);
         return err;
     };
@@ -124,15 +141,12 @@ pub fn emitLlvmModule(
     const codegen_start = profile_mod.nowNs();
     const output = codegen.emitModuleWithOptionsAndDiagnostics(
         allocator,
-        program,
-        sem,
+        analysis.hir,
         input_path,
         .{
             .bounds_check = options.bounds_check,
             .pause_mode = options.pause_mode,
             .target = options.target,
-            .target_layout = options.semantic_target_layout,
-            .known_procedure_sigs = options.known_procedure_sigs,
         },
         &codegen_diag_bag,
     ) catch |err| {
@@ -168,15 +182,12 @@ pub fn emitLlvmModuleToWriter(
         codegen.emitModuleToWriterWithOptionsAndDiagnostics(
             writer,
             allocator,
-            .{ .units = &.{} },
-            .{ .units = &.{} },
+            hir.Program{ .target_layout = options.semantic_target_layout, .units = &.{}, .procedures = &.{} },
             input_path,
             .{
                 .bounds_check = options.bounds_check,
                 .pause_mode = options.pause_mode,
                 .target = options.target,
-                .target_layout = options.semantic_target_layout,
-                .known_procedure_sigs = options.known_procedure_sigs,
             },
             &codegen_diag_bag,
         ) catch |err| {
@@ -199,16 +210,25 @@ pub fn emitLlvmModuleToWriter(
     var parse_diag_bag = parser.diagnostic.Bag.init(arena.allocator());
     defer parse_diag_bag.deinit();
     const parse_start = profile_mod.nowNs();
-    const program = parser.parseProgramWithDiagnostics(arena.allocator(), logical_lines, &parse_diag_bag) catch |err| {
+    const program = parser.parseProgramWithKnownModulesOptionsAndDiagnostics(
+        arena.allocator(),
+        logical_lines,
+        options.known_module_preludes,
+        .{
+            .default_module_private = options.default_module_private,
+            .cray_pointer = options.cray_pointer,
+        },
+        &parse_diag_bag,
+    ) catch |err| {
         if (profile) |p| {
             p.parse_ns = profile_mod.elapsedNs(parse_start);
             p.markFailure(.parse);
         }
-        diagnostics.setParseDiagnostic(diag_bag, &parse_diag_bag, input_path, contents, logical_lines, err);
+        try diagnostics.setParseDiagnostic(diag_bag, &parse_diag_bag, input_path, contents, logical_lines, err);
         return err;
     };
     if (profile) |p| p.parse_ns = profile_mod.elapsedNs(parse_start);
-    const parse_had_diagnostics = diagnostics.appendParserDiagnostics(diag_bag, &parse_diag_bag, input_path, contents, logical_lines, error.UnexpectedToken);
+    const parse_had_diagnostics = try diagnostics.appendParserDiagnostics(diag_bag, &parse_diag_bag, input_path, contents, logical_lines, error.UnexpectedToken);
     if (parse_had_diagnostics) {
         if (profile) |p| p.markFailure(.parse);
     }
@@ -220,13 +240,18 @@ pub fn emitLlvmModuleToWriter(
     var semantic_diag_bag = semantic.diagnostic.Bag.init(arena.allocator());
     defer semantic_diag_bag.deinit();
     const semantic_start = profile_mod.nowNs();
-    const declare_variant_adjust_args = try omp_declare_variant.collectDeclareVariantAdjustArgs(
+    const source_declare_variant_adjust_args = try omp_declare_variant.collectDeclareVariantAdjustArgs(
         arena.allocator(),
         program,
         contents,
     );
+    const declare_variant_adjust_args = try mergeDeclareVariantAdjustArgs(
+        arena.allocator(),
+        options.declare_variant_adjust_args,
+        source_declare_variant_adjust_args,
+    );
 
-    const sem = semantic.analyzeProgramWithKnownAndOptionsAndDiagnostics(
+    const analysis = semantic.analyzeProgramWithKnownAndOptionsAndDiagnosticsToHir(
         arena.allocator(),
         program,
         options.known_function_types,
@@ -235,7 +260,12 @@ pub fn emitLlvmModuleToWriter(
             .target_layout = options.semantic_target_layout,
             .range_check = options.range_check,
             .fbackslash = options.fbackslash,
+            .implicit_none = options.implicit_none,
             .allow_argument_mismatch = options.allow_argument_mismatch,
+            .allow_common_mismatch = options.allow_common_mismatch,
+            .allow_invalid_boz = options.allow_invalid_boz,
+            .realloc_lhs = options.realloc_lhs,
+            .max_array_constructor_elements = options.max_array_constructor_elements,
             .dialect = options.dialect,
             .declare_variant_adjust_args = declare_variant_adjust_args,
         },
@@ -254,7 +284,7 @@ pub fn emitLlvmModuleToWriter(
         if (profile) |p| p.markFailure(.semantic);
         return err;
     };
-    omp_minimal_directives.validateMinimalDirectiveCompatibility(arena.allocator(), program, sem, input_path, contents, diag_bag) catch |err| {
+    omp_minimal_directives.validateMinimalDirectiveCompatibility(arena.allocator(), analysis.semantic, input_path, contents, diag_bag) catch |err| {
         if (profile) |p| p.markFailure(.semantic);
         return err;
     };
@@ -268,15 +298,12 @@ pub fn emitLlvmModuleToWriter(
     codegen.emitModuleToWriterWithOptionsAndDiagnostics(
         writer,
         allocator,
-        program,
-        sem,
+        analysis.hir,
         input_path,
         .{
             .bounds_check = options.bounds_check,
             .pause_mode = options.pause_mode,
             .target = options.target,
-            .target_layout = options.semantic_target_layout,
-            .known_procedure_sigs = options.known_procedure_sigs,
         },
         &codegen_diag_bag,
     ) catch |err| {
@@ -293,4 +320,36 @@ pub fn emitLlvmModuleToWriter(
         profile_mod.applyCodegenBreakdown(p);
     }
     return;
+}
+
+fn mergeDeclareVariantAdjustArgs(
+    arena: std.mem.Allocator,
+    configured: []const semantic.Context.DeclareVariantAdjustArg,
+    discovered: []const semantic.Context.DeclareVariantAdjustArg,
+) ![]const semantic.Context.DeclareVariantAdjustArg {
+    if (configured.len == 0) return discovered;
+    if (discovered.len == 0) return configured;
+    const merged = try arena.alloc(semantic.Context.DeclareVariantAdjustArg, configured.len + discovered.len);
+    @memcpy(merged[0..configured.len], configured);
+    @memcpy(merged[configured.len..], discovered);
+    return merged;
+}
+
+test "configured and discovered declare variant adjustments are both preserved" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const configured = [_]semantic.Context.DeclareVariantAdjustArg{.{
+        .procedure_name = "configured",
+        .arg_name = "x",
+        .kind = .need_device_ptr,
+    }};
+    const discovered = [_]semantic.Context.DeclareVariantAdjustArg{.{
+        .procedure_name = "discovered",
+        .arg_name = "y",
+        .kind = .need_device_addr,
+    }};
+    const merged = try mergeDeclareVariantAdjustArgs(arena.allocator(), &configured, &discovered);
+    try std.testing.expectEqual(@as(usize, 2), merged.len);
+    try std.testing.expectEqualStrings("configured", merged[0].procedure_name);
+    try std.testing.expectEqualStrings("discovered", merged[1].procedure_name);
 }

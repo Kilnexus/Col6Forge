@@ -114,7 +114,7 @@ test "parseStatement preserves labeled ELSE as in-branch continue target" {
     const else_stmts = stmt.node.if_block.else_stmts;
     try testing.expect(else_stmts.len >= 1);
     try testing.expect(else_stmts[0].node == .cont);
-    try testing.expectEqualStrings("0010", else_stmts[0].label.?);
+    try testing.expectEqualStrings("10", else_stmts[0].label.?);
 }
 
 test "parseStatement preserves labeled ELSE IF as nested branch target" {
@@ -145,7 +145,7 @@ test "parseStatement preserves labeled ELSE IF as nested branch target" {
     const else_stmts = stmt.node.if_block.else_stmts;
     try testing.expectEqual(@as(usize, 1), else_stmts.len);
     try testing.expect(else_stmts[0].node == .if_block);
-    try testing.expectEqualStrings("0010", else_stmts[0].label.?);
+    try testing.expectEqualStrings("10", else_stmts[0].label.?);
 }
 
 test "parseStatement handles SELECT CASE and lowers to if_block chain" {
@@ -307,7 +307,7 @@ test "parseStatement preserves labeled END SELECT as pending continue" {
     try testing.expectEqual(@as(usize, 4), idx);
 
     const stmt2 = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
-    try testing.expectEqualStrings("0010", stmt2.label.?);
+    try testing.expectEqualStrings("10", stmt2.label.?);
     try testing.expect(stmt2.node == .cont);
     try testing.expectEqual(@as(usize, 4), idx);
 
@@ -364,7 +364,7 @@ test "parseStatement preserves labeled CASE as in-branch continue target" {
     try testing.expectEqual(@as(usize, 4), idx);
     const then_stmts = stmt.node.if_block.then_stmts;
     try testing.expectEqual(@as(usize, 2), then_stmts.len);
-    try testing.expectEqualStrings("0010", then_stmts[0].label.?);
+    try testing.expectEqualStrings("10", then_stmts[0].label.?);
     try testing.expect(then_stmts[0].node == .cont);
     try testing.expect(then_stmts[1].node == .assignment);
 }
@@ -426,7 +426,7 @@ test "parseStatementWithDiagnostics rejects array SELECT CASE selector" {
     var param_ints = std.StringHashMap(i64).init(arena.allocator());
     var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
     var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
-    try array_names.put("a", .{ .size = 4, .rank = 1, .lower = 1 });
+    try array_names.put("a", .{ .size = 4, .rank = 1, .lower = 1, .lower_bounds = null, .extents = null });
     var diag_bag = parse_diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
     var lex_diag_bag = lexer.Bag.init(arena.allocator());
@@ -508,7 +508,7 @@ test "parseStatementWithDiagnostics rejects out-of-range integer CASE selector v
     var param_ints = std.StringHashMap(i64).init(arena.allocator());
     var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
     var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
-    try array_names.put("i", .{ .size = null, .rank = 0, .type_kind = .integer, .kind_value = 1, .lower = null });
+    try array_names.put("i", .{ .size = null, .rank = 0, .type_kind = .integer, .kind_value = 1, .lower = null, .lower_bounds = null, .extents = null });
     var diag_bag = parse_diag.Bag.init(arena.allocator());
     defer diag_bag.deinit();
     var lex_diag_bag = lexer.Bag.init(arena.allocator());
@@ -913,6 +913,14 @@ test "parseStatement preserves SELECT RANK clause metadata" {
     var param_ints = std.StringHashMap(i64).init(arena.allocator());
     var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
     var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
+    try array_names.put("X", .{
+        .size = null,
+        .rank = 0,
+        .assumed_rank = true,
+        .lower = null,
+        .lower_bounds = null,
+        .extents = null,
+    });
 
     const stmt_node = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
     try testing.expect(stmt_node.node == .associate_block);
@@ -922,4 +930,3 @@ test "parseStatement preserves SELECT RANK clause metadata" {
     try testing.expect(select_rank.clauses[0].rank_expr != null);
     try testing.expect(select_rank.clauses[1].kind == .rank_default);
 }
-

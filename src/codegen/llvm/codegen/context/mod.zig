@@ -16,6 +16,9 @@ const derived_layouts = @import("support/derived_layouts.zig");
 const derived_queries = @import("support/derived_queries.zig");
 const pure_helpers = @import("support/pure_helpers.zig");
 const const_eval = @import("support/const_eval.zig");
+const procedure_lookup = @import("support/procedure_lookup.zig");
+const label_registry = @import("support/label_registry.zig");
+const intrinsic_wrapper_names = @import("support/intrinsic_wrapper_names.zig");
 
 const ProgramUnit = input.ProgramUnit;
 const TypeKind = input.TypeKind;
@@ -80,6 +83,7 @@ pub const Context = struct {
     direct_recl: std.AutoHashMap(i32, usize),
     direct_recl_by_name: std.StringHashMap(usize),
     label_map: std.StringHashMap([]const u8),
+    owned_label_names: std.array_list.Managed([]const u8),
     label_index: std.StringHashMap(usize),
     label_counter: usize,
     current_function_ir_name: ?[]const u8,
@@ -98,6 +102,11 @@ pub const Context = struct {
     char_array_values: std.StringHashMap([]const u8),
     char_arg_lens: CaseInsensitiveStringHashMap(ValueRef),
     managed_allocatables: CaseInsensitiveStringHashMap(void),
+    /// Entry-block slots that hold the current data pointer of a managed
+    /// allocatable. Freeing goes through the slot so a free site reached from
+    /// a path that never allocated (or that allocated in another branch) does
+    /// not use an SSA value from a non-dominating block.
+    managed_ptr_slots: CaseInsensitiveStringHashMap(ValueRef),
     runtime_array_descs: std.AutoHashMap(usize, RuntimeArrayDescriptor),
     hidden_result_array_abi: ?HiddenResultArrayAbi,
     derived_type_layouts: CaseInsensitiveStringHashMap(DerivedTypeLayout),
@@ -140,6 +149,7 @@ pub const Context = struct {
             .direct_recl = std.AutoHashMap(i32, usize).init(allocator),
             .direct_recl_by_name = std.StringHashMap(usize).init(allocator),
             .label_map = std.StringHashMap([]const u8).init(allocator),
+            .owned_label_names = std.array_list.Managed([]const u8).init(allocator),
             .label_index = std.StringHashMap(usize).init(allocator),
             .label_counter = 0,
             .current_function_ir_name = null,
@@ -158,6 +168,7 @@ pub const Context = struct {
             .char_array_values = std.StringHashMap([]const u8).init(allocator),
             .char_arg_lens = CaseInsensitiveStringHashMap(ValueRef).initContext(allocator, .{}),
             .managed_allocatables = CaseInsensitiveStringHashMap(void).initContext(allocator, .{}),
+            .managed_ptr_slots = CaseInsensitiveStringHashMap(ValueRef).initContext(allocator, .{}),
             .runtime_array_descs = std.AutoHashMap(usize, RuntimeArrayDescriptor).init(allocator),
             .hidden_result_array_abi = null,
             .derived_type_layouts = CaseInsensitiveStringHashMap(DerivedTypeLayout).initContext(allocator, .{}),
@@ -253,26 +264,7 @@ pub const Context = struct {
     }
 
     pub fn lookupKnownProcedureSig(self: *const Context, name: []const u8) ?input.sema.KnownProcedureSig {
-        var key_buf: [256]u8 = undefined;
-        if (std.fmt.bufPrint(&key_buf, "{s}::{s}", .{ self.unit.name, name })) |qualified| {
-            if (self.known_procedure_sigs.get(qualified)) |sig| return sig;
-        } else |_| {}
-        if (self.unit.owner_name) |owner_name| {
-            if (std.fmt.bufPrint(&key_buf, "{s}::{s}", .{ owner_name, name })) |qualified| {
-                if (self.known_procedure_sigs.get(qualified)) |sig| return sig;
-            } else |_| {}
-        }
-        if (self.known_procedure_sigs.get(name)) |sig| return sig;
-        var match: ?input.sema.KnownProcedureSig = null;
-        var it = self.known_procedure_sigs.iterator();
-        while (it.next()) |entry| {
-            const key = entry.key_ptr.*;
-            const sep = std.mem.lastIndexOf(u8, key, "::") orelse continue;
-            if (!std.ascii.eqlIgnoreCase(key[sep + 2 ..], name)) continue;
-            if (match != null) return null;
-            match = entry.value_ptr.*;
-        }
-        return match;
+        return procedure_lookup.lookup(self, name);
     }
 
     pub fn deinit(self: *Context) void {
@@ -280,10 +272,10 @@ pub const Context = struct {
         self.ref_kinds.deinit();
         self.direct_recl.deinit();
         self.direct_recl_by_name.deinit();
-        var label_it = self.label_map.iterator();
-        while (label_it.next()) |entry| {
-            self.allocator.free(entry.value_ptr.*);
+        for (self.owned_label_names.items) |name| {
+            self.allocator.free(name);
         }
+        self.owned_label_names.deinit();
         self.label_map.deinit();
         self.label_index.deinit();
         self.assigned_goto_slots.deinit();
@@ -323,6 +315,7 @@ pub const Context = struct {
         self.derived_type_layouts.deinit();
         self.int_literal_cache.deinit();
         self.heap_temps_to_free.deinit();
+        self.managed_ptr_slots.deinit();
         self.expr_source_index.deinit();
     }
 
@@ -346,6 +339,7 @@ pub const Context = struct {
         for (self.unit.stmts, 0..) |stmt, idx| {
             const name = if (stmt.label) |label| blk: {
                 const block_name = try self.allocPrefixedName("L", label);
+                try self.ownLabelName(block_name);
                 try self.label_map.put(label, block_name);
                 try self.label_index.put(label, idx);
                 const canonical = utils.canonicalNumericLabel(label);
@@ -369,19 +363,35 @@ pub const Context = struct {
             prev_can_fallthrough = stmtCanFallthroughInBlock(stmt);
             prev_had_label = stmt.label != null;
         }
+        try label_registry.registerNested(self, self.unit.stmts);
         return names.toOwnedSlice();
+    }
+
+    pub fn ownLabelName(self: *Context, name: []const u8) !void {
+        errdefer self.allocator.free(name);
+        try self.owned_label_names.append(name);
     }
 
     pub fn buildRefMap(self: *Context) !void {
         for (self.sem.resolved_refs) |ref| {
             const key = @as(usize, @intFromPtr(ref.expr));
+            if (self.ref_kinds.contains(key)) continue;
             try self.ref_kinds.put(key, ref.kind);
         }
     }
 
+    pub fn installHirExpressions(self: *Context, expressions: []const input.ExprInfo) !void {
+        for (expressions) |info| {
+            if (info.resolution != .unknown) {
+                try self.ref_kinds.put(@intFromPtr(info.syntax), info.resolution);
+            }
+            if (info.source.line == 0) continue;
+            try self.expr_source_index.put(@intFromPtr(info.syntax), info.source);
+        }
+    }
+
     pub fn buildLocals(self: *Context) !void {
-        // Local storage allocation is emitted in stmts/function.zig where
-        // builder context is available. Keep this explicit no-op to avoid
+        // Local storage allocation is emitted in stmts/function.zig with builder context. Keep this explicit no-op to avoid
         // accidental split ownership of local pointer construction.
         _ = self;
     }
@@ -398,10 +408,10 @@ pub const Context = struct {
 
     pub fn findSymbol(self: *const Context, name: []const u8) ?input.sema.Symbol {
         if (self.symbol_index_exact.get(name)) |idx_exact| {
-            return self.sem.symbols[idx_exact].normalized();
+            return self.sem.symbols[idx_exact];
         }
         const idx = self.symbol_index.get(name) orelse return null;
-        return self.sem.symbols[idx].normalized();
+        return self.sem.symbols[idx];
     }
 
     pub fn findDerivedTypeLayout(self: *const Context, name: []const u8) ?DerivedTypeLayout {
@@ -517,53 +527,7 @@ pub const Context = struct {
     }
 
     pub fn ensureIntrinsicWrapper(self: *Context, name: []const u8) !?[]const u8 {
-        if (std.ascii.eqlIgnoreCase(name, "IABS")) {
-            const wrapper = "__cf_intrinsic_iabs";
-            if (!self.intrinsic_wrappers.contains(wrapper)) {
-                try self.intrinsic_wrappers.put(wrapper, .iabs);
-            }
-            return wrapper;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "SIN")) {
-            const wrapper = "__cf_intrinsic_sin";
-            if (!self.intrinsic_wrappers.contains(wrapper)) {
-                _ = try self.ensureDeclRaw("sinf", .f32, &[_]IRType{.f32}, false);
-                try self.intrinsic_wrappers.put(wrapper, .sin);
-            }
-            return wrapper;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "DCOS")) {
-            const wrapper = "__cf_intrinsic_dcos";
-            if (!self.intrinsic_wrappers.contains(wrapper)) {
-                _ = try self.ensureDeclRaw("cos", .f64, &[_]IRType{.f64}, false);
-                try self.intrinsic_wrappers.put(wrapper, .dcos);
-            }
-            return wrapper;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "DCOSH")) {
-            const wrapper = "__cf_intrinsic_dcosh";
-            if (!self.intrinsic_wrappers.contains(wrapper)) {
-                _ = try self.ensureDeclRaw("cosh", .f64, &[_]IRType{.f64}, false);
-                try self.intrinsic_wrappers.put(wrapper, .dcosh);
-            }
-            return wrapper;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "DEXP")) {
-            const wrapper = "__cf_intrinsic_dexp";
-            if (!self.intrinsic_wrappers.contains(wrapper)) {
-                _ = try self.ensureDeclRaw("exp", .f64, &[_]IRType{.f64}, false);
-                try self.intrinsic_wrappers.put(wrapper, .dexp);
-            }
-            return wrapper;
-        }
-        if (std.ascii.eqlIgnoreCase(name, "CONJG")) {
-            const wrapper = "__cf_intrinsic_conjg";
-            if (!self.intrinsic_wrappers.contains(wrapper)) {
-                try self.intrinsic_wrappers.put(wrapper, .conjg);
-            }
-            return wrapper;
-        }
-        return null;
+        return intrinsic_wrapper_names.ensure(self, name);
     }
 
     pub fn implicitType(self: *Context, name: []const u8) TypeKind {
@@ -928,8 +892,7 @@ pub const Context = struct {
                 error.NumberTooLong => return error.ArraySizeOverflow,
                 else => return err,
             }) orelse return error.ArrayDimNotConstant;
-            if (value < 0) return error.InvalidArrayDim;
-            const dim_u: usize = @intCast(value);
+            const dim_u: usize = @intCast(@max(value, 0));
             const mul = @mulWithOverflow(total, dim_u);
             if (mul[1] != 0) return error.ArraySizeOverflow;
             total = mul[0];
@@ -959,6 +922,7 @@ pub const Context = struct {
                     }) orelse return null
                 else
                     1;
+                if (upper < lower) return 0;
                 const diff = @subWithOverflow(upper, lower);
                 if (diff[1] != 0) return error.ArraySizeOverflow;
                 const extent = @addWithOverflow(diff[0], @as(i64, 1));

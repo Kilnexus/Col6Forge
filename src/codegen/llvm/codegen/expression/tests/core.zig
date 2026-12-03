@@ -51,9 +51,9 @@ test "emitLiteral and emitConstTyped produce expected IR types" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lit_int = try emitLiteral(&harness.ctx, &builder, .{ .kind = .integer, .text = "42" });
@@ -66,7 +66,7 @@ test "emitLiteral and emitConstTyped produce expected IR types" {
 
     const lit_real_wp = try emitLiteral(&harness.ctx, &builder, .{ .kind = .real, .text = "1.0_wp" });
     try testing.expectEqual(IRType.f64, lit_real_wp.ty);
-    try testing.expectEqualStrings("1.0", lit_real_wp.name);
+    try testing.expectEqualStrings("1.0e0", lit_real_wp.name);
 
     const lit_logical_true = try emitLiteral(&harness.ctx, &builder, .{ .kind = .logical, .text = "1_TF" });
     try testing.expectEqual(IRType.i1, lit_logical_true.ty);
@@ -87,9 +87,9 @@ test "emitExpr loads identifiers and emitLValue resolves pointers" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const ident = try makeIdent(harness.arena.allocator(), "A");
@@ -108,9 +108,9 @@ test "emitBinary and emitAdd/Sub/Mul emit arithmetic ops" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lhs = ValueRef{ .name = "1", .ty = .i32, .is_ptr = false };
@@ -133,16 +133,16 @@ test "emitBinary floating ne uses unordered comparison" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lhs = ValueRef{ .name = "1.0", .ty = .f32, .is_ptr = false };
     const rhs = ValueRef{ .name = "2.0", .ty = .f32, .is_ptr = false };
     const cmp = try emitBinary(&harness.ctx, &builder, .ne, lhs, rhs);
     try testing.expectEqual(IRType.i1, cmp.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "fcmp une float") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "fcmp une float") != null);
 }
 
 test "emitExpr prefers component subscripting over type-bound call when component exists" {
@@ -193,13 +193,14 @@ test "emitExpr prefers component subscripting over type-bound call when componen
     defer ctx.deinit();
 
     try ctx.locals.put("F", .{ .name = "%fslot", .ty = .ptr, .is_ptr = true });
+    var component_dims = [_]*ast.Expr{dim_two};
     try ctx.derived_type_layouts.put("fld", .{
         .name = "fld",
         .parent_name = null,
         .components = &.{.{
             .name = "size",
             .type_spec = sema.TypeSpec.fromResolvedKind(.integer, .integer, null),
-            .dims = &.{dim_two},
+            .dims = &component_dims,
             .pointer = false,
             .allocatable = false,
             .offset = 0,
@@ -211,18 +212,19 @@ test "emitExpr prefers component subscripting over type-bound call when componen
         .alignment = 4,
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const base = try makeIdent(a, "F");
     const idx = try makeLiteral(a, .integer, "1");
+    var component_args = [_]*Expr{idx};
     const expr_node = try a.create(Expr);
     expr_node.* = .{ .component = .{
         .base = base,
         .name = "size",
-        .args = &.{idx},
+        .args = &component_args,
         .has_parens = true,
     } };
 
@@ -304,9 +306,9 @@ test "emitExpr loads bare procedure component pointer" {
         .alignment = @alignOf(usize),
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const base = try makeIdent(a, "OBJ");
@@ -320,7 +322,7 @@ test "emitExpr loads bare procedure component pointer" {
 
     const value = try emitExpr(&ctx, &builder, expr_node);
     try testing.expectEqual(IRType.ptr, value.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "load ptr") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "load ptr") != null);
 }
 
 test "emitExpr calls procedure component indirectly" {
@@ -397,9 +399,9 @@ test "emitExpr calls procedure component indirectly" {
         .alignment = @alignOf(usize),
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const base = try makeIdent(a, "OBJ");
@@ -413,7 +415,7 @@ test "emitExpr calls procedure component indirectly" {
 
     const value = try emitExpr(&ctx, &builder, expr_node);
     try testing.expectEqual(IRType.i32, value.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call i32 %") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call i32 %") != null);
 }
 
 test "emitBinary i64 arithmetic and comparisons use integer ops" {
@@ -423,22 +425,22 @@ test "emitBinary i64 arithmetic and comparisons use integer ops" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lhs = ValueRef{ .name = "7", .ty = .i64, .is_ptr = false };
     const rhs = ValueRef{ .name = "3", .ty = .i64, .is_ptr = false };
     const sum = try emitBinary(&harness.ctx, &builder, .add, lhs, rhs);
     try testing.expectEqual(IRType.i64, sum.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "add i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "fadd i64") == null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "add i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "fadd i64") == null);
 
     const cmp = try emitBinary(&harness.ctx, &builder, .lt, lhs, rhs);
     try testing.expectEqual(IRType.i1, cmp.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "icmp slt i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "fcmp olt i64") == null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "icmp slt i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "fcmp olt i64") == null);
 }
 
 test "emitBinary rejects mixed logical and numeric comparisons" {
@@ -448,9 +450,9 @@ test "emitBinary rejects mixed logical and numeric comparisons" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const logical = ValueRef{ .name = "1", .ty = .i1, .is_ptr = false };
@@ -465,16 +467,16 @@ test "emitBinary real power with integer exponent uses llvm powi intrinsic" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lhs = ValueRef{ .name = "2.0", .ty = .f32, .is_ptr = false };
     const rhs = ValueRef{ .name = "2", .ty = .i32, .is_ptr = false };
     const pow = try emitBinary(&harness.ctx, &builder, .power, lhs, rhs);
     try testing.expectEqual(IRType.f32, pow.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call float @llvm.powi.f32") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call float @llvm.powi.f32") != null);
 }
 
 test "coerceCheckedI32 traps on overflowing i64" {
@@ -484,16 +486,16 @@ test "coerceCheckedI32 traps on overflowing i64" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const value = ValueRef{ .name = "%wide", .ty = .i64, .is_ptr = false };
     const narrowed = try coerceCheckedI32(&harness.ctx, &builder, value);
     try testing.expectEqual(IRType.i32, narrowed.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@llvm.trap") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "trunc i64 %wide to i32") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@llvm.trap") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "trunc i64 %wide to i32") != null);
 }
 
 test "emitBinary real power with i64 exponent narrows through checked trap path" {
@@ -503,18 +505,18 @@ test "emitBinary real power with i64 exponent narrows through checked trap path"
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lhs = ValueRef{ .name = "2.0", .ty = .f32, .is_ptr = false };
     const rhs = ValueRef{ .name = "%exp", .ty = .i64, .is_ptr = false };
     const pow = try emitBinary(&harness.ctx, &builder, .power, lhs, rhs);
     try testing.expectEqual(IRType.f32, pow.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call float @llvm.powi.f32") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@llvm.trap") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "trunc i64 %exp to i32") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call float @llvm.powi.f32") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@llvm.trap") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "trunc i64 %exp to i32") != null);
 }
 
 test "emitBinary integer power supports i64 and rejects negative constants" {
@@ -524,17 +526,17 @@ test "emitBinary integer power supports i64 and rejects negative constants" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lhs = ValueRef{ .name = "2", .ty = .i64, .is_ptr = false };
     const rhs = ValueRef{ .name = "5", .ty = .i64, .is_ptr = false };
     const pow = try emitBinary(&harness.ctx, &builder, .power, lhs, rhs);
     try testing.expectEqual(IRType.i64, pow.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "mul i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "llvm.pow") == null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "mul i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "llvm.pow") == null);
 
     const neg_rhs = ValueRef{ .name = "-1", .ty = .i64, .is_ptr = false };
     try testing.expectError(error.PowerUnsupported, emitBinary(&harness.ctx, &builder, .power, lhs, neg_rhs));
@@ -547,15 +549,15 @@ test "emitBinary integer power with dynamic exponent calls runtime helper" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lhs = ValueRef{ .name = "2", .ty = .i64, .is_ptr = false };
     const rhs = ValueRef{ .name = "%exp", .ty = .i64, .is_ptr = false };
     const pow = try emitBinary(&harness.ctx, &builder, .power, lhs, rhs);
     try testing.expectEqual(IRType.i64, pow.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call i64 @col6forge_ipow_i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "ipow_header") == null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call i64 @col6forge_ipow_i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "ipow_header") == null);
 }

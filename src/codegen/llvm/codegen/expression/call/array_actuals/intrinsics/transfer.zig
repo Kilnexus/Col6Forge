@@ -22,15 +22,32 @@ pub fn analyzeIntrinsicConversionActual(
     call: ast.CallOrSubscript,
     hooks: anytype,
 ) anyerror!?ArrayActualPlan {
-    if (call.args.len != 1) return null;
+    const dst_ty = intrinsicArrayConversionCallType(ctx, call) orelse return null;
     const src_actual = (try hooks.resolveArrayActual(ctx, builder, call.args[0])) orelse return null;
+    const elem_count = try support.emitExtentProductI64(ctx, builder, src_actual.extents);
+    const heap_ptr = try support.emitHeapArrayTempPointer(ctx, builder, dst_ty, elem_count);
+    try support.emitIntrinsicArrayConversionLoop(
+        ctx,
+        builder,
+        src_actual.base_ptr,
+        src_actual.elem_ty,
+        src_actual.extents,
+        src_actual.multipliers,
+        src_actual.address_scale,
+        src_actual.contiguous,
+        heap_ptr,
+        dst_ty,
+        elem_count,
+    );
+    try support.emitMaybeFreeOwnedArrayActual(ctx, builder, src_actual);
     return try validatedArrayActual(.{
-        .base_ptr = .{ .name = "", .ty = .ptr, .is_ptr = true },
-        .elem_ty = intrinsicArrayConversionType(call.name) orelse return null,
+        .base_ptr = heap_ptr,
+        .elem_ty = dst_ty,
         .extents = src_actual.extents,
         .multipliers = try support.emitContiguousMultipliers(ctx, builder, src_actual.extents),
         .address_scale = support.i64Const(ctx, 1),
         .storage = .materialized_temp,
+        .owned_heap_ptr = heap_ptr,
         .contiguous = true,
     });
 }
@@ -72,42 +89,23 @@ pub fn emitIntrinsicArrayConversionArgPointer(
     call: ast.CallOrSubscript,
     hooks: anytype,
 ) !shared.ArgPointerResult {
-    if (call.args.len != 1) return error.InvalidIntrinsicCall;
-    const dst_ty = intrinsicArrayConversionType(call.name) orelse return error.UnsupportedIntrinsicType;
-    const src_actual = (try hooks.resolveArrayActual(ctx, builder, call.args[0])) orelse return error.UnsupportedIntrinsicType;
-    const src_ptr = src_actual.base_ptr;
-    const src_ty = src_actual.elem_ty;
-    const elem_count = try support.emitExtentProductI64(ctx, builder, src_actual.extents);
-
-    const heap_ptr = try support.emitHeapArrayTempPointer(ctx, builder, dst_ty, elem_count);
-
-    try support.emitIntrinsicArrayConversionLoop(
-        ctx,
-        builder,
-        src_ptr,
-        src_ty,
-        src_actual.extents,
-        src_actual.multipliers,
-        src_actual.address_scale,
-        src_actual.contiguous,
-        heap_ptr,
-        dst_ty,
-        elem_count,
-    );
-    try support.emitMaybeFreeOwnedArrayActual(ctx, builder, src_actual);
+    const actual = (try analyzeIntrinsicConversionActual(ctx, builder, call, hooks)) orelse return error.UnsupportedIntrinsicType;
     return .{
-        .ptr = heap_ptr,
-        .owned_heap_ptr = heap_ptr,
-        .descriptor_actual = try validatedArrayActual(.{
-            .base_ptr = heap_ptr,
-            .elem_ty = dst_ty,
-            .extents = src_actual.extents,
-            .multipliers = try support.emitContiguousMultipliers(ctx, builder, src_actual.extents),
-            .address_scale = support.i64Const(ctx, 1),
-            .storage = .materialized_temp,
-            .owned_heap_ptr = heap_ptr,
-            .contiguous = true,
-        }),
+        .ptr = actual.base_ptr,
+        .owned_heap_ptr = actual.owned_heap_ptr,
+        .descriptor_actual = actual,
+    };
+}
+
+fn intrinsicArrayConversionCallType(ctx: *Context, call: ast.CallOrSubscript) ?IRType {
+    if (call.args.len < 1 or call.args.len > 2) return null;
+    const base = intrinsicArrayConversionType(call.name) orelse return null;
+    if (call.args.len == 1) return base;
+    const kind = evalConstIntArg(ctx, call.args[1]) orelse return null;
+    return switch (base) {
+        .i32 => if (kind >= 8) .i64 else .i32,
+        .f32 => if (kind >= 8) .f64 else .f32,
+        else => null,
     };
 }
 

@@ -7,15 +7,11 @@ const dispatch = @import("../dispatch/mod.zig");
 const resolution = @import("../dispatch/resolution.zig");
 const binary = @import("../binary.zig");
 const utils = @import("../../utils.zig");
-const llvm_types = @import("../../../types.zig");
 const casting = @import("../casting.zig");
 const procedure_pass = @import("../../../../../common/procedure_pass.zig");
 const flatten_core = @import("../../../stmts/execution/assignment/flatten/core.zig");
-const flatten_metadata = @import("../../../stmts/execution/assignment/flatten/metadata.zig");
-const flatten_mod = @import("../../../stmts/execution/assignment/flatten/mod.zig");
 const character_buffers = @import("../../../shared/character_buffers.zig");
 const array_shape_checks = @import("../../../shared/array_shape_checks.zig");
-const io_utils = @import("../../../stmts/io/utils.zig");
 const elemental_char_intrinsics = @import("elemental_char_intrinsics.zig");
 const elemental_search_intrinsics = @import("elemental_search_intrinsics.zig");
 const shared = @import("shared.zig");
@@ -23,13 +19,18 @@ const array_actuals_support = @import("array_actuals_support.zig");
 const analysis_dispatch = @import("array_actuals/analysis_dispatch.zig");
 const runtime_utils = @import("array_actuals/runtime_utils.zig");
 const constructors = @import("array_actuals/constructors.zig");
+const components = @import("array_actuals/components.zig");
 const substrings = @import("array_actuals/substrings.zig");
 const known_functions = @import("array_actuals/known_functions.zig");
 const descriptors = @import("array_actuals/descriptors.zig");
+const materialization = @import("array_actuals/materialization.zig");
 const reductions_intrinsics = @import("array_actuals/intrinsics/reductions.zig");
+const minmax_intrinsics = @import("array_actuals/intrinsics/minmax.zig");
 const shape_intrinsics = @import("array_actuals/intrinsics/shape_ops.zig");
 const transfer_intrinsics = @import("array_actuals/intrinsics/transfer.zig");
 const numeric_unary_intrinsics = @import("array_actuals/intrinsics/numeric_unary.zig");
+const matmul_intrinsics = @import("array_actuals/intrinsics/matmul.zig");
+const bitwise_intrinsics = @import("array_actuals/intrinsics/bitwise.zig");
 const Expr = shared.Expr;
 const IRType = shared.IRType;
 const Context = shared.Context;
@@ -54,92 +55,10 @@ pub fn materializeKnownActualDescriptor(ctx: *Context, builder: anytype, actual:
 }
 
 pub fn emitMaterializedArrayExprActual(ctx: *Context, builder: anytype, expr: *Expr) !?ArgPointerResult {
-    return switch (expr.*) {
-        .binary => |bin| emitBinaryArrayExprActual(ctx, builder, expr, bin),
-        .unary => |un| switch (un.op) {
-            .plus => emitMaterializedArrayExprActual(ctx, builder, un.expr),
-            .minus => emitNegatedArrayExprActual(ctx, builder, un.expr),
-            else => null,
-        },
-        else => null,
-    };
-}
-
-fn emitBinaryArrayExprActual(
-    ctx: *Context,
-    builder: anytype,
-    expr: *Expr,
-    bin: ast.BinaryExpr,
-) !?ArgPointerResult {
-    switch (bin.op) {
-        .add, .sub, .mul, .div, .eq, .ne, .lt, .le, .gt, .ge, .and_, .or_, .eqv, .neqv => {},
-        else => return null,
-    }
-
-    const left_array = try resolveArrayActual(ctx, builder, bin.left);
-    const right_array = try resolveArrayActual(ctx, builder, bin.right);
-    if (left_array == null and right_array == null) return null;
-
-    const result_actual = left_array orelse right_array.?;
-    const scalar_operand_ty = switch (bin.op) {
-        .eq, .ne, .lt, .le, .gt, .ge, .and_, .or_, .eqv, .neqv => result_actual.elem_ty,
-        else => try casting.exprType(ctx, expr),
-    };
-    const left_value = if (left_array == null)
-        try emitScalarArrayBinaryOperand(ctx, builder, bin.left, scalar_operand_ty)
-    else
-        null;
-    const right_value = if (right_array == null)
-        try emitScalarArrayBinaryOperand(ctx, builder, bin.right, scalar_operand_ty)
-    else
-        null;
-
-    if (left_array != null and right_array != null) {
-        if (left_array.?.extents.len != right_array.?.extents.len) return null;
-        try emitRequireSameArrayShape(ctx, builder, left_array.?.extents, right_array.?.extents);
-    } else if ((left_value == null and left_array == null) or (right_value == null and right_array == null)) {
-        return null;
-    }
-
-    const result_ty: IRType = switch (bin.op) {
-        .eq, .ne, .lt, .le, .gt, .ge, .and_, .or_, .eqv, .neqv => .i1,
-        else => try casting.exprType(ctx, expr),
-    };
-    if (!isMaterializableArrayElementType(result_ty)) return null;
-
-    const elem_count = try emitExtentProductI64(ctx, builder, result_actual.extents);
-    const dst_ptr = try emitHeapArrayTempPointer(ctx, builder, result_ty, elem_count);
-    const multipliers = try emitContiguousMultipliers(ctx, builder, result_actual.extents);
-
-    try emitBinaryArrayActualLoop(
-        ctx,
-        builder,
-        bin.op,
-        left_array,
-        left_value,
-        right_array,
-        right_value,
-        dst_ptr,
-        result_ty,
-        elem_count,
-    );
-    try emitMaybeFreeOwnedArrayActual(ctx, builder, left_array);
-    try emitMaybeFreeOwnedArrayActual(ctx, builder, right_array);
-
-    return .{
-        .ptr = dst_ptr,
-        .owned_heap_ptr = dst_ptr,
-        .descriptor_actual = try validatedArrayActual(.{
-            .base_ptr = dst_ptr,
-            .elem_ty = result_ty,
-            .extents = result_actual.extents,
-            .multipliers = multipliers,
-            .address_scale = i64Const(ctx, 1),
-            .storage = .materialized_temp,
-            .owned_heap_ptr = dst_ptr,
-            .contiguous = true,
-        }),
-    };
+    return materialization.emitMaterializedArrayExprActual(ctx, builder, expr, .{
+        .resolveArrayActual = resolveArrayActual,
+        .emitRequireSameArrayShape = emitRequireSameArrayShape,
+    });
 }
 
 fn emitRequireSameArrayShape(
@@ -159,63 +78,6 @@ fn emitRequireSameArrayShape(
     );
 }
 
-fn emitScalarArrayBinaryOperand(
-    ctx: *Context,
-    builder: anytype,
-    expr: *Expr,
-    target_ty: IRType,
-) !?ValueRef {
-    if (target_ty == .i8) {
-        if (dispatch.constantCharacterLenForExpr(ctx, expr)) |char_len| {
-            if (char_len == 1) {
-                const char_plan = (try dispatch.emitCharacterValuePlan(ctx, builder, expr)) orelse return null;
-                const byte_name = try ctx.nextTemp();
-                try builder.load(byte_name, .i8, char_plan.ptr);
-                return .{ .name = byte_name, .ty = .i8, .is_ptr = false };
-            }
-        }
-    }
-    const scalar_raw = try dispatch.emitExpr(ctx, builder, expr);
-    if (scalar_raw.ty == .ptr) return null;
-    return if (scalar_raw.ty == target_ty) scalar_raw else try casting.coerce(ctx, builder, scalar_raw, target_ty);
-}
-
-fn emitNegatedArrayExprActual(ctx: *Context, builder: anytype, expr: *Expr) !?ArgPointerResult {
-    const src_actual = (try resolveArrayActual(ctx, builder, expr)) orelse return null;
-    if (!isNegatableArrayElementType(src_actual.elem_ty)) return null;
-
-    const elem_count = try emitExtentProductI64(ctx, builder, src_actual.extents);
-    const dst_ptr = try emitHeapArrayTempPointer(ctx, builder, src_actual.elem_ty, elem_count);
-    const multipliers = try emitContiguousMultipliers(ctx, builder, src_actual.extents);
-    try emitNegatedArrayActualLoop(
-        ctx,
-        builder,
-        src_actual.base_ptr,
-        src_actual.elem_ty,
-        src_actual.extents,
-        src_actual.multipliers,
-        src_actual.address_scale,
-        src_actual.contiguous,
-        dst_ptr,
-        elem_count,
-    );
-    try emitMaybeFreeOwnedArrayActual(ctx, builder, src_actual);
-    return .{
-        .ptr = dst_ptr,
-        .owned_heap_ptr = dst_ptr,
-        .descriptor_actual = try validatedArrayActual(.{
-            .base_ptr = dst_ptr,
-            .elem_ty = src_actual.elem_ty,
-            .extents = src_actual.extents,
-            .multipliers = multipliers,
-            .address_scale = i64Const(ctx, 1),
-            .storage = .materialized_temp,
-            .owned_heap_ptr = dst_ptr,
-            .contiguous = true,
-        }),
-    };
-}
-
 pub fn analyzeAddressableArrayActual(ctx: *Context, builder: anytype, expr: *Expr) anyerror!?ArrayActualPlan {
     return switch (expr.*) {
         .unary => |un| switch (un.op) {
@@ -227,12 +89,15 @@ pub fn analyzeAddressableArrayActual(ctx: *Context, builder: anytype, expr: *Exp
             if (sym.dims.len == 0) break :blk null;
             const extents = try emitSymbolDimExtents(ctx, builder, sym);
             const multipliers = try emitSymbolDimMultipliers(ctx, builder, sym);
+            const address_scale = try actualAddressScaleForSymbol(ctx, builder, name, sym);
+            const elem_ty = common.symbolElementIRType(sym, ctx.options.target_layout);
             break :blk try validatedArrayActual(.{
-                .base_ptr = try ctx.getPointer(name),
-                .elem_ty = common.symbolElementIRType(sym, ctx.options.target_layout),
+                .base_ptr = try memory.emitSymbolDataPtr(ctx, builder, name, sym),
+                .elem_ty = elem_ty,
                 .extents = extents,
                 .multipliers = multipliers,
-                .address_scale = try actualAddressScaleForSymbol(ctx, builder, name, sym),
+                .address_scale = address_scale,
+                .character_len = if (sym.isCharacter() and elem_ty == .i8) address_scale else null,
                 .storage = .direct,
                 .contiguous = true,
             });
@@ -283,23 +148,30 @@ pub fn analyzeAddressableArrayActual(ctx: *Context, builder: anytype, expr: *Exp
                     try emitIndexI64(ctx, builder, lower_expr)
                 else
                     try memory.emitSymbolDimLower(ctx, builder, sym, idx);
-                const upper = try emitSectionUpperI64(ctx, builder, sym, idx, range);
+                const upper = if (range.stride == null and isFullSectionUpper(range))
+                    (try staticSymbolDimExtentI64(ctx, sym, idx)) orelse try emitSectionUpperI64(ctx, builder, sym, idx, range)
+                else
+                    try emitSectionUpperI64(ctx, builder, sym, idx, range);
                 const step = if (range.stride) |step_expr|
                     try emitIndexI64(ctx, builder, step_expr)
                 else
                     i64Const(ctx, 1);
 
-                extents[out_idx] = try emitTripletCountI64(ctx, builder, lower, upper, step);
+                extents[out_idx] = foldSectionCountI64(ctx, lower, upper, step) orelse
+                    try emitTripletCountI64(ctx, builder, lower, upper, step);
                 const sym_multiplier = try memory.emitSymbolDimMultiplier(ctx, builder, sym, idx);
                 multipliers[out_idx] = try emitMulI64(ctx, builder, sym_multiplier, step);
                 out_idx += 1;
             }
+            const address_scale = try actualAddressScaleForSymbol(ctx, builder, call.name, sym);
+            const elem_ty = common.symbolElementIRType(sym, ctx.options.target_layout);
             break :blk try validatedArrayActual(.{
                 .base_ptr = try emitSectionBasePtr(ctx, builder, sym, call),
-                .elem_ty = common.symbolElementIRType(sym, ctx.options.target_layout),
+                .elem_ty = elem_ty,
                 .extents = extents,
                 .multipliers = multipliers,
-                .address_scale = try actualAddressScaleForSymbol(ctx, builder, call.name, sym),
+                .address_scale = address_scale,
+                .character_len = if (sym.isCharacter() and elem_ty == .i8) address_scale else null,
                 .storage = .direct,
                 .contiguous = false,
             });
@@ -345,193 +217,9 @@ fn analyzeAddressableDataComponentArrayActual(
     comp: ast.ComponentExpr,
     component: context.DerivedComponentLayout,
 ) !?ArrayActualPlan {
-    if (component.type_spec.lowered_kind == .character) return null;
-    if (component.dims.len == 0) {
-        if (component.pointer or component.allocatable or component.type_spec.lowered_kind == .derived) return null;
-        if (comp.has_parens or comp.args.len != 0) return null;
-
-        const projected_view = try memory.emitProjectedComponentArrayView(ctx, builder, comp) orelse return null;
-        const base_actual = (try resolveArrayActual(ctx, builder, comp.base)) orelse return null;
-        if (!valueRefEquals(base_actual.address_scale, i64Const(ctx, 1))) return null;
-
-        const elem_size = byteSizeForIRType(projected_view.elem_ty);
-        if (elem_size == 0 or projected_view.stride_bytes == 0 or projected_view.stride_bytes % elem_size != 0) return null;
-        const projected_scale: i64 = @intCast(projected_view.stride_bytes / elem_size);
-
-        return try validatedArrayActual(.{
-            .base_ptr = projected_view.base_ptr,
-            .elem_ty = projected_view.elem_ty,
-            .extents = base_actual.extents,
-            .multipliers = base_actual.multipliers,
-            .address_scale = i64Const(ctx, projected_scale),
-            .storage = base_actual.storage,
-            .owned_heap_ptr = base_actual.owned_heap_ptr,
-            .contiguous = base_actual.contiguous and projected_scale == 1,
-        });
-    }
-    if (!(component.pointer or component.allocatable)) {
-        if (comp.args.len == 0) return null;
-        if (comp.args.len != component.dims.len) return null;
-
-        var section_rank: usize = 0;
-        for (comp.args) |arg| {
-            if (arg.* == .dim_range) section_rank += 1;
-        }
-        if (section_rank == 0) return null;
-
-        const extents = try ctx.allocator.alloc(ValueRef, section_rank);
-        const multipliers = try ctx.allocator.alloc(ValueRef, section_rank);
-        var out_idx: usize = 0;
-        for (comp.args, 0..) |arg, idx| {
-            if (arg.* != .dim_range) continue;
-            const range = arg.dim_range;
-            const lower = if (range.lower) |lower_expr|
-                try emitIndexI64(ctx, builder, lower_expr)
-            else
-                try memory.emitDimLower(ctx, builder, component.dims[idx]);
-            const upper = try emitStaticComponentSectionUpperI64(ctx, builder, component, idx, range);
-            const step = if (range.stride) |step_expr|
-                try emitIndexI64(ctx, builder, step_expr)
-            else
-                i64Const(ctx, 1);
-            extents[out_idx] = try emitTripletCountI64(ctx, builder, lower, upper, step);
-            const multiplier = try emitStaticComponentDimMultiplier(ctx, builder, component.dims, idx);
-            multipliers[out_idx] = try emitMulI64(ctx, builder, multiplier, step);
-            out_idx += 1;
-        }
-
-        return .{
-            .base_ptr = try emitStaticComponentSectionBasePtr(ctx, builder, comp, component),
-            .elem_ty = llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout),
-            .extents = extents,
-            .multipliers = multipliers,
-            .address_scale = i64Const(ctx, 1),
-            .storage = .direct,
-            .contiguous = false,
-        };
-    }
-
-    if (comp.args.len == 0) {
-        return .{
-            .base_ptr = try memory.emitLoadedComponentDataPtr(ctx, builder, comp),
-            .elem_ty = llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout),
-            .extents = try emitComponentDimExtents(ctx, builder, comp, component.dims.len),
-            .multipliers = try emitComponentDimMultipliers(ctx, builder, comp, component.dims.len),
-            .address_scale = i64Const(ctx, 1),
-            .storage = .direct,
-            .contiguous = true,
-        };
-    }
-    if (comp.args.len != component.dims.len) return null;
-
-    var section_rank: usize = 0;
-    for (comp.args) |arg| {
-        if (arg.* == .dim_range) section_rank += 1;
-    }
-    if (section_rank == 0) return null;
-
-    const extents = try ctx.allocator.alloc(ValueRef, section_rank);
-    const multipliers = try ctx.allocator.alloc(ValueRef, section_rank);
-    var out_idx: usize = 0;
-    for (comp.args, 0..) |arg, idx| {
-        if (arg.* != .dim_range) continue;
-        const range = arg.dim_range;
-        const lower = if (range.lower) |lower_expr|
-            try emitIndexI64(ctx, builder, lower_expr)
-        else
-            try memory.emitComponentDimLower(ctx, builder, comp, idx);
-        const upper = try emitComponentSectionUpperI64(ctx, builder, comp, idx, range);
-        const step = if (range.stride) |step_expr|
-            try emitIndexI64(ctx, builder, step_expr)
-        else
-            i64Const(ctx, 1);
-        extents[out_idx] = try emitTripletCountI64(ctx, builder, lower, upper, step);
-        const multiplier = try memory.emitComponentDimMultiplier(ctx, builder, comp, idx);
-        multipliers[out_idx] = try emitMulI64(ctx, builder, multiplier, step);
-        out_idx += 1;
-    }
-
-    return .{
-        .base_ptr = try emitComponentSectionBasePtr(ctx, builder, comp),
-        .elem_ty = llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout),
-        .extents = extents,
-        .multipliers = multipliers,
-        .address_scale = i64Const(ctx, 1),
-        .storage = .direct,
-        .contiguous = false,
-    };
-}
-
-fn emitStaticComponentSectionUpperI64(
-    ctx: *Context,
-    builder: anytype,
-    component: context.DerivedComponentLayout,
-    dim_index: usize,
-    range: ast.DimRange,
-) !ValueRef {
-    if (range.assumed_shape or (range.upper.* == .literal and range.upper.literal.kind == .assumed_size)) {
-        const lower = try memory.emitDimLower(ctx, builder, component.dims[dim_index]);
-        const extent = try emitStaticComponentDimExtent(ctx, builder, component.dims[dim_index]);
-        return try emitAddI64(ctx, builder, lower, try emitSubI64(ctx, builder, extent, i64Const(ctx, 1)));
-    }
-    return emitIndexI64(ctx, builder, range.upper);
-}
-
-fn emitStaticComponentDimExtent(
-    ctx: *Context,
-    builder: anytype,
-    dim: *Expr,
-) !ValueRef {
-    var extent = try memory.emitDimValue(ctx, builder, dim);
-    if (extent.ty != .i64) extent = try casting.coerce(ctx, builder, extent, .i64);
-    return extent;
-}
-
-fn emitStaticComponentDimMultiplier(
-    ctx: *Context,
-    builder: anytype,
-    dims: []*Expr,
-    dim_index: usize,
-) !ValueRef {
-    var stride = i64Const(ctx, 1);
-    var idx: usize = 0;
-    while (idx < dim_index) : (idx += 1) {
-        const extent = try emitStaticComponentDimExtent(ctx, builder, dims[idx]);
-        stride = try emitMulI64(ctx, builder, stride, extent);
-    }
-    return stride;
-}
-
-fn emitStaticComponentSectionBasePtr(
-    ctx: *Context,
-    builder: anytype,
-    comp: ast.ComponentExpr,
-    component: context.DerivedComponentLayout,
-) !ValueRef {
-    var offset = i64Const(ctx, 0);
-    for (comp.args, 0..) |arg, idx| {
-        const idx_val = if (arg.* == .dim_range)
-            if (arg.dim_range.lower) |lower_expr|
-                try emitIndexI64(ctx, builder, lower_expr)
-            else
-                try memory.emitDimLower(ctx, builder, component.dims[idx])
-        else
-            try emitIndexI64(ctx, builder, arg);
-
-        const lower = try memory.emitDimLower(ctx, builder, component.dims[idx]);
-        const idx_adj = try emitSubI64(ctx, builder, idx_val, lower);
-        const stride = try emitStaticComponentDimMultiplier(ctx, builder, component.dims, idx);
-        const term = try emitMulI64(ctx, builder, idx_adj, stride);
-        offset = try emitAddI64(ctx, builder, offset, term);
-    }
-
-    if (component.elem_size != 1) {
-        offset = try emitMulI64(ctx, builder, offset, i64Const(ctx, @intCast(component.elem_size)));
-    }
-    const base_ptr = try memory.emitComponentStoragePtr(ctx, builder, comp);
-    const gep_name = try ctx.nextTemp();
-    try builder.gep(gep_name, .i8, base_ptr, offset);
-    return .{ .name = gep_name, .ty = .ptr, .is_ptr = true };
+    return components.analyzeAddressableDataComponentArrayActual(ctx, builder, comp, component, .{
+        .resolveArrayActual = resolveArrayActual,
+    });
 }
 
 const VectorSubscriptArg = union(enum) {
@@ -806,6 +494,17 @@ pub fn resolveArrayActual(ctx: *Context, builder: anytype, expr: *Expr) anyerror
             return try validatedArrayActual(actual);
         }
     }
+    if (expr.* == .call_or_subscript and std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "matmul")) {
+        if (try matmul_intrinsics.analyzeIntrinsicMatmulActual(ctx, builder, expr.call_or_subscript, .{
+            .resolveArrayActual = resolveArrayActual,
+        })) |actual| return try validatedArrayActual(actual);
+    }
+    if (expr.* == .call_or_subscript) {
+        if (try bitwise_intrinsics.analyzeElementalBitBinaryActual(ctx, builder, expr.call_or_subscript, .{
+            .resolveArrayActual = resolveArrayActual,
+            .emitRequireSameArrayShape = emitRequireSameArrayShape,
+        })) |actual| return try validatedArrayActual(actual);
+    }
     if (try analyzeAddressableArrayActual(ctx, builder, expr)) |actual| return try validatedArrayActual(actual);
     if (expr.* == .array_constructor) {
         if (try analysis_dispatch.analyzeSingleItemArrayConstructorActual(ctx, builder, expr.array_constructor, .{
@@ -831,8 +530,15 @@ pub fn resolveArrayActual(ctx: *Context, builder: anytype, expr: *Expr) anyerror
             return try validatedArrayActual(actual);
         }
     }
-    if (expr.* == .call_or_subscript and std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "sum")) {
-        if (try reductions_intrinsics.analyzeIntrinsicSumDimActual(ctx, builder, expr.call_or_subscript, .{
+    if (expr.* == .call_or_subscript and
+        (std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "sum") or
+            std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "product") or
+            std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "maxval") or
+            std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "minval") or
+            std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "any") or
+            std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "all")))
+    {
+        if (try reductions_intrinsics.analyzeIntrinsicDimReductionActual(ctx, builder, expr.call_or_subscript, .{
             .resolveArrayActual = resolveArrayActual,
             .evalConstIntArg = evalConstIntArg,
         })) |actual| {
@@ -846,6 +552,15 @@ pub fn resolveArrayActual(ctx: *Context, builder: anytype, expr: *Expr) anyerror
         })) |actual| {
             return try validatedArrayActual(actual);
         }
+    }
+    if (expr.* == .call_or_subscript and
+        (std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "minloc") or std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "maxloc")))
+    {
+        if (try minmax_intrinsics.analyzeIntrinsicMinMaxLocActual(ctx, builder, expr.call_or_subscript, .{
+            .resolveArrayActual = resolveArrayActual,
+            .evalConstIntArg = evalConstIntArg,
+            .emitRequireSameArrayShape = emitRequireSameArrayShape,
+        })) |actual| return try validatedArrayActual(actual);
     }
     if (expr.* == .call_or_subscript and
         (std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "cshift") or
@@ -865,6 +580,7 @@ pub fn resolveArrayActual(ctx: *Context, builder: anytype, expr: *Expr) anyerror
             .analyzeAddressableArrayActual = analyzeAddressableArrayActual,
             .analyzeKnownArrayProcedureComponentActual = analyzeKnownArrayProcedureComponentActual,
             .staticIntExprValue = constructors.staticIntExprValue,
+            .evalConstIntArg = evalConstIntArg,
         })) |actual| {
             return try validatedArrayActual(actual);
         }
@@ -921,6 +637,9 @@ pub fn resolveArrayActual(ctx: *Context, builder: anytype, expr: *Expr) anyerror
     }
     return null;
 }
+
+pub const emitCharacterArrayElementPlan = array_actuals_support.emitCharacterArrayElementPlan;
+
 // Array constructor and symbol-dimension helpers now live in array_actuals/constructors.zig.
 pub fn shapeSubjectExtents(ctx: *Context, builder: anytype, expr_node: *Expr) !?[]ValueRef {
     return runtime_utils.shapeSubjectExtents(ctx, builder, expr_node, .{
@@ -946,10 +665,6 @@ pub const emitSectionBasePtr = array_actuals_support.emitSectionBasePtr;
 const emitSectionUpperI64 = array_actuals_support.emitSectionUpperI64;
 const emitTripletCountI64 = array_actuals_support.emitTripletCountI64;
 pub const emitRequireEqualI64 = array_actuals_support.emitRequireEqualI64;
-const emitComponentDimExtents = array_actuals_support.emitComponentDimExtents;
-const emitComponentDimMultipliers = array_actuals_support.emitComponentDimMultipliers;
-const emitComponentSectionBasePtr = array_actuals_support.emitComponentSectionBasePtr;
-const emitComponentSectionUpperI64 = array_actuals_support.emitComponentSectionUpperI64;
 pub const emitExtentProductI64 = array_actuals_support.emitExtentProductI64;
 const emitContiguousMultipliers = array_actuals_support.emitContiguousMultipliers;
 const emitSymbolDimExtents = constructors.emitSymbolDimExtents;
@@ -973,9 +688,33 @@ const isArrayValuedExpr = array_actuals_support.isArrayValuedExpr;
 const i64Const = array_actuals_support.i64Const;
 const i1Const = array_actuals_support.i1Const;
 pub const valueRefEquals = array_actuals_support.valueRefEquals;
-const byteSizeForIRType = array_actuals_support.byteSizeForIRType;
 const emitHeapArrayTempPointer = array_actuals_support.emitHeapArrayTempPointer;
 const emitHeapArrayTempPointerScaled = array_actuals_support.emitHeapArrayTempPointerScaled;
 const emitHeapAllocBytes = array_actuals_support.emitHeapAllocBytes;
 const emitMaybeFreeOwnedArrayActual = array_actuals_support.emitMaybeFreeOwnedArrayActual;
 pub const emitOwnedHeapActualFree = array_actuals_support.emitOwnedHeapActualFree;
+
+fn staticSymbolDimExtentI64(ctx: *Context, sym: anytype, dim_index: usize) !?ValueRef {
+    if (sym.is_allocatable or sym.is_pointer) return null;
+    if (sym.dims.len <= dim_index) return null;
+    const dim_expr = sym.dims[dim_index];
+    if (dim_expr.* != .literal) return null;
+    if (dim_expr.literal.kind != .integer) return null;
+    const value = std.fmt.parseInt(i64, dim_expr.literal.text, 10) catch return null;
+    if (value <= 0) return null;
+    return i64Const(ctx, value);
+}
+
+fn foldSectionCountI64(ctx: *Context, lower: ValueRef, upper: ValueRef, step: ValueRef) ?ValueRef {
+    if (lower.is_ptr or upper.is_ptr or step.is_ptr) return null;
+    const lower_value = std.fmt.parseInt(i64, lower.name, 10) catch return null;
+    const upper_value = std.fmt.parseInt(i64, upper.name, 10) catch return null;
+    const step_value = std.fmt.parseInt(i64, step.name, 10) catch return null;
+    if (step_value <= 0) return null;
+    if (upper_value < lower_value) return i64Const(ctx, 0);
+    return i64Const(ctx, @divFloor(upper_value - lower_value, step_value) + 1);
+}
+fn isFullSectionUpper(range: ast.DimRange) bool {
+    if (range.assumed_shape) return true;
+    return range.upper.* == .literal and range.upper.literal.kind == .assumed_size;
+}

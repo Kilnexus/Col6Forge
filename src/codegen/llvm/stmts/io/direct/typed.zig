@@ -12,9 +12,6 @@ const EmitError = anyerror;
 
 const charLenForExpr = io_utils.charLenForExpr;
 const emitStackIoScalarValue = io_utils.emitStackIoScalarValue;
-const emitStackPointerArrayFromValues = io_utils.emitStackPointerArrayFromValues;
-const emitStackI32Array = io_utils.emitStackI32Array;
-const emitKindArray = io_utils.emitKindArray;
 const scalarRuntimeKind = io_utils.scalarRuntimeKind;
 
 pub const max_packed_array_elems: usize = 4096;
@@ -141,19 +138,6 @@ pub fn packTypedDirectArgs(
     ctx: *Context,
     builder: anytype,
     typed: *TypedDirectArgs,
-) EmitError!struct {
-    ptr_array: ValueRef,
-    kinds_ptr: ValueRef,
-    lens_ptr: ValueRef,
-    count: ValueRef,
-} {
-    const ptr_array = try emitStackPointerArrayFromValues(ctx, builder, typed.ptrs.items);
-    const kinds_ptr = try emitKindArray(ctx, builder, typed.kinds.items);
-    const lens_ptr = try emitStackI32Array(ctx, builder, typed.lens.items);
-    return .{
-        .ptr_array = ptr_array,
-        .kinds_ptr = kinds_ptr,
-        .lens_ptr = lens_ptr,
-        .count = try ctx.constI32(@intCast(typed.ptrs.items.len)),
-    };
+) EmitError!io_utils.PackedIoArgs {
+    return io_utils.packIoArgs(ctx, builder, typed);
 }

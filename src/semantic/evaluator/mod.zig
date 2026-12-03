@@ -4,6 +4,7 @@ const symbols = @import("../symbol/mod.zig");
 const intrinsics = @import("intrinsics.zig");
 const literals = @import("literals.zig");
 const unary_binary = @import("unary_binary.zig");
+const internal_expr_names = @import("../../common/internal_expr_names.zig");
 
 const ConstValue = symbols.ConstValue;
 pub const ExprMeasureKind = enum {
@@ -18,6 +19,7 @@ pub const ConstResolver = struct {
     allocator: ?std.mem.Allocator = null,
     internStringFn: ?*const fn (ctx: *anyopaque, text: []const u8) anyerror![]const u8 = null,
     arrayExtentFn: ?*const fn (ctx: *anyopaque, name: []const u8, dim: ?usize) ?i64 = null,
+    arrayInitializerFn: ?*const fn (ctx: *anyopaque, name: []const u8) ?*const ast.Expr = null,
     arrayLowerBoundFn: ?*const fn (ctx: *anyopaque, name: []const u8, dim: usize) ?i64 = null,
     exprMeasureFn: ?*const fn (ctx: *anyopaque, expr: *const ast.Expr, measure: ExprMeasureKind) ?i64 = null,
     exprTypeSpecFn: ?*const fn (ctx: *anyopaque, expr: *const ast.Expr) ?symbols.TypeSpec = null,
@@ -36,6 +38,11 @@ pub const ConstResolver = struct {
 
     pub fn arrayExtent(self: ConstResolver, name: []const u8, dim: ?usize) ?i64 {
         if (self.arrayExtentFn) |extent_fn| return extent_fn(self.ctx, name, dim);
+        return null;
+    }
+
+    pub fn arrayInitializer(self: ConstResolver, name: []const u8) ?*const ast.Expr {
+        if (self.arrayInitializerFn) |initializer_fn| return initializer_fn(self.ctx, name);
         return null;
     }
 
@@ -115,7 +122,12 @@ pub fn evalConst(expr: *const ast.Expr, resolver: ?ConstResolver) !?ConstValue {
                 .is_double = real.is_double or imag.is_double,
             } };
         },
-        .substring => return null,
+        .substring => |sub| {
+            const res = resolver orelse return null;
+            if (sub.args.len != 0) return null;
+            const base = res.resolve(sub.name) orelse return null;
+            return substringOfConstant(base, sub.start, sub.end, false, res, evalConst);
+        },
         .component => |comp| {
             if (resolver) |res| {
                 if (std.ascii.eqlIgnoreCase(comp.name, "len")) {
@@ -131,8 +143,15 @@ pub fn evalConst(expr: *const ast.Expr, resolver: ?ConstResolver) !?ConstValue {
             return null;
         },
         .call_or_subscript => |call| blk: {
+            if (internal_expr_names.isLiteralSubstring(call.name)) {
+                if (call.args.len != 3) break :blk null;
+                const res = resolver orelse break :blk null;
+                const base = (try evalConst(call.args[0], resolver)) orelse break :blk null;
+                break :blk try substringOfConstant(base, call.args[1], call.args[2], true, res, evalConst);
+            }
             if (try intrinsics.evalConstCall(call, resolver, evalConst, unary_binary.toReal)) |value| break :blk value;
             const res = resolver orelse return null;
+            if (try evalParameterArrayElement(call, res)) |value| break :blk value;
             const spec = res.exprTypeSpec(expr) orelse return null;
             if (spec.lowered_kind != .derived or call.args.len != 0) return null;
             const derived_name = spec.derived_type_name orelse return null;
@@ -146,6 +165,82 @@ pub fn evalConst(expr: *const ast.Expr, resolver: ?ConstResolver) !?ConstValue {
         },
         .dim_range => return null,
         .implied_do => return null,
+    };
+}
+
+/// A substring of a character constant is itself a constant expression
+/// (F2018 10.1.12). `omitted_is_zero` mirrors the parser encoding used for
+/// literal substrings, where an absent bound is written as the literal 0.
+fn substringOfConstant(
+    base: ConstValue,
+    start_expr: ?*const ast.Expr,
+    end_expr: ?*const ast.Expr,
+    omitted_is_zero: bool,
+    resolver: ConstResolver,
+    comptime eval_fn: anytype,
+) anyerror!?ConstValue {
+    const bytes = switch (base) {
+        .string => |value| value,
+        else => return null,
+    };
+    const len: i64 = @intCast(bytes.len);
+    var start: i64 = 1;
+    if (start_expr) |bound| {
+        start = switch ((try eval_fn(bound, resolver)) orelse return null) {
+            .integer => |value| value,
+            else => return null,
+        };
+        if (omitted_is_zero and start == 0) start = 1;
+    }
+    var end: i64 = len;
+    if (end_expr) |bound| {
+        end = switch ((try eval_fn(bound, resolver)) orelse return null) {
+            .integer => |value| value,
+            else => return null,
+        };
+        if (omitted_is_zero and end == 0) end = len;
+    }
+    if (start < 1 or start > len + 1) return null;
+    if (end < start - 1 or end > len) return null;
+    const from: usize = @intCast(start - 1);
+    const to: usize = if (end < start) from else @intCast(end);
+    return .{ .string = try resolver.internString(bytes[from..to]) };
+}
+
+fn evalParameterArrayElement(call: ast.CallOrSubscript, resolver: ConstResolver) anyerror!?ConstValue {
+    const initializer = resolver.arrayInitializer(call.name) orelse return null;
+    if (call.args.len == 0) return null;
+
+    var linear_index: i64 = 0;
+    var stride: i64 = 1;
+    for (call.args, 0..) |arg, dim_index| {
+        const value = (try evalConst(arg, resolver)) orelse return null;
+        const index = switch (value) {
+            .integer => |integer| integer,
+            else => return null,
+        };
+        const dim = dim_index + 1;
+        const lower = resolver.arrayLowerBound(call.name, dim) orelse 1;
+        const extent = resolver.arrayExtent(call.name, dim) orelse return null;
+        const offset = std.math.sub(i64, index, lower) catch return null;
+        if (offset < 0 or offset >= extent) return null;
+        linear_index = std.math.add(i64, linear_index, std.math.mul(i64, offset, stride) catch return null) catch return null;
+        stride = std.math.mul(i64, stride, extent) catch return null;
+    }
+    if (resolver.arrayExtent(call.name, call.args.len + 1) != null) return null;
+
+    const item = flatInitializerItem(initializer, std.math.cast(usize, linear_index) orelse return null) orelse return null;
+    return evalConst(item, resolver);
+}
+
+fn flatInitializerItem(expr: *const ast.Expr, index: usize) ?*const ast.Expr {
+    return switch (expr.*) {
+        .array_constructor => |constructor| if (index < constructor.items.len) constructor.items[index] else null,
+        .call_or_subscript => |call| if (std.ascii.eqlIgnoreCase(call.name, "reshape") and call.args.len == 2)
+            flatInitializerItem(call.args[0], index)
+        else
+            null,
+        else => null,
     };
 }
 

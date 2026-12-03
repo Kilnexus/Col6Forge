@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../../ast/nodes.zig");
 const type_specs = @import("../../common/type_specs.zig");
 const fixed_form = @import("../../frontend/fixed_form.zig");
+const free_form = @import("../../frontend/free_form.zig");
 const parser = @import("../../frontend/parser/mod.zig");
 const symbols = @import("../symbol/mod.zig");
 const procedure_inference = @import("./api/procedure_inference.zig");
@@ -324,8 +325,8 @@ test "inferFunctionTypeSpec preserves polymorphic derived function results" {
         "  class(t), allocatable :: f\n" ++
         "end function\n";
 
-    const lines = try fixed_form.normalizeFixedForm(allocator, source);
-    defer fixed_form.freeLogicalLines(allocator, lines);
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
@@ -354,8 +355,8 @@ test "inferFunctionResultRank prefers contained function result declarator over 
         "  end function\n" ++
         "end program p\n";
 
-    const lines = try fixed_form.normalizeFixedForm(allocator, source);
-    defer fixed_form.freeLogicalLines(allocator, lines);
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
 
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();

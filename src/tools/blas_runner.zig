@@ -1,3 +1,9 @@
+//! BLAS 3.12.0 verification runner.
+//!
+//! The build statically partitions sources: BLAS kernels are translated to LLVM
+//! IR and compiled with `zig cc`, while the test drivers (and any sources listed
+//! in `GFORTRAN_SIDE_SOURCES`) are compiled by gfortran. There is no runtime
+//! fallback: if translation or translated compilation fails, the case fails.
 const common = @import("blas_runner/common.zig");
 const std = common.std;
 const builtin = common.builtin;
@@ -121,11 +127,12 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
-    const cases = try collectCases(arena_allocator, options.filter);
-    if (cases.len == 0) {
-        std.log.warn("no BLAS cases selected\n", .{});
-        return;
-    }
+    const cases = collectCases(arena_allocator, options.filter) catch |err| {
+        if (err == error.NoTestCases) {
+            std.log.err("no BLAS cases selected\n", .{});
+        }
+        return err;
+    };
 
     var failures: usize = 0;
     for (cases, 0..) |case, idx| {
@@ -299,10 +306,10 @@ fn printUsage(file: zig_api.File) !void {
         \\  --timeout <ms>       Per-command timeout in milliseconds (default: 120000)
         \\  --keep-workdir       Keep zig-cache/blas-verify/<case> even on success
         \\  --translate-f90      Translate BLAS .f90 sources (experimental, opt-in)
-        \\  --no-translate-f90   Keep BLAS .f90 sources on gfortran fallback side (default)
+        \\  --no-translate-f90   Keep BLAS .f90 sources on the gfortran side (default)
         \\  --translate-driver   Translate BLAS test driver source (experimental)
         \\  --no-translate-driver
-        \\                       Keep BLAS test driver on gfortran side (default)
+        \\                       Keep BLAS test driver on the gfortran side (default)
         \\  --incremental        Enable translation/object/runtime cache (default)
         \\  --no-incremental     Disable incremental cache and rebuild everything
         \\  --clean-cache        Delete zig-cache/blas-verify/cache before running
@@ -334,7 +341,33 @@ fn collectCases(allocator: std.mem.Allocator, filter: ?[]const u8) ![]BlasCase {
         }
         try list.append(allocator, case);
     }
+    if (list.items.len == 0) {
+        list.deinit(allocator);
+        return error.NoTestCases;
+    }
     return list.toOwnedSlice(allocator);
+}
+
+test "BLAS runner fails when the filter selects no cases" {
+    try std.testing.expectError(
+        error.NoTestCases,
+        collectCases(std.testing.allocator, "no-such-blas-case-zzz"),
+    );
+}
+
+test "BLAS translation partition keeps test drivers on the gfortran side by default" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const sources = [_][]const u8{
+        "tests/BLAS-3.12.0/TESTING/sblat1.f",
+        "tests/BLAS-3.12.0/SRC/saxpy.f",
+    };
+    const selected = try selectTranslatedSources(allocator, &sources, false, false);
+    defer allocator.free(selected);
+
+    try testing.expectEqual(@as(usize, 1), selected.len);
+    try testing.expect(std.mem.endsWith(u8, selected[0], "saxpy.f"));
 }
 
 fn processCase(

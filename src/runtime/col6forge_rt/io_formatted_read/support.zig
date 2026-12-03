@@ -650,4 +650,3 @@ pub fn consumeFormattedReadStreamArg(state: *FormattedReadStreamState, arg: *any
         }
     }
 }
-

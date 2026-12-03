@@ -3,7 +3,6 @@ const logical_line = @import("logical_line.zig");
 const fixed_form = @import("fixed_form.zig");
 const catalog = @import("../common/error_catalog.zig");
 const source_mod = @import("../common/source.zig");
-const compat = @import("../common/compat_diagnostic_storage.zig");
 
 pub const TokenKind = enum {
     identifier,
@@ -70,7 +69,7 @@ pub const Bag = struct {
 
     pub fn add(self: *Bag, line: usize, column: usize, code: []const u8, message: []const u8, line_text: []const u8) void {
         const owned = self.makeOwned(line, column, code, message, line_text) catch return;
-        self.items.append(owned) catch {};
+        self.items.append(owned) catch self.freeOwned(owned);
     }
 
     pub fn take(self: *Bag) ?LexDiagnostic {
@@ -99,48 +98,19 @@ pub const Bag = struct {
     }
 };
 
-threadlocal var diag_storage: compat.Storage = .{};
-threadlocal var has_diag: bool = false;
+test "lexer diagnostic bag frees a diagnostic when append allocation fails" {
+    var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 3 });
+    var bag = Bag.init(failing.allocator());
+    defer bag.deinit();
 
-pub fn publishCompatFromBag(bag: *Bag) void {
-    diag_storage.clear();
-    has_diag = false;
-    if (bag.take()) |diag| {
-        defer bag.release(diag);
-        setCompatDiagnostic(diag.line, diag.column, diag.code, diag.message, diag.line_text);
-    }
-}
+    bag.add(1, 1, "C", "M", "L");
 
-pub fn tokenKindName(kind: TokenKind) []const u8 {
-    return switch (kind) {
-        .identifier => "identifier",
-        .integer => "integer",
-        .real => "real",
-        .string => "string",
-        .hollerith => "hollerith",
-        .dot_op => "dot_op",
-        .dotdot => "dotdot",
-        .power => "power",
-        .l_paren => "l_paren",
-        .r_paren => "r_paren",
-        .l_bracket => "l_bracket",
-        .r_bracket => "r_bracket",
-        .comma => "comma",
-        .colon => "colon",
-        .percent => "percent",
-        .equals => "equals",
-        .less => "less",
-        .greater => "greater",
-        .plus => "plus",
-        .minus => "minus",
-        .star => "star",
-        .slash => "slash",
-    };
+    try std.testing.expect(failing.has_induced_failure);
+    try std.testing.expectEqual(@as(usize, 0), bag.items.items.len);
+    try std.testing.expectEqual(failing.allocated_bytes, failing.freed_bytes);
 }
 
 pub fn lexLogicalLine(allocator: std.mem.Allocator, line: logical_line.LogicalLine) ![]Token {
-    diag_storage.clear();
-    has_diag = false;
     return lexLogicalLineImpl(allocator, line, null);
 }
 
@@ -159,6 +129,7 @@ fn lexLogicalLineImpl(
     diag_bag: ?*Bag,
 ) ![]Token {
     var tokens = std.array_list.Managed(Token).init(allocator);
+    errdefer tokens.deinit();
     const text = line.text;
     var i: usize = 0;
     while (i < text.len) {
@@ -222,6 +193,28 @@ fn lexLogicalLineImpl(
                 i = end;
                 continue;
             }
+            if (i < text.len and text[i] == '_') {
+                // Hollerith constants may carry a kind selector, e.g. 4_8H1234.
+                // Emit the whole form as a Hollerith literal so semantics can
+                // reject the non-default kind.
+                var kind_end = i + 1;
+                while (kind_end < text.len and std.ascii.isDigit(text[kind_end])) : (kind_end += 1) {}
+                if (kind_end > i + 1 and kind_end < text.len and (text[kind_end] == 'H' or text[kind_end] == 'h')) {
+                    const count = parseDecimal(text[start..digit_end]) orelse {
+                        setLexDiagnostic(line, start, catalog.lexer.hollerith_length_overflow.code, catalog.lexer.hollerith_length_overflow.message, diag_bag);
+                        return error.HollerithLengthOverflow;
+                    };
+                    const payload_start = kind_end + 1;
+                    if (count > text.len - payload_start) {
+                        setLexDiagnostic(line, start, catalog.lexer.invalid_hollerith.code, catalog.lexer.invalid_hollerith.message, diag_bag);
+                        return error.InvalidHollerith;
+                    }
+                    const end = payload_start + count;
+                    try tokens.append(makeToken(line, .hollerith, start, end));
+                    i = end;
+                    continue;
+                }
+            }
             if (scanUnsignedSuffix(text, i)) |suffix_end| {
                 try tokens.append(makeToken(line, .integer, start, digit_end));
                 i = suffix_end;
@@ -240,8 +233,13 @@ fn lexLogicalLineImpl(
             }
             // Fixed-form code frequently splits exponent markers with blanks
             // (e.g. "4 E17"). Accept blanks before exponent letters for both
-            // integer-like and real-like mantissas.
-            const exp_i = scanExponent(text, i, true);
+            // integer-like and real-like mantissas. A number immediately after
+            // a type selector star is different: in `COMPLEX*16 D11`, `D11`
+            // starts the declarator rather than extending the kind value.
+            const follows_type_selector = tokens.items.len >= 2 and
+                tokens.items[tokens.items.len - 1].kind == .star and
+                tokens.items[tokens.items.len - 2].kind == .identifier;
+            const exp_i = scanExponent(text, i, !follows_type_selector);
             if (exp_i != i) {
                 is_real = true;
                 i = exp_i;
@@ -350,24 +348,16 @@ fn lexLogicalLineImpl(
                 i += 1;
             },
             else => {
-                setLexDiagnostic(line, i, catalog.lexer.unexpected_character.code, catalog.lexer.unexpected_character.message, diag_bag);
+                const invalid_message = if (text[i] == 0xFF or text[i] == 0xFE or text[i] == 0xEF)
+                    "Invalid character; Unexpected end of file"
+                else
+                    catalog.lexer.unexpected_character.message;
+                setLexDiagnostic(line, i, catalog.lexer.unexpected_character.code, invalid_message, diag_bag);
                 return error.UnexpectedCharacter;
             },
         }
     }
     return tokens.toOwnedSlice();
-}
-
-pub fn takeDiagnostic() ?LexDiagnostic {
-    if (!has_diag) return null;
-    has_diag = false;
-    return .{
-        .line = diag_storage.line,
-        .column = diag_storage.column,
-        .code = diag_storage.code orelse "",
-        .message = diag_storage.message orelse "",
-        .line_text = diag_storage.line_text orelse "",
-    };
 }
 
 fn makeToken(line: logical_line.LogicalLine, kind: TokenKind, start: usize, end: usize) Token {
@@ -482,16 +472,7 @@ fn setLexDiagnostic(
     const pos = logical_line.mapIndexToPos(line, index);
     if (diag_bag) |bag| {
         bag.add(pos.line, pos.column, code, message, line.text);
-        return;
     }
-    setCompatDiagnostic(pos.line, pos.column, code, message, line.text);
-}
-
-fn setCompatDiagnostic(line: usize, column: usize, code: []const u8, message: []const u8, line_text: []const u8) void {
-    const next = compat.makeStorage(line, column, code, message, line_text) catch return;
-    diag_storage.clear();
-    diag_storage = next;
-    has_diag = true;
 }
 
 test "lexLogicalLine tokenizes basic expression" {
@@ -579,11 +560,12 @@ test "lexLogicalLine rejects overflowing Hollerith length" {
     const lines = try fixed_form.normalizeFixedForm(allocator, source);
     defer fixed_form.freeLogicalLines(allocator, lines);
 
-    try testing.expectError(error.HollerithLengthOverflow, lexLogicalLine(allocator, lines[0]));
+    var diag_bag = Bag.init(allocator);
+    defer diag_bag.deinit();
+    try testing.expectError(error.HollerithLengthOverflow, lexLogicalLineWithDiagnostics(allocator, lines[0], &diag_bag));
 
-    const diag_opt = takeDiagnostic();
-    try testing.expect(diag_opt != null);
-    const diag = diag_opt.?;
+    const diag = diag_bag.take() orelse return error.TestExpectedEqual;
+    defer diag_bag.release(diag);
     try testing.expectEqualStrings(catalog.lexer.hollerith_length_overflow.code, diag.code);
 }
 
@@ -649,15 +631,24 @@ test "lexLogicalLine tolerates semicolon and bracket delimiters" {
     const source = "      CASE(1); X = [1,2]\n";
     const lines = try fixed_form.normalizeFixedForm(allocator, source);
     defer fixed_form.freeLogicalLines(allocator, lines);
-    const tokens = try lexLogicalLine(allocator, lines[0]);
-    defer allocator.free(tokens);
+    try testing.expectEqual(@as(usize, 2), lines.len);
 
-    const expected = [_]TokenKind{
-        .identifier, .l_paren, .integer, .r_paren, .identifier, .equals, .l_bracket, .integer, .comma, .integer, .r_bracket,
+    const first_tokens = try lexLogicalLine(allocator, lines[0]);
+    defer allocator.free(first_tokens);
+    const first_expected = [_]TokenKind{ .identifier, .l_paren, .integer, .r_paren };
+    try testing.expectEqual(first_expected.len, first_tokens.len);
+    for (first_tokens, 0..) |tok, idx| {
+        try testing.expectEqual(first_expected[idx], tok.kind);
+    }
+
+    const second_tokens = try lexLogicalLine(allocator, lines[1]);
+    defer allocator.free(second_tokens);
+    const second_expected = [_]TokenKind{
+        .identifier, .equals, .l_bracket, .integer, .comma, .integer, .r_bracket,
     };
-    try testing.expectEqual(expected.len, tokens.len);
-    for (tokens, 0..) |tok, idx| {
-        try testing.expectEqual(expected[idx], tok.kind);
+    try testing.expectEqual(second_expected.len, second_tokens.len);
+    for (second_tokens, 0..) |tok, idx| {
+        try testing.expectEqual(second_expected[idx], tok.kind);
     }
 }
 
@@ -679,14 +670,6 @@ test "lexLogicalLine tokenizes USE rename arrow as equals + greater" {
     for (tokens, 0..) |tok, idx| {
         try testing.expectEqual(expected[idx], tok.kind);
     }
-}
-
-fn fuzzIterations(allocator: std.mem.Allocator) usize {
-    const default_iterations: usize = 512;
-    const value = std.process.getEnvVarOwned(allocator, "COL6FORGE_LEX_FUZZ_ITERS") catch return default_iterations;
-    defer allocator.free(value);
-    const parsed = std.fmt.parseInt(usize, value, 10) catch return default_iterations;
-    return if (parsed == 0) 1 else parsed;
 }
 
 fn appendRandomLegacyLine(random: *std.Random, allocator: std.mem.Allocator, out: *std.ArrayList(u8)) !void {
@@ -730,13 +713,11 @@ fn appendRandomLegacyLine(random: *std.Random, allocator: std.mem.Allocator, out
     try out.append(allocator, '\n');
 }
 
-test "lexer fuzzes malformed fixed-form legacy code without crashing" {
-    const testing = std.testing;
-    const allocator = testing.allocator;
-
+pub fn fuzzMalformedFixedForm(allocator: std.mem.Allocator, iterations: usize) !void {
     var prng = std.Random.DefaultPrng.init(0xCF6F_0A11_DA7A_2026);
     var random = prng.random();
-    const iterations = fuzzIterations(allocator);
+    var diag_bag = Bag.init(allocator);
+    defer diag_bag.deinit();
 
     var iter: usize = 0;
     while (iter < iterations) : (iter += 1) {
@@ -752,23 +733,15 @@ test "lexer fuzzes malformed fixed-form legacy code without crashing" {
         const source = try source_buf.toOwnedSlice(allocator);
         defer allocator.free(source);
 
-        const logical_lines = fixed_form.normalizeFixedForm(allocator, source) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => continue,
-        };
+        const logical_lines = try fixed_form.normalizeFixedForm(allocator, source);
         defer fixed_form.freeLogicalLines(allocator, logical_lines);
 
         for (logical_lines) |line| {
-            const tokens = lexLogicalLine(allocator, line) catch |err| switch (err) {
+            const tokens = lexLogicalLineWithDiagnostics(allocator, line, &diag_bag) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
-                error.UnexpectedCharacter, error.InvalidHollerith, error.HollerithLengthOverflow => {
-                    _ = takeDiagnostic();
-                    continue;
-                },
-                else => return err,
+                error.UnexpectedCharacter, error.InvalidHollerith, error.HollerithLengthOverflow => continue,
             };
             defer allocator.free(tokens);
-            _ = takeDiagnostic();
         }
     }
 }

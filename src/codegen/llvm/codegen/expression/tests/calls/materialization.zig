@@ -29,9 +29,9 @@ test "emitCall frees heap-backed materialized binary array actual after call" {
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower = try makeLiteral(harness.arena.allocator(), .integer, "1");
@@ -47,10 +47,10 @@ test "emitCall frees heap-backed materialized binary array actual after call" {
 
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{sum}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@malloc") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@free") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "phi i64") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "alloca i32, i64") == null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@malloc") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@free") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "phi i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "alloca i32, i64") == null);
 }
 
 test "emitCall intrinsic array conversion checks allocation failure before conversion loop" {
@@ -74,9 +74,9 @@ test "emitCall intrinsic array conversion checks allocation failure before conve
         },
     });
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const src = try makeIdent(harness.arena.allocator(), "ARR");
@@ -84,7 +84,7 @@ test "emitCall intrinsic array conversion checks allocation failure before conve
     convert.* = .{ .call_or_subscript = .{ .name = "DBLE", .args = @constCast(&[_]*Expr{src}) } };
     _ = try emitCall(&harness.ctx, &builder, "foo_", .void, @constCast(&[_]*Expr{convert}), true);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "icmp eq ptr") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@col6forge_report_runtime_check_failure") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "@llvm.trap") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "icmp eq ptr") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@col6forge_report_runtime_check_failure") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "@llvm.trap") != null);
 }

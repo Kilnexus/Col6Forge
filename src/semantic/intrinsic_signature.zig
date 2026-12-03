@@ -23,7 +23,11 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "PRESENT", .logical },
     .{ "SAME_TYPE_AS", .logical },
     .{ "KIND", .integer },
+    .{ "CEILING", .integer },
+    .{ "FLOOR", .integer },
     .{ "INT", .integer },
+    .{ "INT2", .integer },
+    .{ "INT8", .integer },
     .{ "ACCESS", .integer },
     .{ "CHDIR", .integer },
     .{ "CHMOD", .integer },
@@ -56,11 +60,15 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "ISHFT", .integer },
     .{ "ISHFTC", .integer },
     .{ "COUNT", .integer },
+    .{ "MINLOC", .integer },
+    .{ "MAXLOC", .integer },
     .{ "SIGNAL", .integer },
     .{ "INDEX", .integer },
     .{ "LINK", .integer },
     .{ "LEN", .integer },
     .{ "LEN_TRIM", .integer },
+    .{ "ADJUSTL", .character },
+    .{ "ADJUSTR", .character },
     .{ "LBOUND", .integer },
     .{ "RANK", .integer },
     .{ "LSTAT", .integer },
@@ -77,6 +85,10 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "SIZEOF", .integer },
     .{ "C_SIZEOF", .integer },
     .{ "STORAGE_SIZE", .integer },
+    .{ "BIT_SIZE", .integer },
+    .{ "PRECISION", .integer },
+    .{ "RANGE", .integer },
+    .{ "DIGITS", .integer },
     .{ "DSHIFTL", .integer },
     .{ "DSHIFTR", .integer },
     .{ "MASKL", .integer },
@@ -175,12 +187,15 @@ pub fn resultDependsOnArgs(name: []const u8) bool {
     const upper = upper_buf[0..name.len];
     if (std.mem.eql(u8, upper, "ABS")) return true;
     if (std.mem.eql(u8, upper, "PACK")) return true;
+    if (std.mem.eql(u8, upper, "TRANSPOSE")) return true;
     if (std.mem.eql(u8, upper, "CSHIFT")) return true;
     if (std.mem.eql(u8, upper, "EOSHIFT")) return true;
     if (std.mem.eql(u8, upper, "MERGE")) return true;
     if (std.mem.eql(u8, upper, "REPEAT")) return true;
     if (std.mem.eql(u8, upper, "TRANSFER")) return true;
     if (std.mem.eql(u8, upper, "HUGE")) return true;
+    if (std.mem.eql(u8, upper, "MINVAL") or std.mem.eql(u8, upper, "MAXVAL")) return true;
+    if (std.mem.eql(u8, upper, "MINLOC") or std.mem.eql(u8, upper, "MAXLOC")) return true;
     if (IntrinsicSameArgMap.has(upper)) return true;
     if (IntrinsicHomogeneousArgsMap.has(upper)) return true;
     return false;
@@ -206,6 +221,7 @@ pub fn inferResultType(
     }
 
     if (std.mem.eql(u8, upper, "PACK") or
+        std.mem.eql(u8, upper, "TRANSPOSE") or
         std.mem.eql(u8, upper, "CSHIFT") or
         std.mem.eql(u8, upper, "EOSHIFT"))
     {
@@ -213,7 +229,10 @@ pub fn inferResultType(
         return args[0];
     }
 
-    if (std.mem.eql(u8, upper, "SUM")) {
+    if (std.mem.eql(u8, upper, "SUM") or
+        std.mem.eql(u8, upper, "MINVAL") or
+        std.mem.eql(u8, upper, "MAXVAL"))
+    {
         if (args.len == 0) return current;
         return args[0];
     }
@@ -313,23 +332,30 @@ fn homogeneousArgsReturnType(args: []const symbols.TypeSpec) !symbols.TypeSpec {
         return error.InvalidArithmeticOperands;
     }
 
+    var result = first;
     for (args[1..]) |next| {
-        if (!sameCallSignatureType(first, next)) return error.InvalidArithmeticOperands;
+        if (!isNumericType(next.lowered_kind)) return error.InvalidArithmeticOperands;
+        if (numericCategory(next.lowered_kind) != numericCategory(first.lowered_kind)) {
+            return error.InvalidArithmeticOperands;
+        }
+        result = widerNumericKind(result, next);
     }
-    return first;
+    return result;
 }
 
-fn sameCallSignatureType(a: symbols.TypeSpec, b: symbols.TypeSpec) bool {
-    if (a.lowered_kind != b.lowered_kind) return false;
-    if (!compatibleKindValue(a.kind_value, b.kind_value)) return false;
-    if (a.lowered_kind != .character) return true;
-    return a.char_len_kind == b.char_len_kind and
-        a.char_len == b.char_len;
+fn numericCategory(kind: ast.TypeKind) ast.TypeKind {
+    return switch (kind) {
+        .real, .double_precision => .real,
+        else => kind,
+    };
 }
 
-fn compatibleKindValue(a: ?i64, b: ?i64) bool {
-    if (a == null or b == null) return true;
-    return a == b;
+fn widerNumericKind(a: symbols.TypeSpec, b: symbols.TypeSpec) symbols.TypeSpec {
+    if (a.lowered_kind == .double_precision and b.lowered_kind == .real) return a;
+    if (b.lowered_kind == .double_precision and a.lowered_kind == .real) return b;
+    const a_kind = a.kind_value orelse return a;
+    const b_kind = b.kind_value orelse return a;
+    return if (b_kind > a_kind) b else a;
 }
 
 fn isNumericType(kind: ast.TypeKind) bool {
@@ -370,15 +396,22 @@ test "inferResultType accepts generic SIGN when default double mixes with DBLE r
     try testing.expectEqual(ast.TypeKind.double_precision, inferred.lowered_kind);
 }
 
-test "inferResultType still rejects conflicting explicit kind values for homogeneous intrinsic" {
+test "inferResultType widens mixed MAX/MIN kinds like gfortran" {
     const testing = std.testing;
 
     const int4 = symbols.TypeSpec.fromResolvedKind(.integer, .integer, 4);
     const int8 = symbols.TypeSpec.fromResolvedKind(.integer, .integer, 8);
+    const mixed_int = try inferResultType("MAX", fixedTypeSpec(.integer), &.{ int4, int8 });
+    try testing.expectEqual(@as(?i64, 8), mixed_int.kind_value);
+
+    const real4 = symbols.TypeSpec.fromResolvedKind(.real, .real, 4);
+    const real8 = symbols.TypeSpec.fromResolvedKind(.double_precision, .double_precision, 8);
+    const mixed_real = try inferResultType("MIN", fixedTypeSpec(.real), &.{ real8, real4 });
+    try testing.expectEqual(ast.TypeKind.double_precision, mixed_real.lowered_kind);
 
     try testing.expectError(
         error.InvalidArithmeticOperands,
-        inferResultType("MAX", fixedTypeSpec(.integer), &.{ int4, int8 }),
+        inferResultType("MAX", fixedTypeSpec(.real), &.{ int4, real4 }),
     );
 }
 
@@ -399,7 +432,7 @@ test "inferResultType uses mold argument type for TRANSFER" {
     const testing = std.testing;
 
     const int_arg = symbols.TypeSpec.fromResolvedKind(.integer, .integer, 4);
-    const c_ptr_mold = symbols.TypeSpec.fromResolvedKind(.derived, .derived, null).withDerivedTypeName("c_ptr");
+    const c_ptr_mold = symbols.TypeSpec.fromDerived("c_ptr");
     const inferred = try inferResultType("TRANSFER", fixedTypeSpec(.integer), &.{ int_arg, c_ptr_mold });
 
     try testing.expectEqual(ast.TypeKind.derived, inferred.lowered_kind);
@@ -446,4 +479,36 @@ test "inferResultType uses array argument type for PACK and EOSHIFT" {
     const eoshift_inferred = try inferResultType("EOSHIFT", fixedTypeSpec(.real), &.{ char_arg, fixedTypeSpec(.integer) });
     try testing.expectEqual(ast.TypeKind.character, eoshift_inferred.lowered_kind);
     try testing.expectEqual(@as(?usize, 3), eoshift_inferred.char_len);
+}
+
+const IntrinsicSubroutineNames = std.StaticStringMap(void).initComptime(.{
+    .{ "CPU_TIME", {} },             .{ "SYSTEM_CLOCK", {} },
+    .{ "DATE_AND_TIME", {} },        .{ "RANDOM_NUMBER", {} },
+    .{ "RANDOM_SEED", {} },          .{ "RANDOM_INIT", {} },
+    .{ "MOVE_ALLOC", {} },           .{ "GET_COMMAND", {} },
+    .{ "GET_COMMAND_ARGUMENT", {} }, .{ "GET_ENVIRONMENT_VARIABLE", {} },
+    .{ "EXECUTE_COMMAND_LINE", {} }, .{ "FAIL_IMAGE", {} },
+    .{ "EVENT_POST", {} },           .{ "EVENT_QUERY", {} },
+    .{ "EVENT_WAIT", {} },           .{ "ATOMIC_DEFINE", {} },
+    .{ "ATOMIC_REF", {} },           .{ "CO_BROADCAST", {} },
+    .{ "CO_MAX", {} },               .{ "CO_MIN", {} },
+    .{ "CO_SUM", {} },               .{ "CO_REDUCE", {} },
+    .{ "SLEEP", {} },                .{ "GERROR", {} },
+    .{ "GETGID", {} },               .{ "GETLOG", {} },
+    .{ "GETPID", {} },               .{ "GETUID", {} },
+    .{ "UMASK", {} },                .{ "SECNDS", {} },
+    .{ "ITIME", {} },                .{ "IDATE", {} },
+    .{ "FDATE", {} },                .{ "MVBITS", {} },
+    .{ "SECOND", {} },
+});
+
+const intrinsic_subroutine_names = "|CPU_TIME|SYSTEM_CLOCK|DATE_AND_TIME|RANDOM_NUMBER|RANDOM_SEED|RANDOM_INIT|MOVE_ALLOC|GET_COMMAND|GET_COMMAND_ARGUMENT|GET_ENVIRONMENT_VARIABLE|EXECUTE_COMMAND_LINE|FAIL_IMAGE|EVENT_POST|EVENT_QUERY|EVENT_WAIT|ATOMIC_DEFINE|ATOMIC_REF|CO_BROADCAST|CO_MAX|CO_MIN|CO_SUM|CO_REDUCE|SLEEP|GERROR|GETGID|GETLOG|GETPID|GETUID|UMASK|SECNDS|ITIME|IDATE|FDATE|MVBITS|SECOND|";
+
+pub fn isIntrinsicSubroutine(name: []const u8) bool {
+    if (name.len == 0 or name.len > 96) return false;
+    var needle: [98]u8 = undefined;
+    needle[0] = '|';
+    for (name, 0..) |ch, idx| needle[idx + 1] = std.ascii.toUpper(ch);
+    needle[name.len + 1] = '|';
+    return std.mem.indexOf(u8, intrinsic_subroutine_names, needle[0 .. name.len + 2]) != null;
 }

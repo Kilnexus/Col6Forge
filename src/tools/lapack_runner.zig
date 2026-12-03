@@ -178,11 +178,12 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
-    const cases = try collectCases(arena_allocator, options.filter, options.exact_case);
-    if (cases.len == 0) {
-        std.log.warn("no LAPACK-lite cases selected\n", .{});
-        return;
-    }
+    const cases = collectCases(arena_allocator, options.filter, options.exact_case) catch |err| {
+        if (err == error.NoTestCases) {
+            std.log.err("no LAPACK-lite cases selected\n", .{});
+        }
+        return err;
+    };
 
     const common_rel = try std.fs.path.join(allocator, &.{ "zig-cache", "lapack-verify", "common", HOST_CACHE_TAG });
     defer allocator.free(common_rel);
@@ -516,7 +517,18 @@ fn collectCases(allocator: std.mem.Allocator, filter: ?[]const u8, exact_case: ?
         }
         try list.append(allocator, case);
     }
+    if (list.items.len == 0) {
+        list.deinit(allocator);
+        return error.NoTestCases;
+    }
     return list.toOwnedSlice(allocator);
+}
+
+test "LAPACK runner fails when the filter selects no cases" {
+    try std.testing.expectError(
+        error.NoTestCases,
+        collectCases(std.testing.allocator, "no-such-lapack-case-zzz", null),
+    );
 }
 
 fn processCase(
@@ -640,6 +652,10 @@ fn processCase(
 
             const ref_code = exitCode(ref_run.term);
             const test_code = exitCode(test_run.term);
+            if (ref_code != 0 or test_code != 0) {
+                std.log.warn("non-zero exit: {s} ({s}) ref={d} test={d}\n", .{ case.name, input_name, ref_code, test_code });
+                return false;
+            }
             if (ref_code != test_code) {
                 std.log.warn("exit code mismatch: {s} ({s}) ref={d} test={d}\n", .{ case.name, input_name, ref_code, test_code });
                 return false;
@@ -687,6 +703,10 @@ fn processCase(
 
             const ref_code = exitCode(ref_run.term);
             const test_code = exitCode(test_run.term);
+            if (ref_code != 0 or test_code != 0) {
+                std.log.warn("non-zero exit: {s} ({s}) ref={d} test={d}\n", .{ case.name, input_name, ref_code, test_code });
+                return false;
+            }
             if (ref_code != test_code) {
                 std.log.warn("exit code mismatch: {s} ({s}) ref={d} test={d}\n", .{ case.name, input_name, ref_code, test_code });
                 return false;
@@ -733,7 +753,7 @@ test "parseArgs recognizes fail-on-fallback gate" {
 
     const options = switch (parseArgs(&args)) {
         .success => |opts| opts,
-        .failure => |err| return err,
+        .failure => return error.UnexpectedParseFailure,
     };
 
     try testing.expectEqual(fallback_policy.Mode.strict, options.fallback_policy.mode);
@@ -751,7 +771,7 @@ test "parseArgs recognizes max-fallbacks gate" {
 
     const options = switch (parseArgs(&args)) {
         .success => |opts| opts,
-        .failure => |err| return err,
+        .failure => return error.UnexpectedParseFailure,
     };
 
     try testing.expectEqual(fallback_policy.Mode.budget, options.fallback_policy.mode);
@@ -767,7 +787,7 @@ test "parseArgs recognizes explicit fallback policy" {
 
     const options = switch (parseArgs(&args)) {
         .success => |opts| opts,
-        .failure => |err| return err,
+        .failure => return error.UnexpectedParseFailure,
     };
 
     try std.testing.expectEqual(fallback_policy.Mode.disabled, options.fallback_policy.mode);

@@ -7,15 +7,25 @@ const intrinsics = @import("../intrinsics.zig");
 const resolve_const = @import("../resolve_const.zig");
 const resolve_expr = @import("../resolve_expr.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
+const static_shapes = @import("static_shapes.zig");
 
 pub const CheckError = anyerror;
 
-pub fn checkOpenControl(self: *context.Context, node: ?*ast.Expr, allowed: []const []const u8) CheckError!void {
+pub fn checkOpenControl(self: *context.Context, node: ?*ast.Expr, allowed: []const []const u8, specifier_name: []const u8) CheckError!void {
     const expr_node = node orelse return;
     self.setCurrentSource(self.sourceForExpr(expr_node));
     try checkDefaultCharacterControlExpr(self, expr_node);
     if (controlLiteralText(expr_node)) |text| {
         if (!textInSet(text, allowed)) {
+            const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
+            const message = std.fmt.allocPrint(self.arena, "{s} specifier in OPEN statement", .{specifier_name}) catch "specifier in OPEN statement";
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.invalid_io_control_value.code,
+                message,
+                source.text,
+            );
             self.setCurrentSource(self.sourceForExpr(expr_node));
             return error.InvalidIoControlValue;
         }
@@ -45,8 +55,31 @@ pub fn checkDefaultCharacterControlExpr(self: *context.Context, expr_node: *ast.
 }
 
 pub fn checkIoFormatExpr(self: *context.Context, expr_node: *ast.Expr) CheckError!void {
+    if (static_shapes.staticElementCountForExpr(self, expr_node) == 0) {
+        const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.invalid_io_control_type.code,
+            "FORMAT expression cannot be a zero-sized array",
+            source.text,
+        );
+        return error.InvalidIoControlType;
+    }
     const spec = try resolve_expr.exprTypeSpec(self, expr_node);
-    if (spec.lowered_kind == .integer) return;
+    if (spec.lowered_kind == .integer) {
+        if (expr_node.* == .identifier) return;
+        if (expr_node.* == .literal and expr_node.literal.kind == .integer) return;
+        const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.invalid_io_control_type.code,
+            "FORMAT expression is not an ASSIGNED variable and must be of type default CHARACTER",
+            source.text,
+        );
+        return error.InvalidIoControlType;
+    }
     if (spec.lowered_kind == .character and (spec.kind_value orelse 1) == 1) return;
     const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
     self.setDiagnostic(
@@ -212,7 +245,7 @@ fn exprContainsNonIntrinsicCall(self: *context.Context, expr_node: *ast.Expr) bo
     }
 }
 
-fn callNameIsIntrinsic(self: *context.Context, name: []const u8) bool {
+pub fn callNameIsIntrinsic(self: *context.Context, name: []const u8) bool {
     if (resolve_symbols.findSymbolIndex(self, name)) |idx| {
         return self.symbols.items[idx].is_intrinsic;
     }
@@ -231,7 +264,6 @@ fn checkReadFormatItemsPositiveWidths(self: *context.Context, items: []const ast
         switch (item) {
             .int => |fmt| if (fmt.width == 0) return emitReadFormatWidthDiagnostic(self),
             .real, .real_fixed => |fmt| if (fmt.width == 0) return emitReadFormatWidthDiagnostic(self),
-            .char => |fmt| if (fmt.width == 0) return emitReadFormatWidthDiagnostic(self),
             .logical => |fmt| if (fmt.width == 0) return emitReadFormatWidthDiagnostic(self),
             .repeat_group => |group| try checkReadFormatItemsPositiveWidths(self, group.items),
             else => {},
@@ -253,7 +285,22 @@ fn emitReadFormatWidthDiagnostic(self: *context.Context) CheckError!void {
 
 pub fn checkDataTransferUnit(self: *context.Context, expr_node: *ast.Expr) CheckError!void {
     const spec = try resolve_expr.exprTypeSpec(self, expr_node);
-    if (spec.lowered_kind == .integer) return;
+    if (spec.lowered_kind == .integer) {
+        if (expr_node.* == .identifier) return;
+        if (expr_node.* == .literal and expr_node.literal.kind == .integer) return;
+        const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.invalid_io_control_type.code,
+            "FORMAT expression is not an ASSIGNED variable and must be of type default CHARACTER",
+            source.text,
+        );
+        return error.InvalidIoControlType;
+    }
+    if (spec.lowered_kind == .character and internalUnitHasVectorSubscript(self, expr_node)) {
+        return emitVectorSubscriptUnitDiagnostic(self, expr_node);
+    }
     if (spec.lowered_kind == .character and !exprReferencesParameter(self, expr_node)) return;
     const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
     const message = if (spec.lowered_kind == .character)
@@ -270,7 +317,12 @@ pub fn checkDataTransferUnit(self: *context.Context, expr_node: *ast.Expr) Check
     return error.InvalidIoControlType;
 }
 
-pub fn checkInquireFileUnitControls(self: *context.Context, controls: []const ast.ControlItem) CheckError!void {
+pub fn checkInquireControls(self: *context.Context, controls: []const ast.ControlItem) CheckError!void {
+    for (controls) |ctrl| {
+        const name = ctrl.name orelse continue;
+        if (!std.ascii.eqlIgnoreCase(name, "IOLENGTH")) continue;
+        return checkInquireIolengthItems(self, controls);
+    }
     var saw_file = false;
     var saw_unit = false;
     var fallback_source: ?ast.SourceRef = null;
@@ -293,6 +345,15 @@ pub fn checkInquireFileUnitControls(self: *context.Context, controls: []const as
     }
     if (!saw_file and !saw_unit) {
         return emitInquireControlDiagnostic(self, fallback_source, "INQUIRE requires either FILE or UNIT");
+    }
+}
+
+fn checkInquireIolengthItems(self: *context.Context, controls: []const ast.ControlItem) CheckError!void {
+    for (controls) |ctrl| {
+        if (ctrl.name != null or ctrl.value.* != .call_or_subscript) continue;
+        const call = ctrl.value.call_or_subscript;
+        if (!std.ascii.eqlIgnoreCase(call.name, "NULL") or !callNameIsIntrinsic(self, call.name)) continue;
+        return emitInquireControlDiagnostic(self, self.sourceForExpr(ctrl.value), "NULL() intrinsic cannot appear in INQUIRE statement");
     }
 }
 
@@ -419,4 +480,25 @@ pub fn textInSet(text: []const u8, allowed: []const []const u8) bool {
         if (std.ascii.eqlIgnoreCase(text, candidate)) return true;
     }
     return false;
+}
+
+fn internalUnitHasVectorSubscript(self: *context.Context, expr_node: *ast.Expr) bool {
+    if (expr_node.* != .call_or_subscript) return false;
+    for (expr_node.call_or_subscript.args) |arg| {
+        if (arg.* == .dim_range) continue;
+        if (resolve_expr.exprRank(self, arg) != 0) return true;
+    }
+    return false;
+}
+
+fn emitVectorSubscriptUnitDiagnostic(self: *context.Context, expr_node: *ast.Expr) CheckError {
+    const source = self.sourceForExpr(expr_node) orelse self.current_source orelse ast.SourceRef{};
+    self.setDiagnostic(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.semantic.invalid_io_control_type.code,
+        "Internal unit at (1) with vector subscript is not allowed",
+        source.text,
+    );
+    return error.InvalidIoControlType;
 }

@@ -454,6 +454,7 @@ pub fn parseSelectTypeStatement(
     var clauses = std.array_list.Managed(ast.SelectTypeClause).init(arena);
     var saw_end_select = false;
     var end_source: ast.SourceRef = .{};
+    var syntax_error_end_select = false;
 
     while (index.* < lines.len) {
         const line = lines[index.*];
@@ -461,6 +462,15 @@ pub fn parseSelectTypeStatement(
         defer arena.free(tokens);
         var scan = LineParser.init(line, tokens);
         if (clauses.items.len == 0 and isUnitTerminatorLine(scan)) {
+            if (syntax_error_end_select) {
+                diag_bag.set(
+                    line.span.start_line,
+                    if (line.segments.len > 0) line.segments[0].column else 1,
+                    catalog.parser.unexpected_token.code,
+                    "END SELECT statement expected",
+                    line.text,
+                );
+            }
             return .{
                 .label = label,
                 .node = .{ .select_type_block = .{
@@ -488,6 +498,32 @@ pub fn parseSelectTypeStatement(
         }
         if (isSelectStart(scan)) return error.UnexpectedToken;
         if (isEndSelectLine(scan)) {
+            var end_scan = scan;
+            if (!end_scan.consumeKeyword("ENDSELECT")) {
+                _ = end_scan.consumeKeyword("END");
+                _ = end_scan.consumeKeyword("SELECT");
+            }
+            if (end_scan.peek()) |trailing| {
+                var trailing_is_construct_name = false;
+                if (trailing.kind == .identifier) {
+                    const trailing_text = end_scan.tokenText(trailing);
+                    if (construct_name) |name| {
+                        if (std.ascii.eqlIgnoreCase(trailing_text, name)) trailing_is_construct_name = true;
+                    }
+                }
+                if (!trailing_is_construct_name) {
+                    diag_bag.set(
+                        line.span.start_line,
+                        if (line.segments.len > 0) line.segments[0].column else 1,
+                        catalog.parser.unexpected_token.code,
+                        "Syntax error in END SELECT statement",
+                        line.text,
+                    );
+                    syntax_error_end_select = true;
+                    index.* += 1;
+                    continue;
+                }
+            }
             end_source = .{
                 .line = line.span.start_line,
                 .column = defaultSourceColumn(line),
@@ -496,6 +532,36 @@ pub fn parseSelectTypeStatement(
             index.* += 1;
             saw_end_select = true;
             break;
+        }
+        if (isInvalidTypeDefaultLine(scan)) {
+            diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "Expected CLASS DEFAULT at (1)",
+                line.text,
+            );
+            var clause = ast.SelectTypeClause{ .kind = .class_default, .stmts = &.{} };
+            clause.source = .{
+                .line = line.span.start_line,
+                .column = defaultSourceColumn(line),
+                .text = line.text,
+            };
+            index.* += 1;
+            clause.stmts = try parseSelectTypeClauseBody(
+                arena,
+                lines,
+                index,
+                do_ctx,
+                param_ints,
+                param_strings,
+                array_names,
+                diag_bag,
+                lex_diag_bag,
+                parse_statement_fn,
+            );
+            try clauses.append(clause);
+            continue;
         }
         if (!isSelectTypeClauseLine(scan)) {
             if (clauses.items.len != 0) return error.UnexpectedToken;
@@ -616,6 +682,7 @@ pub fn parseSelectRankStatement(
     var clauses = std.array_list.Managed(ast.SelectRankClause).init(arena);
     var saw_end_select = false;
     var end_source: ast.SourceRef = .{};
+    var syntax_error_end_select = false;
 
     while (index.* < lines.len) {
         const line = lines[index.*];
@@ -624,6 +691,32 @@ pub fn parseSelectRankStatement(
         var scan = LineParser.init(line, tokens);
 
         if (isEndSelectLine(scan)) {
+            var end_scan = scan;
+            if (!end_scan.consumeKeyword("ENDSELECT")) {
+                _ = end_scan.consumeKeyword("END");
+                _ = end_scan.consumeKeyword("SELECT");
+            }
+            if (end_scan.peek()) |trailing| {
+                var trailing_is_construct_name = false;
+                if (trailing.kind == .identifier) {
+                    const trailing_text = end_scan.tokenText(trailing);
+                    if (construct_name) |name| {
+                        if (std.ascii.eqlIgnoreCase(trailing_text, name)) trailing_is_construct_name = true;
+                    }
+                }
+                if (!trailing_is_construct_name) {
+                    diag_bag.set(
+                        line.span.start_line,
+                        if (line.segments.len > 0) line.segments[0].column else 1,
+                        catalog.parser.unexpected_token.code,
+                        "Syntax error in END SELECT statement",
+                        line.text,
+                    );
+                    syntax_error_end_select = true;
+                    index.* += 1;
+                    continue;
+                }
+            }
             end_source = .{
                 .line = line.span.start_line,
                 .column = defaultSourceColumn(line),
@@ -763,4 +856,12 @@ pub fn parseSelectRankStatement(
             },
         } },
     };
+}
+
+fn isInvalidTypeDefaultLine(lp: LineParser) bool {
+    if (!lp.isKeywordSplit("TYPE")) return false;
+    if (lp.isKeywordSplit("TYPEIS")) return false;
+    var scan = lp;
+    if (!scan.consumeKeyword("TYPE")) return false;
+    return scan.isKeywordSplit("DEFAULT");
 }

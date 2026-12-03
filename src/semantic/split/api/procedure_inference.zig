@@ -38,6 +38,7 @@ pub fn inferProcedureArgSigsWithKnown(
         out[idx] = .{
             .name = arg_name,
             .type_spec = type_spec,
+            .type_explicit = decl_info.explicit_type,
             .requires_descriptor = dummyArgRequiresDescriptor(dims),
             .rank = dims.len,
             .assumed_rank = dummyArgIsAssumedRank(dims),
@@ -161,10 +162,10 @@ fn findDummyArgDeclInfoInDecls(decls: []const ast.Decl, name: []const u8) DummyA
                     info.optional = type_decl.optional;
                     info.intent = type_decl.intent;
                     info.external = type_decl.external;
-                    info.asynchronous = type_decl.asynchronous;
+                    info.asynchronous = info.asynchronous or type_decl.asynchronous;
                     info.contiguous = type_decl.contiguous;
                     info.value_attr = type_decl.value_attr;
-                    info.volatile_attr = type_decl.volatile_attr;
+                    info.volatile_attr = info.volatile_attr or type_decl.volatile_attr;
                     info.explicit_type = true;
                 }
             },
@@ -199,9 +200,11 @@ fn findDummyArgDeclInfoInDecls(decls: []const ast.Decl, name: []const u8) DummyA
             .dimension => |dimension_decl| {
                 for (dimension_decl.items) |item| {
                     if (!std.ascii.eqlIgnoreCase(item.name, name)) continue;
-                    dims_only = item;
-                    info.pointer = dimension_decl.pointer;
-                    info.allocatable = dimension_decl.allocatable;
+                    if (item.dims.len != 0) dims_only = item;
+                    info.pointer = info.pointer or dimension_decl.pointer;
+                    info.allocatable = info.allocatable or dimension_decl.allocatable;
+                    info.asynchronous = info.asynchronous or dimension_decl.asynchronous;
+                    info.volatile_attr = info.volatile_attr or dimension_decl.volatile_attr;
                 }
             },
             .external => |ext_decl| {
@@ -249,16 +252,19 @@ pub fn inferInterfaceProcedureArgSigs(
             decl_info.procedure_interface,
             proc_header.name,
         );
-        const inferred_proc_kind = if (dummyArgCanInferProcedureFromUsage(decl_info))
-            inferDummyArgProcedureKindInStmts(unit.stmts, arg_name)
-        else
-            null;
+        // An interface body has declarations but no executable statements, so
+        // a dummy's procedure nature cannot be inferred from usage there. The
+        // enclosing unit's statements belong to another scope and must not be
+        // consulted (a same-named local array would otherwise turn the dummy
+        // into a procedure).
+        const inferred_proc_kind: ?ast.ProgramUnitKind = null;
         const declarator = decl_info.declarator;
         const type_spec = inferDummyArgTypeSpec(active_decls, unit, arg_name, declarator);
         const dims = if (declarator) |item| item.dims else &.{};
         out[idx] = .{
             .name = arg_name,
             .type_spec = type_spec,
+            .type_explicit = decl_info.explicit_type,
             .requires_descriptor = dummyArgRequiresDescriptor(dims),
             .rank = dims.len,
             .assumed_rank = dummyArgIsAssumedRank(dims),

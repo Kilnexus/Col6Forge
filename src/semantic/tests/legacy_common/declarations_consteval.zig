@@ -95,7 +95,7 @@ test "semantic accepts initialized parameter implied-shape array" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    try analyzeProgram(arena.allocator(), program);
+    _ = try analyzeProgram(arena.allocator(), program);
 }
 
 test "semantic accepts intrinsic inquiry calls in dimension specs" {
@@ -115,7 +115,7 @@ test "semantic accepts intrinsic inquiry calls in dimension specs" {
     defer arena.deinit();
     const program = try parser.parseProgram(arena.allocator(), lines);
 
-    try analyzeProgram(arena.allocator(), program);
+    _ = try analyzeProgram(arena.allocator(), program);
 }
 
 test "semantic reuses implicit symbol across repeated references" {

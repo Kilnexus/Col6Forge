@@ -11,7 +11,7 @@ pub fn validateTypeDecl(self: *context.Context, decl: ast.TypeDecl, item: ast.De
         if (source.line == 0) 1 else source.line,
         if (source.column == 0) 1 else source.column,
         catalog.semantic.duplicate_declaration.code,
-        "PARAMETER array cannot be automatic or of deferred shape",
+        "Invalid PARAMETER array: cannot be automatic or of deferred shape",
         source.text,
     );
     return error.DuplicateDeclaration;

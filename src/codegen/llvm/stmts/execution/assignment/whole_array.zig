@@ -7,11 +7,11 @@ const expr_memory = @import("../../../codegen/expression/memory.zig");
 const expr_dispatch = @import("../../../codegen/expression/dispatch/mod.zig");
 const array_actuals = @import("../../../codegen/expression/call/array_actuals.zig");
 const call_shared = @import("../../../codegen/expression/call/shared.zig");
-const character_buffers = @import("../../../shared/character_buffers.zig");
 const array_shape_checks = @import("../../../shared/array_shape_checks.zig");
 const ir = @import("../../../../ir.zig");
 const llvm_types = @import("../../../types.zig");
 const character_mod = @import("character.zig");
+const character_actuals_mod = @import("whole_array/character_actuals.zig");
 const constructors_mod = @import("whole_array/constructors.zig");
 const loop_utils = @import("whole_array/loop_utils.zig");
 const Context = context.Context;
@@ -31,8 +31,8 @@ pub const emitLinearFillLoop = loop_utils.emitLinearFillLoop;
 const emitLinearCopyLoop = loop_utils.emitLinearCopyLoop;
 const emitMemMove = loop_utils.emitMemMove;
 const emitMemSetByte = loop_utils.emitMemSetByte;
-const emitPaddedCharacterElementCopy = loop_utils.emitPaddedCharacterElementCopy;
 const emitMinI64 = loop_utils.emitMinI64;
+const wholeArrayBasePtr = expr_memory.emitSymbolDataPtr;
 
 pub fn emitContiguousSectionScalarAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!bool {
     if (assign.target.* != .call_or_subscript) return false;
@@ -447,8 +447,8 @@ pub fn emitWholeArrayScalarAssignment(ctx: *Context, builder: anytype, assign: a
     if (sym.dims.len == 0) return false;
     if (sym.isCharacter()) return false;
 
-    const base_ptr = ctx.locals.get(name) orelse return error.UnknownSymbol;
-    const elem_ty = common.symbolStorageIRType(sym, ctx.options.target_layout);
+    const base_ptr = try wholeArrayBasePtr(ctx, builder, name, sym);
+    const elem_ty = common.symbolElementIRType(sym, ctx.options.target_layout);
     const elem_count = ctx.arrayElemCountForSymbol(sym) catch |err| switch (err) {
         error.ArrayDimNotConstant => null,
         else => return err,
@@ -514,65 +514,7 @@ pub fn emitWholeCharacterArrayScalarAssignment(ctx: *Context, builder: anytype, 
     return true;
 }
 
-pub fn emitWholeCharacterArrayActualAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!bool {
-    const target_info = wholeCharacterArrayTarget(ctx, assign.target) orelse return false;
-    const source_actual = (resolveArrayActual(ctx, builder, assign.value) catch |err| switch (err) {
-        error.UnsupportedArrayConstructor => null,
-        else => return err,
-    }) orelse return false;
-    try source_actual.validate();
-    if (source_actual.extents.len == 0 or source_actual.extents.len != target_info.sym.dims.len) return false;
-    if (source_actual.elem_ty != .i8) return false;
-
-    try emitRequireTargetArrayShape(ctx, builder, target_info.sym, source_actual.extents);
-
-    const base_ptr = try wholeArrayBasePtr(ctx, builder, target_info.name, target_info.sym);
-    var target_len = try expr_dispatch.emitCharacterSymbolLenValueI64(ctx, builder, target_info.name, target_info.sym);
-    if (target_len.ty != .i64) target_len = try expr.coerce(ctx, builder, target_len, .i64);
-    const elem_count = try emitCharacterArrayTargetElemCount(ctx, builder, target_info);
-
-    const idx_ptr_name = try ctx.nextTemp();
-    try builder.alloca(idx_ptr_name, .i64);
-    const idx_ptr = ValueRef{ .name = idx_ptr_name, .ty = .ptr, .is_ptr = true };
-    try builder.store(character_mod.constI64(ctx, 0), idx_ptr);
-
-    const loop_head = try ctx.nextLabel("arr_char_copy_head");
-    const loop_body = try ctx.nextLabel("arr_char_copy_body");
-    const loop_exit = try ctx.nextLabel("arr_char_copy_exit");
-    try builder.br(loop_head);
-
-    try builder.label(loop_head);
-    const idx_name = try ctx.nextTemp();
-    try builder.load(idx_name, .i64, idx_ptr);
-    const idx_val = ValueRef{ .name = idx_name, .ty = .i64, .is_ptr = false };
-    const cond_name = try ctx.nextTemp();
-    try builder.compare(cond_name, "icmp", "slt", .i64, idx_val, elem_count);
-    try builder.brCond(.{ .name = cond_name, .ty = .i1, .is_ptr = false }, loop_body, loop_exit);
-
-    try builder.label(loop_body);
-    const dst_ptr = try character_buffers.emitContiguousCharacterElementPtr(ctx, builder, base_ptr, target_len, idx_val);
-    const src_ptr = try array_actuals.emitArrayActualElementPtr(
-        ctx,
-        builder,
-        source_actual.base_ptr,
-        source_actual.elem_ty,
-        source_actual.extents,
-        source_actual.multipliers,
-        source_actual.address_scale,
-        source_actual.contiguous,
-        idx_val,
-    );
-    try emitPaddedCharacterElementCopy(ctx, builder, dst_ptr, target_len, src_ptr, source_actual.address_scale);
-
-    const next_name = try ctx.nextTemp();
-    try builder.binary(next_name, "add", .i64, idx_val, character_mod.constI64(ctx, 1));
-    try builder.store(.{ .name = next_name, .ty = .i64, .is_ptr = false }, idx_ptr);
-    try builder.br(loop_head);
-
-    try builder.label(loop_exit);
-    try emitOwnedHeapActualFree(ctx, builder, source_actual.owned_heap_ptr);
-    return true;
-}
+pub const emitWholeCharacterArrayActualAssignment = character_actuals_mod.emitCharacterArrayActualAssignment;
 
 pub fn emitWholeArrayExprAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!bool {
     const target_info = constructors_mod.wholeArrayConstructorTarget(ctx, assign.target) orelse return false;
@@ -691,6 +633,17 @@ fn wholeCharacterArrayTarget(ctx: *Context, expr_node: *ast.Expr) ?CharacterArra
             const sym = ctx.findSymbol(name) orelse break :blk null;
             if (!sym.isCharacter() or sym.dims.len == 0) break :blk null;
             break :blk .{ .name = name, .sym = sym, .whole_array_section = false };
+        },
+        .call_or_subscript => |call| blk: {
+            const kind = ctx.ref_kinds.get(@as(usize, @intFromPtr(expr_node))) orelse .unknown;
+            if (kind == .call) break :blk null;
+
+            const sym = ctx.findSymbol(call.name) orelse break :blk null;
+            if (!sym.isCharacter() or sym.dims.len == 0 or call.args.len != sym.dims.len) break :blk null;
+            for (call.args) |arg| {
+                if (!isWholeDimRange(arg)) break :blk null;
+            }
+            break :blk .{ .name = call.name, .sym = sym, .whole_array_section = true };
         },
         .substring => |sub| blk: {
             if (!isWholeArraySectionSubstringTarget(ctx, sub)) break :blk null;
@@ -841,19 +794,16 @@ fn wholeArrayComponentTransfer(expr_node: *ast.Expr) ?ast.ComponentExpr {
     return comp;
 }
 
-fn wholeArrayBasePtr(ctx: *Context, builder: anytype, name: []const u8, sym: ast.sema.Symbol) EmitError!ValueRef {
-    var base_ptr = try ctx.getPointer(name);
-    if (sym.is_pointer) {
-        const loaded_name = try ctx.nextTemp();
-        try builder.load(loaded_name, .ptr, base_ptr);
-        base_ptr = .{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
-    }
-    return base_ptr;
-}
-
 fn rangeLowerIsOne(range: ast.DimRange) bool {
     const lower = range.lower orelse return true;
     return exprIsConstOne(lower);
+}
+
+fn isWholeDimRange(expr_node: *ast.Expr) bool {
+    if (expr_node.* != .dim_range) return false;
+    const range = expr_node.dim_range;
+    if (range.lower != null or range.stride != null) return false;
+    return range.upper.* == .literal and range.upper.literal.kind == .assumed_size;
 }
 
 fn targetHasDimRange(target: *ast.Expr) bool {

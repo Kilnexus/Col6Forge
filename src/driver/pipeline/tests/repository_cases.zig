@@ -8,26 +8,22 @@ const runPipelineWithOptionsAndDiagnostics = common.runPipelineWithOptionsAndDia
 const runPipelineToWriterWithOptionsAndDiagnostics = common.runPipelineToWriterWithOptionsAndDiagnostics;
 const PipelineDiagCapture = common.PipelineDiagCapture;
 const writeTempSourceFile = common.writeTempSourceFile;
+const runPipelineAndFreeOutput = common.runPipelineAndFreeOutput;
 test "runPipelineWithOptionsAndDiagnostics accepts repository interface_assignment_4 absolute path" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const absolute_path = try std.fs.cwd().realpathAlloc(
-        allocator,
+    const absolute_path = try std.Io.Dir.cwd().realPathFileAlloc(
+        std.testing.io,
         "tests/gcc-tests/gfortran.dg/interface_assignment_4.f90",
+        allocator,
     );
     defer allocator.free(absolute_path);
 
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    _ = try runPipelineWithOptionsAndDiagnostics(
-        allocator,
-        absolute_path,
-        .llvm,
-        .{},
-        &diag_bag,
-    );
+    try runPipelineAndFreeOutput(allocator, absolute_path, &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
 
@@ -35,15 +31,15 @@ test "runPipelineToWriterWithOptionsAndDiagnostics accepts repository interface_
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const absolute_path = try std.fs.cwd().realpathAlloc(
-        allocator,
+    const absolute_path = try std.Io.Dir.cwd().realPathFileAlloc(
+        std.testing.io,
         "tests/gcc-tests/gfortran.dg/interface_assignment_4.f90",
+        allocator,
     );
     defer allocator.free(absolute_path);
 
-    var output = std.ArrayList(u8).init(allocator);
+    var output: std.Io.Writer.Allocating = .init(allocator);
     defer output.deinit();
-    var writer = output.writer();
 
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
@@ -52,35 +48,30 @@ test "runPipelineToWriterWithOptionsAndDiagnostics accepts repository interface_
         allocator,
         absolute_path,
         .llvm,
-        &writer,
+        &output.writer,
         .{},
         &diag_bag,
     );
     try testing.expect(diag_bag.take() == null);
-    try testing.expect(output.items.len != 0);
+    try testing.expect(output.writer.buffered().len != 0);
 }
 
-test "runPipelineWithOptionsAndDiagnostics accepts repository interface_assignment_4 with GPA allocator" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+test "runPipelineWithOptionsAndDiagnostics accepts repository interface_assignment_4 with debug allocator" {
+    var debug_allocator: std.heap.DebugAllocator(.{}) = .init;
+    defer _ = debug_allocator.deinit();
+    const allocator = debug_allocator.allocator();
 
-    const absolute_path = try std.fs.cwd().realpathAlloc(
-        allocator,
+    const absolute_path = try std.Io.Dir.cwd().realPathFileAlloc(
+        std.testing.io,
         "tests/gcc-tests/gfortran.dg/interface_assignment_4.f90",
+        allocator,
     );
     defer allocator.free(absolute_path);
 
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    _ = try runPipelineWithOptionsAndDiagnostics(
-        allocator,
-        absolute_path,
-        .llvm,
-        .{},
-        &diag_bag,
-    );
+    try runPipelineAndFreeOutput(allocator, absolute_path, &diag_bag);
     try std.testing.expect(diag_bag.take() == null);
 }
 
@@ -91,13 +82,7 @@ test "runPipelineWithOptionsAndDiagnostics accepts repository whole_file_9 case"
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    _ = try runPipelineWithOptionsAndDiagnostics(
-        allocator,
-        "tests/gcc-tests/gfortran.dg/whole_file_9.f90",
-        .llvm,
-        .{},
-        &diag_bag,
-    );
+    try runPipelineAndFreeOutput(allocator, "tests/gcc-tests/gfortran.dg/whole_file_9.f90", &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
 
@@ -108,31 +93,19 @@ test "runPipelineWithOptionsAndDiagnostics accepts repository c_ptr_tests_16 cas
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    _ = try runPipelineWithOptionsAndDiagnostics(
-        allocator,
-        "tests/gcc-tests/gfortran.dg/c_ptr_tests_16.f90",
-        .llvm,
-        .{},
-        &diag_bag,
-    );
+    try runPipelineAndFreeOutput(allocator, "tests/gcc-tests/gfortran.dg/c_ptr_tests_16.f90", &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
 
-test "runPipelineWithOptionsAndDiagnostics accepts repository c_ptr_tests_16 with GPA allocator" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+test "runPipelineWithOptionsAndDiagnostics accepts repository c_ptr_tests_16 with debug allocator" {
+    var debug_allocator: std.heap.DebugAllocator(.{}) = .init;
+    defer _ = debug_allocator.deinit();
+    const allocator = debug_allocator.allocator();
 
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    _ = try runPipelineWithOptionsAndDiagnostics(
-        allocator,
-        "tests/gcc-tests/gfortran.dg/c_ptr_tests_16.f90",
-        .llvm,
-        .{},
-        &diag_bag,
-    );
+    try runPipelineAndFreeOutput(allocator, "tests/gcc-tests/gfortran.dg/c_ptr_tests_16.f90", &diag_bag);
     try std.testing.expect(diag_bag.take() == null);
 }
 
@@ -140,22 +113,17 @@ test "runPipelineWithOptionsAndDiagnostics accepts repository c_ptr_tests_16 abs
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const absolute_path = try std.fs.cwd().realpathAlloc(
-        allocator,
+    const absolute_path = try std.Io.Dir.cwd().realPathFileAlloc(
+        std.testing.io,
         "tests/gcc-tests/gfortran.dg/c_ptr_tests_16.f90",
+        allocator,
     );
     defer allocator.free(absolute_path);
 
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    _ = try runPipelineWithOptionsAndDiagnostics(
-        allocator,
-        absolute_path,
-        .llvm,
-        .{},
-        &diag_bag,
-    );
+    try runPipelineAndFreeOutput(allocator, absolute_path, &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
 
@@ -166,13 +134,7 @@ test "runPipelineWithOptionsAndDiagnostics accepts repository widechar_10 case" 
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    _ = try runPipelineWithOptionsAndDiagnostics(
-        allocator,
-        "tests/gcc-tests/gfortran.dg/widechar_10.f90",
-        .llvm,
-        .{},
-        &diag_bag,
-    );
+    try runPipelineAndFreeOutput(allocator, "tests/gcc-tests/gfortran.dg/widechar_10.f90", &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
 
@@ -226,22 +188,17 @@ test "runPipelineWithOptionsAndDiagnostics accepts repository whole_file_9 absol
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const absolute_path = try std.fs.cwd().realpathAlloc(
-        allocator,
+    const absolute_path = try std.Io.Dir.cwd().realPathFileAlloc(
+        std.testing.io,
         "tests/gcc-tests/gfortran.dg/whole_file_9.f90",
+        allocator,
     );
     defer allocator.free(absolute_path);
 
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    _ = try runPipelineWithOptionsAndDiagnostics(
-        allocator,
-        absolute_path,
-        .llvm,
-        .{},
-        &diag_bag,
-    );
+    try runPipelineAndFreeOutput(allocator, absolute_path, &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
 
@@ -249,15 +206,15 @@ test "runPipelineToWriterWithOptionsAndDiagnostics accepts repository whole_file
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const absolute_path = try std.fs.cwd().realpathAlloc(
-        allocator,
+    const absolute_path = try std.Io.Dir.cwd().realPathFileAlloc(
+        std.testing.io,
         "tests/gcc-tests/gfortran.dg/whole_file_9.f90",
+        allocator,
     );
     defer allocator.free(absolute_path);
 
-    var output = std.ArrayList(u8).init(allocator);
+    var output: std.Io.Writer.Allocating = .init(allocator);
     defer output.deinit();
-    var writer = output.writer();
 
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
@@ -266,35 +223,29 @@ test "runPipelineToWriterWithOptionsAndDiagnostics accepts repository whole_file
         allocator,
         absolute_path,
         .llvm,
-        &writer,
+        &output.writer,
         .{},
         &diag_bag,
     );
     try testing.expect(diag_bag.take() == null);
-    try testing.expect(output.items.len != 0);
+    try testing.expect(output.writer.buffered().len != 0);
 }
 
-test "runPipelineWithOptionsAndDiagnostics accepts repository whole_file_9 with GPA allocator" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+test "runPipelineWithOptionsAndDiagnostics accepts repository whole_file_9 with debug allocator" {
+    var debug_allocator: std.heap.DebugAllocator(.{}) = .init;
+    defer _ = debug_allocator.deinit();
+    const allocator = debug_allocator.allocator();
 
-    const absolute_path = try std.fs.cwd().realpathAlloc(
-        allocator,
+    const absolute_path = try std.Io.Dir.cwd().realPathFileAlloc(
+        std.testing.io,
         "tests/gcc-tests/gfortran.dg/whole_file_9.f90",
+        allocator,
     );
     defer allocator.free(absolute_path);
 
     var diag_bag = diag.Bag.init(allocator);
     defer diag_bag.deinit();
 
-    _ = try runPipelineWithOptionsAndDiagnostics(
-        allocator,
-        absolute_path,
-        .llvm,
-        .{},
-        &diag_bag,
-    );
+    try runPipelineAndFreeOutput(allocator, absolute_path, &diag_bag);
     try std.testing.expect(diag_bag.take() == null);
 }
-

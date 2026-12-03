@@ -11,6 +11,7 @@ const split_api = common.split_api;
 const codegen = common.codegen;
 const emitModule = common.emitModule;
 const emitModuleToWriter = common.emitModuleToWriter;
+const emitModuleToWriterWithDiagnostics = common.emitModuleToWriterWithDiagnostics;
 const setCodegenDiagForUnit = common.setCodegenDiagForUnit;
 const makeIdentExpr = common.makeIdentExpr;
 const makeLiteralExpr = common.makeLiteralExpr;
@@ -27,13 +28,15 @@ test "codegen diagnostic reports intrinsic call site for invalid intrinsic arity
     defer arena.deinit();
     const a = arena.allocator();
 
-    const stmt_text = "      X = LEN('A', 'B')";
+    const stmt_text = "      X = LEN('A', 4, 8)";
     const target_expr = try makeIdentExpr(a, "X");
     const arg_a = try makeLiteralExpr(a, .string, "'A'");
-    const arg_b = try makeLiteralExpr(a, .string, "'B'");
-    const call_args = try a.alloc(*input.Expr, 2);
+    const arg_b = try makeLiteralExpr(a, .integer, "4");
+    const arg_c = try makeLiteralExpr(a, .integer, "8");
+    const call_args = try a.alloc(*input.Expr, 3);
     call_args[0] = arg_a;
     call_args[1] = arg_b;
+    call_args[2] = arg_c;
     const call_expr = try a.create(input.Expr);
     call_expr.* = .{ .call_or_subscript = .{ .name = "LEN", .args = call_args } };
 
@@ -78,12 +81,12 @@ test "codegen diagnostic reports intrinsic call site for invalid intrinsic arity
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var sink = std.array_list.Managed(u8).init(allocator);
+    var sink: std.Io.Writer.Allocating = .init(allocator);
     defer sink.deinit();
-    var writer = sink.writer();
+    const writer = &sink.writer;
     var diag_bag = codegen_diag.Bag.init(allocator);
     defer diag_bag.deinit();
-    try testing.expectError(error.InvalidIntrinsicCall, codegen.emitModuleToWriterWithDiagnostics(&writer, allocator, program, sem_prog, "diag_intrinsic_arity.f", .{}, &diag_bag));
+    try testing.expectError(error.InvalidIntrinsicCall, emitModuleToWriterWithDiagnostics(writer, allocator, program, sem_prog, "diag_intrinsic_arity.f", .{}, &diag_bag));
     const diag = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(diag);
     try testing.expectEqual(@as(usize, 2), diag.line);
@@ -152,12 +155,12 @@ test "codegen diagnostic reports concat expression site for unsupported characte
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var sink = std.array_list.Managed(u8).init(allocator);
+    var sink: std.Io.Writer.Allocating = .init(allocator);
     defer sink.deinit();
-    var writer = sink.writer();
+    const writer = &sink.writer;
     var diag_bag = codegen_diag.Bag.init(allocator);
     defer diag_bag.deinit();
-    try testing.expectError(error.UnsupportedConcat, codegen.emitModuleToWriterWithDiagnostics(&writer, allocator, program, sem_prog, "diag_concat_site.f", .{}, &diag_bag));
+    try testing.expectError(error.UnsupportedConcat, emitModuleToWriterWithDiagnostics(writer, allocator, program, sem_prog, "diag_concat_site.f", .{}, &diag_bag));
     const diag = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(diag);
     try testing.expectEqual(@as(usize, 2), diag.line);
@@ -240,12 +243,12 @@ test "codegen diagnostic reports substring bound beyond fixed character length" 
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var sink = std.array_list.Managed(u8).init(allocator);
+    var sink: std.Io.Writer.Allocating = .init(allocator);
     defer sink.deinit();
-    var writer = sink.writer();
+    const writer = &sink.writer;
     var diag_bag = codegen_diag.Bag.init(allocator);
     defer diag_bag.deinit();
-    try testing.expectError(error.SubstringExceedsStringLength, codegen.emitModuleToWriterWithDiagnostics(&writer, allocator, program, sem_prog, "diag_substring_bounds.f", .{}, &diag_bag));
+    try testing.expectError(error.SubstringExceedsStringLength, emitModuleToWriterWithDiagnostics(writer, allocator, program, sem_prog, "diag_substring_bounds.f", .{}, &diag_bag));
     const diag = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(diag);
     try testing.expectEqual(@as(usize, 2), diag.line);
@@ -336,12 +339,12 @@ test "codegen diagnostic reports direct io unit site when REC is missing" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var sink = std.array_list.Managed(u8).init(allocator);
+    var sink: std.Io.Writer.Allocating = .init(allocator);
     defer sink.deinit();
-    var writer = sink.writer();
+    const writer = &sink.writer;
     var diag_bag = codegen_diag.Bag.init(allocator);
     defer diag_bag.deinit();
-    try testing.expectError(error.MissingRecordNumber, codegen.emitModuleToWriterWithDiagnostics(&writer, allocator, program, sem_prog, "diag_missing_rec.f", .{}, &diag_bag));
+    try testing.expectError(error.MissingRecordNumber, emitModuleToWriterWithDiagnostics(writer, allocator, program, sem_prog, "diag_missing_rec.f", .{}, &diag_bag));
     const diag = diag_bag.take() orelse return error.TestExpectedEqual;
     defer diag_bag.release(diag);
     try testing.expectEqual(@as(usize, 3), diag.line);
@@ -404,12 +407,12 @@ test "read lowering emits runtime source context around runtime read calls" {
     sem_units[0] = sem_unit;
     const sem_prog = input.sema.SemanticProgram{ .units = sem_units };
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    var writer = buffer.writer();
-    try emitModuleToWriter(&writer, allocator, program, sem_prog, "runtime_read_context.f", .{});
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "runtime_read_context.f", .{});
 
-    const output = buffer.items;
+    const output = buffer.written();
     try testing.expect(std.mem.indexOf(u8, output, "call void @col6forge_set_runtime_source_context") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call void @col6forge_clear_runtime_source_context()") != null);
     try testing.expect(std.mem.indexOf(u8, output, "i32 5, i32 7") != null);
@@ -424,7 +427,7 @@ test "setCodegenDiagForUnit falls back to declaration source when unit has no st
     const a = arena.allocator();
 
     const decl_items = try a.alloc(input.Declarator, 1);
-    decl_items[0] = .{ .name = "X" };
+    decl_items[0] = .{ .name = "X", .dims = &.{}, .char_len = null };
     const decls = try a.alloc(input.Decl, 1);
     decls[0] = .{ .type_decl = .{
         .type_kind = .integer,
@@ -453,5 +456,3 @@ test "setCodegenDiagForUnit falls back to declaration source when unit has no st
     try testing.expectEqualStrings(catalog.codegen.missing_semantic_unit.code, diag.code);
     try testing.expectEqualStrings("      INTEGER X", diag.line_text);
 }
-
-

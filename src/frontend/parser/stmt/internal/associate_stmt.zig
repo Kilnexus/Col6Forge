@@ -129,10 +129,19 @@ pub fn parseAssociateStatement(
     const end_tokens = try lexLine(arena, end_line, diag_bag, lex_diag_bag);
     defer arena.free(end_tokens);
     const end_lp = LineParser.init(end_line, end_tokens);
+    var end_source: ast.SourceRef = .{};
     if (isEndAssociateLine(end_lp)) {
+        end_source = .{
+            .line = end_line.span.start_line,
+            .column = defaultSourceColumn(end_line),
+            .text = end_line.text,
+        };
         index.* += 1;
     } else if (!isUnitTerminatorLine(end_lp)) {
         return error.UnexpectedToken;
+    }
+    if (end_line.label) |end_label| {
+        try do_ctx.pushPending(.{ .label = end_label, .node = .{ .cont = {} } });
     }
 
     return .{
@@ -140,6 +149,7 @@ pub fn parseAssociateStatement(
         .node = .{ .associate_block = .{
             .bindings = bindings,
             .stmts = body,
+            .end_source = end_source,
         } },
     };
 }

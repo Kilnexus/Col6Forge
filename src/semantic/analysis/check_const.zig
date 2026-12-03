@@ -1,12 +1,49 @@
 const std = @import("std");
 const ast = @import("../../ast/nodes.zig");
+const catalog = @import("../../common/error_catalog.zig");
 const symbols = @import("../symbol/mod.zig");
 const context = @import("context.zig");
 const constants = @import("resolve_const.zig");
+const literal_utils = @import("../evaluator/literals.zig");
+const resolve_symbols = @import("resolve_symbols.zig");
+const kind_selector_validation = @import("kind_selector_validation.zig");
 
 const ConstValue = symbols.ConstValue;
 
 pub fn checkParameterAssign(self: *context.Context, assign: ast.ParamAssign) !ConstValue {
+    kind_selector_validation.requireLiteralKindConstants(self, assign.value) catch |err| {
+        if (resolve_symbols.findSymbolIndex(self, assign.name)) |idx| {
+            self.symbols.items[idx].type_explicit = false;
+            self.symbols.items[idx].initializer_invalid = true;
+        }
+        return err;
+    };
+    if (assign.value.* == .literal and
+        assign.value.literal.kind == .string and
+        literal_utils.parseBozDigits(assign.value.literal.text) != null)
+    {
+        const idx = resolve_symbols.findSymbolIndex(self, assign.name) orelse return error.ParameterNotConstant;
+        const target_spec = self.symbols.items[idx].type_spec;
+        if (target_spec.lowered_kind == .derived) {
+            const source = self.current_decl_source orelse ast.DeclSource{};
+            self.setDiagnosticDetailed(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.parameter_type_mismatch.code,
+                "Derived type PARAMETER is incompatible with a BOZ literal",
+                source.text,
+                &.{.{ .text = "The rejected named constant has no IMPLICIT type for later references." }},
+                &.{},
+            );
+            return error.ParameterTypeMismatch;
+        }
+        if (self.allow_invalid_boz and target_spec.lowered_kind == .integer) {
+            const bit_width: u7 = @intCast(integerBitWidthForTypeSpec(self, target_spec));
+            const value = literal_utils.parseBozLowBits(assign.value.literal.text, bit_width) orelse
+                return error.ParameterTypeMismatch;
+            return .{ .integer = value };
+        }
+    }
     return (try constants.evalConst(self, assign.value)) orelse error.ParameterNotConstant;
 }
 
@@ -63,14 +100,6 @@ pub fn coerceParameterValue(
     }
 }
 
-pub fn checkParameterType(
-    self: *context.Context,
-    target_spec: symbols.TypeSpec,
-    value: ConstValue,
-) !ConstValue {
-    return coerceParameterValue(self, target_spec, value);
-}
-
 fn realToIntegerForTypeSpec(self: *context.Context, target_spec: symbols.TypeSpec, v: f64) !i64 {
     if (!std.math.isFinite(v)) return error.ParameterTypeMismatch;
     const truncated = @trunc(v);
@@ -88,18 +117,23 @@ fn checkedIntegerForTypeSpec(self: *context.Context, target_spec: symbols.TypeSp
 }
 
 fn integerBoundsForTypeSpec(self: *context.Context, spec: symbols.TypeSpec) context.Context.IntegerBounds {
-    const bits: u16 = blk: {
-        const kind_value = spec.kind_value orelse break :blk self.target_layout.default_integer_bits;
-        if (kind_value <= 0) break :blk self.target_layout.default_integer_bits;
-        if (kind_value <= 16) break :blk @intCast(kind_value * 8);
-        break :blk @intCast(@min(kind_value, 64));
-    };
-    const layout: context.Context.TargetLayout = .{ .default_integer_bits = bits };
+    const layout: context.Context.TargetLayout = .{ .default_integer_bits = integerBitWidthForTypeSpec(self, spec) };
     return layout.integerBounds(.integer);
 }
 
+fn integerBitWidthForTypeSpec(self: *context.Context, spec: symbols.TypeSpec) u16 {
+    const default_bits = if (self.target_layout.default_integer_bits == 0)
+        32
+    else
+        @min(self.target_layout.default_integer_bits, 64);
+    const kind_value = spec.kind_value orelse return default_bits;
+    if (kind_value <= 0) return default_bits;
+    const bits = if (kind_value <= 16) kind_value * 8 else kind_value;
+    return @intCast(@min(bits, 64));
+}
+
 fn checkedRealForTarget(target: ast.TypeKind, value: f64) !f64 {
-    if (!std.math.isFinite(value)) return error.ParameterTypeMismatch;
+    if (!std.math.isFinite(value)) return error.ArithmeticOverflow;
     if (target == .real or target == .complex) {
         const narrowed: f32 = @floatCast(value);
         if (!std.math.isFinite(narrowed)) return error.ParameterTypeMismatch;

@@ -1,4 +1,4 @@
-﻿const std = @import("std");
+const std = @import("std");
 
 const runtime_text = @import("runtime_text.zig");
 const TabKind = enum { absolute, relative_right, relative_left };
@@ -224,7 +224,7 @@ const Parser = struct {
                 const group_start = flat_len;
                 if (group.has_descriptor) {
                     has_descriptor = true;
-                    reversion_offset = group_start + (group.reversion_offset orelse 0);
+                    reversion_offset = group_start;
                 }
                 try self.appendRepeatGroup(&out, group.items, repeat, group.flat_len, &flat_len);
                 continue;
@@ -242,7 +242,7 @@ const Parser = struct {
                 try self.appendFlatToken(&out, .{ .literal = lit }, &flat_len);
                 continue;
             }
-            if (ch == ':' ) {
+            if (ch == ':') {
                 self.idx += 1;
                 try self.appendRepeatedFlatToken(&out, .{ .colon = {} }, repeat, &flat_len);
                 continue;
@@ -345,7 +345,11 @@ const Parser = struct {
                             self.idx += 1;
                             exp_width = (try self.parseUnsigned()) orelse return error.UnexpectedToken;
                         }
-                        const spec: RealSpec = .{ .width = width, .precision = precision, .exp_width = exp_width, .kind = switch (upper) { 'D' => .d, 'G' => .g, else => .e } };
+                        const spec: RealSpec = .{ .width = width, .precision = precision, .exp_width = exp_width, .kind = switch (upper) {
+                            'D' => .d,
+                            'G' => .g,
+                            else => .e,
+                        } };
                         try self.appendRepeatedFlatToken(&out, if (upper == 'F') .{ .real_fixed = spec } else .{ .real = spec }, repeat, &flat_len);
                     },
                     'A' => {
@@ -363,7 +367,7 @@ const Parser = struct {
 
             return error.UnexpectedToken;
         }
-        if (stop_on_rparen and has_descriptor) reversion_offset = 0;
+        if (stop_on_rparen and has_descriptor and reversion_offset == null) reversion_offset = 0;
         return .{
             .items = try out.toOwnedSlice(),
             .has_descriptor = has_descriptor,
@@ -403,7 +407,10 @@ fn isFloatKind(kind: u8) bool {
 
 fn descriptorCount(tokens: []const Token) usize {
     var n: usize = 0;
-    for (tokens) |t| switch (t) { .int, .real, .real_fixed, .char, .logical => n += 1, else => {} };
+    for (tokens) |t| switch (t) {
+        .int, .real, .real_fixed, .char, .logical => n += 1,
+        else => {},
+    };
     return n;
 }
 
@@ -498,7 +505,11 @@ fn lowerRead(allocator: std.mem.Allocator, tokens: []const Token, arg_kinds: ?[*
             .literal => |lit| try appendEscapedLiteral(&out, lit),
             .spaces => |c| for (0..c) |_| try out.append(' '),
             .tab => |tab| {
-                const d: u8 = switch (tab.kind) { .absolute => 'T', .relative_right => 'R', .relative_left => 'U' };
+                const d: u8 = switch (tab.kind) {
+                    .absolute => 'T',
+                    .relative_right => 'R',
+                    .relative_left => 'U',
+                };
                 try out.print("%{d}{c}", .{ tab.count, d });
             },
             .blank => |b| try out.appendSlice(if (b == .nulls) "%N" else "%Z"),

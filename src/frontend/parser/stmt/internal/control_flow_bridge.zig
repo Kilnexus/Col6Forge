@@ -10,7 +10,8 @@ const StmtNode = ast.StmtNode;
 pub const DoContext = control_flow.DoContext;
 
 pub fn isBlockStartLine(lp: LineParser) bool {
-    if (lp.isKeywordSplit("BLOCK")) return true;
+    var bare = lp;
+    if (bare.consumeKeyword("BLOCK") and bare.peek() == null) return true;
     var scan = lp;
     const first = scan.peek() orelse return false;
     if (first.kind != .identifier) return false;

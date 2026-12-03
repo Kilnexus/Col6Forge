@@ -168,30 +168,30 @@ pub fn analyzeIntrinsicReshapeActual(
                     .contiguous = true,
                 };
             }
-            if (flat_items.len != expected_count or flat_items.len == 0) return null;
+            if (expected_count != 0 and flat_items.len >= expected_count) {
+                const elem_ty = try casting.exprType(ctx, flat_items[0]);
+                if (support.isMaterializableArrayElementType(elem_ty)) {
+                    const dst_ptr = try support.emitHeapArrayTempPointer(ctx, builder, elem_ty, support.i64Const(ctx, @intCast(expected_count)));
+                    for (flat_items[0..expected_count], 0..) |item, idx| {
+                        const value = try dispatch.emitExpr(ctx, builder, item);
+                        const coerced = if (value.ty == elem_ty) value else try casting.coerce(ctx, builder, value, elem_ty);
+                        const elem_ptr_name = try ctx.nextTemp();
+                        try builder.gep(elem_ptr_name, elem_ty, dst_ptr, support.i64Const(ctx, @intCast(idx)));
+                        try builder.store(coerced, .{ .name = elem_ptr_name, .ty = .ptr, .is_ptr = true });
+                    }
 
-            const elem_ty = try casting.exprType(ctx, flat_items[0]);
-            if (!support.isMaterializableArrayElementType(elem_ty)) return null;
-
-            const dst_ptr = try support.emitHeapArrayTempPointer(ctx, builder, elem_ty, support.i64Const(ctx, @intCast(flat_items.len)));
-            for (flat_items, 0..) |item, idx| {
-                const value = try dispatch.emitExpr(ctx, builder, item);
-                const coerced = if (value.ty == elem_ty) value else try casting.coerce(ctx, builder, value, elem_ty);
-                const elem_ptr_name = try ctx.nextTemp();
-                try builder.gep(elem_ptr_name, elem_ty, dst_ptr, support.i64Const(ctx, @intCast(idx)));
-                try builder.store(coerced, .{ .name = elem_ptr_name, .ty = .ptr, .is_ptr = true });
+                    return .{
+                        .base_ptr = dst_ptr,
+                        .elem_ty = elem_ty,
+                        .extents = extents,
+                        .multipliers = try support.emitContiguousMultipliers(ctx, builder, extents),
+                        .address_scale = support.i64Const(ctx, 1),
+                        .storage = .materialized_temp,
+                        .owned_heap_ptr = dst_ptr,
+                        .contiguous = true,
+                    };
+                }
             }
-
-            return .{
-                .base_ptr = dst_ptr,
-                .elem_ty = elem_ty,
-                .extents = extents,
-                .multipliers = try support.emitContiguousMultipliers(ctx, builder, extents),
-                .address_scale = support.i64Const(ctx, 1),
-                .storage = .materialized_temp,
-                .owned_heap_ptr = dst_ptr,
-                .contiguous = true,
-            };
         }
     }
 
@@ -199,7 +199,7 @@ pub fn analyzeIntrinsicReshapeActual(
     try source_actual.validate();
     const source_count = try support.emitExtentProductI64(ctx, builder, source_actual.extents);
     const result_count = try support.emitExtentProductI64(ctx, builder, extents);
-    try support.emitRequireEqualI64(ctx, builder, source_count, result_count, "reshape_count");
+    try support.emitRequireAtLeastI64(ctx, builder, source_count, result_count, "reshape_count");
 
     if (!source_actual.contiguous) {
         if (!support.isMaterializableArrayElementType(source_actual.elem_ty)) return null;
@@ -307,7 +307,7 @@ fn reshapeResultExtents(
     const ctor = expr.array_constructor;
     const extents = try ctx.allocator.alloc(ValueRef, ctor.items.len);
     for (ctor.items, 0..) |item, idx| {
-        const value = hooks.staticIntExprValue(item) orelse return null;
+        const value = hooks.evalConstIntArg(ctx, item) orelse hooks.staticIntExprValue(item) orelse return null;
         extents[idx] = support.i64Const(ctx, value);
     }
     return extents;

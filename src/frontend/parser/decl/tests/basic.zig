@@ -173,9 +173,9 @@ test "parseDecl handles INTEGER kind selector with nested TRANSFER call" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
-    const source = "      INTEGER(TRANSFER(TRANSFER(4_C_INTPTR_T, C_NULL_PTR), 1_C_INTPTR_T)) :: B\n";
-    const lines = try fixed_form.normalizeFixedForm(allocator, source);
-    defer fixed_form.freeLogicalLines(allocator, lines);
+    const source = "INTEGER(TRANSFER(TRANSFER(4_C_INTPTR_T, C_NULL_PTR), 1_C_INTPTR_T)) :: B\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
     const tokens = try lexer.lexLogicalLine(allocator, lines[0]);
     defer allocator.free(tokens);
     var lp = LineParser.init(lines[0], tokens);
@@ -255,7 +255,7 @@ test "parseDecl handles CHARACTER LEN= selector" {
     }
 }
 
-test "parseDecl handles CHARACTER LEN() selector" {
+test "parseDecl preserves LEN intrinsic in CHARACTER selector" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
@@ -276,7 +276,14 @@ test "parseDecl handles CHARACTER LEN() selector" {
             try testing.expectEqual(@as(usize, 1), td.items.len);
             try testing.expect(td.items[0].char_len != null);
             switch (td.items[0].char_len.?.*) {
-                .identifier => |name| try testing.expectEqualStrings("N", name),
+                .call_or_subscript => |call| {
+                    try testing.expectEqualStrings("LEN", call.name);
+                    try testing.expectEqual(@as(usize, 1), call.args.len);
+                    switch (call.args[0].*) {
+                        .identifier => |name| try testing.expectEqualStrings("N", name),
+                        else => return error.UnexpectedToken,
+                    }
+                },
                 else => return error.UnexpectedToken,
             }
         },
@@ -445,4 +452,3 @@ test "parseDecl handles DIMENSION with double colon" {
         else => return error.UnexpectedToken,
     }
 }
-

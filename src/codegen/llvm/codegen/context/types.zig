@@ -110,6 +110,7 @@ pub const DerivedComponentLayout = struct {
     procedure_sig: ?input.sema.KnownProcedureSig = null,
     procedure_nopass: bool = false,
     procedure_pass_name: ?[]const u8 = null,
+    default_initializer: ?*input.Expr = null,
     offset: usize,
     elem_size: usize,
     size: usize,
@@ -122,6 +123,9 @@ pub const DerivedTypeLayout = struct {
     components: []const DerivedComponentLayout,
     size: usize,
     alignment: usize,
+    /// Parameterized derived types need parameter substitution before
+    /// component defaults can be applied.
+    is_parameterized: bool = false,
 };
 
 pub const DerivedBindingInfo = struct {
@@ -143,6 +147,8 @@ pub const IntrinsicWrapperKind = enum {
     dcosh,
     dexp,
     conjg,
+    fabs,
+    alog10,
 };
 
 pub const StringPool = struct {

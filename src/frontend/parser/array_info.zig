@@ -14,4 +14,3 @@ pub const ArrayInfo = struct {
     lower_bounds: ?[]const i64,
     extents: ?[]const usize,
 };
-

@@ -6,7 +6,7 @@ const zig_api = Col6Forge.zig_api;
 const RuntimeBackend = common.RuntimeBackend;
 const CACHE_SCHEMA_VERSION = common.CACHE_SCHEMA_VERSION;
 const BlasCase = common.BlasCase;
-const FORTRAN_FALLBACK = common.FORTRAN_FALLBACK;
+const FORTRAN_SIDE_SOURCES = common.GFORTRAN_SIDE_SOURCES;
 const io_compare = @import("io_compare.zig");
 const file_ops = Col6Forge.file_ops;
 const cache_keys = @import("../cache_keys.zig");
@@ -145,20 +145,6 @@ pub fn maybePatchDriverForDeterministicRandom(
     return seeded_path;
 }
 
-fn insertSliceAt(
-    allocator: std.mem.Allocator,
-    text: []const u8,
-    at: usize,
-    insert: []const u8,
-) ![]u8 {
-    var out = std.ArrayList(u8).empty;
-    defer out.deinit(allocator);
-    try out.appendSlice(allocator, text[0..at]);
-    try out.appendSlice(allocator, insert);
-    try out.appendSlice(allocator, text[at..]);
-    return out.toOwnedSlice(allocator);
-}
-
 fn replaceAllLiteral(
     allocator: std.mem.Allocator,
     text: []const u8,
@@ -187,22 +173,22 @@ fn absolutizePath(allocator: std.mem.Allocator, root_path: []const u8, path: []c
     return std.fs.path.join(allocator, &.{ root_path, path });
 }
 
-fn isFortranFallbackSource(path: []const u8) bool {
+fn isGfortranSideSource(path: []const u8) bool {
     const base = std.fs.path.basename(path);
-    for (FORTRAN_FALLBACK) |name| {
+    for (FORTRAN_SIDE_SOURCES) |name| {
         if (std.ascii.eqlIgnoreCase(base, name)) return true;
     }
     return false;
 }
 
-fn shouldSkipFallbackForDriver(path: []const u8) bool {
+fn shouldSkipGfortranSideSource(path: []const u8) bool {
     // BLAS test drivers already define XERBLA for error-path checking.
     return std.ascii.eqlIgnoreCase(std.fs.path.basename(path), "xerbla.f");
 }
 
 fn isTranslatedKernelSource(path: []const u8, translate_f90: bool) bool {
     const base = std.fs.path.basename(path);
-    if (isFortranFallbackSource(path)) return false;
+    if (isGfortranSideSource(path)) return false;
     if (base.len == 0) return false;
     if (std.mem.startsWith(u8, base, "._")) return false;
     const ext = std.fs.path.extension(base);
@@ -243,7 +229,7 @@ pub fn selectTranslatedSources(
     while (i < source_paths.len) : (i += 1) {
         const src = source_paths[i];
         if (!isTranslatedKernelSource(src, translate_f90)) continue;
-        if (shouldSkipFallbackForDriver(src)) continue;
+        if (shouldSkipGfortranSideSource(src)) continue;
         try selected.append(allocator, src);
     }
     return selected.toOwnedSlice(allocator);
@@ -512,21 +498,21 @@ pub fn compileTranslated(
     }
 
     // Compile non-translated Fortran sources with gfortran.
-    var fallback_objs: std.ArrayList([]const u8) = .empty;
+    var gfortran_objs: std.ArrayList([]const u8) = .empty;
     defer {
-        for (fallback_objs.items) |obj| allocator.free(obj);
-        fallback_objs.deinit(allocator);
+        for (gfortran_objs.items) |obj| allocator.free(obj);
+        gfortran_objs.deinit(allocator);
     }
 
     var i: usize = 1;
     while (i < source_paths.len) : (i += 1) {
         if (sourceInList(translated_sources, source_paths[i])) continue;
-        if (shouldSkipFallbackForDriver(source_paths[i])) continue;
+        if (shouldSkipGfortranSideSource(source_paths[i])) continue;
 
         const obj_name = try std.fmt.allocPrint(allocator, "fallback_{d}.o", .{i});
         defer allocator.free(obj_name);
         const obj_path = try std.fs.path.join(allocator, &.{ obj_dir, obj_name });
-        try fallback_objs.append(allocator, obj_path);
+        try gfortran_objs.append(allocator, obj_path);
 
         const compile_fallback = [_][]const u8{ gfortran_cmd, "-std=legacy", "-O0", "-c", "-o", obj_path, source_paths[i] };
         const result = runProcessCaptureWithInput(allocator, &compile_fallback, null, null, timeout_ms) catch |err| {
@@ -593,7 +579,7 @@ pub fn compileTranslated(
         try link_args.append(allocator, "-Wl,--stack,33554432");
     }
     try link_args.appendSlice(allocator, &.{ "-o", out_exe, driver_link_obj });
-    try link_args.appendSlice(allocator, fallback_objs.items);
+    try link_args.appendSlice(allocator, gfortran_objs.items);
     try link_args.appendSlice(allocator, trans_objs.items);
     try runtime_artifacts.appendToArgs(allocator, &link_args);
     if (runtime_artifacts.zig_object != null and builtin.os.tag == .windows) {
@@ -764,4 +750,3 @@ pub fn buildExePath(
     defer allocator.free(file_name);
     return std.fs.path.join(allocator, &.{ dir, file_name });
 }
-

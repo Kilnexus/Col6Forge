@@ -840,8 +840,8 @@ test "parseExpr enforces recursion depth limit" {
     for (0..nesting) |_| try source_buf.append(')');
     try source_buf.append('\n');
 
-    const lines = try fixed_form.normalizeFixedForm(allocator, source_buf.items);
-    defer fixed_form.freeLogicalLines(allocator, lines);
+    const lines = try free_form.normalizeFreeForm(allocator, source_buf.items);
+    defer free_form.freeLogicalLines(allocator, lines);
     const tokens = try lexer.lexLogicalLine(allocator, lines[0]);
     defer allocator.free(tokens);
     var lp = LineParser.init(lines[0], tokens);
@@ -865,8 +865,8 @@ test "parseDimExpr enforces recursion depth limit" {
     for (0..nesting) |_| try source_buf.append(')');
     try source_buf.append('\n');
 
-    const lines = try fixed_form.normalizeFixedForm(allocator, source_buf.items);
-    defer fixed_form.freeLogicalLines(allocator, lines);
+    const lines = try free_form.normalizeFreeForm(allocator, source_buf.items);
+    defer free_form.freeLogicalLines(allocator, lines);
     const tokens = try lexer.lexLogicalLine(allocator, lines[0]);
     defer allocator.free(tokens);
     var lp = LineParser.init(lines[0], tokens);

@@ -21,9 +21,6 @@ const typed_slices = @import("typed_slices.zig");
 const charLenForExpr = io_utils.charLenForExpr;
 const emitStackValue = io_utils.emitStackValue;
 const emitStackIoScalarValue = io_utils.emitStackIoScalarValue;
-const emitStackPointerArrayFromValues = io_utils.emitStackPointerArrayFromValues;
-const emitStackI32Array = io_utils.emitStackI32Array;
-const emitKindArray = io_utils.emitKindArray;
 const emitImpliedFinalCount = io_utils.emitImpliedFinalCount;
 const emitImpliedBasePtr = io_utils.emitImpliedBasePtr;
 const evalConstIntSem = io_utils.evalConstIntSem;
@@ -33,6 +30,7 @@ const scalarRuntimeKind = io_utils.scalarRuntimeKind;
 const scalarByteSize = io_utils.scalarByteSize;
 const coerceRuntimeI32 = io_utils.coerceRuntimeI32;
 const ioScalarStorageIRType = io_utils.ioScalarStorageIRType;
+const blockTransferKindForSymbol = io_utils.blockTransferKindForSymbol;
 const expandIoArgs = expansion.expandIoArgs;
 const emitChunkedStream = stream_chunks.emitChunkedStream;
 const impliedLoopDim = implied_helpers.impliedLoopDim;
@@ -164,72 +162,12 @@ fn buildUnformattedReadArgs(ctx: *Context, builder: anytype, expanded_args: []*a
     return out;
 }
 
-fn helperNameForUnformattedArray(ctx: *Context, sym: anytype, is_write: bool) ?[]const u8 {
-    return switch (sym.loweredKind()) {
-        .integer => if (is_write)
-            if (ctx.defaultIntegerIRType() == .i64) "col6forge_write_unformatted_i64_n" else "col6forge_write_unformatted_i32_n"
-        else if (ctx.defaultIntegerIRType() == .i64) "col6forge_read_unformatted_i64_n" else "col6forge_read_unformatted_i32_n",
-        .real => if (is_write) "col6forge_write_unformatted_f32_n" else "col6forge_read_unformatted_f32_n",
-        .double_precision => if (is_write) "col6forge_write_unformatted_f64_n" else "col6forge_read_unformatted_f64_n",
-        .complex => if (is_write) "col6forge_write_unformatted_c32_n" else "col6forge_read_unformatted_c32_n",
-        .complex_double => if (is_write) "col6forge_write_unformatted_c64_n" else "col6forge_read_unformatted_c64_n",
-        .logical => if (is_write) "col6forge_write_unformatted_l_n" else "col6forge_read_unformatted_l_n",
-        else => null,
-    };
-}
-
-fn emitWholeArrayUnformattedWrite(ctx: *Context, builder: anytype, write: ast.WriteStmt, unit_i32: ValueRef) EmitError!bool {
-    if (write.args.len != 1) return false;
-    if (write.args[0].* != .identifier) return false;
-    const sym = ctx.findSymbol(write.args[0].identifier) orelse return false;
-    if (sym.dims.len == 0 or sym.isCharacter()) return false;
-    const helper = helperNameForUnformattedArray(ctx, sym, true) orelse return false;
-
-    const elem_count = ctx.arrayElemCountForSymbol(sym) catch return false;
-    const count_i32 = try ctx.constI32(@intCast(elem_count));
-    const one_i32 = try ctx.constI32(1);
-    const base_ptr = try ctx.getPointer(sym.name);
-    const decl = try ctx.ensureDeclRaw(helper, .i32, &[_]utils.IRType{ .i32, .i32, .i32, .ptr }, false);
-    try builder.callTyped(null, .i32, decl, &.{ unit_i32, count_i32, one_i32, base_ptr });
-    return true;
-}
-
-fn emitWholeArrayUnformattedRead(ctx: *Context, builder: anytype, read: ast.ReadStmt, unit_i32: ValueRef) EmitError!?ValueRef {
-    if (read.args.len != 1) return null;
-    if (read.args[0].* != .identifier) return null;
-    const sym = ctx.findSymbol(read.args[0].identifier) orelse return null;
-    if (sym.dims.len == 0 or sym.isCharacter()) return null;
-    const helper = helperNameForUnformattedArray(ctx, sym, false) orelse return null;
-
-    const elem_count = ctx.arrayElemCountForSymbol(sym) catch return null;
-    const count_i32 = try ctx.constI32(@intCast(elem_count));
-    const one_i32 = try ctx.constI32(1);
-    const base_ptr = try ctx.getPointer(sym.name);
-    const decl = try ctx.ensureDeclRaw(helper, .i32, &[_]utils.IRType{ .i32, .i32, .i32, .ptr }, false);
-    const status_tmp = try ctx.nextTemp();
-    try builder.callTyped(status_tmp, .i32, decl, &.{ unit_i32, count_i32, one_i32, base_ptr });
-    return .{ .name = status_tmp, .ty = .i32, .is_ptr = false };
-}
-
 fn packUnformattedArgs(
     ctx: *Context,
     builder: anytype,
     args: *UnformattedArgs,
-) EmitError!struct {
-    ptr_array: ValueRef,
-    kinds_ptr: ValueRef,
-    lens_ptr: ValueRef,
-    count: ValueRef,
-} {
-    const ptr_array = try emitStackPointerArrayFromValues(ctx, builder, args.ptrs.items);
-    const kinds_ptr = try emitKindArray(ctx, builder, args.kinds.items);
-    const lens_ptr = try emitStackI32Array(ctx, builder, args.lens.items);
-    return .{
-        .ptr_array = ptr_array,
-        .kinds_ptr = kinds_ptr,
-        .lens_ptr = lens_ptr,
-        .count = try ctx.constI32(@intCast(args.ptrs.items.len)),
-    };
+) EmitError!io_utils.PackedIoArgs {
+    return io_utils.packIoArgs(ctx, builder, args);
 }
 
 const emitArrayElemCountI32 = array_helpers.emitArrayElemCountI32;
@@ -250,23 +188,6 @@ fn byteSizeForSymbol(ctx: *Context, sym: anytype) ?i64 {
         .complex_double => 16,
         .logical => scalarByteSize(ctx.defaultIntegerIRType()),
         .character => @as(i64, @intCast(common.symbolCharacterLenOrOne(sym))),
-        .derived => null,
-    };
-}
-
-fn blockTransferKindForSymbol(ctx: *Context, sym: anytype) ?struct { kind: u8, elem_len: i32 } {
-    return switch (sym.loweredKind()) {
-        .integer => .{ .kind = defaultIntegerKind(ctx), .elem_len = 0 },
-        .real => .{ .kind = 'f', .elem_len = 0 },
-        .double_precision => .{ .kind = 'd', .elem_len = 0 },
-        .complex => .{ .kind = 'c', .elem_len = 0 },
-        .complex_double => .{ .kind = 'z', .elem_len = 0 },
-        .logical => .{ .kind = 'l', .elem_len = 0 },
-        .character => blk: {
-            const char_len = common.symbolCharacterLenOrOne(sym);
-            if (char_len > std.math.maxInt(i32)) return null;
-            break :blk .{ .kind = 's', .elem_len = @intCast(char_len) };
-        },
         .derived => null,
     };
 }
@@ -425,33 +346,26 @@ fn emitBlockTransferIfPossible(
     return emitDynamicImpliedDoTransfer(ctx, builder, arg);
 }
 
+fn blockTransferElementByteSize(ctx: *Context, transfer: BlockTransfer) EmitError!i64 {
+    if (transfer.elem_len != 0) return transfer.elem_len;
+    return switch (transfer.kind) {
+        'i', 'f' => 4,
+        'j', 'd', 'c' => 8,
+        'z' => 16,
+        'l' => scalarByteSize(ctx.defaultIntegerIRType()) orelse return error.UnsupportedIntrinsicType,
+        else => error.UnsupportedIntrinsicType,
+    };
+}
+
 fn emitUnformattedArgByteSize(ctx: *Context, builder: anytype, arg: *ast.Expr) EmitError!ValueRef {
     if (try emitWholeArrayTransfer(ctx, builder, arg)) |transfer| {
-        return mulI32ByConst(ctx, builder, transfer.count, if (transfer.elem_len != 0) transfer.elem_len else switch (transfer.kind) {
-            'i', 'f' => 4,
-            'd', 'c' => 8,
-            'z' => 16,
-            'l' => scalarByteSize(ctx.defaultIntegerIRType()) orelse return error.UnsupportedIntrinsicType,
-            else => return error.UnsupportedIntrinsicType,
-        });
+        return mulI32ByConst(ctx, builder, transfer.count, try blockTransferElementByteSize(ctx, transfer));
     }
     if (try emitRangeSectionTransfer(ctx, builder, arg)) |transfer| {
-        return mulI32ByConst(ctx, builder, transfer.count, if (transfer.elem_len != 0) transfer.elem_len else switch (transfer.kind) {
-            'i', 'f' => 4,
-            'd', 'c' => 8,
-            'z' => 16,
-            'l' => scalarByteSize(ctx.defaultIntegerIRType()) orelse return error.UnsupportedIntrinsicType,
-            else => return error.UnsupportedIntrinsicType,
-        });
+        return mulI32ByConst(ctx, builder, transfer.count, try blockTransferElementByteSize(ctx, transfer));
     }
     if (try emitDynamicImpliedDoTransfer(ctx, builder, arg)) |transfer| {
-        return mulI32ByConst(ctx, builder, transfer.count, if (transfer.elem_len != 0) transfer.elem_len else switch (transfer.kind) {
-            'i', 'f' => 4,
-            'd', 'c' => 8,
-            'z' => 16,
-            'l' => scalarByteSize(ctx.defaultIntegerIRType()) orelse return error.UnsupportedIntrinsicType,
-            else => return error.UnsupportedIntrinsicType,
-        });
+        return mulI32ByConst(ctx, builder, transfer.count, try blockTransferElementByteSize(ctx, transfer));
     }
     var one_arg = [_]*ast.Expr{arg};
     return emitStaticSliceByteSize(ctx, builder, one_arg[0..]);
@@ -553,131 +467,6 @@ fn findSingleImpliedDoArg(args: []*ast.Expr) ?usize {
     return found;
 }
 
-fn emitMixedArrayUnformattedWrite(ctx: *Context, builder: anytype, write: ast.WriteStmt, unit_i32: ValueRef) EmitError!bool {
-    const arr_idx = findSingleArrayArg(ctx, write.args) orelse return false;
-    const arr_arg = write.args[arr_idx];
-    const sym = ctx.findSymbol(arr_arg.identifier) orelse return false;
-    if (sym.dims.len == 0 or sym.isCharacter()) return false;
-
-    var pre_expanded = try expandIoArgs(ctx, write.args[0..arr_idx]);
-    defer pre_expanded.deinit(ctx.allocator);
-    var post_expanded = try expandIoArgs(ctx, write.args[arr_idx + 1 ..]);
-    defer post_expanded.deinit(ctx.allocator);
-    var pre_args = try buildUnformattedWriteArgs(ctx, builder, pre_expanded.items);
-    defer pre_args.deinit();
-    var post_args = try buildUnformattedWriteArgs(ctx, builder, post_expanded.items);
-    defer post_args.deinit();
-    const pre_packed = try packUnformattedArgs(ctx, builder, &pre_args);
-    const post_packed = try packUnformattedArgs(ctx, builder, &post_args);
-
-    const mid_kind_val: i64 = switch (sym.loweredKind()) {
-        .integer => defaultIntegerKind(ctx),
-        .real => 'f',
-        .double_precision => 'd',
-        .complex => 'c',
-        .complex_double => 'z',
-        .logical => 'l',
-        else => return false,
-    };
-    const mix_decl = try ctx.ensureDeclRaw("col6forge_write_unformatted_mix_v_n", .i32, &[_]utils.IRType{
-        .i32,
-        .ptr,
-        .ptr,
-        .ptr,
-        .i32,
-        .i32,
-        .i32,
-        .i32,
-        .ptr,
-        .ptr,
-        .ptr,
-        .ptr,
-        .i32,
-    }, false);
-    const mid_count = try emitArrayElemCountI32(ctx, builder, sym);
-    const one = try ctx.constI32(1);
-    const base_ptr = try ctx.getPointer(sym.name);
-    try builder.callTyped(null, .i32, mix_decl, &.{
-        unit_i32,
-        pre_packed.ptr_array,
-        pre_packed.kinds_ptr,
-        pre_packed.lens_ptr,
-        pre_packed.count,
-        try ctx.constI32(mid_kind_val),
-        mid_count,
-        one,
-        base_ptr,
-        post_packed.ptr_array,
-        post_packed.kinds_ptr,
-        post_packed.lens_ptr,
-        post_packed.count,
-    });
-    return true;
-}
-
-fn emitMixedArrayUnformattedRead(ctx: *Context, builder: anytype, read: ast.ReadStmt, unit_i32: ValueRef) EmitError!?ValueRef {
-    const arr_idx = findSingleArrayArg(ctx, read.args) orelse return null;
-    const arr_arg = read.args[arr_idx];
-    const sym = ctx.findSymbol(arr_arg.identifier) orelse return null;
-    if (sym.dims.len == 0 or sym.isCharacter()) return null;
-
-    var pre_expanded = try expandIoArgs(ctx, read.args[0..arr_idx]);
-    defer pre_expanded.deinit(ctx.allocator);
-    var post_expanded = try expandIoArgs(ctx, read.args[arr_idx + 1 ..]);
-    defer post_expanded.deinit(ctx.allocator);
-    var pre_args = try buildUnformattedReadArgs(ctx, builder, pre_expanded.items);
-    defer pre_args.deinit();
-    var post_args = try buildUnformattedReadArgs(ctx, builder, post_expanded.items);
-    defer post_args.deinit();
-    const pre_packed = try packUnformattedArgs(ctx, builder, &pre_args);
-    const post_packed = try packUnformattedArgs(ctx, builder, &post_args);
-
-    const mid_kind_val: i64 = switch (sym.loweredKind()) {
-        .integer => defaultIntegerKind(ctx),
-        .real => 'f',
-        .double_precision => 'd',
-        .complex => 'c',
-        .complex_double => 'z',
-        .logical => 'l',
-        else => return null,
-    };
-    const mix_decl = try ctx.ensureDeclRaw("col6forge_read_unformatted_mix_v_n", .i32, &[_]utils.IRType{
-        .i32,
-        .ptr,
-        .ptr,
-        .ptr,
-        .i32,
-        .i32,
-        .i32,
-        .i32,
-        .ptr,
-        .ptr,
-        .ptr,
-        .ptr,
-        .i32,
-    }, false);
-    const mid_count = try emitArrayElemCountI32(ctx, builder, sym);
-    const one = try ctx.constI32(1);
-    const base_ptr = try ctx.getPointer(sym.name);
-    const status_tmp = try ctx.nextTemp();
-    try builder.callTyped(status_tmp, .i32, mix_decl, &.{
-        unit_i32,
-        pre_packed.ptr_array,
-        pre_packed.kinds_ptr,
-        pre_packed.lens_ptr,
-        pre_packed.count,
-        try ctx.constI32(mid_kind_val),
-        mid_count,
-        one,
-        base_ptr,
-        post_packed.ptr_array,
-        post_packed.kinds_ptr,
-        post_packed.lens_ptr,
-        post_packed.count,
-    });
-    return .{ .name = status_tmp, .ty = .i32, .is_ptr = false };
-}
-
 pub fn emitUnformattedWrite(ctx: *Context, builder: anytype, write: ast.WriteStmt) EmitError!void {
     const unit_value = try expr.emitExpr(ctx, builder, write.unit);
     const unit_i32 = try coerceRuntimeI32(ctx, builder, unit_value);
@@ -714,196 +503,4 @@ pub fn emitUnformattedReadStatus(ctx: *Context, builder: anytype, read: ast.Read
 
 pub fn emitUnformattedRead(ctx: *Context, builder: anytype, read: ast.ReadStmt) EmitError!void {
     _ = try emitUnformattedReadImpl(ctx, builder, read, false);
-}
-
-fn emitDynamicImpliedDoUnformattedWrite(
-    ctx: *Context,
-    builder: anytype,
-    write: ast.WriteStmt,
-    unit_i32: ValueRef,
-) EmitError!bool {
-    const implied_idx = findSingleImpliedDoArg(write.args) orelse return false;
-    const implied = write.args[implied_idx].implied_do;
-    if (implied.items.len != 1) return false;
-    if (implied.items[0].* != .call_or_subscript) return false;
-
-    const call = implied.items[0].call_or_subscript;
-    const sym = ctx.findSymbol(call.name) orelse return false;
-    if (sym.dims.len == 0 or call.args.len != sym.dims.len) return false;
-
-    const loop_dim = impliedLoopDim(call.args, implied.var_name) orelse return false;
-    const step_val: i64 = if (implied.step) |step_expr|
-        (try evalConstIntSem(ctx, step_expr)) orelse intLiteralValue(step_expr) orelse return false
-    else
-        1;
-    if (step_val != 1) return false;
-
-    const helper_name = switch (sym.loweredKind()) {
-        .integer => if (ctx.defaultIntegerIRType() == .i64) "col6forge_write_unformatted_i64_n" else "col6forge_write_unformatted_i32_n",
-        .real => "col6forge_write_unformatted_f32_n",
-        .double_precision => "col6forge_write_unformatted_f64_n",
-        .complex => "col6forge_write_unformatted_c32_n",
-        .complex_double => "col6forge_write_unformatted_c64_n",
-        .logical => "col6forge_write_unformatted_l_n",
-        else => return false,
-    };
-
-    const stride = try impliedStrideForDim(ctx, builder, sym.dims, loop_dim);
-    const final_count = try emitImpliedFinalCount(ctx, builder, implied.start, implied.end, implied.step);
-    const base_ptr = try emitImpliedBasePtr(ctx, builder, call, loop_dim, implied.start);
-
-    if (write.args.len == 1) {
-        const decl = try ctx.ensureDeclRaw(helper_name, .i32, &[_]utils.IRType{ .i32, .i32, .i32, .ptr }, false);
-        try builder.callTyped(null, .i32, decl, &.{ unit_i32, final_count, stride, base_ptr });
-        return true;
-    }
-
-    var pre_expanded = try expandIoArgs(ctx, write.args[0..implied_idx]);
-    defer pre_expanded.deinit(ctx.allocator);
-    var post_expanded = try expandIoArgs(ctx, write.args[implied_idx + 1 ..]);
-    defer post_expanded.deinit(ctx.allocator);
-    var pre_args = try buildUnformattedWriteArgs(ctx, builder, pre_expanded.items);
-    defer pre_args.deinit();
-    var post_args = try buildUnformattedWriteArgs(ctx, builder, post_expanded.items);
-    defer post_args.deinit();
-    const pre_packed = try packUnformattedArgs(ctx, builder, &pre_args);
-    const post_packed = try packUnformattedArgs(ctx, builder, &post_args);
-
-    const mid_kind_val: i64 = switch (sym.loweredKind()) {
-        .integer => defaultIntegerKind(ctx),
-        .real => 'f',
-        .double_precision => 'd',
-        .complex => 'c',
-        .complex_double => 'z',
-        .logical => 'l',
-        else => return false,
-    };
-    const mix_decl = try ctx.ensureDeclRaw("col6forge_write_unformatted_mix_v_n", .i32, &[_]utils.IRType{
-        .i32,
-        .ptr,
-        .ptr,
-        .ptr,
-        .i32,
-        .i32,
-        .i32,
-        .i32,
-        .ptr,
-        .ptr,
-        .ptr,
-        .ptr,
-        .i32,
-    }, false);
-    try builder.callTyped(null, .i32, mix_decl, &.{
-        unit_i32,
-        pre_packed.ptr_array,
-        pre_packed.kinds_ptr,
-        pre_packed.lens_ptr,
-        pre_packed.count,
-        try ctx.constI32(mid_kind_val),
-        final_count,
-        stride,
-        base_ptr,
-        post_packed.ptr_array,
-        post_packed.kinds_ptr,
-        post_packed.lens_ptr,
-        post_packed.count,
-    });
-    return true;
-}
-
-fn emitDynamicImpliedDoUnformattedRead(
-    ctx: *Context,
-    builder: anytype,
-    read: ast.ReadStmt,
-    unit_i32: ValueRef,
-) EmitError!?ValueRef {
-    const implied_idx = findSingleImpliedDoArg(read.args) orelse return null;
-    const implied = read.args[implied_idx].implied_do;
-    if (implied.items.len != 1) return null;
-    if (implied.items[0].* != .call_or_subscript) return null;
-
-    const call = implied.items[0].call_or_subscript;
-    const sym = ctx.findSymbol(call.name) orelse return null;
-    if (sym.dims.len == 0 or call.args.len != sym.dims.len) return null;
-
-    const loop_dim = impliedLoopDim(call.args, implied.var_name) orelse return null;
-    const step_val: i64 = if (implied.step) |step_expr|
-        (try evalConstIntSem(ctx, step_expr)) orelse intLiteralValue(step_expr) orelse return null
-    else
-        1;
-    if (step_val != 1) return null;
-
-    const helper_name = switch (sym.loweredKind()) {
-        .integer => if (ctx.defaultIntegerIRType() == .i64) "col6forge_read_unformatted_i64_n" else "col6forge_read_unformatted_i32_n",
-        .real => "col6forge_read_unformatted_f32_n",
-        .double_precision => "col6forge_read_unformatted_f64_n",
-        .complex => "col6forge_read_unformatted_c32_n",
-        .complex_double => "col6forge_read_unformatted_c64_n",
-        .logical => "col6forge_read_unformatted_l_n",
-        else => return null,
-    };
-
-    const stride = try impliedStrideForDim(ctx, builder, sym.dims, loop_dim);
-    const final_count = try emitImpliedFinalCount(ctx, builder, implied.start, implied.end, implied.step);
-    const base_ptr = try emitImpliedBasePtr(ctx, builder, call, loop_dim, implied.start);
-
-    if (read.args.len == 1) {
-        const decl = try ctx.ensureDeclRaw(helper_name, .i32, &[_]utils.IRType{ .i32, .i32, .i32, .ptr }, false);
-        const status_tmp = try ctx.nextTemp();
-        try builder.callTyped(status_tmp, .i32, decl, &.{ unit_i32, final_count, stride, base_ptr });
-        return .{ .name = status_tmp, .ty = .i32, .is_ptr = false };
-    }
-
-    var pre_expanded = try expandIoArgs(ctx, read.args[0..implied_idx]);
-    defer pre_expanded.deinit(ctx.allocator);
-    var post_expanded = try expandIoArgs(ctx, read.args[implied_idx + 1 ..]);
-    defer post_expanded.deinit(ctx.allocator);
-    var pre_args = try buildUnformattedReadArgs(ctx, builder, pre_expanded.items);
-    defer pre_args.deinit();
-    var post_args = try buildUnformattedReadArgs(ctx, builder, post_expanded.items);
-    defer post_args.deinit();
-    const pre_packed = try packUnformattedArgs(ctx, builder, &pre_args);
-    const post_packed = try packUnformattedArgs(ctx, builder, &post_args);
-
-    const mid_kind_val: i64 = switch (sym.loweredKind()) {
-        .integer => defaultIntegerKind(ctx),
-        .real => 'f',
-        .double_precision => 'd',
-        .complex => 'c',
-        .complex_double => 'z',
-        .logical => 'l',
-        else => return null,
-    };
-    const mix_decl = try ctx.ensureDeclRaw("col6forge_read_unformatted_mix_v_n", .i32, &[_]utils.IRType{
-        .i32,
-        .ptr,
-        .ptr,
-        .ptr,
-        .i32,
-        .i32,
-        .i32,
-        .i32,
-        .ptr,
-        .ptr,
-        .ptr,
-        .ptr,
-        .i32,
-    }, false);
-    const status_tmp = try ctx.nextTemp();
-    try builder.callTyped(status_tmp, .i32, mix_decl, &.{
-        unit_i32,
-        pre_packed.ptr_array,
-        pre_packed.kinds_ptr,
-        pre_packed.lens_ptr,
-        pre_packed.count,
-        try ctx.constI32(mid_kind_val),
-        final_count,
-        stride,
-        base_ptr,
-        post_packed.ptr_array,
-        post_packed.kinds_ptr,
-        post_packed.lens_ptr,
-        post_packed.count,
-    });
-    return .{ .name = status_tmp, .ty = .i32, .is_ptr = false };
 }

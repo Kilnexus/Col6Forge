@@ -19,6 +19,7 @@ const progress_mod = @import("progress.zig");
 const LogState = progress_mod.LogState;
 const Progress = progress_mod.Progress;
 const logProgress = progress_mod.logProgress;
+const report = @import("report.zig");
 const ProcessResult = struct {
     stdout: []const u8,
     stderr: []const u8,
@@ -115,7 +116,14 @@ fn emitPipelineToFile(
     bounds_check: bool,
     range_check: bool,
     fbackslash: bool,
+    implicit_none: bool,
+    default_module_private: bool,
     allow_argument_mismatch: bool,
+    allow_invalid_boz: bool,
+    cray_pointer: bool,
+    realloc_lhs: bool,
+    max_array_constructor_elements: usize,
+    fixed_form: Col6Forge.frontend.fixed_form.Options,
     diag_bag: *Col6Forge.diag.Bag,
 ) !void {
     const result = try Col6Forge.runPipelineWithOptionsAndDiagnostics(
@@ -128,7 +136,15 @@ fn emitPipelineToFile(
             .bounds_check = bounds_check,
             .range_check = range_check,
             .fbackslash = fbackslash,
+            .implicit_none = implicit_none,
+            .default_module_private = default_module_private,
             .allow_argument_mismatch = allow_argument_mismatch,
+            .allow_invalid_boz = allow_invalid_boz,
+            .cray_pointer = cray_pointer,
+            .realloc_lhs = realloc_lhs,
+            .allow_common_mismatch = true,
+            .max_array_constructor_elements = max_array_constructor_elements,
+            .fixed_form = fixed_form,
         },
         diag_bag,
     );
@@ -204,11 +220,14 @@ fn matchExpectedErrors(
     case: TestCase,
     diag_text: []const u8,
     log_state: *LogState,
+    outcome: *report.Outcome,
 ) !bool {
     for (case.expected_error_patterns) |expected| {
         if (expected.pattern.len == 0) continue;
         const ok = try matchExpectedPattern(allocator, expected.pattern, diag_text);
         if (!ok) {
+            outcome.mismatch_pattern = try allocator.dupe(u8, expected.pattern);
+            outcome.mismatch_line_no = expected.line_no;
             log_state.stderr(
                 "dg-error mismatch: {s} (directive line {d})\nexpected pattern: {s}\nactual diagnostic: {s}\n",
                 .{ case.rel_path, expected.line_no, expected.pattern, diag_text },
@@ -301,6 +320,7 @@ fn replaceAllLiteralAlloc(allocator: std.mem.Allocator, haystack: []const u8, ne
 
 fn pruneOutputText(allocator: std.mem.Allocator, case: TestCase, source_text: []const u8) ![]const u8 {
     var current: []const u8 = try allocator.dupe(u8, source_text);
+    errdefer allocator.free(current);
     for (case.prune_output_patterns) |prune| {
         if (prune.pattern.len == 0) continue;
         var literal = prune.pattern;
@@ -353,12 +373,17 @@ fn cleanupWorkDir(path: []const u8) void {
 }
 
 pub fn processCase(
-    allocator: std.mem.Allocator,
+    backing_allocator: std.mem.Allocator,
     root_path: []const u8,
     case: TestCase,
     options: Options,
     log_state: *LogState,
+    recorder: ?*report.Recorder,
 ) !bool {
+    var arena = std.heap.ArenaAllocator.init(backing_allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
     const check_warnings = options.strict_level == .warning or options.strict_level == .full;
     const check_aux = options.strict_level == .full;
     const check_output = options.strict_level == .full;
@@ -389,11 +414,27 @@ pub fn processCase(
     var warning_diag_text: []const u8 = "";
     var pipeline_diag_bag = Col6Forge.diag.Bag.init(allocator);
     defer pipeline_diag_bag.deinit();
-
-    emitPipelineToFile(allocator, abs_input_path, options.emit, ll_path, case.bounds_check, case.range_check, case.fbackslash, case.allow_argument_mismatch, &pipeline_diag_bag) catch |err| {
+    // Opt-in failure ledger. `outcome` borrows arena/bag memory for the
+    // duration of this call; the recorder copies what it keeps before the
+    // arena dies. It starts as `runner_error` so any uncaught `try` failure is
+    // classified as infra unless a terminal stage was set first.
+    var outcome: report.Outcome = .{
+        .expect_failure = expect_failure,
+        .expect_compile_error = case.expect_compile_error,
+    };
+    defer if (recorder) |ledger| {
+        ledger.record(case, outcome) catch |record_err| {
+            log_state.stderr("report: failed to record {s}: {s}\n", .{ case.rel_path, @errorName(record_err) });
+        };
+    };
+    errdefer outcome.stage = .runner_error;
+    emitPipelineToFile(allocator, abs_input_path, options.emit, ll_path, case.bounds_check, case.range_check, case.fbackslash, case.implicit_none, case.default_module_private, case.allow_argument_mismatch, case.allow_invalid_boz, case.cray_pointer, case.realloc_lhs, case.max_array_constructor_elements, case.fixed_form, &pipeline_diag_bag) catch |err| {
         compile_failed = true;
+        outcome.stage = .pipeline;
+        report.captureFirstDiagnostic(&outcome, allocator, &pipeline_diag_bag);
         match_text = try formatPipelineFailureMatchText(allocator, &pipeline_diag_bag);
         diag_text = try formatPipelineFailureText(allocator, log_state, abs_input_path, &pipeline_diag_bag, err, !expect_failure);
+        outcome.diagnostic_excerpt = try report.excerpt(allocator, diag_text, report.diagnostic_excerpt_max);
     };
 
     if (!compile_failed) {
@@ -403,20 +444,25 @@ pub fn processCase(
             null,
             options.timeout_ms,
         ) catch |err| {
+            outcome.stage = .zigcc;
+            outcome.diagnostic_excerpt = try report.excerpt(allocator, @errorName(err), report.diagnostic_excerpt_max);
             log_state.stderr("zig cc failed: {s} ({s})\n", .{ case.rel_path, @errorName(err) });
             return false;
         };
         defer compile.deinit(allocator);
 
         if (compile.timed_out) {
+            outcome.stage = .timeout;
             log_state.stderr("timeout: {s}\n", .{case.rel_path});
             return false;
         }
         if (!isZeroExit(compile.term)) {
             compile_failed = true;
+            outcome.stage = .zigcc;
             const err_text = if (compile.stderr.len > 0) compile.stderr else compile.stdout;
             const short = if (err_text.len > 16 * 1024) err_text[0 .. 16 * 1024] else err_text;
             diag_text = try allocator.dupe(u8, short);
+            outcome.diagnostic_excerpt = try report.excerpt(allocator, short, report.diagnostic_excerpt_max);
             if (!expect_failure) {
                 log_state.stderr("compile failed: {s}\n{s}\n", .{ case.rel_path, short });
             }
@@ -433,32 +479,45 @@ pub fn processCase(
         defer if (diag_text.len > 0) allocator.free(diag_text);
         defer if (match_text.len > 0) allocator.free(match_text);
         if (!compile_failed) {
+            outcome.stage = .missed_reject;
             log_state.stderr("expected compile failure but succeeded: {s}\n", .{case.rel_path});
             return false;
         }
         if (case.expect_compile_error) {
             const candidate = if (match_text.len != 0) match_text else diag_text;
-            const matched = try matchExpectedErrors(allocator, case, candidate, log_state);
-            if (!matched) return false;
+            const matched = try matchExpectedErrors(allocator, case, candidate, log_state, &outcome);
+            if (!matched) {
+                outcome.stage = .dg_error_mismatch;
+                return false;
+            }
         }
         if (check_warnings and case.expected_warning_patterns.len > 0) {
             const candidate = if (match_text.len != 0) match_text else diag_text;
             const warnings_ok = try matchExpectedWarnings(allocator, case, candidate, log_state);
-            if (!warnings_ok) return false;
+            if (!warnings_ok) {
+                outcome.stage = .dg_warning_mismatch;
+                return false;
+            }
         } else if (case.expected_warning_patterns.len > 0 and options.verbose) {
             log_state.stdout("strict-level off: skipping dg-warning check for {s}\n", .{case.rel_path});
         }
         if (check_aux and case.expected_aux_patterns.len > 0) {
             const candidate = if (match_text.len != 0) match_text else diag_text;
             const aux_ok = try matchExpectedAux(allocator, case, candidate, log_state);
-            if (!aux_ok) return false;
+            if (!aux_ok) {
+                outcome.stage = .dg_aux_mismatch;
+                return false;
+            }
         } else if (case.expected_aux_patterns.len > 0 and options.verbose) {
             log_state.stdout("strict-level not full: skipping dg-message/note/bogus checks for {s}\n", .{case.rel_path});
         }
         if (check_output and case.expected_output_patterns.len > 0) {
             const candidate = if (match_text.len != 0) match_text else diag_text;
             const out_ok = try matchExpectedOutput(allocator, case, candidate, log_state);
-            if (!out_ok) return false;
+            if (!out_ok) {
+                outcome.stage = .dg_output_mismatch;
+                return false;
+            }
         } else if ((case.expected_output_patterns.len > 0 or case.prune_output_patterns.len > 0) and options.verbose) {
             log_state.stdout("strict-level not full: skipping dg-output/prune-output checks for {s}\n", .{case.rel_path});
         }
@@ -470,7 +529,10 @@ pub fn processCase(
         if (case.expected_warning_patterns.len > 0) {
             if (check_warnings) {
                 const warnings_ok = try matchExpectedWarnings(allocator, case, warning_diag_text, log_state);
-                if (!warnings_ok) return false;
+                if (!warnings_ok) {
+                    outcome.stage = .dg_warning_mismatch;
+                    return false;
+                }
             } else if (options.verbose) {
                 log_state.stdout("strict-level off: skipping dg-warning check for {s}\n", .{case.rel_path});
             }
@@ -478,7 +540,10 @@ pub fn processCase(
         if (case.expected_aux_patterns.len > 0) {
             if (check_aux) {
                 const aux_ok = try matchExpectedAux(allocator, case, warning_diag_text, log_state);
-                if (!aux_ok) return false;
+                if (!aux_ok) {
+                    outcome.stage = .dg_aux_mismatch;
+                    return false;
+                }
             } else if (options.verbose) {
                 log_state.stdout("strict-level not full: skipping dg-message/note/bogus checks for {s}\n", .{case.rel_path});
             }
@@ -486,7 +551,10 @@ pub fn processCase(
         if (case.expected_output_patterns.len > 0) {
             if (check_output) {
                 const out_ok = try matchExpectedOutput(allocator, case, warning_diag_text, log_state);
-                if (!out_ok) return false;
+                if (!out_ok) {
+                    outcome.stage = .dg_output_mismatch;
+                    return false;
+                }
             } else if (options.verbose) {
                 log_state.stdout("strict-level not full: skipping dg-output/prune-output checks for {s}\n", .{case.rel_path});
             }
@@ -501,26 +569,8 @@ pub fn processCase(
         log_state.stdout("kept work dir: {s}\n", .{work_dir_rel});
     }
 
+    outcome.stage = .none;
     return true;
-}
-
-pub fn runCaseParallel(
-    allocator: std.mem.Allocator,
-    root_path: []const u8,
-    case: TestCase,
-    options: Options,
-    log_state: *LogState,
-    progress: *Progress,
-    failures: *std.atomic.Value(usize),
-) void {
-    logProgress(log_state, progress, case.rel_path);
-    const ok = processCase(allocator, root_path, case, options, log_state) catch {
-        _ = failures.fetchAdd(1, .seq_cst);
-        _ = progress.completed.fetchAdd(1, .seq_cst);
-        return;
-    };
-    if (!ok) _ = failures.fetchAdd(1, .seq_cst);
-    _ = progress.completed.fetchAdd(1, .seq_cst);
 }
 
 test "processCase accepts repository c_ptr_tests_16 case" {
@@ -533,6 +583,7 @@ test "processCase accepts repository c_ptr_tests_16 case" {
     const tests_dir = "tests/gcc-tests/gfortran.dg";
     const rel_path = "c_ptr_tests_16.f90";
     const classification = try classifyCase(allocator, allocator, tests_dir, rel_path);
+    defer classification.deinit(allocator);
     const expectations = switch (classification) {
         .skip => |reason| {
             std.debug.print("unexpected skip: {s}\n", .{@tagName(reason)});
@@ -553,7 +604,12 @@ test "processCase accepts repository c_ptr_tests_16 case" {
         .bounds_check = expectations.bounds_check,
         .range_check = expectations.range_check,
         .fbackslash = expectations.fbackslash,
+        .implicit_none = expectations.implicit_none,
         .allow_argument_mismatch = expectations.allow_argument_mismatch,
+        .allow_invalid_boz = expectations.allow_invalid_boz,
+        .cray_pointer = expectations.cray_pointer,
+        .realloc_lhs = expectations.realloc_lhs,
+        .max_array_constructor_elements = expectations.max_array_constructor_elements,
         .expect_compile_error = expectations.expect_compile_error,
         .expect_should_fail = expectations.expect_should_fail,
         .expected_error_patterns = expectations.expected_error_patterns,
@@ -573,14 +629,13 @@ test "processCase accepts repository c_ptr_tests_16 case" {
             .filter = rel_path,
             .emit = .llvm,
             .timeout_ms = 120_000,
-            .jobs = 1,
             .show_help = false,
             .verbose = false,
             .keep_work = false,
             .strict_level = .off,
         },
         &log_state,
+        null,
     );
     try testing.expect(ok);
 }
-

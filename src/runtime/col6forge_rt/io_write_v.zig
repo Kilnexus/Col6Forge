@@ -1,4 +1,4 @@
-﻿const std = @import("std");
+const std = @import("std");
 
 extern fn snprintf(str: [*c]u8, n: usize, format: [*:0]const u8, ...) c_int;
 extern fn free(ptr: ?*anyopaque) void;

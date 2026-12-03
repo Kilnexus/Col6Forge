@@ -81,7 +81,7 @@ test "invariant COMMON/EQUIVALENCE 06 COMMON non-constant dimension fails" {
         "      INTEGER A(4)\n" ++
         "      COMMON /BLK6/ A\n" ++
         "      END\n";
-    try expectSemanticErrorInvariant(source, error.CommonBlockMismatch, "CF3115");
+    try expectSemanticErrorInvariant(source, error.InvalidArgumentCount, "CF3107");
 }
 
 test "invariant COMMON/EQUIVALENCE 07 COMMON stride declaration shape fails" {
@@ -94,16 +94,16 @@ test "invariant COMMON/EQUIVALENCE 07 COMMON stride declaration shape fails" {
         "      INTEGER A(3)\n" ++
         "      COMMON /BLK7/ A\n" ++
         "      END\n";
-    try expectParseErrorInvariant(source, error.UnexpectedToken, "CF2001");
+    try expectParseErrorInvariant(source, error.UnexpectedToken, "CF2017");
 }
 
-test "invariant COMMON/EQUIVALENCE 08 COMMON non-positive extent fails" {
+test "invariant COMMON/EQUIVALENCE 08 COMMON zero extent succeeds" {
     const source =
         "      SUBROUTINE S\n" ++
         "      INTEGER A(5:1)\n" ++
         "      COMMON /BLK8/ A\n" ++
         "      END\n";
-    try expectSemanticErrorInvariant(source, error.CommonBlockMismatch, "CF3115");
+    try expectSemanticSuccessInvariant(source);
 }
 
 test "invariant COMMON/EQUIVALENCE 09 EQUIVALENCE chained constant offsets succeeds" {

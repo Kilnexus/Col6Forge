@@ -60,7 +60,7 @@ const PreparedFormattedIoContext = struct {
 };
 
 fn classifyWrite(ctx: *Context, builder: anytype, write: ast.WriteStmt) EmitError!WriteDispatch {
-    if (write.rec != null) return .direct;
+    if (write.rec != null or (try direct.lookupDirectRecl(ctx, write.unit)) != null) return .direct;
     if (write.format == .list_directed) return .list_directed;
     if (write.format == .none) return .unformatted;
     return .{ .formatted = try prepareFormattedIoContext(ctx, builder, write.unit, write.format, write.args, false) };
@@ -68,7 +68,7 @@ fn classifyWrite(ctx: *Context, builder: anytype, write: ast.WriteStmt) EmitErro
 
 fn classifyRead(ctx: *Context, builder: anytype, read: ast.ReadStmt) EmitError!ReadDispatch {
     const needs_status = read.iostat != null or read.err_label != null or read.end_label != null;
-    if (read.rec != null) return .{ .direct = needs_status };
+    if (read.rec != null or (try direct.lookupDirectRecl(ctx, read.unit)) != null) return .{ .direct = needs_status };
     if (read.format == .list_directed) return .{ .list_directed = needs_status };
     if (read.format == .none) return .{ .unformatted = needs_status };
     return .{ .formatted = try prepareFormattedIoContext(ctx, builder, read.unit, read.format, read.args, needs_status) };

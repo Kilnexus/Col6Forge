@@ -50,9 +50,9 @@ test "emitSubscriptPtr, emitIndex, and emitDimValue enforce subscripts" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const idx_expr = try makeLiteral(harness.arena.allocator(), .integer, "1");
@@ -63,13 +63,15 @@ test "emitSubscriptPtr, emitIndex, and emitDimValue enforce subscripts" {
 
     const real_idx = try makeLiteral(harness.arena.allocator(), .real, "2.0");
     const index = try emitIndex(&harness.ctx, &builder, real_idx);
-    try testing.expectEqual(IRType.i32, index.ty);
+    try testing.expectEqual(IRType.i64, index.ty);
 
     const dim = try emitDimValue(&harness.ctx, &builder, idx_expr);
-    try testing.expectEqual(IRType.i32, dim.ty);
+    try testing.expectEqual(IRType.i64, dim.ty);
 
     const bad_dim = try makeLiteral(harness.arena.allocator(), .assumed_size, "*");
-    try testing.expectError(error.AssumedSizeDimUnsupported, emitDimValue(&harness.ctx, &builder, bad_dim));
+    const assumed_size = try emitDimValue(&harness.ctx, &builder, bad_dim);
+    try testing.expectEqual(IRType.i64, assumed_size.ty);
+    try testing.expectEqualStrings("1", assumed_size.name);
 }
 
 test "emitSubscriptPtr uses runtime descriptor multipliers when present" {
@@ -95,9 +97,9 @@ test "emitSubscriptPtr uses runtime descriptor multipliers when present" {
         .local,
     );
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lower_slots = try a.alloc(ValueRef, 2);
@@ -126,9 +128,9 @@ test "emitSubscriptPtr uses runtime descriptor multipliers when present" {
     const idx_list = @constCast(&[_]*Expr{ idx1, idx2 });
     _ = try emitSubscriptPtr(&harness.ctx, &builder, .{ .name = "ARR", .args = idx_list });
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "load i64, ptr") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "mul i64 %t") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, ", 10") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "load i64, ptr") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "mul i64 %t") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "store i64 10") != null);
 }
 
 test "emitExpr lowers SIZE intrinsic through runtime descriptor extents" {
@@ -138,9 +140,9 @@ test "emitExpr lowers SIZE intrinsic through runtime descriptor extents" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const a = harness.arena.allocator();
@@ -172,8 +174,8 @@ test "emitExpr lowers SIZE intrinsic through runtime descriptor extents" {
     try testing.expectEqual(harness.ctx.defaultIntegerIRType(), try exprType(&harness.ctx, call_expr));
     const value = try emitExpr(&harness.ctx, &builder, call_expr);
     try testing.expectEqual(harness.ctx.defaultIntegerIRType(), value.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "load i64, ptr") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "mul i64") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "load i64, ptr") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "mul i64") != null);
 }
 
 test "emitCond, loadValue, loadI32, and exprType produce expected types" {
@@ -183,9 +185,9 @@ test "emitCond, loadValue, loadI32, and exprType produce expected types" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lit = try makeLiteral(harness.arena.allocator(), .logical, "1");
@@ -218,9 +220,9 @@ test "coerce casts scalars to target types" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const value = ValueRef{ .name = "1", .ty = .i32, .is_ptr = false };
@@ -236,17 +238,17 @@ test "emitArgPointer materializes CHARACTER parameter as temporary bytes" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const ident = try makeIdent(harness.arena.allocator(), "CPN001");
     const ptr = try emitArgPointer(&harness.ctx, &builder, ident);
 
     try testing.expectEqual(IRType.ptr, ptr.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "alloca [5 x i8]") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "store i8 80") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "alloca i8, i32 5") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "store i8 80") != null);
 }
 
 test "emitExpr lowers LOGICAL intrinsic call through intrinsic dispatch" {
@@ -256,9 +258,9 @@ test "emitExpr lowers LOGICAL intrinsic call through intrinsic dispatch" {
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const value_arg = try makeLiteral(harness.arena.allocator(), .integer, "2");
@@ -271,7 +273,7 @@ test "emitExpr lowers LOGICAL intrinsic call through intrinsic dispatch" {
 
     const value = try emitExpr(&harness.ctx, &builder, call_expr);
     try testing.expectEqual(IRType.i1, value.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "icmp ne i32") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "icmp ne i32") != null);
 }
 
 test "emitExpr lowers concat with character function result through shared character plan" {
@@ -281,9 +283,9 @@ test "emitExpr lowers concat with character function result through shared chara
     var harness = try TestHarness.init(allocator);
     defer harness.deinit();
 
-    var buffer = std.array_list.Managed(u8).init(allocator);
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
     defer buffer.deinit();
-    const writer = buffer.writer();
+    const writer = &buffer.writer;
     var builder = builder_mod.Builder(@TypeOf(writer)).init(writer);
 
     const lit = try makeLiteral(harness.arena.allocator(), .string, "'AB'");
@@ -294,6 +296,7 @@ test "emitExpr lowers concat with character function result through shared chara
 
     const value = try emitExpr(&harness.ctx, &builder, concat);
     try testing.expectEqual(IRType.ptr, value.ty);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "call void @cfun_") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "alloca [6 x i8]") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "call void @cfun_") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "add i32 2, 4") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "alloca i8, i32 %t") != null);
 }

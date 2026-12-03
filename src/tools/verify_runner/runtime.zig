@@ -2,7 +2,6 @@ const common = @import("common.zig");
 const std = common.std;
 const builtin = common.builtin;
 const Col6Forge = common.Col6Forge;
-const fallback_policy = common.fallback_policy;
 const RuntimeBackend = common.RuntimeBackend;
 const CACHE_SCHEMA_VERSION = common.CACHE_SCHEMA_VERSION;
 const HOST_CACHE_TAG = common.HOST_CACHE_TAG;
@@ -259,10 +258,3 @@ pub fn prepareRuntimeArtifacts(
         },
     };
 }
-
-pub fn defaultJobs() usize {
-    if (builtin.os.tag == .windows) return 1;
-    const cpu = std.Thread.getCpuCount() catch 1;
-    return if (cpu > 4) 4 else cpu;
-}
-

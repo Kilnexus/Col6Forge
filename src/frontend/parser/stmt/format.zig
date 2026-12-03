@@ -16,6 +16,7 @@ const FormatSequence = struct {
     has_descriptor: bool,
     reversion_offset: ?usize,
     flat_len: usize,
+    closed_paren: bool,
 };
 
 pub fn parseInlineFormatSpec(
@@ -23,21 +24,28 @@ pub fn parseInlineFormatSpec(
     token_text: []const u8,
     kind: lexer.TokenKind,
 ) ParseStmtError![]FormatItem {
-    switch (kind) {
+    return parseFormatItems(arena, try decodeInlineFormatText(arena, token_text, kind));
+}
+
+pub fn decodeInlineFormatText(
+    arena: std.mem.Allocator,
+    token_text: []const u8,
+    kind: lexer.TokenKind,
+) ParseStmtError![]const u8 {
+    return switch (kind) {
         .string => {
             if (token_text.len < 2) return error.UnexpectedToken;
-            const quote = token_text[0];
+            var quote_idx: usize = 0;
+            while (quote_idx < token_text.len and token_text[quote_idx] != '\'' and token_text[quote_idx] != '"') : (quote_idx += 1) {}
+            if (quote_idx == token_text.len) return error.UnexpectedToken;
+            const quote = token_text[quote_idx];
             if (token_text[token_text.len - 1] != quote) return error.UnexpectedToken;
-            const inner = token_text[1 .. token_text.len - 1];
-            const normalized = try unescapeFormatString(arena, inner, quote);
-            return parseFormatItems(arena, normalized);
+            const inner = token_text[quote_idx + 1 .. token_text.len - 1];
+            return unescapeFormatString(arena, inner, quote);
         },
-        .hollerith => {
-            const inner = parseHollerithPayload(token_text) orelse return error.UnexpectedToken;
-            return parseFormatItems(arena, inner);
-        },
+        .hollerith => parseHollerithPayload(token_text) orelse return error.UnexpectedToken,
         else => return error.UnexpectedToken,
-    }
+    };
 }
 
 fn unescapeFormatString(arena: std.mem.Allocator, inner: []const u8, quote: u8) ![]const u8 {
@@ -68,13 +76,11 @@ fn parseHollerithPayload(token_text: []const u8) ?[]const u8 {
 
 pub fn parseFormatItems(arena: std.mem.Allocator, text: []const u8) ![]FormatItem {
     const open_idx = std.mem.indexOfScalar(u8, text, '(') orelse return error.UnexpectedToken;
-    const close_idx = std.mem.lastIndexOfScalar(u8, text, ')') orelse return error.UnexpectedToken;
-    if (close_idx <= open_idx) return error.UnexpectedToken;
-    const inner = text[open_idx + 1 .. close_idx];
+    const inner = text[open_idx + 1 ..];
 
     var i: usize = 0;
-    var sequence = try parseFormatSequence(arena, inner, &i, false);
-    if (i != inner.len) return error.UnexpectedToken;
+    var sequence = try parseFormatSequence(arena, inner, &i, true);
+    if (!sequence.closed_paren) return error.UnexpectedToken;
 
     const reversion_start = sequence.reversion_offset orelse if (sequence.has_descriptor) @as(usize, 0) else null;
     if (reversion_start) |idx| {
@@ -95,6 +101,7 @@ fn parseFormatSequence(
     var flat_len: usize = 0;
     var expect_separator = false;
     var allow_omitted_separator = false;
+    var closed_paren = false;
     while (index.* < text.len) {
         while (index.* < text.len and (text[index.*] == ' ' or text[index.*] == '\t')) : (index.* += 1) {}
         if (index.* >= text.len) break;
@@ -104,21 +111,24 @@ fn parseFormatSequence(
                 index.* += 1;
                 while (index.* < text.len and (text[index.*] == ' ' or text[index.*] == '\t')) : (index.* += 1) {}
                 if (index.* >= text.len) break;
-            } else if (!((stop_on_paren and text[index.*] == ')') or allow_omitted_separator or text[index.*] == '/' or text[index.*] == ':' or isMissingCommaExtensionStart(text[index.*]))) {
+            } else if (!((stop_on_paren and text[index.*] == ')') or allow_omitted_separator or text[index.*] == '/' or text[index.*] == ':' or isMissingCommaExtensionStart(text[index.*]) or isDtDescriptorStart(text[index.*..]))) {
                 return error.UnexpectedToken;
             }
         }
         if (stop_on_paren and text[index.*] == ')') {
             index.* += 1;
+            closed_paren = true;
             break;
         }
 
         const ch = text[index.*];
-        if (ch == 'B' or ch == 'b') {
+        if ((ch == 'B' or ch == 'b') and index.* + 1 < text.len and
+            (text[index.* + 1] == 'N' or text[index.* + 1] == 'n' or
+                text[index.* + 1] == 'Z' or text[index.* + 1] == 'z'))
+        {
             index.* += 1;
-            if (index.* >= text.len) return error.UnexpectedToken;
             const next = text[index.*];
-            const ctrl = if (next == 'N' or next == 'n') ast.BlankControl.nulls else if (next == 'Z' or next == 'z') ast.BlankControl.zeros else return error.UnexpectedToken;
+            const ctrl = if (next == 'N' or next == 'n') ast.BlankControl.nulls else ast.BlankControl.zeros;
             index.* += 1;
             try appendItemFlat(&items, .{ .blank_control = ctrl }, &flat_len);
             expect_separator = true;
@@ -155,8 +165,7 @@ fn parseFormatSequence(
             const group_start = flat_len;
             if (group.has_descriptor) {
                 has_descriptor = true;
-                const inner_offset = group.reversion_offset orelse 0;
-                reversion_offset = group_start + inner_offset;
+                reversion_offset = group_start;
             }
             try appendRepeatGroup(&items, group.items, 1, group.flat_len, &flat_len);
             expect_separator = true;
@@ -172,8 +181,7 @@ fn parseFormatSequence(
             const group_start = flat_len;
             if (group.has_descriptor) {
                 has_descriptor = true;
-                const inner_offset = group.reversion_offset orelse 0;
-                reversion_offset = group_start + inner_offset;
+                reversion_offset = group_start;
             }
             try appendRepeatGroup(&items, group.items, 1, group.flat_len, &flat_len);
             expect_separator = true;
@@ -278,8 +286,7 @@ fn parseFormatSequence(
                 const group_start = flat_len;
                 if (group.has_descriptor) {
                     has_descriptor = true;
-                    const inner_offset = group.reversion_offset orelse 0;
-                    reversion_offset = group_start + inner_offset;
+                    reversion_offset = group_start;
                 }
                 try appendRepeatGroup(&items, group.items, count, group.flat_len, &flat_len);
                 expect_separator = true;
@@ -356,11 +363,13 @@ fn parseFormatSequence(
                 allow_omitted_separator = true;
                 continue;
             }
-            if (index.* < text.len and (text[index.*] == 'B' or text[index.*] == 'b')) {
+            if (index.* + 1 < text.len and (text[index.*] == 'B' or text[index.*] == 'b') and
+                (text[index.* + 1] == 'N' or text[index.* + 1] == 'n' or
+                    text[index.* + 1] == 'Z' or text[index.* + 1] == 'z'))
+            {
                 index.* += 1;
-                if (index.* >= text.len) return error.UnexpectedToken;
                 const next = text[index.*];
-                const ctrl = if (next == 'N' or next == 'n') ast.BlankControl.nulls else if (next == 'Z' or next == 'z') ast.BlankControl.zeros else return error.UnexpectedToken;
+                const ctrl = if (next == 'N' or next == 'n') ast.BlankControl.nulls else ast.BlankControl.zeros;
                 index.* += 1;
                 try appendRepeatedItem(&items, .{ .blank_control = ctrl }, count, &flat_len);
                 expect_separator = true;
@@ -398,6 +407,15 @@ fn parseFormatSequence(
                 continue;
             }
             if (index.* < text.len and (text[index.*] == 'D' or text[index.*] == 'd')) {
+                if (index.* + 1 < text.len and (text[index.* + 1] == 'T' or text[index.* + 1] == 't')) {
+                    index.* += 2;
+                    const spec = try parseDtFormat(text, index);
+                    try appendRepeatedItem(&items, .{ .dt = spec }, count, &flat_len);
+                    has_descriptor = true;
+                    expect_separator = true;
+                    allow_omitted_separator = false;
+                    continue;
+                }
                 index.* += 1;
                 const spec = try parseRealFormat(text, index, .d);
                 try appendRepeatedItem(&items, .{ .real = spec }, count, &flat_len);
@@ -466,6 +484,15 @@ fn parseFormatSequence(
             continue;
         }
         if (ch == 'D' or ch == 'd') {
+            if (index.* + 1 < text.len and (text[index.* + 1] == 'T' or text[index.* + 1] == 't')) {
+                index.* += 2;
+                const spec = try parseDtFormat(text, index);
+                try appendItemFlat(&items, .{ .dt = spec }, &flat_len);
+                has_descriptor = true;
+                expect_separator = true;
+                allow_omitted_separator = false;
+                continue;
+            }
             index.* += 1;
             const spec = try parseRealFormat(text, index, .d);
             try appendItemFlat(&items, .{ .real = spec }, &flat_len);
@@ -505,7 +532,7 @@ fn parseFormatSequence(
         return error.UnexpectedToken;
     }
 
-    if (stop_on_paren and has_descriptor) {
+    if (stop_on_paren and has_descriptor and reversion_offset == null) {
         // FORMAT reversion is anchored to the current parenthesized group, not
         // recursively drilled into the deepest descriptor-bearing child.
         reversion_offset = 0;
@@ -516,6 +543,7 @@ fn parseFormatSequence(
         .has_descriptor = has_descriptor,
         .reversion_offset = reversion_offset,
         .flat_len = flat_len,
+        .closed_paren = closed_paren,
     };
 }
 
@@ -532,16 +560,6 @@ fn isIntegerEditDescriptor(ch: u8) bool {
         ch == 'B' or ch == 'b' or
         ch == 'O' or ch == 'o' or
         ch == 'Z' or ch == 'z';
-}
-
-fn appendRepeatedItems(
-    items: *std.array_list.Managed(FormatItem),
-    group: []const FormatItem,
-    count: usize,
-    group_flat_len: usize,
-    flat_len: *usize,
-) !void {
-    return appendRepeatGroup(items, group, count, group_flat_len, flat_len);
 }
 
 fn appendRepeatedItem(items: *std.array_list.Managed(FormatItem), item: FormatItem, count: usize, flat_len: *usize) !void {
@@ -646,7 +664,9 @@ fn ensureFlatBudget(current_len: usize, add_len: usize) !void {
 
 test "parseFormatItems accepts unlimited repeat group after slash" {
     const testing = std.testing;
-    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
 
     const items = try parseFormatItems(allocator, "(5X,A//,*(5X,5D15.7/))");
     var has_reversion_offset = false;
@@ -664,7 +684,9 @@ test "parseFormatItems accepts unlimited repeat group after slash" {
 
 test "parseFormatItems accepts unlimited repeat group without comma" {
     const testing = std.testing;
-    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
 
     const items = try parseFormatItems(allocator, "(5X,A//*(5X,5D15.7/))");
     var has_reversion_offset = false;
@@ -682,7 +704,9 @@ test "parseFormatItems accepts unlimited repeat group without comma" {
 
 test "parseFormatItems anchors reversion at enclosing slash group start" {
     const testing = std.testing;
-    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
 
     const items = try parseFormatItems(allocator, "(F7.1, (/2(E10.3), 2(E10.3)), E10.3)");
 
@@ -699,7 +723,9 @@ test "parseFormatItems anchors reversion at enclosing slash group start" {
 
 test "parseFormatItems anchors reversion at repeated subgroup start" {
     const testing = std.testing;
-    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
 
     const items = try parseFormatItems(allocator, "(I4, (F6.3), E11.4)");
 
@@ -716,13 +742,17 @@ test "parseFormatItems anchors reversion at repeated subgroup start" {
 
 test "parseFormatItems rejects missing comma between descriptors" {
     const testing = std.testing;
-    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
     try testing.expectError(error.UnexpectedToken, parseFormatItems(allocator, "(I5 F10.2)"));
 }
 
 test "parseFormatItems accepts GCC missing comma before literal" {
     const testing = std.testing;
-    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
 
     const items = try parseFormatItems(allocator, "(/5x,' ',i4' '/ )");
     try testing.expect(items.len > 0);
@@ -730,7 +760,9 @@ test "parseFormatItems accepts GCC missing comma before literal" {
 
 test "parseFormatItems accepts G0 descriptor" {
     const testing = std.testing;
-    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
 
     const items = try parseFormatItems(allocator, "(\"The count is \", g0)");
     var found_g0 = false;
@@ -745,20 +777,26 @@ test "parseFormatItems accepts G0 descriptor" {
 
 test "parseFormatItems rejects excessive repeat expansion" {
     const testing = std.testing;
-    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
     try testing.expectError(error.FormatExpansionTooLarge, parseFormatItems(allocator, "(2000001(I5))"));
 }
 
 test "parseInlineFormatSpec decodes Hollerith payload safely" {
     const testing = std.testing;
-    const allocator = testing.allocator;
-    const items = try parseInlineFormatSpec(allocator, "8H(I5,2X)", .hollerith);
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const items = try parseInlineFormatSpec(allocator, "7H(I5,2X)", .hollerith);
     try testing.expect(items.len > 0);
 }
 
 test "parseFormatItems accepts integer radix edit descriptors case-insensitively" {
     const testing = std.testing;
-    const allocator = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
 
     const items = try parseFormatItems(allocator, "(z8, O4.4, b16)");
     try testing.expectEqual(@as(usize, 4), items.len);
@@ -769,4 +807,28 @@ test "parseFormatItems accepts integer radix edit descriptors case-insensitively
     try testing.expectEqual(@as(usize, 4), items[1].int.min_digits);
     try testing.expect(items[2] == .int);
     try testing.expectEqual(@as(usize, 16), items[2].int.width);
+}
+
+fn isDtDescriptorStart(text: []const u8) bool {
+    return text.len >= 2 and (text[0] == 68 or text[0] == 100) and (text[1] == 84 or text[1] == 116);
+}
+
+fn parseDtFormat(text: []const u8, index: *usize) !@import("../../../ast/nodes/format.zig").DtFormat {
+    var spec = @import("../../../ast/nodes/format.zig").DtFormat{};
+    if (index.* < text.len and std.ascii.isDigit(text[index.*])) {
+        spec.width = parseUnsigned(text, index) orelse return error.UnexpectedToken;
+    }
+    if (index.* < text.len and text[index.*] == 46) {
+        index.* += 1;
+        spec.digits = parseUnsigned(text, index) orelse return error.UnexpectedToken;
+    }
+    if (index.* < text.len and (text[index.*] == 39 or text[index.*] == 34)) {
+        const quote = text[index.*];
+        index.* += 1;
+        const start = index.*;
+        while (index.* < text.len and text[index.*] != quote) : (index.* += 1) {}
+        spec.v_list = text[start..index.*];
+        if (index.* < text.len) index.* += 1;
+    }
+    return spec;
 }

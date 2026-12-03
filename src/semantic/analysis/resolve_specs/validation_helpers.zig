@@ -11,6 +11,9 @@ const decl_initializers = @import("../resolve_decls_initializers.zig");
 const helpers = @import("helpers.zig");
 const binding_diagnostics = @import("bindings/diagnostics.zig");
 const binding_validation = @import("bindings/validation.zig");
+const derived_type_parameters = @import("../derived_type_parameters.zig");
+const component_character_lengths = @import("component_character_lengths.zig");
+const finalizers = @import("finalizers.zig");
 
 const resolvedDeclTypeSpec = helpers.resolvedDeclTypeSpec;
 const setAttributeConflictDiagnostic = helpers.setAttributeConflictDiagnostic;
@@ -36,6 +39,16 @@ pub fn lowerCommonName(self: *context.Context, name: []const u8, buf: *[64]u8) !
 }
 pub fn validateDerivedTypeDef(self: *context.Context, derived: ast.DerivedTypeDef) !void {
     var first_error: ?anyerror = null;
+
+    if (finalizers.validate(self, derived)) |err| first_error = err;
+    if (component_character_lengths.validate(self, derived)) |err| first_error = err;
+    emitComponentArrayBoundScalarDiagnostics(self, derived);
+    if (validateComponentCharacterLengthConstness(self, derived)) |err| first_error = err;
+
+    if (derived_type_parameters.validateDefinition(self, derived)) |err| {
+        if (!self.usesExplicitDiagnosticBag()) return err;
+        first_error = err;
+    }
 
     if (derivedTypeNameIsIntrinsicType(derived.name)) {
         setAttributeConflictDiagnostic(self, "cannot be the same as an intrinsic type");
@@ -164,16 +177,23 @@ fn validateDerivedParent(self: *context.Context, derived: ast.DerivedTypeDef) ?a
     };
     if (parent.sequence) {
         setSourceDiagnostic(self, source, "Cannot extend type because it is a SEQUENCE type");
+        emitDerivedTypeEndRecovery(self, derived.end_source);
         return error.UnexpectedTypeDecl;
     }
     if (parent.bind_c) {
         setSourceDiagnostic(self, source, "Cannot extend type because it is BIND(C)");
+        emitDerivedTypeEndRecovery(self, derived.end_source);
         return error.UnexpectedTypeDecl;
     }
     return null;
 }
 
 fn derivedTypeIsDeclaredLater(self: *context.Context, current_source: ?ast.DeclSource, name: []const u8) bool {
+    if (current_source) |source| {
+        if (source.owner_name) |owner_name| {
+            if (!std.ascii.eqlIgnoreCase(owner_name, self.unit.name)) return false;
+        }
+    }
     if (self.current_decl_index) |current_idx| {
         var decl_idx = current_idx + 1;
         while (decl_idx < self.unit.decls.len) : (decl_idx += 1) {
@@ -240,7 +260,7 @@ fn validateDerivedPointerComponentInitializers(self: *context.Context, derived: 
             continue;
         };
         for (type_decl.items) |item| {
-            decl_initializers.validateDataPointerInitializer(self, type_decl, spec, item) catch |err| {
+            decl_initializers.validateDataPointerInitializer(self, type_decl, spec, item, null) catch |err| {
                 if (!self.usesExplicitDiagnosticBag()) return err;
                 if (first_error == null) first_error = err;
                 continue;
@@ -422,12 +442,16 @@ fn validateDerivedDuplicateComponents(self: *context.Context, derived: ast.Deriv
             self.current_decl_source orelse ast.DeclSource{};
         for (type_decl.items) |item| {
             var key_buf: [64]u8 = undefined;
-            const key = lowerCommonName(self, item.name, &key_buf) catch item.name;
+            const key = lowerCommonName(self, item.name, &key_buf) catch |err| return err;
             if (seen.contains(key)) {
                 setSourceDiagnostic(self, source, "already declared at");
                 return error.DuplicateDeclaration;
             }
-            seen.put(if (key.len <= key_buf.len) self.arena.dupe(u8, key) catch key else key, source) catch {};
+            const owned_key = if (key.len <= key_buf.len)
+                self.arena.dupe(u8, key) catch |err| return err
+            else
+                key;
+            seen.put(owned_key, source) catch |err| return err;
         }
     }
     return null;
@@ -840,4 +864,65 @@ fn findAncestorComponentSource(
         current_name = parent.parent_name;
     }
     return null;
+}
+
+fn emitDerivedTypeEndRecovery(self: *context.Context, end_source: ast.DeclSource) void {
+    if (self.unit.kind != .program) return;
+    if (end_source.line == 0) return;
+    self.setDiagnostic(
+        end_source.line,
+        if (end_source.column == 0) 1 else end_source.column,
+        catalog.parser.unexpected_token.code,
+        "Expecting END PROGRAM statement",
+        end_source.text,
+    );
+}
+
+fn validateComponentCharacterLengthConstness(self: *context.Context, derived: ast.DerivedTypeDef) ?anyerror {
+    if (derived.parameters.len != 0) return null;
+    for (derived.components, 0..) |component, idx| {
+        if (component.type_kind != .character) continue;
+        if (component.allocatable or component.pointer) continue;
+        const source = if (idx < derived.component_sources.len) derived.component_sources[idx] else ast.DeclSource{};
+        for (component.items) |item| {
+            if (item.char_len_deferred) continue;
+            const len_expr = item.char_len orelse continue;
+            if (len_expr.* == .literal) continue;
+            if ((constants.evalConst(self, len_expr) catch null) != null) continue;
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.duplicate_declaration.code,
+                "Invalid character length in the expression; a specification expression is required",
+                source.text,
+            );
+            return error.DuplicateDeclaration;
+        }
+    }
+    return null;
+}
+
+fn emitComponentArrayBoundScalarDiagnostics(self: *context.Context, derived: ast.DerivedTypeDef) void {
+    for (derived.components, 0..) |component, idx| {
+        const source = if (idx < derived.component_sources.len) derived.component_sources[idx] else ast.DeclSource{};
+        for (component.items) |item| {
+            for (item.dims) |dim| {
+                const bounds: []const ?*ast.Expr = switch (dim.*) {
+                    .dim_range => |range| &.{ range.lower, range.upper, range.stride },
+                    else => &.{dim},
+                };
+                for (bounds) |bound| {
+                    const expr = bound orelse continue;
+                    if (expr.* != .array_constructor) continue;
+                    self.setDiagnostic(
+                        if (source.line == 0) 1 else source.line,
+                        if (source.column == 0) 1 else source.column,
+                        catalog.semantic.invalid_argument_count.code,
+                        "Array bound at (1) must be scalar",
+                        source.text,
+                    );
+                }
+            }
+        }
+    }
 }

@@ -84,6 +84,17 @@ pub fn noteMissingSubmoduleProcedure(diag_bag: *parse_diag.Bag, header_line: log
     );
 }
 
+pub fn declsContainModuleProcedureInterface(decls: []const Decl) bool {
+    for (decls) |decl_node| {
+        if (decl_node != .interface_block) continue;
+        if (decl_node.interface_block.module_procedures.len != 0) return true;
+        for (decl_node.interface_block.procedure_headers) |proc_header| {
+            if (proc_header.module_prefix) return true;
+        }
+    }
+    return false;
+}
+
 pub fn validateSubmoduleVisibleGenericSpecificReuse(
     diag_bag: *parse_diag.Bag,
     interface_block: ast.InterfaceBlock,
@@ -202,6 +213,20 @@ pub fn validateSubmoduleProcedureMatch(
         return;
     }
 
+    if (inherited.alt_return_dummy_count != unit.alt_return_dummy_count) {
+        const message = if (unit.alt_return_dummy_count > inherited.alt_return_dummy_count)
+            "MODULE PROCEDURE interface conflicts with alternate return"
+        else
+            "formal argument is alternate return";
+        diag_bag.set(
+            unit_header_line.span.start_line,
+            if (unit_header_line.segments.len > 0) unit_header_line.segments[0].column else 1,
+            catalog.parser.unexpected_token.code,
+            message,
+            unit_header_line.text,
+        );
+        return;
+    }
     if (formalCount(inherited) != unit.args.len + unit.alt_return_dummy_count) {
         diag_bag.set(
             unit_header_line.span.start_line,

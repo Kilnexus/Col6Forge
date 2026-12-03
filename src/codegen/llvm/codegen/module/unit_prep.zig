@@ -6,7 +6,7 @@ const utils = @import("../utils.zig");
 const function_type = @import("../../../../semantic/split/function_type.zig");
 const procedure_inference = @import("../../../../semantic/split/api/procedure_inference.zig");
 
-const Program = input.Program;
+const Program = input.HirProgram;
 
 pub const PreludeState = struct {
     program_mangled: ?[]const u8 = null,
@@ -24,17 +24,35 @@ pub const PreludeState = struct {
 pub fn collectPreludeState(
     scratch: std.mem.Allocator,
     program: Program,
-    option_sigs: []const input.sema.KnownProcedureSig,
     defined: *std.StringHashMap(void),
     known_procedure_sigs: *context.CaseInsensitiveStringHashMap(input.sema.KnownProcedureSig),
 ) !PreludeState {
     var state = PreludeState.init(scratch);
     errdefer state.deinit();
 
-    for (option_sigs) |sig| {
-        try known_procedure_sigs.put(sig.name, sig);
+    for (program.procedures) |procedure| {
+        const sig = procedure.signature;
+        try known_procedure_sigs.put(procedure.name, .{
+            .name = procedure.name,
+            .kind = sig.kind,
+            .arg_count = sig.arg_count,
+            .alt_return_count = sig.alt_return_count,
+            .args = sig.args,
+            .pure = sig.pure,
+            .elemental = sig.elemental,
+            .is_pointer = sig.is_pointer,
+            .result_rank = sig.result_rank,
+            .result_type_spec = sig.result_type_spec,
+            .result_shape_signature = sig.result_shape_signature,
+            .result_allocatable = sig.result_allocatable,
+            .result_contiguous = sig.result_contiguous,
+            .result_procedure_pointer = sig.result_procedure_pointer,
+            .actual_requires_explicit_interface = sig.actual_requires_explicit_interface,
+            .definition_known_from_current_program = sig.definition_known_from_current_program,
+        });
     }
-    for (program.units) |unit| {
+    for (program.units) |hir_unit| {
+        const unit = hir_unit.syntax;
         try installExplicitInterfaceProcedureSigs(scratch, known_procedure_sigs, unit);
         try installProcedureDeclaratorAliases(scratch, known_procedure_sigs, unit);
         if (unit.kind == .module) continue;
@@ -66,6 +84,7 @@ pub fn collectPreludeState(
                     .result_contiguous = if (unit.kind == .function) function_type.inferFunctionResultContiguous(unit) else false,
                     .result_procedure_pointer = if (unit.kind == .function) function_type.inferFunctionResultIsProcedurePointer(unit) else false,
                     .actual_requires_explicit_interface = unit.owner_name != null,
+                    .definition_known_from_current_program = true,
                 };
                 try known_procedure_sigs.put(unit.name, sig);
                 if (unit.owner_name) |owner_name| {
@@ -191,7 +210,8 @@ fn lookupUnitScopedKnownProcedureSig(
 }
 
 fn findOwnerUnit(program: Program, owner_name: []const u8) ?input.ProgramUnit {
-    for (program.units) |candidate| {
+    for (program.units) |hir_candidate| {
+        const candidate = hir_candidate.syntax;
         if (std.ascii.eqlIgnoreCase(candidate.name, owner_name) and candidate.kind != .module) {
             return candidate;
         }

@@ -899,16 +899,7 @@ test "directRecordRange validates record offsets safely" {
 
 test "direct record access requires explicit RECL and rejects mismatch" {
     const unit: c_int = 201;
-    const lock = unitLock(unit);
-    lock.lock();
-    defer lock.unlock();
-
-    const du = getDirectUnit(unit, true).?;
-    if (du.data) |data| free(@ptrCast(data));
-    du.data = null;
-    du.size = 0;
-    du.recl = 0;
-    du.nextrec = 1;
+    col6forge_record_store_reset(unit);
 
     try std.testing.expect(col6forge_direct_record_ptr(unit, 1, 16) == null);
     try std.testing.expect(col6forge_direct_record_ptr_ro(unit, 1, 16) == null);
@@ -972,6 +963,6 @@ test "reset and close drop non-array unit state" {
     const rec = col6forge_direct_record_ptr(unit, 1, 8);
     try std.testing.expect(rec != null);
     rec.?[0] = 42;
-    col6forge_record_store_close(unit, 1);
+    col6forge_record_store_close(unit, 2);
     try std.testing.expectEqual(@as(c_int, 0), col6forge_direct_get_recl(unit));
 }

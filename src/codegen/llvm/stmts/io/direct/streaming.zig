@@ -27,6 +27,7 @@ const defaultIntegerKind = io_utils.defaultIntegerKind;
 const coerceRuntimeI32 = io_utils.coerceRuntimeI32;
 const scalarByteSize = io_utils.scalarByteSize;
 const ioScalarStorageIRType = io_utils.ioScalarStorageIRType;
+const blockTransferKindForSymbol = io_utils.blockTransferKindForSymbol;
 const impliedLoopDim = implied_helpers.impliedLoopDim;
 const impliedStrideForDim = implied_helpers.impliedStrideForSymbolDim;
 const expandIoArgs = expansion.expandIoArgs;
@@ -260,23 +261,6 @@ fn byteSizeForSymbol(ctx: *Context, sym: anytype) ?i64 {
         .complex_double => 16,
         .logical => scalarByteSize(ctx.defaultIntegerIRType()),
         .character => @as(i64, @intCast(common.symbolCharacterLenOrOne(sym))),
-        .derived => null,
-    };
-}
-
-fn blockTransferKindForSymbol(ctx: *Context, sym: anytype) ?struct { kind: u8, elem_len: i32 } {
-    return switch (sym.loweredKind()) {
-        .integer => .{ .kind = defaultIntegerKind(ctx), .elem_len = 0 },
-        .real => .{ .kind = 'f', .elem_len = 0 },
-        .double_precision => .{ .kind = 'd', .elem_len = 0 },
-        .complex => .{ .kind = 'c', .elem_len = 0 },
-        .complex_double => .{ .kind = 'z', .elem_len = 0 },
-        .logical => .{ .kind = 'l', .elem_len = 0 },
-        .character => blk: {
-            const char_len = common.symbolCharacterLenOrOne(sym);
-            if (char_len > std.math.maxInt(i32)) return null;
-            break :blk .{ .kind = 's', .elem_len = @intCast(char_len) };
-        },
         .derived => null,
     };
 }

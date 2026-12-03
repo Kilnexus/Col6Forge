@@ -34,6 +34,34 @@ pub fn parseBozInt(text: []const u8) !?i64 {
     };
 }
 
+pub fn parseBozLowBits(text: []const u8, bit_width: u7) ?i64 {
+    const mask: u64 = switch (bit_width) {
+        8 => std.math.maxInt(u8),
+        16 => std.math.maxInt(u16),
+        32 => std.math.maxInt(u32),
+        64 => std.math.maxInt(u64),
+        else => return null,
+    };
+    const parsed = parseBozDigits(text) orelse return null;
+    var value: u64 = 0;
+    for (parsed.digits) |ch| {
+        const digit: u64 = if (ch >= '0' and ch <= '9')
+            ch - '0'
+        else if (ch >= 'a' and ch <= 'f')
+            ch - 'a' + 10
+        else
+            ch - 'A' + 10;
+        value = (value *% parsed.base +% digit) & mask;
+    }
+    return switch (bit_width) {
+        8 => @as(i8, @bitCast(@as(u8, @truncate(value)))),
+        16 => @as(i16, @bitCast(@as(u16, @truncate(value)))),
+        32 => @as(i32, @bitCast(@as(u32, @truncate(value)))),
+        64 => @bitCast(value),
+        else => unreachable,
+    };
+}
+
 pub fn parseReal(text: []const u8) !RealConst {
     const is_double = realLiteralHasDoublePrecisionHint(text);
     const value = if (is_double)

@@ -16,6 +16,8 @@ pub fn emitIntrinsicWrappers(
             .dcosh => try emitUnaryFloatWrapper(builder, entry.key_ptr.*, .f64, "cosh", options),
             .dexp => try emitUnaryFloatWrapper(builder, entry.key_ptr.*, .f64, "exp", options),
             .conjg => try emitConjgWrapper(builder, entry.key_ptr.*, options),
+            .fabs => try emitUnaryFloatWrapper(builder, entry.key_ptr.*, .f32, "fabsf", options),
+            .alog10 => try emitUnaryFloatWrapper(builder, entry.key_ptr.*, .f32, "log10f", options),
         }
     }
 }

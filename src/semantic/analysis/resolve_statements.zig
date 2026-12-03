@@ -18,34 +18,6 @@ const procedure_interfaces = @import("check_statements/procedure_interfaces.zig"
 
 const ResolveError = expressions.ResolveError;
 
-pub fn preinstallUseImports(self: *context.Context) ResolveError!void {
-    if (self.use_imports_preinstalled) return;
-    for (self.unit.stmts) |stmt| {
-        if (stmt.node != .use_stmt) continue;
-        try installUseImports(self, stmt.node.use_stmt);
-    }
-    // A module's specification part is represented by declarations, so its USE
-    // statements never reach `stmts`. Bind them from the collected list so that
-    // intrinsic-module constants (for example `wp => real64` from
-    // iso_fortran_env) become real module entities that are exported, visible to
-    // contained procedures through host association, and importable elsewhere.
-    // Only module units take this path; contained procedures keep the old
-    // behaviour and see the module's imports through host association.
-    if (self.unit.kind == .module and !useStatementsInStmts(self.unit)) {
-        for (self.unit.use_imports) |use_stmt| {
-            try installUseImports(self, use_stmt);
-        }
-    }
-    self.use_imports_preinstalled = true;
-}
-
-fn useStatementsInStmts(unit: ast.ProgramUnit) bool {
-    for (unit.stmts) |stmt| {
-        if (stmt.node == .use_stmt) return true;
-    }
-    return false;
-}
-
 pub fn resolveStmt(self: *context.Context, stmt: ast.Stmt) ResolveError!void {
     const prev_stmt = self.current_stmt;
     const prev_source = self.current_source;
@@ -495,7 +467,7 @@ fn selectTypeClauseResolvedSpec(
     return try select_type_char_clause.applySelectTypeCharacterClauseLength(self, spec, clause);
 }
 
-fn installUseImports(self: *context.Context, use_stmt: ast.UseStmt) ResolveError!void {
+pub fn installUseImports(self: *context.Context, use_stmt: ast.UseStmt) ResolveError!void {
     if (use_stmt.module_nature != .non_intrinsic and isIsoCBindingModule(use_stmt.module_name)) {
         try installIsoCBindingImports(self, use_stmt);
         if (use_stmt.has_only) return;

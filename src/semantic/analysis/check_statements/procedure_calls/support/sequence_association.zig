@@ -44,6 +44,22 @@ const SectionClass = enum {
     unknown,
 };
 
+/// Accept a sequence-associated actual argument for an explicit-shape or
+/// assumed-size dummy of any rank (F2018 15.5.2.11). Returns false when the
+/// actual is not a sequence-association candidate; reports too-few elements.
+pub fn acceptSequenceAssociationActual(
+    self: *context.Context,
+    formal: context.Context.ProcedureSig.ArgSig,
+    actual_expr: *ast.Expr,
+) CheckError!bool {
+    if (formal.rank == 0 or formal.requires_descriptor or formal.value_attr) return false;
+    const available = (try sequenceAssociationAvailableElements(self, actual_expr)) orelse return false;
+    if (formalRequiredElementCount(formal)) |required| {
+        if (available < required) return emitTooFewActualElementsDiagnostic(self, actual_expr, formal.name);
+    }
+    return true;
+}
+
 pub fn checkExplicitShapeElementSufficiency(
     self: *context.Context,
     formal: context.Context.ProcedureSig.ArgSig,

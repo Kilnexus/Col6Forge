@@ -8,6 +8,7 @@ const decls = @import("resolve_decls.zig");
 const decl_diag = @import("resolve_decls_diag_helpers.zig");
 const specs = @import("resolve_specs/mod.zig");
 const statements = @import("resolve_statements.zig");
+const use_imports = @import("use_imports.zig");
 const symbols_mod = @import("resolve_symbols.zig");
 const rewrite_calls = @import("rewrite_calls.zig");
 const resolve_data = @import("resolve_data.zig");
@@ -50,7 +51,7 @@ pub const Resolver = struct {
         try symbols_mod.installUnitSymbol(ctx);
         try symbols_mod.installDummyArgs(ctx);
         emitHostDummyNameConflictDiagnostic(ctx);
-        try statements.preinstallUseImports(ctx);
+        try use_imports.preinstallUseImports(ctx);
         try preRegisterUnitParameters(ctx);
         for (ctx.unit.decls, 0..) |decl, decl_idx| {
             if (shouldSkipMirroredHostDecl(ctx, decl, decl_idx)) continue;

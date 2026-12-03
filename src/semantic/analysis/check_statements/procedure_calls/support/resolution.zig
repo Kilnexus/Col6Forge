@@ -140,6 +140,17 @@ pub fn resolvedProcedureSigForCallActuals(
     return resolvedProcedureSigForActualsGeneric(self, name, args, deps, .call);
 }
 
+/// Signature used when a procedure name appears as an actual argument. A local
+/// dummy procedure is described by its own declarator or visible INTERFACE
+/// block, never by a same-named external procedure from another unit.
+pub fn actualProcedureSigForName(self: *context.Context, name: []const u8) ?context.Context.ProcedureSig {
+    if (resolve_symbols.isLocalDummyProcedureName(self, name)) {
+        return lookupProcedureDeclaratorSig(self, name) orelse
+            procedure_interfaces.visibleSpecificInterfaceSig(self, name);
+    }
+    return resolve_symbols.lookupKnownProcedureSig(self, name) orelse lookupProcedureDeclaratorSig(self, name);
+}
+
 pub fn resolvedProcedureSig(self: *context.Context, name: []const u8) ?context.Context.ProcedureSig {
     return resolveProcedureSigWithVisibleGeneric(
         self,

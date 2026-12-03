@@ -91,7 +91,7 @@ pub fn isAssignmentTarget(self: *context.Context, expr: *ast.Expr) bool {
                     "Named constant '{s}' in variable definition context; a named constant cannot be used in a variable definition context",
                     .{name},
                 ) catch "cannot be used in a variable definition context";
-                expr_diagnostics.emitExprAssignmentMismatch(self, expr, message) catch {};
+                expr_diagnostics.emitExprKindDiagnostic(self, expr, .assignment_mismatch, message) catch {};
                 break :blk false;
             }
             if (!sym.is_pointer and dummyIntentIsInDeclaration(self, name)) {
@@ -100,11 +100,11 @@ pub fn isAssignmentTarget(self: *context.Context, expr: *ast.Expr) bool {
                     "Dummy argument '{s}' at (1) with INTENT(IN) in variable definition context",
                     .{name},
                 ) catch "with INTENT(IN) in variable definition context";
-                expr_diagnostics.emitExprAssignmentMismatch(self, expr, message) catch {};
+                expr_diagnostics.emitExprKindDiagnostic(self, expr, .assignment_mismatch, message) catch {};
                 break :blk false;
             }
             if (sym.is_alias and !sym.alias_definable) {
-                expr_diagnostics.emitExprAssignmentMismatch(self, expr, "cannot be used in a variable definition context") catch {};
+                expr_diagnostics.emitExprKindDiagnostic(self, expr, .assignment_mismatch, "cannot be used in a variable definition context") catch {};
                 break :blk false;
             }
             if (protectedDefinitionProhibited(self, expr, false)) break :blk emitProtectedDiagnostic(self, expr);
@@ -112,7 +112,7 @@ pub fn isAssignmentTarget(self: *context.Context, expr: *ast.Expr) bool {
         },
         .substring, .component => blk: {
             if (exprUsesNonDefinableAlias(self, expr)) {
-                expr_diagnostics.emitExprAssignmentMismatch(self, expr, "cannot be used in a variable definition context") catch {};
+                expr_diagnostics.emitExprKindDiagnostic(self, expr, .assignment_mismatch, "cannot be used in a variable definition context") catch {};
                 break :blk false;
             }
             break :blk if (protectedDefinitionProhibited(self, expr, false)) emitProtectedDiagnostic(self, expr) else true;
@@ -122,13 +122,13 @@ pub fn isAssignmentTarget(self: *context.Context, expr: *ast.Expr) bool {
                 (resolve_symbols.findSymbolIndex(self, call.name) orelse break :blk false);
             const sym = self.symbols.items[idx];
             if (sym.kind == .parameter) {
-                expr_diagnostics.emitExprAssignmentMismatch(self, expr, "cannot be used in a variable definition context") catch {};
+                expr_diagnostics.emitExprKindDiagnostic(self, expr, .assignment_mismatch, "cannot be used in a variable definition context") catch {};
                 break :blk false;
             }
             const kind: ResolvedRefKind = resolvedKindFor(self, expr) orelse
                 (if (sym.dims.len > 0) ResolvedRefKind.subscript else ResolvedRefKind.call);
             if (kind == .call and sym.is_alias) {
-                expr_diagnostics.emitExprAssignmentMismatch(self, expr, "array reference of a non-array") catch {};
+                expr_diagnostics.emitExprKindDiagnostic(self, expr, .assignment_mismatch, "array reference of a non-array") catch {};
                 break :blk false;
             }
             if (protectedDefinitionProhibited(self, expr, false)) break :blk emitProtectedDiagnostic(self, expr);
@@ -168,7 +168,7 @@ fn rootDesignatorName(self: *context.Context, expr: *ast.Expr) ?[]const u8 {
 }
 
 fn emitProtectedDiagnostic(self: *context.Context, expr: *ast.Expr) bool {
-    expr_diagnostics.emitExprAssignmentMismatch(self, expr, "is PROTECTED") catch {};
+    expr_diagnostics.emitExprKindDiagnostic(self, expr, .assignment_mismatch, "is PROTECTED") catch {};
     return false;
 }
 

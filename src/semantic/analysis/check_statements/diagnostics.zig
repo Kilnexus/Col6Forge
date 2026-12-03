@@ -18,5 +18,5 @@ pub fn emitCurrentStmtConstraint(self: *context.Context, message: []const u8) Ch
 }
 
 pub fn emitExprConstraint(self: *context.Context, expr_node: *ast.Expr, message: []const u8) CheckError {
-    return expr_diagnostics.emitExprAssignmentMismatch(self, expr_node, message);
+    return expr_diagnostics.emitExprKindDiagnostic(self, expr_node, .assignment_mismatch, message);
 }

@@ -28,10 +28,6 @@ pub fn fileExists(path: []const u8) bool {
     return true;
 }
 
-pub fn stdinIsTty() bool {
-    return std.Io.File.stdin().isTty(io()) catch false;
-}
-
-pub fn stderrIsTty() bool {
-    return std.Io.File.stderr().isTty(io()) catch false;
+pub fn isTty(file: std.Io.File) bool {
+    return file.isTty(io()) catch false;
 }

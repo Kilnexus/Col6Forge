@@ -352,6 +352,17 @@ fn areTypeSpecsEquivalentForDerivedCompatibility(
     return areConcreteDerivedTypesCompatibleInner(self, left_name, right_name, visited) catch false;
 }
 
+/// True when `name` is a dummy argument (including a procedure dummy) of the
+/// current program unit.
+pub fn isDummyName(self: *context.Context, name: []const u8) bool {
+    for (self.unit.args) |arg_name| {
+        if (std.ascii.eqlIgnoreCase(arg_name, name)) return true;
+    }
+    for (self.unit.procedure_dummy_names) |arg_name| {
+        if (std.ascii.eqlIgnoreCase(arg_name, name)) return true;
+    }
+    return false;
+}
 /// True when `name` resolves to a dummy procedure in the current scope. Such a
 /// name is local to the procedure: a same-named external procedure known from
 /// another program unit must not shadow the declared dummy interface.

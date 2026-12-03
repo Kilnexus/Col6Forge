@@ -19,12 +19,12 @@ pub fn checkExprArgs(self: *context.Context, name: []const u8, args: []*ast.Expr
                 "Argument to {s} cannot be of type {s}",
                 .{ name, @tagName(spec.lowered_kind) },
             );
-            return expr_diagnostics.emitExprInvalidArgument(self, arg, message);
+            return expr_diagnostics.emitExprKindDiagnostic(self, arg, .invalid_argument, message);
         }
         const derived_name = spec.derived_type_name orelse continue;
         const derived = resolve_symbols.lookupDerivedType(self, derived_name) orelse continue;
         if (derived.sequence or derived.bind_c) {
-            return expr_diagnostics.emitExprInvalidArgument(self, arg, "argument must be of an extensible type");
+            return expr_diagnostics.emitExprKindDiagnostic(self, arg, .invalid_argument, "argument must be of an extensible type");
         }
     }
 }

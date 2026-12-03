@@ -2,34 +2,38 @@ const ast = @import("../../ast/nodes.zig");
 const catalog = @import("../../common/error_catalog.zig");
 const context = @import("context.zig");
 
-pub fn emitExprAssignmentMismatch(
+/// Emit a diagnostic positioned at an expression and return the given error.
+pub fn emitExprDiagnostic(
     self: *context.Context,
     expr: *ast.Expr,
+    code: []const u8,
     message: []const u8,
+    err: anyerror,
 ) anyerror {
     const source = self.sourceForExpr(expr) orelse ast.SourceRef{};
     self.setDiagnostic(
         if (source.line == 0) 1 else source.line,
         if (source.column == 0) 1 else source.column,
-        catalog.semantic.assignment_type_mismatch.code,
+        code,
         message,
         source.text,
     );
-    return error.AssignmentTypeMismatch;
+    return err;
 }
 
-pub fn emitExprInvalidArgument(
+pub const ExprDiagnosticKind = enum {
+    assignment_mismatch,
+    invalid_argument,
+};
+
+pub fn emitExprKindDiagnostic(
     self: *context.Context,
     expr: *ast.Expr,
+    kind: ExprDiagnosticKind,
     message: []const u8,
 ) anyerror {
-    const source = self.sourceForExpr(expr) orelse ast.SourceRef{};
-    self.setDiagnostic(
-        if (source.line == 0) 1 else source.line,
-        if (source.column == 0) 1 else source.column,
-        catalog.semantic.invalid_argument_count.code,
-        message,
-        source.text,
-    );
-    return error.InvalidArgumentCount;
+    return switch (kind) {
+        .assignment_mismatch => emitExprDiagnostic(self, expr, catalog.semantic.assignment_type_mismatch.code, message, error.AssignmentTypeMismatch),
+        .invalid_argument => emitExprDiagnostic(self, expr, catalog.semantic.invalid_argument_count.code, message, error.InvalidArgumentCount),
+    };
 }

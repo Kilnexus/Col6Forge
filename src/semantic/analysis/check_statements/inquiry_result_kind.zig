@@ -19,7 +19,7 @@ pub fn checkDefaultKindOverflow(
         const extents = arrayExtents(self, args[0]) orelse return;
         for (extents) |extent| {
             if (overflowsDefaultInteger(extent)) {
-                return expr_diagnostics.emitExprInvalidArgument(self, args[0], "SHAPE overflows its kind");
+                return expr_diagnostics.emitExprKindDiagnostic(self, args[0], .invalid_argument, "SHAPE overflows its kind");
             }
         }
         return;
@@ -27,7 +27,7 @@ pub fn checkDefaultKindOverflow(
 
     const extent = sizeResultExtent(self, args) orelse return;
     if (overflowsDefaultInteger(extent)) {
-        return expr_diagnostics.emitExprInvalidArgument(self, args[0], "SIZE overflows its kind");
+        return expr_diagnostics.emitExprKindDiagnostic(self, args[0], .invalid_argument, "SIZE overflows its kind");
     }
 }
 

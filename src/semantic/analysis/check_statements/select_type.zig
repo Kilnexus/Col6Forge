@@ -633,7 +633,7 @@ fn emitAssociateSelectorDiagnostic(
     selector: *ast.Expr,
     message: []const u8,
 ) CheckError {
-    return expr_diagnostics.emitExprAssignmentMismatch(self, selector, message);
+    return expr_diagnostics.emitExprKindDiagnostic(self, selector, .assignment_mismatch, message);
 }
 
 fn validateSelectTypeSelector(

@@ -1,4 +1,5 @@
 const std = @import("std");
+const identifier_chars = @import("../../../common/identifier_chars.zig");
 const ast = @import("../../../ast/nodes.zig");
 const catalog = @import("../../../common/error_catalog.zig");
 const symbols = @import("../../symbol/mod.zig");
@@ -276,16 +277,12 @@ fn inferFirstKeywordFromCallSource(self: *context.Context, call_expr: *ast.Expr,
     pos += 1;
     while (pos < line.len and (line[pos] == ' ' or line[pos] == '\t')) : (pos += 1) {}
     const start = pos;
-    while (pos < line.len and isIdentifierChar(line[pos])) : (pos += 1) {}
+    while (pos < line.len and identifier_chars.isIdentifierChar(line[pos])) : (pos += 1) {}
     if (start == pos) return null;
     const keyword = line[start..pos];
     while (pos < line.len and (line[pos] == ' ' or line[pos] == '\t')) : (pos += 1) {}
     if (pos >= line.len or line[pos] != '=') return null;
     return keyword;
-}
-
-fn isIdentifierChar(ch: u8) bool {
-    return std.ascii.isAlphabetic(ch) or std.ascii.isDigit(ch) or ch == '_';
 }
 
 fn checkLegacyWidecharExprCallConstraints(
@@ -723,7 +720,7 @@ pub fn checkExprType(self: *context.Context, expr: *ast.Expr, comptime deps: any
         .implied_do => |implied| {
             if (resolve_symbols.findSymbolIndex(self, implied.var_name)) |idx| {
                 if (self.symbols.items[idx].kind == .parameter) {
-                    return expr_diagnostics.emitExprAssignmentMismatch(self, expr, "cannot be used in a variable definition context");
+                    return expr_diagnostics.emitExprKindDiagnostic(self, expr, .assignment_mismatch, "cannot be used in a variable definition context");
                 }
             }
             _ = try checkExprType(self, implied.start, deps);
@@ -841,7 +838,7 @@ fn emitExprConstraintDiagnostic(
     expr_node: *ast.Expr,
     message: []const u8,
 ) CheckError {
-    return expr_diagnostics.emitExprAssignmentMismatch(self, expr_node, message);
+    return expr_diagnostics.emitExprKindDiagnostic(self, expr_node, .assignment_mismatch, message);
 }
 
 fn exprIsAllocatableEntity(self: *context.Context, expr_node: *ast.Expr) bool {

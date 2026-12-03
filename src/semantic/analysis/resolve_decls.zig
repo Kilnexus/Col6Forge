@@ -12,6 +12,7 @@ const kind_selector_validation = @import("kind_selector_validation.zig");
 const spec_helpers = @import("resolve_specs/helpers.zig");
 const procedure_interfaces = @import("check_statements/procedure_interfaces.zig");
 const common_entity_queries = @import("common_entity_queries.zig");
+const decl_name_queries = @import("decl_name_queries.zig");
 const decl_diag = @import("resolve_decls_diag_helpers.zig");
 const decl_initializers = @import("resolve_decls_initializers.zig");
 const procedure_decl_interfaces = @import("resolve_decls_procedure_interfaces.zig");
@@ -604,13 +605,7 @@ pub fn applyProcedureDecl(self: *context.Context, decl: ast.ProcedureDecl) !void
 // declared with dummy-only attributes (for example `a(*)`) even when the
 // current ENTRY does not list it as a dummy argument.
 fn isProcedureDummyName(self: *context.Context, name: []const u8) bool {
-    for (self.unit.args) |arg| {
-        if (std.ascii.eqlIgnoreCase(arg, name)) return true;
-    }
-    for (self.unit.procedure_dummy_names) |arg| {
-        if (std.ascii.eqlIgnoreCase(arg, name)) return true;
-    }
-    return false;
+    return symbols_mod.isDummyName(self, name);
 }
 
 // applyDeclarator mutates the symbol table entry for `item.name` in-place.
@@ -1381,7 +1376,7 @@ fn expressionReferencesDummy(self: *context.Context, expr: *ast.Expr) bool {
 
 pub fn validateCrayPointerPointeeConflicts(self: *context.Context, decl: ast.TypeDecl) !void {
     for (decl.cray_pointee_names) |pointee| {
-        if (commonBlockDeclaresName(self.unit, pointee)) {
+        if (common_entity_queries.currentUnitDeclaresCommonEntity(self.unit, pointee)) {
             const message = std.fmt.allocPrint(
                 self.arena,
                 "Cray pointee '{s}' at (1) conflicts with COMMON",
@@ -1400,28 +1395,6 @@ pub fn validateCrayPointerPointeeConflicts(self: *context.Context, decl: ast.Typ
             return error.DuplicateDeclaration;
         }
     }
-}
-
-pub fn unitDeclaresCrayPointee(self: *context.Context, name: []const u8) bool {
-    for (self.unit.decls) |decl| {
-        if (decl != .type_decl) continue;
-        for (decl.type_decl.cray_pointee_names) |pointee| {
-            if (std.ascii.eqlIgnoreCase(pointee, name)) return true;
-        }
-    }
-    return false;
-}
-
-fn commonBlockDeclaresName(unit: ast.ProgramUnit, name: []const u8) bool {
-    for (unit.decls) |decl| {
-        if (decl != .common) continue;
-        for (decl.common.blocks) |block| {
-            for (block.items) |item| {
-                if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
-            }
-        }
-    }
-    return false;
 }
 
 fn equivalenceDeclaresName(unit: ast.ProgramUnit, name: []const u8) bool {

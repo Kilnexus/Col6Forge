@@ -13,13 +13,13 @@ pub fn checkExprArgs(self: *context.Context, name: []const u8, args: []*ast.Expr
     if (args.len > 1) {
         const shift_spec = try resolve_expr.exprTypeSpec(self, args[1]);
         if (shift_spec.lowered_kind != .integer) {
-            return expr_diagnostics.emitExprInvalidArgument(self, args[1], "must be INTEGER");
+            return expr_diagnostics.emitExprKindDiagnostic(self, args[1], .invalid_argument, "must be INTEGER");
         }
     }
     if (is_eoshift and args.len < 3 and args.len > 0) {
         const array_spec = try resolve_expr.exprTypeSpec(self, args[0]);
         if (array_spec.lowered_kind == .derived) {
-            return expr_diagnostics.emitExprInvalidArgument(self, args[0], "Missing 'boundary' argument to 'eoshift' intrinsic");
+            return expr_diagnostics.emitExprKindDiagnostic(self, args[0], .invalid_argument, "Missing 'boundary' argument to 'eoshift' intrinsic");
         }
     }
 }

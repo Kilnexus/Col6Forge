@@ -9,6 +9,7 @@ const decl_diag = @import("resolve_decls_diag_helpers.zig");
 const specs = @import("resolve_specs/mod.zig");
 const statements = @import("resolve_statements.zig");
 const use_imports = @import("use_imports.zig");
+const decl_name_queries = @import("decl_name_queries.zig");
 const symbols_mod = @import("resolve_symbols.zig");
 const rewrite_calls = @import("rewrite_calls.zig");
 const resolve_data = @import("resolve_data.zig");
@@ -1292,7 +1293,7 @@ fn rejectPureDummyWithoutIntent(ctx: *context.Context) !void {
     for (ctx.unit.args) |arg_name| {
         if (dummyHasIntentOrValueDeclaration(ctx, arg_name)) continue;
         if (dummyIsProcedureArgument(ctx, arg_name)) continue;
-        if (dummyDeclaredPointer(ctx, arg_name)) continue;
+        if (decl_name_queries.declaratorIsPointer(ctx.unit, arg_name, .type_decl)) continue;
         const source = ctx.unit.source;
         const message = std.fmt.allocPrint(
             ctx.arena,
@@ -1348,16 +1349,6 @@ fn dummyIsProcedureArgument(ctx: *context.Context, name: []const u8) bool {
                 }
             },
             else => {},
-        }
-    }
-    return false;
-}
-fn dummyDeclaredPointer(ctx: *context.Context, name: []const u8) bool {
-    for (ctx.unit.decls) |decl| {
-        if (decl != .type_decl) continue;
-        if (!decl.type_decl.pointer) continue;
-        for (decl.type_decl.items) |item| {
-            if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
         }
     }
     return false;

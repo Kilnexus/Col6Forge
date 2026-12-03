@@ -8,6 +8,7 @@ const parser = @import("../../../../../frontend/parser/mod.zig");
 const symbols = @import("../../../../symbol/mod.zig");
 const procedure_inference = @import("../../../../split/api/procedure_inference.zig");
 const context = @import("../../../context.zig");
+const decl_name_queries = @import("../../../decl_name_queries.zig");
 const semantic_intrinsics = @import("../../../intrinsics.zig");
 const constants = @import("../../../resolve_const.zig");
 const resolve_expr = @import("../../../resolve_expr.zig");
@@ -104,23 +105,13 @@ fn shouldTrackImplicitExternalCall(self: *context.Context, name: []const u8, arg
     if (procedure_interfaces.hasVisibleGenericInterface(self, name)) return false;
     if (leaf_helpers.lookupIntrinsicArity(self, name) != null) return false;
     if (semantic_intrinsics.arrayActualMode(name, arg_count) != null) return false;
-    if (hasExplicitExternalDeclaration(self, name)) return false;
+    if (decl_name_queries.unitDeclaresName(self.unit, name, .external)) return false;
     if (hasStatementFunctionDefinition(self, name)) return false;
     if (resolve_symbols.findSymbolIndex(self, name)) |idx| {
         const sym = self.symbols.items[idx];
         if (sym.is_intrinsic) return false;
     }
     return true;
-}
-
-fn hasExplicitExternalDeclaration(self: *context.Context, name: []const u8) bool {
-    for (self.unit.decls) |decl| {
-        if (decl != .external) continue;
-        for (decl.external.names) |external_name| {
-            if (std.ascii.eqlIgnoreCase(external_name, name)) return true;
-        }
-    }
-    return false;
 }
 
 fn hasStatementFunctionDefinition(self: *context.Context, name: []const u8) bool {

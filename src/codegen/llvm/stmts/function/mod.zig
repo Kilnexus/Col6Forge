@@ -62,7 +62,10 @@ pub fn emitFunction(ctx: *Context, builder: anytype) EmitError!void {
         if (storage_overlays.hasEquivalenceDecls(ctx.unit.decls)) {
             const storage_model = sema.storage_model;
             const equivalence_groups = try storage_model.buildUnitEquivalenceGroups(ctx.allocator, ctx.unit, ctx.sem);
-            defer storage_model.deinitEquivalenceGroups(ctx.allocator, equivalence_groups);
+            defer {
+                for (equivalence_groups) |*group| group.deinit(ctx.allocator);
+                ctx.allocator.free(equivalence_groups);
+            }
             var orig_locals = std.StringHashMap(ValueRef).init(ctx.allocator);
             defer orig_locals.deinit();
             var it = ctx.locals.iterator();

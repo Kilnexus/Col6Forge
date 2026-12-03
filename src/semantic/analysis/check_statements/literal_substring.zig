@@ -6,6 +6,7 @@ const resolve_expr = @import("../resolve_expr.zig");
 const resolve_const = @import("../resolve_const.zig");
 const literal_utils = @import("../../evaluator/literals.zig");
 const internal_expr_names = @import("../../../common/internal_expr_names.zig");
+const expr_diagnostics = @import("../expr_diagnostics.zig");
 
 pub const isLiteralSubstringCall = internal_expr_names.isLiteralSubstring;
 
@@ -51,15 +52,13 @@ fn constantInteger(self: *context.Context, expr_node: *ast.Expr) ?i64 {
 }
 
 fn emitBoundDiagnostic(self: *context.Context, expr_node: *ast.Expr, message: []const u8) anyerror!void {
-    const source = self.sourceForExpr(expr_node) orelse ast.SourceRef{};
-    self.setDiagnostic(
-        if (source.line == 0) 1 else source.line,
-        if (source.column == 0) 1 else source.column,
+    return expr_diagnostics.emitExprDiagnostic(
+        self,
+        expr_node,
         catalog.semantic.invalid_subscript_type.code,
         message,
-        source.text,
+        error.InvalidSubscript,
     );
-    return error.InvalidSubscript;
 }
 
 fn checkIntegerBound(self: *context.Context, expr_node: *ast.Expr) anyerror!void {

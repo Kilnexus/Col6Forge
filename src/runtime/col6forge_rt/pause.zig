@@ -29,7 +29,7 @@ fn resolvePauseAction(mode: c_int, interactive: bool) PauseAction {
 const cstrlen = runtime_text.cstrlen;
 
 fn isInteractiveStdio() bool {
-    return zig_compat.stdinIsTty() and zig_compat.stderrIsTty();
+    return zig_compat.isTty(std.Io.File.stdin()) and zig_compat.isTty(std.Io.File.stderr());
 }
 
 fn pauseOutput() ?*FILE {

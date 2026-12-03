@@ -11,7 +11,7 @@ pub fn checkShapeConformance(self: *context.Context, args: []const ast.CallArg) 
     const from_shape = static_shapes.staticShapeForExpr(self, from) orelse return;
     const to_shape = static_shapes.staticShapeForExpr(self, to) orelse return;
     if (sameShape(from_shape, to_shape)) return;
-    return expr_diagnostics.emitExprAssignmentMismatch(self, to, "Different shape");
+    return expr_diagnostics.emitExprKindDiagnostic(self, to, .assignment_mismatch, "Different shape");
 }
 
 fn nthOrKeywordActual(args: []const ast.CallArg, position: usize, keyword_name: []const u8) ?*ast.Expr {

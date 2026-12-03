@@ -5,7 +5,9 @@ const context = @import("../context.zig");
 const resolve_const = @import("../resolve_const.zig");
 const resolve_expr = @import("../resolve_expr.zig");
 const resolve_symbols = @import("../resolve_symbols.zig");
+const symbols = @import("../../symbol/mod.zig");
 const assumed_size = @import("../assumed_size.zig");
+const equivalence = @import("../resolve_specs/equivalence.zig");
 
 pub const CheckError = anyerror;
 
@@ -56,7 +58,7 @@ pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void
     const name = rootDataTargetName(init.target) orelse return;
     const idx = resolve_symbols.findSymbolIndex(self, name) orelse return;
     const sym = self.symbols.items[idx];
-    if (self.unit.kind == .block_data and sym.storage != .common) {
+    if (self.unit.kind == .block_data and !dataTargetInCommon(self, name, sym)) {
         return emitDataTargetDiagnostic(self, init.target, "must be in COMMON");
     }
 
@@ -85,6 +87,18 @@ pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void
         }
         return emitDataTargetDiagnostic(self, init.value, "non-constant initialization");
     }
+}
+
+fn dataTargetInCommon(self: *context.Context, name: []const u8, sym: symbols.Symbol) bool {
+    if (sym.storage == .common) return true;
+    // BLOCK DATA may initialize an EQUIVALENCE object that is itself part of a
+    // named COMMON block; the storage class stays local, so look through the
+    // equivalence union for a connected COMMON entity.
+    for (self.symbols.items) |other| {
+        if (other.storage != .common) continue;
+        if (equivalence.equivalenceConnected(self, name, other.name)) return true;
+    }
+    return false;
 }
 
 fn isNullPointerInit(expr: *ast.Expr) bool {

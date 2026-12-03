@@ -280,14 +280,25 @@ pub const Parser = struct {
             const trimmed = std.mem.trimStart(u8, line.text, " \t");
             const rest = gotoStatementTargets(trimmed) orelse continue;
             if (rest.len == 0) continue;
-            if (!std.ascii.isDigit(rest[0]) and rest[0] != '(') continue;
+            var targets: []const u8 = undefined;
+            if (rest[0] == '(') {
+                const close = std.mem.indexOfScalar(u8, rest, ')') orelse continue;
+                targets = rest[1..close];
+            } else if (std.ascii.isDigit(rest[0])) {
+                var end: usize = 0;
+                while (end < rest.len and std.ascii.isDigit(rest[end])) : (end += 1) {}
+                targets = rest[0..end];
+            } else continue;
             var index: usize = 0;
-            while (index < rest.len) {
-                while (index < rest.len and !std.ascii.isDigit(rest[index])) : (index += 1) {}
+            while (index < targets.len) {
+                while (index < targets.len and !std.ascii.isDigit(targets[index])) : (index += 1) {}
                 const start = index;
-                while (index < rest.len and std.ascii.isDigit(rest[index])) : (index += 1) {}
+                while (index < targets.len and std.ascii.isDigit(targets[index])) : (index += 1) {}
                 if (start == index) break;
-                const label = rest[start..index];
+                const digits = targets[start..index];
+                var zeroes: usize = 0;
+                while (zeroes + 1 < digits.len and digits[zeroes] == '0') : (zeroes += 1) {}
+                const label = digits[zeroes..];
                 if (label.len > 5) continue;
                 var all_zero = true;
                 for (label) |ch| {

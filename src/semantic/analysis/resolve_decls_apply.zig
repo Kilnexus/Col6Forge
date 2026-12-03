@@ -199,7 +199,14 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
             decl_diag.emitCurrentDeclSimpleDiagnostic(self, catalog.semantic.unexpected_type_decl.code, message);
             return error.UnexpectedTypeDecl;
         }
-        if (!decl.external and !decl_is_unit_result_name and declarationCharLenConflictsWithKnownFunction(self, item.name, effective_type)) {
+        if (!decl.external and !decl_is_unit_result_name and
+            declarationCharLenConflictsWithKnownFunction(
+                self,
+                item.name,
+                self.symbols.items[idx].effectiveCharLen(),
+                self.symbols.items[idx].effectiveCharLenKind(),
+            ))
+        {
             decl_diag.emitCurrentDeclSimpleDiagnostic(
                 self,
                 catalog.semantic.invalid_char_len.code,
@@ -712,15 +719,15 @@ fn declarationCharacterConflictsWithNonCharacterKnownFunction(
 fn declarationCharLenConflictsWithKnownFunction(
     self: *context.Context,
     name: []const u8,
-    spec: symbols.TypeSpec,
+    declared_len: ?usize,
+    declared_kind: symbols.CharacterLengthKind,
 ) bool {
-    if (spec.lowered_kind != .character or spec.char_len_kind != .constant) return false;
-    const declared_len = spec.char_len orelse return false;
+    if (declared_kind != .constant) return false;
+    const declared = declared_len orelse return false;
     const known = symbols_mod.lookupKnownFunctionResolvedSpec(self, name) orelse return false;
     if (known.lowered_kind != .character or known.char_len_kind != .constant) return false;
     const known_len = known.char_len orelse return false;
-    if (declared_len != known_len) std.debug.print("DBG charlen name={s} unit={s} declared={d} known={d} kind_d={s} kind_k={s}\n", .{ name, self.unit.name, declared_len, known_len, @tagName(spec.char_len_kind), @tagName(known.char_len_kind) });
-    return declared_len != known_len;
+    return declared != known_len;
 }
 
 fn validateExternalCharacterDeclarator(

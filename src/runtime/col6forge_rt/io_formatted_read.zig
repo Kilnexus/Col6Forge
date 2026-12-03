@@ -613,7 +613,7 @@ test "formatted read stream via unit manager handles FM903 lowered static format
 }
 
 test "formatted read stream via unit manager handles FM903 relative path" {
-    const rel_path = "scratch/fm903_relative_unit_test.dat";
+    const rel_path = "fm903_relative_unit_test.dat";
     try std.Io.Dir.cwd().writeFile(std.testing.io, .{
         .sub_path = rel_path,
         .data = "    5-1111 3333-5555 7777-9999                                                  \n",
@@ -639,7 +639,7 @@ test "formatted read stream via unit manager handles FM903 relative path" {
 }
 
 test "formatted read stream via unit manager handles FM903 relative path through open_ex" {
-    const rel_path = "scratch/fm903_relative_open_ex_test.dat";
+    const rel_path = "fm903_relative_open_ex_test.dat";
     try std.Io.Dir.cwd().writeFile(std.testing.io, .{
         .sub_path = rel_path,
         .data = "    5-1111 3333-5555 7777-9999                                                  \n",
@@ -669,7 +669,7 @@ test "formatted read stream via unit manager handles FM903 relative path through
 }
 
 test "formatted read stream via C ABI handles FM903 relative path" {
-    const rel_path = "scratch/fm903_cabi_unit_test.dat";
+    const rel_path = "fm903_cabi_unit_test.dat";
     try std.Io.Dir.cwd().writeFile(std.testing.io, .{
         .sub_path = rel_path,
         .data = "    5-1111 3333-5555 7777-9999                                                  \n",

@@ -394,12 +394,47 @@ fn stmtNodeAssignsStatementLabel(node: ast.StmtNode, name: []const u8) bool {
 }
 
 fn unitHasFormatLabel(self: *context.Context, label: []const u8) bool {
-    for (self.unit.stmts) |stmt| {
-        if (stmt.node != .format) continue;
-        const stmt_label = stmt.label orelse continue;
-        if (labelsEqual(stmt_label, label)) return true;
+    return stmtsHaveFormatLabel(self.unit.stmts, label);
+}
+
+fn stmtsHaveFormatLabel(stmts: []const ast.Stmt, label: []const u8) bool {
+    for (stmts) |stmt| {
+        if (stmt.node == .format) {
+            const stmt_label = stmt.label orelse continue;
+            if (labelsEqual(stmt_label, label)) return true;
+            continue;
+        }
+        if (stmtNodeHasFormatLabel(stmt.node, label)) return true;
     }
     return false;
+}
+
+fn stmtNodeHasFormatLabel(node: ast.StmtNode, label: []const u8) bool {
+    switch (node) {
+        .if_single => |single| return stmtNodeHasFormatLabel(single.stmt.*, label),
+        .if_block => |blk| {
+            return stmtsHaveFormatLabel(blk.then_stmts, label) or
+                stmtsHaveFormatLabel(blk.else_stmts, label);
+        },
+        .associate_block => |blk| {
+            if (stmtsHaveFormatLabel(blk.stmts, label)) return true;
+            if (blk.select_rank) |select_rank| {
+                for (select_rank.clauses) |clause| {
+                    if (stmtsHaveFormatLabel(clause.stmts, label)) return true;
+                }
+            }
+            return false;
+        },
+        .select_type_block => |blk| {
+            if (stmtsHaveFormatLabel(blk.leading_stmts, label)) return true;
+            for (blk.clauses) |clause| {
+                if (stmtsHaveFormatLabel(clause.stmts, label)) return true;
+            }
+            return false;
+        },
+        .orphan_select_type_clause => |clause| return stmtsHaveFormatLabel(clause.stmts, label),
+        else => return false,
+    }
 }
 
 fn labelsEqual(a: []const u8, b: []const u8) bool {

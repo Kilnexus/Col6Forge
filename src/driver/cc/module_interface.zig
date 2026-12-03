@@ -162,6 +162,31 @@ pub fn buildPending(
     return pending.toOwnedSlice(allocator);
 }
 
+/// In-memory preludes built from the exported module schema. Compared with the
+/// raw AST declarations of a module unit, the schema also carries entities the
+/// module only re-exports (for example `use iso_fortran_env, only: wp => real64`
+/// which becomes a public parameter of the module), so later source files can
+/// import them by name.
+pub fn buildPreludes(
+    allocator: std.mem.Allocator,
+    program: ast.Program,
+    sem_program: sema.SemanticProgram,
+) ![]Col6Forge.frontend.parser.KnownModulePrelude {
+    var out: std.ArrayList(Col6Forge.frontend.parser.KnownModulePrelude) = .empty;
+    errdefer out.deinit(allocator);
+    for (program.units) |unit| {
+        if (unit.kind != .module) continue;
+        const sem_unit = findSemanticUnit(sem_program, unit.name, .module) orelse continue;
+        const schema = try buildSchema(allocator, program, unit, sem_unit);
+        const prelude = try rebuildPrelude(allocator, schema.module);
+        try out.append(allocator, .{
+            .name = try allocator.dupe(u8, unit.name),
+            .prelude = prelude,
+        });
+    }
+    return out.toOwnedSlice(allocator);
+}
+
 pub fn loadAll(
     allocator: std.mem.Allocator,
     search_dirs: []const []const u8,

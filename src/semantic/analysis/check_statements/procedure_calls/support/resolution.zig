@@ -154,8 +154,17 @@ fn resolveProcedureSigWithVisibleGeneric(
     name: []const u8,
     visible_generic_sig: ?context.Context.ProcedureSig,
 ) ?context.Context.ProcedureSig {
-    return visible_generic_sig orelse
-        resolve_symbols.lookupKnownProcedureSig(self, name) orelse
+    if (visible_generic_sig) |sig| return sig;
+    // A dummy procedure declared in this scope shadows any same-named external
+    // procedure known from another unit; only its own declarator interface may
+    // be used for argument checking.
+    if (resolve_symbols.isLocalDummyProcedureName(self, name)) {
+        // The interface of a dummy procedure may come from a `procedure(iface)`
+        // declarator or from a visible INTERFACE block.
+        return lookupProcedureDeclaratorSig(self, name) orelse
+            procedure_interfaces.visibleSpecificInterfaceSig(self, name);
+    }
+    return resolve_symbols.lookupKnownProcedureSig(self, name) orelse
         lookupProcedureDeclaratorSig(self, name);
 }
 
@@ -274,7 +283,7 @@ fn exprActualCouldMatchFormal(
     if (formal.assumed_rank) return true;
     if (formal.rank == 0 and actual_rank > 0 and sig.elemental) return true;
     if (formal.rank == actual_rank) return true;
-    if (formal.rank == 1 and !formal.requires_descriptor) {
+    if (formal.rank != 0 and !formal.requires_descriptor and !formal.value_attr) {
         if (try sequenceAssociationAvailableElements(self, actual_expr)) |available_elements| {
             if (formalRequiredElementCount(formal)) |required_elements| {
                 return available_elements >= required_elements;

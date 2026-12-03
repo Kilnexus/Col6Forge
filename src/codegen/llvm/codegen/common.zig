@@ -56,10 +56,7 @@ pub fn buildUnitCommonLayoutsWithOptions(
     options: CommonLayoutOptions,
 ) ![]CommonBlockLayout {
     const common_blocks = try storage_model.buildUnitCommonBlocks(allocator, unit, sem);
-    defer {
-        for (common_blocks) |*block| block.deinit(allocator);
-        allocator.free(common_blocks);
-    }
+    defer storage_model.deinitCommonBlocks(allocator, common_blocks);
 
     var symbol_lookup = try SymbolLookup.init(allocator, sem);
     defer symbol_lookup.deinit();

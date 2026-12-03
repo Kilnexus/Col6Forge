@@ -1,4 +1,5 @@
 const std = @import("std");
+const identifier_chars = @import("../../common/identifier_chars.zig");
 const ast = @import("../../ast/nodes.zig");
 const catalog = @import("../../common/error_catalog.zig");
 const diag = @import("../../common/diagnostic.zig");
@@ -531,18 +532,14 @@ fn indexOfIdentifierNoCase(text: []const u8, needle: []const u8) ?usize {
     var start: usize = 0;
     while (omp_declare_variant.indexOfNoCase(text[start..], needle)) |rel_idx| {
         const idx = start + rel_idx;
-        const before_ok = idx == 0 or !isIdentifierChar(text[idx - 1]);
+        const before_ok = idx == 0 or !identifier_chars.isIdentifierChar(text[idx - 1]);
         const after_idx = idx + needle.len;
-        const after_ok = after_idx >= text.len or !isIdentifierChar(text[after_idx]);
+        const after_ok = after_idx >= text.len or !identifier_chars.isIdentifierChar(text[after_idx]);
         if (before_ok and after_ok) return idx;
         start = idx + 1;
         if (start >= text.len) break;
     }
     return null;
-}
-
-fn isIdentifierChar(ch: u8) bool {
-    return std.ascii.isAlphabetic(ch) or std.ascii.isDigit(ch) or ch == '_';
 }
 
 fn findClauseLine(directive: ClauseDirective, clause_name: []const u8, body: []const u8) DirectiveLine {

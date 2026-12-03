@@ -1093,7 +1093,7 @@ fn checkLegacyWidecharCallConstraints(self: *context.Context, name: []const u8, 
 }
 
 fn emitIntrinsicArgDiagnostic(self: *context.Context, expr_node: *ast.Expr, message: []const u8) CheckError {
-    return expr_diagnostics.emitExprInvalidArgument(self, expr_node, message);
+    return expr_diagnostics.emitExprKindDiagnostic(self, expr_node, .invalid_argument, message);
 }
 
 fn exprHasPointerAttribute(self: *context.Context, expr_node: *ast.Expr) bool {

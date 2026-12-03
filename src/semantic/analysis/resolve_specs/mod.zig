@@ -21,6 +21,7 @@ const assumed_size = @import("../assumed_size.zig");
 const decl_scan = @import("../decl_scan.zig");
 const init_state = @import("../declaration_initialization_state.zig");
 const spec_expr = @import("../resolve_decls_spec_expr.zig");
+const decl_name_queries = @import("../decl_name_queries.zig");
 const validation_helpers = @import("validation_helpers.zig");
 const initializer_array_limits = @import("../initializer_array_limits.zig");
 
@@ -28,9 +29,7 @@ const resolvedDeclTypeSpec = helpers.resolvedDeclTypeSpec;
 const ensureImplicitRuleNoOverlap = helpers.ensureImplicitRuleNoOverlap;
 const setAttributeConflictDiagnostic = helpers.setAttributeConflictDiagnostic;
 const setInvalidEquivalenceDiagnostic = helpers.setInvalidEquivalenceDiagnostic;
-const setNonConstantEquivalenceObjectDiagnostic = helpers.setNonConstantEquivalenceObjectDiagnostic;
 const setSourceDiagnostic = helpers.setSourceDiagnostic;
-const setParameterNotConstantDiagnostic = helpers.setParameterNotConstantDiagnostic;
 const setParameterTypeMismatchDiagnostic = helpers.setParameterTypeMismatchDiagnostic;
 const setParameterOverflowDiagnostic = helpers.setParameterOverflowDiagnostic;
 const hasCurrentUnitExplicitInterfaceProcedure = helpers.hasCurrentUnitExplicitInterfaceProcedure;
@@ -334,7 +333,7 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                 }
                 const assigned_value = check_const.checkParameterAssign(self, assign) catch |err| {
                     if (err == error.ParameterNotConstant) {
-                        setParameterNotConstantDiagnostic(self, assign.name);
+                        helpers.setCurrentDeclFormatDiagnostic(self, catalog.semantic.parameter_not_constant.code, "PARAMETER '{s}' value is not a constant expression; non-constant initialization expression at (1)", .{assign.name});
                     }
                     return err;
                 };
@@ -379,7 +378,7 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
             }
             for (common.blocks) |block| {
                 for (block.items) |item| {
-                    if (decls.unitDeclaresCrayPointee(self, item.name)) {
+                    if (decl_name_queries.unitDeclaresName(self.unit, item.name, .cray_pointee)) {
                         const message = std.fmt.allocPrint(
                             self.arena,
                             "Cray pointee '{s}' at (1) conflicts with COMMON",
@@ -494,7 +493,7 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
             for (eqv.groups) |group| {
                 for (group.items) |expr_node| {
                     if (expr_node.* != .identifier) continue;
-                    if (!decls.unitDeclaresCrayPointee(self, expr_node.identifier)) continue;
+                    if (!decl_name_queries.unitDeclaresName(self.unit, expr_node.identifier, .cray_pointee)) continue;
                     const message = std.fmt.allocPrint(
                         self.arena,
                         "Cray pointee '{s}' at (1) conflicts with EQUIVALENCE",
@@ -513,7 +512,7 @@ pub fn applySpec(self: *context.Context, decl: ast.Decl) !void {
                         continue;
                     };
                     if (nonConstantEquivalenceObjectName(self, expr_node)) |array_name| {
-                        setNonConstantEquivalenceObjectDiagnostic(self, array_name);
+                        helpers.setCurrentDeclFormatDiagnostic(self, catalog.semantic.invalid_equivalence.code, "Array '{s}' at (1) with non-constant bounds cannot be an EQUIVALENCE object", .{array_name});
                         if (!self.usesExplicitDiagnosticBag()) return error.InvalidEquivalence;
                         if (first_error == null) first_error = error.InvalidEquivalence;
                         continue;
@@ -1098,7 +1097,7 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
 
     for (decl.items) |item| {
         const init_expr = item.init orelse {
-            setParameterNotConstantDiagnostic(self, item.name);
+            helpers.setCurrentDeclFormatDiagnostic(self, catalog.semantic.parameter_not_constant.code, "PARAMETER '{s}' value is not a constant expression; non-constant initialization expression at (1)", .{item.name});
             return error.ParameterNotConstant;
         };
         const idx = try symbols_mod.ensureDeclaredSymbol(self, item.name);
@@ -1147,7 +1146,7 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
             if (sym.loweredKind() == .derived and init_expr.* != .array_constructor) {
                 const assign = ast.ParamAssign{ .name = item.name, .value = init_expr };
                 const assigned_value = check_const.checkParameterAssign(self, assign) catch |err| {
-                    if (err == error.ParameterNotConstant) setParameterNotConstantDiagnostic(self, item.name);
+                    if (err == error.ParameterNotConstant) helpers.setCurrentDeclFormatDiagnostic(self, catalog.semantic.parameter_not_constant.code, "PARAMETER '{s}' value is not a constant expression; non-constant initialization expression at (1)", .{item.name});
                     return err;
                 };
                 sym.const_value = check_const.coerceParameterValue(self, sym.type_spec, assigned_value) catch |err| {
@@ -1164,7 +1163,7 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
         };
         const assigned_value = check_const.checkParameterAssign(self, assign) catch |err| {
             if (err == error.ParameterNotConstant) {
-                setParameterNotConstantDiagnostic(self, item.name);
+                helpers.setCurrentDeclFormatDiagnostic(self, catalog.semantic.parameter_not_constant.code, "PARAMETER '{s}' value is not a constant expression; non-constant initialization expression at (1)", .{item.name});
             }
             return err;
         };
@@ -1233,7 +1232,7 @@ fn constStringLogicalLen(bytes: []const u8) usize {
 fn validateValueAttributeConflicts(self: *context.Context, name: []const u8) !void {
     const idx = symbols_mod.findSymbolIndex(self, name) orelse return;
     const sym = self.symbols.items[idx];
-    const is_dummy = valueNameIsDummy(self, name);
+    const is_dummy = symbols_mod.isDummyName(self, name);
     const is_function_result = self.unit.kind == .function and
         (std.ascii.eqlIgnoreCase(name, self.unit.name) or
             (self.unit.result_name != null and std.ascii.eqlIgnoreCase(name, self.unit.result_name.?)));
@@ -1264,16 +1263,6 @@ fn validateValueAttributeConflicts(self: *context.Context, name: []const u8) !vo
     if (sym.is_pointer) return emitValueConflict(self, "POINTER attribute conflicts with VALUE");
     if (valueNameHasIntent(self, name)) return emitValueConflict(self, "INTENT attribute conflicts with VALUE");
     if (sym.is_external) return emitValueConflict(self, "EXTERNAL attribute conflicts with VALUE");
-}
-
-fn valueNameIsDummy(self: *context.Context, name: []const u8) bool {
-    for (self.unit.args) |arg_name| {
-        if (std.ascii.eqlIgnoreCase(arg_name, name)) return true;
-    }
-    for (self.unit.procedure_dummy_names) |arg_name| {
-        if (std.ascii.eqlIgnoreCase(arg_name, name)) return true;
-    }
-    return false;
 }
 
 fn valueNameHasIntent(self: *context.Context, name: []const u8) bool {

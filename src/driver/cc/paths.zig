@@ -48,21 +48,17 @@ pub fn isFortranSource(path: []const u8) bool {
 }
 
 pub fn isCcCompilableSource(path: []const u8) bool {
-    const exts = [_][]const u8{
-        ".c",
-        ".cc",
-        ".cpp",
-        ".cxx",
-        ".m",
-        ".mm",
-        ".s",
-        ".S",
-        ".ll",
-    };
-    for (exts) |ext| {
-        if (std.ascii.endsWithIgnoreCase(path, ext)) return true;
-    }
-    return false;
+    const dot = std.mem.lastIndexOfScalar(u8, path, '.') orelse return false;
+    const ext = path[dot..];
+    return std.ascii.eqlIgnoreCase(ext, ".c") or
+        std.ascii.eqlIgnoreCase(ext, ".cc") or
+        std.ascii.eqlIgnoreCase(ext, ".cpp") or
+        std.ascii.eqlIgnoreCase(ext, ".cxx") or
+        std.ascii.eqlIgnoreCase(ext, ".m") or
+        std.ascii.eqlIgnoreCase(ext, ".mm") or
+        std.ascii.eqlIgnoreCase(ext, ".s") or
+        std.ascii.eqlIgnoreCase(ext, ".S") or
+        std.ascii.eqlIgnoreCase(ext, ".ll");
 }
 
 pub fn makeWorkDir(allocator: std.mem.Allocator) ![]const u8 {

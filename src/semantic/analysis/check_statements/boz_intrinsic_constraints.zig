@@ -96,5 +96,5 @@ fn exprIsBozLiteral(expr_node: *ast.Expr) bool {
 }
 
 fn emit(self: *context.Context, expr_node: *ast.Expr, message: []const u8) anyerror {
-    return expr_diagnostics.emitExprAssignmentMismatch(self, expr_node, message);
+    return expr_diagnostics.emitExprKindDiagnostic(self, expr_node, .assignment_mismatch, message);
 }

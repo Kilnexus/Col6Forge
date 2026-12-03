@@ -57,16 +57,6 @@ pub const UnitStorageModel = struct {
     }
 };
 
-pub fn deinitCommonBlocks(allocator: std.mem.Allocator, blocks: []CommonBlock) void {
-    for (blocks) |*block| block.deinit(allocator);
-    allocator.free(blocks);
-}
-
-pub fn deinitEquivalenceGroups(allocator: std.mem.Allocator, groups: []EquivalenceGroup) void {
-    for (groups) |*group| group.deinit(allocator);
-    allocator.free(groups);
-}
-
 const EquivalenceDesignator = struct {
     symbol_name: []const u8,
     symbol_index: usize,

@@ -11,26 +11,18 @@ const procedure_interfaces = @import("../check_statements/procedure_interfaces.z
 const type_kind_selector = @import("../../type_kind_selector.zig");
 const kind_selector_validation = @import("../kind_selector_validation.zig");
 
-pub fn setNonConstantEquivalenceObjectDiagnostic(self: *context.Context, name: []const u8) void {
+/// Emit a diagnostic at the current declaration location, formatting `fmt`
+/// with `args` into a stack buffer.
+pub fn setCurrentDeclFormatDiagnostic(
+    self: *context.Context,
+    code: []const u8,
+    comptime fmt: []const u8,
+    args: anytype,
+) void {
     var message_buf: [256]u8 = undefined;
-    const message = std.fmt.bufPrint(
-        &message_buf,
-        "Array '{s}' at (1) with non-constant bounds cannot be an EQUIVALENCE object",
-        .{name},
-    ) catch "Array at (1) with non-constant bounds cannot be an EQUIVALENCE object";
+    const message = std.fmt.bufPrint(&message_buf, fmt, args) catch fmt;
     const loc = currentDeclLocation(self);
-    self.setDiagnostic(loc.line, loc.column, catalog.semantic.invalid_equivalence.code, message, loc.text);
-}
-
-pub fn setParameterNotConstantDiagnostic(self: *context.Context, name: []const u8) void {
-    var message_buf: [256]u8 = undefined;
-    const message = std.fmt.bufPrint(
-        &message_buf,
-        "PARAMETER '{s}' value is not a constant expression; non-constant initialization expression at (1)",
-        .{name},
-    ) catch "non-constant initialization expression at (1)";
-    const loc = currentDeclLocation(self);
-    self.setDiagnostic(loc.line, loc.column, catalog.semantic.parameter_not_constant.code, message, loc.text);
+    self.setDiagnostic(loc.line, loc.column, code, message, loc.text);
 }
 
 pub fn setParameterOverflowDiagnostic(

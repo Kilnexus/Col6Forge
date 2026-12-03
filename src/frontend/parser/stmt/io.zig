@@ -458,11 +458,17 @@ fn appendConstantConcatenatedFormatText(
     return appendConstantConcatenatedFormatText(arena, text, expr_node.binary.right);
 }
 
-pub fn parseRewindStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!StmtNode {
-    _ = lp.consumeKeyword("REWIND");
+const FilePositioningControls = struct {
+    unit: *Expr,
+    err_label: ?[]const u8 = null,
+    iostat: ?*Expr = null,
+    iomsg: ?*Expr = null,
+};
+
+/// Shared control-list parser for REWIND/BACKSPACE/ENDFILE/FLUSH statements.
+fn parseFilePositioningControls(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!FilePositioningControls {
     if (!lp.peekIs(.l_paren)) {
-        const unit_expr = try parseUnitStatementControl(arena, lp);
-        return .{ .rewind = .{ .unit = unit_expr, .err_label = null, .iostat = null } };
+        return .{ .unit = try parseUnitStatementControl(arena, lp) };
     }
 
     _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
@@ -511,122 +517,30 @@ pub fn parseRewindStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmt
         return error.UnsupportedIoControlClause;
     }
     _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
-    const unit_final = unit_expr orelse return error.UnexpectedToken;
-    return .{ .rewind = .{ .unit = unit_final, .err_label = err_label, .iostat = iostat_expr, .iomsg = iomsg_expr } };
+    return .{
+        .unit = unit_expr orelse return error.UnexpectedToken,
+        .err_label = err_label,
+        .iostat = iostat_expr,
+        .iomsg = iomsg_expr,
+    };
+}
+
+pub fn parseRewindStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!StmtNode {
+    _ = lp.consumeKeyword("REWIND");
+    const controls = try parseFilePositioningControls(arena, lp);
+    return .{ .rewind = .{ .unit = controls.unit, .err_label = controls.err_label, .iostat = controls.iostat, .iomsg = controls.iomsg } };
 }
 
 pub fn parseBackspaceStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!StmtNode {
     _ = lp.consumeKeyword("BACKSPACE");
-    if (!lp.peekIs(.l_paren)) {
-        const unit_expr = try parseUnitStatementControl(arena, lp);
-        return .{ .backspace = .{ .unit = unit_expr, .err_label = null, .iostat = null } };
-    }
-
-    _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
-    var unit_expr: ?*Expr = null;
-    var err_label: ?[]const u8 = null;
-    var iostat_expr: ?*Expr = null;
-    var iomsg_expr: ?*Expr = null;
-    var first = true;
-    while (!lp.peekIs(.r_paren)) {
-        if (!first) {
-            _ = lp.expect(.comma) orelse return error.UnexpectedToken;
-        }
-        first = false;
-        if (lp.peekIs(.identifier) and helpers.nextTokenIs(lp.*, .equals)) {
-            const name_tok = lp.expectIdentifier() orelse return error.UnexpectedToken;
-            _ = lp.expect(.equals) orelse return error.UnexpectedToken;
-            const name = lp.tokenText(name_tok);
-            if (context.eqNoCase(name, "UNIT")) {
-                unit_expr = try expr.parseExpr(lp, arena, 0);
-                continue;
-            }
-            if (context.eqNoCase(name, "ERR")) {
-                const err_tok = lp.peek() orelse return error.UnexpectedToken;
-                if (err_tok.kind == .integer or err_tok.kind == .identifier) {
-                    _ = lp.next();
-                    err_label = normalizeLabelText(lp.tokenText(err_tok));
-                    continue;
-                }
-                _ = try expr.parseExpr(lp, arena, 0);
-                continue;
-            }
-            if (context.eqNoCase(name, "IOSTAT")) {
-                iostat_expr = try expr.parseExpr(lp, arena, 0);
-                continue;
-            }
-            if (context.eqNoCase(name, "IOMSG")) {
-                iomsg_expr = try expr.parseExpr(lp, arena, 0);
-                continue;
-            }
-            return error.UnsupportedIoControlClause;
-        }
-        if (unit_expr == null) {
-            unit_expr = try expr.parseExpr(lp, arena, 0);
-            continue;
-        }
-        return error.UnsupportedIoControlClause;
-    }
-    _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
-    const unit_final = unit_expr orelse return error.UnexpectedToken;
-    return .{ .backspace = .{ .unit = unit_final, .err_label = err_label, .iostat = iostat_expr, .iomsg = iomsg_expr } };
+    const controls = try parseFilePositioningControls(arena, lp);
+    return .{ .backspace = .{ .unit = controls.unit, .err_label = controls.err_label, .iostat = controls.iostat, .iomsg = controls.iomsg } };
 }
 
 pub fn parseEndfileStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!StmtNode {
     _ = lp.consumeKeyword("ENDFILE");
-    if (!lp.peekIs(.l_paren)) {
-        const unit_expr = try parseUnitStatementControl(arena, lp);
-        return .{ .endfile = .{ .unit = unit_expr, .err_label = null, .iostat = null } };
-    }
-
-    _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
-    var unit_expr: ?*Expr = null;
-    var err_label: ?[]const u8 = null;
-    var iostat_expr: ?*Expr = null;
-    var iomsg_expr: ?*Expr = null;
-    var first = true;
-    while (!lp.peekIs(.r_paren)) {
-        if (!first) {
-            _ = lp.expect(.comma) orelse return error.UnexpectedToken;
-        }
-        first = false;
-        if (lp.peekIs(.identifier) and helpers.nextTokenIs(lp.*, .equals)) {
-            const name_tok = lp.expectIdentifier() orelse return error.UnexpectedToken;
-            _ = lp.expect(.equals) orelse return error.UnexpectedToken;
-            const name = lp.tokenText(name_tok);
-            if (context.eqNoCase(name, "UNIT")) {
-                unit_expr = try expr.parseExpr(lp, arena, 0);
-                continue;
-            }
-            if (context.eqNoCase(name, "ERR")) {
-                const err_tok = lp.peek() orelse return error.UnexpectedToken;
-                if (err_tok.kind == .integer or err_tok.kind == .identifier) {
-                    _ = lp.next();
-                    err_label = normalizeLabelText(lp.tokenText(err_tok));
-                    continue;
-                }
-                _ = try expr.parseExpr(lp, arena, 0);
-                continue;
-            }
-            if (context.eqNoCase(name, "IOSTAT")) {
-                iostat_expr = try expr.parseExpr(lp, arena, 0);
-                continue;
-            }
-            if (context.eqNoCase(name, "IOMSG")) {
-                iomsg_expr = try expr.parseExpr(lp, arena, 0);
-                continue;
-            }
-            return error.UnsupportedIoControlClause;
-        }
-        if (unit_expr == null) {
-            unit_expr = try expr.parseExpr(lp, arena, 0);
-            continue;
-        }
-        return error.UnsupportedIoControlClause;
-    }
-    _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
-    const unit_final = unit_expr orelse return error.UnexpectedToken;
-    return .{ .endfile = .{ .unit = unit_final, .err_label = err_label, .iostat = iostat_expr, .iomsg = iomsg_expr } };
+    const controls = try parseFilePositioningControls(arena, lp);
+    return .{ .endfile = .{ .unit = controls.unit, .err_label = controls.err_label, .iostat = controls.iostat, .iomsg = controls.iomsg } };
 }
 
 fn parseUnitStatementControl(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!*Expr {
@@ -818,58 +732,8 @@ fn makeIntegerLiteral(arena: std.mem.Allocator, value: i64) !*Expr {
 
 pub fn parseFlushStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!StmtNode {
     _ = lp.consumeKeyword("FLUSH");
-    if (!lp.peekIs(.l_paren)) {
-        const unit_expr = try parseUnitStatementControl(arena, lp);
-        return .{ .flush = .{ .unit = unit_expr, .err_label = null, .iostat = null } };
-    }
-    _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
-    var unit_expr: ?*Expr = null;
-    var err_label: ?[]const u8 = null;
-    var iostat_expr: ?*Expr = null;
-    var iomsg_expr: ?*Expr = null;
-    var first = true;
-    while (!lp.peekIs(.r_paren)) {
-        if (!first) {
-            _ = lp.expect(.comma) orelse return error.UnexpectedToken;
-        }
-        first = false;
-        if (lp.peekIs(.identifier) and helpers.nextTokenIs(lp.*, .equals)) {
-            const name_tok = lp.expectIdentifier() orelse return error.UnexpectedToken;
-            _ = lp.expect(.equals) orelse return error.UnexpectedToken;
-            const name = lp.tokenText(name_tok);
-            if (context.eqNoCase(name, "UNIT")) {
-                unit_expr = try expr.parseExpr(lp, arena, 0);
-                continue;
-            }
-            if (context.eqNoCase(name, "ERR")) {
-                const err_tok = lp.peek() orelse return error.UnexpectedToken;
-                if (err_tok.kind == .integer or err_tok.kind == .identifier) {
-                    _ = lp.next();
-                    err_label = normalizeLabelText(lp.tokenText(err_tok));
-                    continue;
-                }
-                _ = try expr.parseExpr(lp, arena, 0);
-                continue;
-            }
-            if (context.eqNoCase(name, "IOSTAT")) {
-                iostat_expr = try expr.parseExpr(lp, arena, 0);
-                continue;
-            }
-            if (context.eqNoCase(name, "IOMSG")) {
-                iomsg_expr = try expr.parseExpr(lp, arena, 0);
-                continue;
-            }
-            return error.UnsupportedIoControlClause;
-        }
-        if (unit_expr == null) {
-            unit_expr = try expr.parseExpr(lp, arena, 0);
-            continue;
-        }
-        return error.UnsupportedIoControlClause;
-    }
-    _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
-    const unit_final = unit_expr orelse return error.UnexpectedToken;
-    return .{ .flush = .{ .unit = unit_final, .err_label = err_label, .iostat = iostat_expr, .iomsg = iomsg_expr } };
+    const controls = try parseFilePositioningControls(arena, lp);
+    return .{ .flush = .{ .unit = controls.unit, .err_label = controls.err_label, .iostat = controls.iostat, .iomsg = controls.iomsg } };
 }
 
 pub fn parseWaitStatement(arena: std.mem.Allocator, lp: *LineParser) ParseStmtError!StmtNode {

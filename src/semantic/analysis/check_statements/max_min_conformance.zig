@@ -25,7 +25,7 @@ pub fn checkStaticMaxMinConformance(
             continue;
         }
         if (expected_rank.? != actual_rank) {
-            return expr_diagnostics.emitExprAssignmentMismatch(self, arg, "Incompatible ranks");
+            return expr_diagnostics.emitExprKindDiagnostic(self, arg, .assignment_mismatch, "Incompatible ranks");
         }
         const actual_shape = static_shapes.staticShapeForExpr(self, arg) orelse continue;
         const prior_shape = expected_shape orelse {
@@ -33,11 +33,11 @@ pub fn checkStaticMaxMinConformance(
             continue;
         };
         if (prior_shape.len != actual_shape.len) {
-            return expr_diagnostics.emitExprAssignmentMismatch(self, arg, "Different shape for arguments");
+            return expr_diagnostics.emitExprKindDiagnostic(self, arg, .assignment_mismatch, "Different shape for arguments");
         }
         for (prior_shape, actual_shape) |expected_extent, actual_extent| {
             if (expected_extent != actual_extent) {
-                return expr_diagnostics.emitExprAssignmentMismatch(self, arg, "Different shape for arguments");
+                return expr_diagnostics.emitExprKindDiagnostic(self, arg, .assignment_mismatch, "Different shape for arguments");
             }
         }
     }

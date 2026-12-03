@@ -14,14 +14,14 @@ pub fn checkMaxMinDimArgs(self: *context.Context, name: []const u8, args: []*ast
     const dim_arg = args[1];
     if (isNonDimKeywordActual(self, dim_arg)) return;
     if (exprIsOptionalDummy(self, dim_arg)) {
-        return expr_diagnostics.emitExprAssignmentMismatch(self, dim_arg, "must not be OPTIONAL");
+        return expr_diagnostics.emitExprKindDiagnostic(self, dim_arg, .assignment_mismatch, "must not be OPTIONAL");
     }
     if (resolve_expr.exprRank(self, dim_arg) != 0) {
-        return expr_diagnostics.emitExprAssignmentMismatch(self, dim_arg, "must be a scalar");
+        return expr_diagnostics.emitExprKindDiagnostic(self, dim_arg, .assignment_mismatch, "must be a scalar");
     }
     const dim_spec = try resolve_expr.exprTypeSpec(self, dim_arg);
     if (dim_spec.lowered_kind != .integer) {
-        return expr_diagnostics.emitExprAssignmentMismatch(self, dim_arg, "must be INTEGER");
+        return expr_diagnostics.emitExprKindDiagnostic(self, dim_arg, .assignment_mismatch, "must be INTEGER");
     }
     const value = (try constants.evalConst(self, dim_arg)) orelse return;
     const dim = switch (value) {
@@ -30,7 +30,7 @@ pub fn checkMaxMinDimArgs(self: *context.Context, name: []const u8, args: []*ast
     };
     const rank = resolve_expr.exprRank(self, args[0]);
     if (dim < 1 or dim > rank) {
-        return expr_diagnostics.emitExprAssignmentMismatch(self, dim_arg, "is not a valid dimension index");
+        return expr_diagnostics.emitExprKindDiagnostic(self, dim_arg, .assignment_mismatch, "is not a valid dimension index");
     }
 }
 

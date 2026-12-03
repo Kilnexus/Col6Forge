@@ -5,6 +5,7 @@ const symbols = @import("../symbol/mod.zig");
 const context = @import("context.zig");
 const resolve_expr = @import("resolve_expr.zig");
 const resolve_symbols = @import("resolve_symbols.zig");
+const decl_name_queries = @import("decl_name_queries.zig");
 const expr_diagnostics = @import("expr_diagnostics.zig");
 const decl_diag = @import("resolve_decls_diag_helpers.zig");
 
@@ -47,7 +48,7 @@ pub fn validateDeclaratorDims(
     }
 
     if (assumed_idx == null) return;
-    if (storage != .dummy and !unitDeclaresCrayPointeeName(self, item.name)) {
+    if (storage != .dummy and !decl_name_queries.unitDeclaresName(self.unit, item.name, .cray_pointee)) {
         if (resolve_symbols.findSymbolIndex(self, item.name)) |idx| self.symbols.items[idx].invalid_dimensions = true;
         return emitCurrentDeclDiagnostic(self, "Assumed size array at (1) must be a dummy argument");
     }
@@ -138,7 +139,7 @@ pub fn shapeAssumedSizeMessage(self: *context.Context, expr: *ast.Expr) []const 
 }
 
 pub fn emitExprDiagnostic(self: *context.Context, expr: *ast.Expr, message: []const u8) anyerror {
-    return expr_diagnostics.emitExprAssignmentMismatch(self, expr, message);
+    return expr_diagnostics.emitExprKindDiagnostic(self, expr, .assignment_mismatch, message);
 }
 
 fn emitCurrentDeclDiagnostic(self: *context.Context, message: []const u8) anyerror {
@@ -210,16 +211,6 @@ pub fn derivedTypeHasDefaultInitializer(self: *context.Context, derived_name: []
             }
         }
         return false;
-    }
-    return false;
-}
-
-fn unitDeclaresCrayPointeeName(self: *context.Context, name: []const u8) bool {
-    for (self.unit.decls) |decl| {
-        if (decl != .type_decl) continue;
-        for (decl.type_decl.cray_pointee_names) |pointee| {
-            if (std.ascii.eqlIgnoreCase(pointee, name)) return true;
-        }
     }
     return false;
 }

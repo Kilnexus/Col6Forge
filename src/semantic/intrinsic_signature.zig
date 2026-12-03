@@ -502,9 +502,13 @@ const IntrinsicSubroutineNames = std.StaticStringMap(void).initComptime(.{
     .{ "SECOND", {} },
 });
 
+const intrinsic_subroutine_names = "|CPU_TIME|SYSTEM_CLOCK|DATE_AND_TIME|RANDOM_NUMBER|RANDOM_SEED|RANDOM_INIT|MOVE_ALLOC|GET_COMMAND|GET_COMMAND_ARGUMENT|GET_ENVIRONMENT_VARIABLE|EXECUTE_COMMAND_LINE|FAIL_IMAGE|EVENT_POST|EVENT_QUERY|EVENT_WAIT|ATOMIC_DEFINE|ATOMIC_REF|CO_BROADCAST|CO_MAX|CO_MIN|CO_SUM|CO_REDUCE|SLEEP|GERROR|GETGID|GETLOG|GETPID|GETUID|UMASK|SECNDS|ITIME|IDATE|FDATE|MVBITS|SECOND|";
+
 pub fn isIntrinsicSubroutine(name: []const u8) bool {
-    var upper_buf: [64]u8 = undefined;
-    if (name.len > upper_buf.len) return false;
-    for (name, 0..) |ch, idx| upper_buf[idx] = std.ascii.toUpper(ch);
-    return IntrinsicSubroutineNames.has(upper_buf[0..name.len]);
+    if (name.len == 0 or name.len > 96) return false;
+    var needle: [98]u8 = undefined;
+    needle[0] = '|';
+    for (name, 0..) |ch, idx| needle[idx + 1] = std.ascii.toUpper(ch);
+    needle[name.len + 1] = '|';
+    return std.mem.indexOf(u8, intrinsic_subroutine_names, needle[0 .. name.len + 2]) != null;
 }

@@ -316,6 +316,20 @@ pub fn parseModuleContainer(self: anytype, units: *std.array_list.Managed(Progra
             }
             continue;
         }
+        if (!parsing_internal) {
+            if (try parseModuleContainedModuleProcedure(self, module_name, stored_decls)) |parsed| {
+                var module_proc_unit = parsed;
+                module_proc_unit.use_imports = try mergeUseImports(self.arena, stored_use_imports, module_proc_unit.use_imports);
+                module_proc_unit.owner_name = module_name;
+                module_proc_unit.owner_kind = .module;
+                module_proc_unit.ancestor_module_names = module_ancestry;
+                if (stored_decls.len != 0) {
+                    module_proc_unit = try root_prelude.prependDecls(self.arena, module_proc_unit, stored_decls, stored_decl_sources);
+                }
+                try units.append(module_proc_unit);
+                continue;
+            }
+        }
         var unit = try self.parseProgramUnit();
         unit.use_imports = try mergeUseImports(self.arena, stored_use_imports, unit.use_imports);
         if (!parsing_internal) {
@@ -639,6 +653,66 @@ pub fn parseProgramUnit(self: anytype) !ProgramUnit {
         unit.owner_kind = self.pending_owner_kind;
     }
     return unit;
+}
+
+fn parseModuleContainedModuleProcedure(
+    self: anytype,
+    module_name: []const u8,
+    available_decls: []const Decl,
+) !?ProgramUnit {
+    if (self.index >= self.lines.len) return null;
+    const line = self.lines[self.index];
+    const tokens = self.tokensForIndex(self.index) catch return null;
+    var lp = LineParser.init(line, tokens);
+    if (!lp.consumeKeyword("MODULE")) return null;
+    if (!lp.consumeKeyword("PROCEDURE")) return null;
+    _ = stmt.action_stmt.consumeDoubleColon(&lp);
+    const procedure_name = lp.readName(self.arena) orelse return null;
+    const has_argument_list = if (lp.peek()) |tok| tok.kind == .l_paren else false;
+
+    const proc_header = findInheritedInterfaceProcedure(available_decls, procedure_name);
+    const header: ProgramUnitHeader = if (proc_header) |proc| blk: {
+        if (has_argument_list) {
+            self.diag_bag.set(
+                line.span.start_line,
+                if (line.segments.len > 0) line.segments[0].column else 1,
+                catalog.parser.unexpected_token.code,
+                "must be in a generic module interface",
+                line.text,
+            );
+        }
+        break :blk try programUnitHeaderFromInterfaceProcedure(self.arena, proc);
+    } else blk: {
+        // gfortran also accepts this form for module procedures whose
+        // interface is not in this module; treat the header as a plain
+        // subroutine/function definition and let semantic analysis report
+        // any real mismatch.
+        self.diag_bag.set(
+            line.span.start_line,
+            if (line.segments.len > 0) line.segments[0].column else 1,
+            catalog.parser.unexpected_token.code,
+            "Expecting a matching interface for MODULE PROCEDURE",
+            line.text,
+        );
+        break :blk .{
+            .kind = .subroutine,
+            .name = procedure_name,
+            .is_module_procedure = true,
+            .pure = false,
+            .elemental = false,
+            .recursive = false,
+            .bind_c = false,
+            .bind_name = null,
+            .result_name = null,
+            .args = &.{},
+            .alt_return_dummy_count = 0,
+            .type_decl = null,
+        };
+    };
+    _ = module_name;
+    const expr_mark = self.expr_capture.mark();
+    self.index += 1;
+    return try self.parseProgramUnitBody(header, false, line, expr_mark);
 }
 
 fn parseInheritedModuleProcedureUnit(self: anytype, available_decls: []const Decl) !?ProgramUnit {

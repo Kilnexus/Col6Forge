@@ -282,6 +282,40 @@ test "parseProgram parses internal procedures inside submodule module procedure 
     try testing.expectEqual(ast.LexicalOwnerKind.procedure, program.units[3].owner_kind.?);
 }
 
+test "parseProgram accepts a module procedure body in a module contains" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "module m\n" ++
+        "  interface\n" ++
+        "    module function foo(n) result(r)\n" ++
+        "      integer, intent(in) :: n\n" ++
+        "      integer :: r\n" ++
+        "    end function\n" ++
+        "  end interface\n" ++
+        "contains\n" ++
+        "  module procedure foo\n" ++
+        "    r = n\n" ++
+        "  end procedure\n" ++
+        "end module m\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const program = try parseProgram(arena.allocator(), lines);
+
+    try testing.expectEqual(@as(usize, 2), program.units.len);
+    try testing.expectEqual(ast.ProgramUnitKind.module, program.units[0].kind);
+    try testing.expectEqual(ast.ProgramUnitKind.function, program.units[1].kind);
+    try testing.expect(program.units[1].is_module_procedure);
+    try testing.expectEqualStrings("m", program.units[1].owner_name.?);
+    try testing.expectEqualStrings("foo", program.units[1].name);
+    try testing.expectEqualStrings("r", program.units[1].result_name.?);
+    try testing.expectEqual(@as(usize, 1), program.units[1].args.len);
+}
+
 test "parseProgram keeps interface procedure result type after non-result declarations" {
     const testing = std.testing;
     const allocator = testing.allocator;

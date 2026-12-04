@@ -85,6 +85,7 @@ pub fn checkSpecialExprCallConstraints(
     try checkInquiryDimArg(self, name, args);
     try inquiry_result_kind.checkDefaultKindOverflow(self, name, args);
     try dim_intrinsics.checkMaxMinDimArgs(self, name, args);
+    try dim_intrinsics.checkReductionAndSpreadDimArgs(self, name, args);
     try checkAssumedSizeInquiryArrayArg(self, name, args);
     try checkStaticMatmulConformance(self, call_expr, name, args);
     try max_min_conformance.checkStaticMaxMinConformance(self, name, args);

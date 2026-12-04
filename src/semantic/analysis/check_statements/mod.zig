@@ -42,6 +42,13 @@ pub fn checkStmt(self: *context.Context, stmt: ast.Stmt) CheckError!void {
     return checkStmtNode(self, stmt.node);
 }
 
+fn rejectBlockDataAssignment(self: *context.Context, target: *ast.Expr) CheckError!void {
+    if (target.* == .call_or_subscript) {
+        return emitExprConstraint(self, target, "STATEMENT FUNCTION statement is not allowed inside of BLOCK DATA");
+    }
+    return emitExprConstraint(self, target, "Assignment statement is not allowed in BLOCK DATA; Unexpected assignment statement");
+}
+
 pub fn noteDoLoopStart(self: *context.Context, stmt: ast.Stmt) CheckError!void {
     return do_iterators.noteLoopStart(self, stmt, stmt.node.do_loop);
 }
@@ -51,14 +58,14 @@ pub fn closeCompletedDoRanges(self: *context.Context, stmt: ast.Stmt) void {
 }
 
 pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void {
+    if (self.unit.kind == .block_data) {
+        switch (node) {
+            .assignment => |assign| return rejectBlockDataAssignment(self, assign.target),
+            else => {},
+        }
+    }
     switch (node) {
         .assignment => |assign| {
-            if (self.unit.kind == .block_data) {
-                if (assign.target.* == .call_or_subscript) {
-                    return emitExprConstraint(self, assign.target, "STATEMENT FUNCTION statement is not allowed inside of BLOCK DATA");
-                }
-                return emitExprConstraint(self, assign.target, "Assignment statement is not allowed in BLOCK DATA; Unexpected assignment statement");
-            }
             try do_iterators.rejectActiveControlDefinition(self, assign.target);
             try statement_functions.validateAssignment(self, assign);
             try statement_functions.validateCalls(self, assign.value);
@@ -133,7 +140,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             if (statements_assignment.hollerithWithKindSelector(assign.value)) {
                 return emitExprConstraint(self, assign.value, "Hollerith constant at (1) should be default kind");
             }
-            if ((!intrinsicAssignmentTypeCompatible(self, target_ty, value_ty, target_spec, value_spec)) and
+            if ((!intrinsicAssignmentTypeCompatible(self, target_ty, value_ty, target_spec, value_spec, assign.value)) and
                 !defined_assignment_compatible)
             {
                 if (assignment_diagnostics.emitTypeBoundResultConversion(self, assign.value)) {
@@ -616,7 +623,7 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
                     }
                 }
             }
-            if ((!intrinsicAssignmentTypeCompatible(self, target_ty, value_ty, target_spec, value_spec)) and
+            if ((!intrinsicAssignmentTypeCompatible(self, target_ty, value_ty, target_spec, value_spec, where.value)) and
                 !defined_assignment_compatible)
             {
                 self.setCurrentSource(self.sourceForExpr(where.value) orelse self.sourceForExpr(where.target));
@@ -637,7 +644,14 @@ fn intrinsicAssignmentTypeCompatible(
     value_ty: ast.TypeKind,
     target_spec: symbols.TypeSpec,
     value_spec: symbols.TypeSpec,
+    value_expr: *ast.Expr,
 ) bool {
+    // Hollerith constants may be assigned to non-character intrinsic targets
+    // as a legacy extension with an implementation-defined result.
+    if (target_ty != .character and statements_assignment.isHollerithLiteral(value_expr)) {
+        statements_assignment.emitHollerithAssignmentWarnings(self, value_expr, target_ty) catch return false;
+        return true;
+    }
     // Unlimited polymorphic targets (CLASS(*)) accept any intrinsic value; the
     // dynamic type is established at run time by the assignment itself.
     if (target_spec.polymorphic and target_spec.derived_type_name == null) return true;

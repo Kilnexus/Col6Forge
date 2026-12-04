@@ -94,7 +94,7 @@ fn isMixedHollerithComparison(left_expr: *ast.Expr, right_expr: *ast.Expr) bool 
     return left_hollerith != right_hollerith;
 }
 
-fn isHollerithLiteral(expr: *ast.Expr) bool {
+pub fn isHollerithLiteral(expr: *ast.Expr) bool {
     return expr.* == .literal and expr.literal.kind == .hollerith;
 }
 

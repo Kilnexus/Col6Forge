@@ -11,6 +11,8 @@ const resolve_symbols = @import("../resolve_symbols.zig");
 const spelling = @import("../spelling.zig");
 const literal_utils = @import("../../evaluator/literals.zig");
 const static_shapes = @import("static_shapes.zig");
+const operators = @import("../resolve_expr/operators.zig");
+pub const isHollerithLiteral = operators.isHollerithLiteral;
 const procedure_interfaces = @import("procedure_interfaces.zig");
 const decl_scan = @import("../decl_scan.zig");
 const stmt_diagnostics = @import("diagnostics.zig");
@@ -247,6 +249,51 @@ pub fn rejectProcedureNameAssignment(self: *context.Context, target: *ast.Expr) 
         .{ kind_text, name },
     ) catch "is not a variable";
     return emitExprConstraint(self, target, message);
+}
+
+/// gfortran accepts assigning a Hollerith constant to a non-character
+/// intrinsic target as an extension; the numeric result is implementation
+/// defined, so warn instead of rejecting.
+pub fn emitHollerithAssignmentWarnings(self: *context.Context, value: *ast.Expr, target_kind: ast.TypeKind) CheckError!void {
+    const type_name = switch (target_kind) {
+        .integer => "INTEGER",
+        .logical => "LOGICAL",
+        .real => "REAL",
+        .double_precision => "REAL(8)",
+        .complex, .complex_double => "COMPLEX",
+        else => return,
+    };
+    const source = self.sourceForExpr(value) orelse ast.SourceRef{};
+    const first = std.fmt.allocPrint(
+        self.arena,
+        "Hollerith constant at (1) converted to {s}",
+        .{type_name},
+    ) catch "Hollerith constant";
+    const second = std.fmt.allocPrint(
+        self.arena,
+        "Conversion from Hollerith string to {s} has undefined result",
+        .{type_name},
+    ) catch "Conversion from Hollerith string has undefined result";
+    self.setDiagnosticDetailedWithSeverity(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.lexer.invalid_hollerith.code,
+        first,
+        source.text,
+        .warning,
+        &.{},
+        &.{},
+    );
+    self.setDiagnosticDetailedWithSeverity(
+        if (source.line == 0) 1 else source.line,
+        if (source.column == 0) 1 else source.column,
+        catalog.lexer.invalid_hollerith.code,
+        second,
+        source.text,
+        .warning,
+        &.{},
+        &.{},
+    );
 }
 
 pub fn hollerithWithKindSelector(expr_node: *ast.Expr) bool {

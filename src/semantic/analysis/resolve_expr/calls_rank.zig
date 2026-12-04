@@ -6,6 +6,7 @@ const ast = @import("../../../ast/nodes.zig");
 const symbols = @import("../../symbol/mod.zig");
 const context = @import("../context.zig");
 const actual_keywords = @import("../check_statements/actual_keywords.zig");
+const static_shapes = @import("../check_statements/static_shapes.zig");
 const symbols_mod = @import("../resolve_symbols.zig");
 
 pub fn intrinsicResultRank(
@@ -82,7 +83,14 @@ pub fn reshapeResultRank(
     comptime deps: anytype,
 ) ?usize {
     return switch (shape_expr.*) {
-        .array_constructor => |ctor| ctor.items.len,
+        .array_constructor => |ctor| blk: {
+            // The result rank is the number of elements of SHAPE. Array
+            // items contribute all their elements, not one.
+            if (static_shapes.staticElementCountForExpr(self, shape_expr)) |count| {
+                if (count > 0) break :blk @intCast(count);
+            }
+            break :blk ctor.items.len;
+        },
         .call_or_subscript => |call| blk: {
             if (std.ascii.eqlIgnoreCase(call.name, "shape") or
                 std.ascii.eqlIgnoreCase(call.name, "lbound") or

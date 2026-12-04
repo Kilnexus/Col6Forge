@@ -180,8 +180,12 @@ fn buildCommonBlocks(
     var order = std.array_list.Managed([]const u8).init(allocator);
     defer order.deinit();
 
-    for (unit.decls) |decl| {
+    for (unit.decls, 0..) |decl, decl_idx| {
         if (decl != .common) continue;
+        // COMMON blocks inherited from a host module (or a used module) keep
+        // their storage in the defining unit; only the defining unit lays
+        // them out.
+        if (decl_idx < unit.decl_sources.len and unit.decl_sources[decl_idx].owner_name != null) continue;
         for (decl.common.blocks) |block| {
             const lookup_key = block.name orelse "";
             if (!blocks.contains(lookup_key)) {

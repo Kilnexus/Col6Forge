@@ -131,7 +131,10 @@ pub fn applyCommonSpec(self: *context.Context, common: ast.CommonDecl) !void {
                     continue;
                 }
             }
-            if (implicitNoneActive(self) and symbols_mod.findSymbolIndex(self, item.name) == null and !decl_scan.declaresNameLaterInCurrentUnit(self, item.name)) {
+            if (implicitNoneActive(self) and symbols_mod.findSymbolIndex(self, item.name) == null and
+                !((self.unit.kind == .module or (self.unit.owner_kind orelse .procedure) == .module) and declaredEarlierInUnitDecls(self, item.name)) and
+                !decl_scan.declaresNameLaterInCurrentUnit(self, item.name))
+            {
                 setAttributeConflictDiagnostic(self, "has no IMPLICIT type");
                 if (!self.usesExplicitDiagnosticBag()) return error.DuplicateDeclaration;
                 if (first_error == null) first_error = error.DuplicateDeclaration;
@@ -307,7 +310,21 @@ fn commonNameIsUseAssociated(self: *context.Context, name: []const u8) bool {
     return false;
 }
 
-fn commonEntityHasSaveAttribute(unit: ast.ProgramUnit, name: []const u8) bool {
+/// True when a type declaration already in this unit names the entity. Module
+/// declarations can be re-processed for a contained procedure before their
+/// symbols are installed, so the symbol table alone is not authoritative.
+fn declaredEarlierInUnitDecls(self: *context.Context, name: []const u8) bool {
+    for (self.unit.decls) |decl_node| {
+        if (decl_node != .type_decl) continue;
+        if (decl_queries.exportsName(decl_node, name)) return true;
+    }
+    return false;
+}
+
+fn commonEntityHasSaveAttribute(
+    unit: ast.ProgramUnit,
+    name: []const u8,
+) bool {
     for (unit.decls) |decl| {
         switch (decl) {
             .type_decl => |type_decl| {

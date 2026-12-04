@@ -19,40 +19,54 @@ pub fn priorParameterInitializer(self: *const context.Context, name: []const u8)
     return null;
 }
 
+fn declDeclaresName(decl: ast.Decl, name: []const u8) bool {
+    switch (decl) {
+        .type_decl => |type_decl| {
+            for (type_decl.items) |item| {
+                if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+            }
+        },
+        .procedure => |procedure_decl| {
+            for (procedure_decl.items) |item| {
+                if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+            }
+        },
+        .dimension => |dimension_decl| {
+            for (dimension_decl.items) |item| {
+                if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
+            }
+        },
+        .interface_block => |block| {
+            for (block.procedure_headers) |header| {
+                if (std.ascii.eqlIgnoreCase(header.name, name)) return true;
+            }
+            for (block.module_procedures) |proc_name| {
+                if (std.ascii.eqlIgnoreCase(proc_name, name)) return true;
+            }
+            for (block.specific_procedures) |proc_name| {
+                if (std.ascii.eqlIgnoreCase(proc_name, name)) return true;
+            }
+        },
+        else => {},
+    }
+    return false;
+}
+
 pub fn declaresNameLaterInCurrentUnit(self: *const context.Context, name: []const u8) bool {
     const start_idx = if (self.current_decl_index) |idx| idx + 1 else 0;
     var decl_idx = start_idx;
     while (decl_idx < self.unit.decls.len) : (decl_idx += 1) {
-        const decl = self.unit.decls[decl_idx];
-        switch (decl) {
-            .type_decl => |type_decl| {
-                for (type_decl.items) |item| {
-                    if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
-                }
-            },
-            .procedure => |procedure_decl| {
-                for (procedure_decl.items) |item| {
-                    if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
-                }
-            },
-            .dimension => |dimension_decl| {
-                for (dimension_decl.items) |item| {
-                    if (std.ascii.eqlIgnoreCase(item.name, name)) return true;
-                }
-            },
-            .interface_block => |block| {
-                for (block.procedure_headers) |header| {
-                    if (std.ascii.eqlIgnoreCase(header.name, name)) return true;
-                }
-                for (block.module_procedures) |proc_name| {
-                    if (std.ascii.eqlIgnoreCase(proc_name, name)) return true;
-                }
-                for (block.specific_procedures) |proc_name| {
-                    if (std.ascii.eqlIgnoreCase(proc_name, name)) return true;
-                }
-            },
-            else => {},
-        }
+        if (declDeclaresName(self.unit.decls[decl_idx], name)) return true;
+    }
+    return false;
+}
+
+/// True when the unit declares the name in its own declaration section rather
+/// than in the host declarations prepended for a contained procedure.
+pub fn declaresNameInLocalDecls(self: *const context.Context, name: []const u8) bool {
+    var decl_idx: usize = self.unit.prelude_decl_count;
+    while (decl_idx < self.unit.decls.len) : (decl_idx += 1) {
+        if (declDeclaresName(self.unit.decls[decl_idx], name)) return true;
     }
     return false;
 }

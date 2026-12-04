@@ -23,7 +23,12 @@ const hasCommonBlock = helpers.hasCommonBlock;
 
 pub fn applyDimensionSpec(self: *context.Context, dim: ast.DimensionDecl) !void {
     const standalone_attribute = dim.target or dim.asynchronous or dim.volatile_attr;
+    const inherited_decl = if (self.current_decl_index) |idx| idx < self.unit.prelude_decl_count else false;
     for (dim.items) |item| {
+        // A host declaration is prepended to the contained procedure's
+        // declarations; when the procedure declares the same name itself, the
+        // local declaration shadows the inherited one.
+        if (inherited_decl and decl_scan.declaresNameInLocalDecls(self, item.name)) continue;
         if (std.ascii.eqlIgnoreCase(item.name, self.unit.name) and
             (self.unit.kind == .subroutine or self.unit.kind == .program or self.unit.kind == .block_data))
         {

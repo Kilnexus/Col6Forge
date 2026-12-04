@@ -432,6 +432,7 @@ pub fn processCase(
         compile_failed = true;
         outcome.stage = .pipeline;
         report.captureFirstDiagnostic(&outcome, allocator, &pipeline_diag_bag);
+        outcome.diagnostic_count = report.countErrorDiagnostics(&pipeline_diag_bag);
         match_text = try formatPipelineFailureMatchText(allocator, &pipeline_diag_bag);
         diag_text = try formatPipelineFailureText(allocator, log_state, abs_input_path, &pipeline_diag_bag, err, !expect_failure);
         outcome.diagnostic_excerpt = try report.excerpt(allocator, diag_text, report.diagnostic_excerpt_max);

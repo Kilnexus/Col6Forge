@@ -131,6 +131,31 @@ fn findCluster(report: Report, category: Category) ?report_schema.CategoryCluste
     return null;
 }
 
+fn writePermillePercent(writer: *std.Io.Writer, value: usize) !void {
+    try writer.print("{d}.{d}%", .{ value / 10, value % 10 });
+}
+
+/// Diagnostic density is a derived recovery indicator: how many error
+/// diagnostics the frontend produced for each `dg-error` pattern a case
+/// declares. It never feeds pass/fail or the category budget.
+fn writeDerivedSection(writer: *std.Io.Writer, metrics: report_schema.DerivedMetrics) !void {
+    try writer.writeAll("\n## Diagnostic density (derived)\n\n");
+    try writer.writeAll("_Recovery signal only: categories, pass/fail and the budget are unchanged._\n\n");
+    try writer.writeAll("| Metric | Value |\n| --- | ---: |\n");
+    try writer.print("| Cases with dg-error expectations | {d} |\n", .{metrics.error_expectation_cases});
+    try writer.print("| Expected dg-error patterns | {d} |\n", .{metrics.expected_error_patterns});
+    try writer.print("| Emitted error diagnostics | {d} |\n", .{metrics.emitted_error_diagnostics});
+    try writer.writeAll("| Density (emitted / expected) | ");
+    try writePermillePercent(writer, metrics.density_permille);
+    try writer.writeAll(" |\n");
+    try writer.print("| First-error-only failed cases (emitted 1, expected >= 2) | {d} |\n", .{metrics.first_error_only_cases});
+    try writer.print("| diag_mismatch cases | {d} |\n", .{metrics.diag_mismatch_cases});
+    try writer.print("| diag_mismatch expected / emitted | {d} / {d} |\n", .{ metrics.diag_mismatch_expected, metrics.diag_mismatch_emitted });
+    try writer.writeAll("| diag_mismatch density | ");
+    try writePermillePercent(writer, metrics.diag_mismatch_density_permille);
+    try writer.writeAll(" |\n");
+}
+
 fn writeCategorySection(writer: *std.Io.Writer, report: Report, category: Category, heading: []const u8) !void {
     const cluster = findCluster(report, category) orelse {
         try writer.print("\n## {s}\n\n_total: 0_\n", .{heading});
@@ -179,6 +204,8 @@ pub fn writeMarkdown(writer: *std.Io.Writer, report: Report) !void {
         try writer.print("| {s} | {d} |\n", .{ @tagName(entry.stage), entry.count });
     }
 
+    try writeDerivedSection(writer, report.derived);
+
     try writeCategorySection(writer, report, .wrong_reject, "wrong_reject (gfortran accepts, we reject)");
     try writeCategorySection(writer, report, .diag_mismatch, "diag_mismatch (we reject, dg-error differs)");
     try writeCategorySection(writer, report, .missed_reject, "missed_reject (gfortran rejects, we accept)");
@@ -190,6 +217,9 @@ pub fn writeMarkdown(writer: *std.Io.Writer, report: Report) !void {
     try writer.writeAll("- `diag_code`/`diag_message` are the first primary error captured from the pipeline diagnostic bag.\n");
     try writer.writeAll("- `family` is the `gomp`/`goacc` suite directory, else the basename prefix before the first `_`/digit.\n");
     try writer.writeAll("- Strict-level dg-warning/dg-message/dg-output mismatches map to `infra` and are identified by `stage`.\n");
+    try writer.writeAll("- `diagnostic_count` is the number of error diagnostics the pipeline emitted for the case.\n");
+    try writer.writeAll("- `derived.density_permille` is ratio-of-sums `emitted_error_diagnostics / expected_error_patterns`.\n");
+    try writer.writeAll("- `derived.first_error_only_cases` counts failed cases that emitted exactly one error while declaring two or more.\n");
 }
 
 test "markdown summary renders an empty ledger" {
@@ -231,6 +261,8 @@ test "markdown summary renders an empty ledger" {
     const text = out.writer.buffered();
     try testing.expect(std.mem.indexOf(u8, text, "# gcc-dg failure ledger") != null);
     try testing.expect(std.mem.indexOf(u8, text, "| Failed | 0 |") != null);
+    try testing.expect(std.mem.indexOf(u8, text, "## Diagnostic density (derived)") != null);
+    try testing.expect(std.mem.indexOf(u8, text, "| First-error-only failed cases (emitted 1, expected >= 2) | 0 |") != null);
     try testing.expect(std.unicode.utf8ValidateSlice(text));
 }
 

@@ -536,6 +536,8 @@ pub fn parseProgramUnitBody(
             continue;
         }
         const stmt_start_index = self.index;
+        const diag_count_before = self.diag_bag.count();
+        const scope_depth_before = do_ctx.scopeDepth();
         var stmt_node = stmt.parseStatementWithDiagnostics(
             self.arena,
             self.lines,
@@ -613,9 +615,20 @@ pub fn parseProgramUnitBody(
                     root_diagnostics.setParseDiagnosticForLine(self.diag_bag, err_line, err_line.span.start_line, err_col, err);
                 }
             }
-            if (self.index == stmt_start_index and self.diag_bag.has() and err == error.UnexpectedToken) {
+            // First-error recovery: the parser used to abort the whole unit on
+            // the first statement that failed, so only one diagnostic reached
+            // the user. Once the failing statement produced a diagnostic, skip
+            // the offending line, restore the construct stack and keep going.
+            // A program that parses cleanly never takes this path.
+            const recoverable = err != error.OutOfMemory and err != error.InternalParserState;
+            if (recoverable and self.diag_bag.count() == diag_count_before) {
+                root_diagnostics.setParseDiagnosticFromStream(self.diag_bag, line, stmt_lp, err);
+            }
+            if (recoverable and self.diag_bag.count() > diag_count_before) {
                 recovered_stmt_error = true;
-                self.index += 1;
+                do_ctx.unwindTo(scope_depth_before);
+                do_ctx.clearPending();
+                if (self.index <= stmt_start_index) self.index = stmt_start_index + 1;
                 try stmts.append(.{
                     .label = line.label,
                     .node = .{ .cont = {} },

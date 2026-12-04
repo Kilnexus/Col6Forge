@@ -290,6 +290,26 @@ pub const DoContext = struct {
     pub fn hasPending(self: *const DoContext) bool {
         return self.pending.items.len != 0;
     }
+
+    /// Number of open DO/BLOCK constructs. Callers snapshot this before a
+    /// statement parse so an error recovery can restore the stack.
+    pub fn scopeDepth(self: *const DoContext) usize {
+        return self.scope_stack.items.len;
+    }
+
+    /// Drops constructs opened by a statement that failed to parse. The unit
+    /// body calls this when it skips the offending line; the following END
+    /// statements then close the constructs that were really open.
+    pub fn unwindTo(self: *DoContext, depth: usize) void {
+        if (depth >= self.scope_stack.items.len) return;
+        self.scope_stack.shrinkRetainingCapacity(depth);
+    }
+
+    /// Drops pending statements queued by the failed statement parse, so the
+    /// recovery does not replay a half-built loop/block tail.
+    pub fn clearPending(self: *DoContext) void {
+        self.pending.clearRetainingCapacity();
+    }
 };
 
 pub fn parseDoStatement(arena: std.mem.Allocator, lp: *LineParser, do_ctx: *DoContext) ParseStmtError!StmtNode {

@@ -27,7 +27,7 @@ const zig_api = Col6Forge.zig_api;
 const directives = @import("directives.zig");
 const TestCase = directives.TestCase;
 
-pub const report_schema_version: u32 = 1;
+pub const report_schema_version: u32 = 2;
 pub const diagnostic_excerpt_max: usize = 800;
 pub const markdown_message_max: usize = 160;
 pub const top_diagnostic_rows: usize = 20;
@@ -96,6 +96,9 @@ pub const Outcome = struct {
     diagnostic_excerpt: []const u8 = "",
     mismatch_pattern: []const u8 = "",
     mismatch_line_no: usize = 0,
+    /// Error-severity diagnostics the pipeline emitted for this case. Zero
+    /// unless the frontend rejected the source.
+    diagnostic_count: usize = 0,
 };
 
 pub const CaseRecord = struct {
@@ -110,6 +113,7 @@ pub const CaseRecord = struct {
     diagnostic_excerpt: []const u8,
     mismatch_pattern: []const u8,
     mismatch_line_no: usize,
+    diagnostic_count: usize,
     expected_patterns: []ExpectedPatternRecord,
 };
 
@@ -177,6 +181,17 @@ pub fn captureFirstDiagnostic(outcome: *Outcome, allocator: std.mem.Allocator, b
     const first = chosen orelse bag.items.items[0];
     outcome.diag_code = allocator.dupe(u8, first.code) catch "";
     outcome.diag_message = allocator.dupe(u8, first.message) catch "";
+}
+
+/// Counts error-severity diagnostics, the numerator of the derived diagnostic
+/// density. Warnings and notes are excluded because the density is compared
+/// against `dg-error` expectations.
+pub fn countErrorDiagnostics(bag: *const Col6Forge.diag.Bag) usize {
+    var total: usize = 0;
+    for (bag.items.items) |item| {
+        if (item.severity == .@"error") total += 1;
+    }
+    return total;
 }
 
 /// Truncates text to `max_len` bytes on a UTF-8 boundary and appends "...".
@@ -336,6 +351,7 @@ pub const Recorder = struct {
             .diagnostic_excerpt = diagnostic_excerpt,
             .mismatch_pattern = mismatch_pattern,
             .mismatch_line_no = outcome.mismatch_line_no,
+            .diagnostic_count = outcome.diagnostic_count,
             .expected_patterns = expected_patterns,
         };
     }
@@ -350,6 +366,64 @@ fn freeRecord(allocator: std.mem.Allocator, record: CaseRecord) void {
     allocator.free(record.mismatch_pattern);
     for (record.expected_patterns) |row| allocator.free(row.pattern);
     if (record.expected_patterns.len != 0) allocator.free(record.expected_patterns);
+}
+
+test "derived diagnostic density compares emitted errors with dg-error patterns" {
+    const testing = std.testing;
+    var four_errors = [_]ExpectedPatternRecord{
+        .{ .kind = .@"error", .pattern = "one", .line_no = 1 },
+        .{ .kind = .@"error", .pattern = "two", .line_no = 2 },
+        .{ .kind = .@"error", .pattern = "three", .line_no = 3 },
+        .{ .kind = .@"error", .pattern = "four", .line_no = 4 },
+    };
+    var two_errors = [_]ExpectedPatternRecord{
+        .{ .kind = .@"error", .pattern = "five", .line_no = 5 },
+        .{ .kind = .warning, .pattern = "not counted", .line_no = 6 },
+    };
+    const records = [_]CaseRecord{
+        .{
+            .rel_path = "stopped_at_first.f90",
+            .family = "stopped",
+            .category = .diag_mismatch,
+            .stage = .dg_error_mismatch,
+            .expect_failure = true,
+            .expect_compile_error = true,
+            .diag_code = "CF2021",
+            .diag_message = "first",
+            .diagnostic_excerpt = "",
+            .mismatch_pattern = "two",
+            .mismatch_line_no = 2,
+            .diagnostic_count = 1,
+            .expected_patterns = &four_errors,
+        },
+        .{
+            .rel_path = "denser.f90",
+            .family = "denser",
+            .category = .diag_mismatch,
+            .stage = .dg_error_mismatch,
+            .expect_failure = true,
+            .expect_compile_error = true,
+            .diag_code = "CF2021",
+            .diag_message = "first",
+            .diagnostic_excerpt = "",
+            .mismatch_pattern = "five",
+            .mismatch_line_no = 5,
+            .diagnostic_count = 3,
+            .expected_patterns = &two_errors,
+        },
+    };
+
+    const metrics = computeDerivedMetrics(&records);
+    try testing.expectEqual(@as(usize, 2), metrics.error_expectation_cases);
+    // The dg-warning row is not part of the density numerator or denominator.
+    try testing.expectEqual(@as(usize, 5), metrics.expected_error_patterns);
+    try testing.expectEqual(@as(usize, 4), metrics.emitted_error_diagnostics);
+    try testing.expectEqual(@as(usize, 800), metrics.density_permille);
+    try testing.expectEqual(@as(usize, 1), metrics.first_error_only_cases);
+    try testing.expectEqual(@as(usize, 2), metrics.diag_mismatch_cases);
+    try testing.expectEqual(@as(usize, 5), metrics.diag_mismatch_expected);
+    try testing.expectEqual(@as(usize, 4), metrics.diag_mismatch_emitted);
+    try testing.expectEqual(@as(usize, 800), metrics.diag_mismatch_density_permille);
 }
 
 pub const SuiteStats = struct {
@@ -402,12 +476,74 @@ pub const CategoryClusters = struct {
     by_expected_pattern: []const ExpectedPatternCluster,
 };
 
+/// Derived recovery signal, deliberately not part of the category budget:
+/// per-case diagnostic density is the number of error diagnostics the
+/// frontend emitted divided by the `dg-error` patterns the case declares.
+/// A case that stops at its first error scores low here even though its first
+/// message may already match gfortran's.
+pub const DerivedMetrics = struct {
+    /// Cases that declare at least one non-empty dg-error pattern.
+    error_expectation_cases: usize = 0,
+    /// Total declared dg-error patterns across those cases.
+    expected_error_patterns: usize = 0,
+    /// Error-severity diagnostics emitted across those cases.
+    emitted_error_diagnostics: usize = 0,
+    /// Ratio-of-sums `emitted / expected`, in permille (1000 = 1.0).
+    density_permille: usize = 0,
+    /// Failed cases that emitted exactly one error while expecting two or
+    /// more: the direct symptom of first-error termination. Passing cases are
+    /// excluded because one message may legitimately satisfy several short
+    /// patterns.
+    first_error_only_cases: usize = 0,
+    /// Same three aggregates restricted to the `diag_mismatch` category.
+    diag_mismatch_cases: usize = 0,
+    diag_mismatch_expected: usize = 0,
+    diag_mismatch_emitted: usize = 0,
+    diag_mismatch_density_permille: usize = 0,
+};
+
+fn expectedErrorPatternCount(record: CaseRecord) usize {
+    var total: usize = 0;
+    for (record.expected_patterns) |row| {
+        if (row.kind == .@"error" and row.pattern.len != 0) total += 1;
+    }
+    return total;
+}
+
+fn permille(numerator: usize, denominator: usize) usize {
+    if (denominator == 0) return 0;
+    return numerator * 1000 / denominator;
+}
+
+pub fn computeDerivedMetrics(records: []const CaseRecord) DerivedMetrics {
+    var metrics = DerivedMetrics{};
+    for (records) |record| {
+        const expected = expectedErrorPatternCount(record);
+        if (expected == 0) continue;
+        metrics.error_expectation_cases += 1;
+        metrics.expected_error_patterns += expected;
+        metrics.emitted_error_diagnostics += record.diagnostic_count;
+        if (record.diagnostic_count == 1 and expected >= 2 and record.category != .ok) {
+            metrics.first_error_only_cases += 1;
+        }
+        if (record.category == .diag_mismatch) {
+            metrics.diag_mismatch_cases += 1;
+            metrics.diag_mismatch_expected += expected;
+            metrics.diag_mismatch_emitted += record.diagnostic_count;
+        }
+    }
+    metrics.density_permille = permille(metrics.emitted_error_diagnostics, metrics.expected_error_patterns);
+    metrics.diag_mismatch_density_permille = permille(metrics.diag_mismatch_emitted, metrics.diag_mismatch_expected);
+    return metrics;
+}
+
 pub const Report = struct {
     schema_version: u32,
     generated_unix_ms: i64,
     suite: SuiteStats,
     categories: []const CategoryCount,
     stages: []const StageCount,
+    derived: DerivedMetrics = .{},
     clusters: []const CategoryClusters,
     cases: []const CaseRecord,
 };
@@ -454,6 +590,7 @@ pub fn buildReport(
         .suite = suite,
         .categories = categories,
         .stages = stages,
+        .derived = computeDerivedMetrics(records),
         .clusters = try clusters.toOwnedSlice(allocator),
         .cases = records,
     };

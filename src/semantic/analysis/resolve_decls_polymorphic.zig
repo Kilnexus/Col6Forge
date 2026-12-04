@@ -19,6 +19,9 @@ pub fn validateTypeDecl(
         if (std.ascii.eqlIgnoreCase(sym.name, result_name) and declared_type.derived_type_name == null and declared_type.assumed_type) return;
     }
     if (sym.storage == .dummy or sym.is_allocatable or sym.is_pointer) return;
+    // POINTER/ALLOCATABLE may be supplied by a separate attribute statement
+    // after the type declaration; validate against that too.
+    if (hasSeparatePointerOrAllocatableSpec(self, sym.name)) return;
 
     const decl_source = self.current_decl_source orelse ast.DeclSource{};
     const line = if (decl_source.line == 0) 1 else decl_source.line;
@@ -120,6 +123,24 @@ fn validatePureIntentOutPolymorphicFinalizerConstraint(
         &.{.{ .text = "Make the dummy nonpolymorphic, or make the FINAL subroutine PURE." }},
     );
     return error.InvalidUnlimitedPolymorphicEntity;
+}
+
+/// True when a separate POINTER or ALLOCATABLE attribute statement names the
+/// entity. Attribute statements are applied after type declarations, so the
+/// symbol flags are not yet visible when polymorphic validation runs.
+fn hasSeparatePointerOrAllocatableSpec(self: *context.Context, target_name: []const u8) bool {
+    for (self.unit.decls) |decl| {
+        switch (decl) {
+            .dimension => |dim| {
+                if (!dim.pointer and !dim.allocatable) continue;
+                for (dim.items) |item| {
+                    if (std.ascii.eqlIgnoreCase(item.name, target_name)) return true;
+                }
+            },
+            else => {},
+        }
+    }
+    return false;
 }
 
 pub fn hasSeparateParameterSpec(self: *context.Context, target_name: []const u8) bool {

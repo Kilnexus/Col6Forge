@@ -256,6 +256,9 @@ fn expandTargetExpr(
             }
         },
         else => {
+            if (node.* == .call_or_subscript) {
+                if (try tryExpandDataSectionTarget(ctx, node.call_or_subscript, out)) return;
+            }
             if (try validateDataSubstringBounds(ctx, node)) return error.InvalidDataStatement;
             try ensureAppendBudget(out.items.len, 1);
             try out.append(node);
@@ -280,6 +283,88 @@ fn scalarSubstringUsesImpliedDoVar(ctx: *context.Context, node: *ast.Expr, var_n
         .implied_do => null,
         else => null,
     };
+}
+
+/// Expand an array-section DATA target (for example `l(2,:)`) into one target
+/// per element, in array element order (first dimension varies fastest).
+fn tryExpandDataSectionTarget(
+    ctx: *context.Context,
+    call: ast.CallOrSubscript,
+    out: *std.array_list.Managed(*ast.Expr),
+) !bool {
+    var has_range = false;
+    for (call.args) |arg| {
+        if (arg.* == .dim_range) has_range = true;
+    }
+    if (!has_range) return false;
+    const symbol_idx = resolve_symbols.findSymbolIndex(ctx, call.name) orelse return false;
+    const sym = ctx.symbols.items[symbol_idx];
+    if (sym.dims.len == 0 or call.args.len != sym.dims.len) return false;
+
+    var per_dim = try ctx.arena.alloc([]const i64, call.args.len);
+    for (call.args, 0..) |arg, dim| {
+        per_dim[dim] = try dataSectionIndexValues(ctx, arg, sym.dims[dim]) orelse return false;
+        if (per_dim[dim].len == 0) return false;
+    }
+
+    var total: usize = 1;
+    for (per_dim) |values| total = std.math.mul(usize, total, values.len) catch return false;
+
+    var linear: usize = 0;
+    while (linear < total) : (linear += 1) {
+        var rem = linear;
+        const element_args = try ctx.arena.alloc(*ast.Expr, per_dim.len);
+        for (per_dim, 0..) |values, dim| {
+            const offset = rem % values.len;
+            rem /= values.len;
+            element_args[dim] = try makeIntegerLiteral(ctx, values[offset]);
+        }
+        const element = try ctx.arena.create(ast.Expr);
+        element.* = .{ .call_or_subscript = .{ .name = call.name, .args = element_args } };
+        try ensureAppendBudget(out.items.len, 1);
+        try out.append(element);
+    }
+    return true;
+}
+
+fn dataSectionIndexValues(ctx: *context.Context, arg: *ast.Expr, declared_dim: *ast.Expr) !?[]const i64 {
+    switch (arg.*) {
+        .dim_range => |range| {
+            const lower = if (range.lower) |lower_expr|
+                (try evalConstInt(ctx, lower_expr)) orelse return null
+            else
+                1;
+            var upper: i64 = undefined;
+            if (range.upper.* == .literal and range.upper.literal.kind == .assumed_size) {
+                const declared = (try evalDimLowerExtent(ctx, declared_dim)) orelse return null;
+                upper = declared.lower + @as(i64, @intCast(declared.extent)) - 1;
+            } else {
+                upper = (try evalConstInt(ctx, range.upper)) orelse return null;
+            }
+            const step = if (range.stride) |stride_expr|
+                (try evalConstInt(ctx, stride_expr)) orelse return null
+            else
+                1;
+            if (step == 0) return null;
+            var count: usize = 0;
+            if (step > 0) {
+                if (upper < lower) return &.{};
+                count = @intCast(@divTrunc(upper - lower, step) + 1);
+            } else {
+                if (upper > lower) return &.{};
+                count = @intCast(@divTrunc(lower - upper, -step) + 1);
+            }
+            const values = try ctx.arena.alloc(i64, count);
+            for (values, 0..) |*value, idx| value.* = lower + @as(i64, @intCast(idx)) * step;
+            return values;
+        },
+        else => {
+            const index = (try evalConstInt(ctx, arg)) orelse return null;
+            const values = try ctx.arena.alloc(i64, 1);
+            values[0] = index;
+            return values;
+        },
+    }
 }
 
 fn validateDataSubstringBounds(ctx: *context.Context, node: *ast.Expr) !bool {

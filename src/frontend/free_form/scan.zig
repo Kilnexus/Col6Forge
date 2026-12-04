@@ -55,8 +55,9 @@ pub fn normalizeFreeFormWithMapMode(
             var end = part.len;
             while (end > 0 and (part[end - 1] == ' ' or part[end - 1] == '\t')) : (end -= 1) {}
             if (end > 0 and part[end - 1] == '&') {
+                // Only the ampersand is removed; blanks before it remain part
+                // of the statement text and separate adjacent tokens.
                 end -= 1;
-                while (end > 0 and (part[end - 1] == ' ' or part[end - 1] == '\t')) : (end -= 1) {}
             }
             part = part[0..end];
         }

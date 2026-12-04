@@ -57,15 +57,33 @@ pub const TokenStream = struct {
     pub fn readName(self: *TokenStream, arena: std.mem.Allocator) ?[]const u8 {
         const first = self.peek() orelse return null;
         if (first.kind != .identifier) return null;
-        if (!hasNameContinuation(self.tokens, self.index + 1)) {
+        // A name may continue into a numeric suffix even with separating
+        // blanks (`A 1` means `A1`). Further identifier tokens only continue
+        // the name when they are physically adjacent, i.e. the lexer split a
+        // single written word across a continuation boundary; `INTEGER IETYP`
+        // must stay two names.
+        // Fixed source form treats blanks inside a statement as insignificant,
+        // so a written blank may split one name. Free form keeps blanks as
+        // token separators unless the lexer split a physically adjacent word.
+        const merge_across_gap = self.line.fixed_form;
+        const has_continuation = self.index + 1 < self.tokens.len and
+            (self.tokens[self.index + 1].kind == .integer or
+                (isNameContinuationToken(self.tokens[self.index + 1].kind) and
+                    (merge_across_gap or self.tokens[self.index + 1].start == first.end)));
+        if (!has_continuation) {
             self.index += 1;
             return self.tokenText(first);
         }
         var buf = std.array_list.Managed(u8).init(arena);
+        buf.appendSlice(self.tokenText(first)) catch return null;
+        self.index += 1;
+        var prev_end = first.end;
         while (self.index < self.tokens.len) {
             const tok = self.tokens[self.index];
             if (!isNameContinuationToken(tok.kind)) break;
+            if (tok.kind != .integer and !merge_across_gap and tok.start != prev_end) break;
             buf.appendSlice(self.tokenText(tok)) catch return null;
+            prev_end = tok.end;
             self.index += 1;
         }
         return buf.toOwnedSlice() catch null;
@@ -127,11 +145,6 @@ pub const LineParser = TokenStream;
 
 pub fn eqNoCase(a: []const u8, b: []const u8) bool {
     return case_insensitive.eql(a, b);
-}
-
-fn hasNameContinuation(tokens: []const lexer.Token, index: usize) bool {
-    if (index >= tokens.len) return false;
-    return isNameContinuationToken(tokens[index].kind);
 }
 
 fn isNameContinuationToken(kind: lexer.TokenKind) bool {

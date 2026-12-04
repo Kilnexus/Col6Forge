@@ -14,7 +14,7 @@ test "normalizeFreeForm joins ampersand continuations" {
     defer free_form.freeLogicalLines(allocator, lines);
 
     try testing.expectEqual(@as(usize, 2), lines.len);
-    try testing.expectEqualStrings("real :: a,b", lines[0].text);
+    try testing.expectEqualStrings("real :: a, b", lines[0].text);
     try testing.expectEqualStrings("a = 1.0", lines[1].text);
 }
 
@@ -87,16 +87,16 @@ test "normalizeFreeForm preserves fine-grained continuation segments" {
     defer free_form.freeLogicalLines(allocator, lines);
 
     try testing.expectEqual(@as(usize, 1), lines.len);
-    try testing.expectEqualStrings("x = a+ b", lines[0].text);
+    try testing.expectEqualStrings("x = a + b", lines[0].text);
     try testing.expectEqual(@as(usize, 2), lines[0].segments.len);
     try testing.expectEqual(@as(usize, 1), lines[0].segments[0].line);
     try testing.expectEqual(@as(usize, 1), lines[0].segments[0].column);
-    try testing.expectEqual(@as(usize, 5), lines[0].segments[0].length);
+    try testing.expectEqual(@as(usize, 6), lines[0].segments[0].length);
     try testing.expectEqual(@as(usize, 2), lines[0].segments[1].line);
     try testing.expectEqual(@as(usize, 4), lines[0].segments[1].column);
     try testing.expectEqual(@as(usize, 3), lines[0].segments[1].length);
 
-    const plus_pos = logical_line.mapIndexToPos(lines[0], 5);
+    const plus_pos = logical_line.mapIndexToPos(lines[0], 6);
     try testing.expectEqual(@as(usize, 2), plus_pos.line);
     try testing.expectEqual(@as(usize, 4), plus_pos.column);
 }

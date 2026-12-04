@@ -166,7 +166,7 @@ test "parseProgramWithDiagnostics captures parse errors in explicit bag" {
     try testing.expectEqual(@as(usize, 3), diag.line);
     try testing.expectEqual(@as(usize, 3), diag.column);
     try testing.expectEqualStrings(catalog.parser.missing_name.code, diag.code);
-    try testing.expectEqualStrings("integer :: a,)", diag.line_text);
+    try testing.expectEqualStrings("integer :: a, )", diag.line_text);
 }
 
 test "parseProgramWithDiagnostics reports missing operator generic import from module prelude" {

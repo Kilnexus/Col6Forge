@@ -8,6 +8,6 @@ error[CF2004]: missing required identifier
   ::: tests/diagnostic_golden_cc\free_parse_continuation.f90
   |
 2 | integer :: a, &
-  | ~~~~~~~~~~~~~ continuation started here
+  | ~~~~~~~~~~~~~~ continuation started here
    = note: The parser reached a position where an identifier is required to continue the declaration or statement.
    = help: Check trailing commas and continuation lines near this position.

@@ -28,6 +28,9 @@ const emitLog = libm.emitLog;
 const emitTan = libm.emitTan;
 const emitAsin = libm.emitAsin;
 const emitAcos = libm.emitAcos;
+const emitAcosh = libm.emitAcosh;
+const emitAsinh = libm.emitAsinh;
+const emitAtanh = libm.emitAtanh;
 const emitSinh = libm.emitSinh;
 const emitCosh = libm.emitCosh;
 const emitAlog = libm.emitAlog;
@@ -198,8 +201,12 @@ const IntrinsicTag = enum {
     dasin,
     acos,
     dacos,
+    acosh,
+    dacosh,
     sinh,
     dsinh,
+    asinh,
+    dasinh,
     cosh,
     dcosh,
     dsqrt,
@@ -215,6 +222,8 @@ const IntrinsicTag = enum {
     dlog10,
     tanh,
     dtanh,
+    atanh,
+    datanh,
     atan,
     datan,
     atan2,
@@ -351,8 +360,12 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "dasin", .dasin },
     .{ "acos", .acos },
     .{ "dacos", .dacos },
+    .{ "acosh", .acosh },
+    .{ "dacosh", .dacosh },
     .{ "sinh", .sinh },
     .{ "dsinh", .dsinh },
+    .{ "asinh", .asinh },
+    .{ "dasinh", .dasinh },
     .{ "cosh", .cosh },
     .{ "dcosh", .dcosh },
     .{ "dsqrt", .dsqrt },
@@ -368,6 +381,8 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "dlog10", .dlog10 },
     .{ "tanh", .tanh },
     .{ "dtanh", .dtanh },
+    .{ "atanh", .atanh },
+    .{ "datanh", .datanh },
     .{ "atan", .atan },
     .{ "datan", .datan },
     .{ "atan2", .atan2 },
@@ -400,6 +415,12 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "cexp", .cexp },
     .{ "clog", .clog },
     .{ "csqrt", .csqrt },
+    .{ "zabs", .cabs },
+    .{ "zcos", .ccos },
+    .{ "zexp", .cexp },
+    .{ "zlog", .clog },
+    .{ "zsin", .csin },
+    .{ "zsqrt", .csqrt },
 });
 
 fn lookupIntrinsicTag(ctx: *Context, name: []const u8) EmitError!?IntrinsicTag {
@@ -529,8 +550,12 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .dasin => return emitDoubleUnaryLibm(ctx, builder, "asin", args),
         .acos => return emitAcos(ctx, builder, args),
         .dacos => return emitDoubleUnaryLibm(ctx, builder, "acos", args),
+        .acosh => return emitAcosh(ctx, builder, args),
+        .dacosh => return emitDoubleUnaryLibm(ctx, builder, "acosh", args),
         .sinh => return emitSinh(ctx, builder, args),
         .dsinh => return emitDoubleUnaryLibm(ctx, builder, "sinh", args),
+        .asinh => return emitAsinh(ctx, builder, args),
+        .dasinh => return emitDoubleUnaryLibm(ctx, builder, "asinh", args),
         .cosh => return emitCosh(ctx, builder, args),
         .dcosh => return emitDoubleUnaryLibm(ctx, builder, "cosh", args),
         .dsqrt => return emitDoubleUnaryLibm(ctx, builder, "sqrt", args),
@@ -546,6 +571,8 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .dlog10 => return emitDoubleUnaryLibm(ctx, builder, "log10", args),
         .tanh => return emitTanh(ctx, builder, args),
         .dtanh => return emitDoubleUnaryLibm(ctx, builder, "tanh", args),
+        .atanh => return emitAtanh(ctx, builder, args),
+        .datanh => return emitDoubleUnaryLibm(ctx, builder, "atanh", args),
         .atan => return emitAtan(ctx, builder, args),
         .datan => return emitDoubleUnaryLibm(ctx, builder, "atan", args),
         .atan2 => return emitAtan2(ctx, builder, args),

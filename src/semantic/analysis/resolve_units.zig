@@ -144,6 +144,7 @@ pub const Resolver = struct {
                     ctx.recordSemanticError(err);
                 },
             }
+            markUseImportedDeclSymbols(ctx, decl, decl_idx);
         }
         // PARAMETER statements are not declarations of their own: their names
         // were declared earlier (possibly by a rewritten free-form line). Check
@@ -280,18 +281,82 @@ pub const Resolver = struct {
     }
 };
 
+/// Declarations pulled in by a USE statement inside a contained procedure are
+/// installed by the regular declaration pass. They stay associated with the
+/// defining module rather than becoming local entities of the procedure.
+fn markUseImportedDeclSymbols(ctx: *context.Context, decl: ast.Decl, decl_idx: usize) void {
+    const host_owner = ctx.unit.owner_name orelse return;
+    if (decl_idx >= ctx.unit.prelude_decl_count) return;
+    if (decl_idx >= ctx.unit.decl_sources.len) return;
+    const owner = ctx.unit.decl_sources[decl_idx].owner_name orelse return;
+    if (std.ascii.eqlIgnoreCase(owner, host_owner)) return;
+    switch (decl) {
+        .type_decl => |type_decl| {
+            for (type_decl.items) |item| markSymbolUseImported(ctx, item.name, owner);
+        },
+        .parameter => |parameter_decl| {
+            for (parameter_decl.assigns) |assign| markSymbolUseImported(ctx, assign.name, owner);
+        },
+        .bind_entity => |bind_entity| {
+            for (bind_entity.names) |name| markSymbolUseImported(ctx, name, owner);
+        },
+        else => {},
+    }
+}
+
+fn markSymbolUseImported(ctx: *context.Context, name: []const u8, owner: []const u8) void {
+    const idx = symbols_mod.findSymbolIndex(ctx, name) orelse return;
+    const sym = &ctx.symbols.items[idx];
+    sym.is_host_associated = true;
+    sym.host_owner_name = owner;
+}
+
 fn shouldSkipMirroredHostDecl(ctx: *context.Context, decl: ast.Decl, decl_idx: usize) bool {
     if (ctx.unit.owner_name == null) return false;
     if (decl_idx >= ctx.unit.prelude_decl_count) return false;
+    // Prelude declarations imported by a USE statement belong to another
+    // module and must still be installed in this unit: only declarations
+    // mirrored from the syntactic host are skipped here. Derived types keep
+    // their own host-knowledge rule below.
+    var use_imported = false;
+    if (decl_idx < ctx.unit.decl_sources.len) {
+        if (ctx.unit.decl_sources[decl_idx].owner_name) |prelude_owner| {
+            use_imported = !std.ascii.eqlIgnoreCase(prelude_owner, ctx.unit.owner_name.?);
+        }
+    }
     return switch (decl) {
-        .type_decl, .parameter, .bind_entity => true,
+        .type_decl, .parameter, .bind_entity, .equivalence => !use_imported,
         .derived_type_def => |derived| blk: {
             if (hasLaterLocalDerivedTypeDecl(ctx, derived.name, decl_idx)) break :blk true;
+            // A USE statement inside this very unit can shadow a host type of
+            // the same name, so its imported definition must be registered.
+            if (use_imported and imported_by_local_use(ctx, decl_idx, derived.name)) break :blk false;
             const host = symbols_mod.lookupKnownHostDerivedType(ctx, derived.name) orelse break :blk false;
             break :blk derived.private or !host.private;
         },
         else => false,
     };
+}
+
+/// True when the declaration at `decl_idx` comes from a USE statement written
+/// inside this program unit (as opposed to one inherited from its host). Only
+/// statement-level USE statements count here: contained units carry their
+/// host's USE list in `use_imports`, but those association are host-associated.
+fn imported_by_local_use(ctx: *context.Context, decl_idx: usize, name: []const u8) bool {
+    if (decl_idx >= ctx.unit.decl_sources.len) return false;
+    const owner = ctx.unit.decl_sources[decl_idx].owner_name orelse return false;
+    for (ctx.unit.stmts) |stmt| {
+        if (stmt.node != .use_stmt) continue;
+        const use_stmt = stmt.node.use_stmt;
+        if (use_stmt.module_nature == .intrinsic) continue;
+        if (!std.ascii.eqlIgnoreCase(use_stmt.module_name, owner)) continue;
+        if (!use_stmt.has_only) return true;
+        for (use_stmt.only_items) |item| {
+            if (std.ascii.eqlIgnoreCase(item.local_name, name) or
+                std.ascii.eqlIgnoreCase(item.remote_name, name)) return true;
+        }
+    }
+    return false;
 }
 
 fn hasLaterLocalDerivedTypeDecl(ctx: *context.Context, name: []const u8, mirrored_idx: usize) bool {

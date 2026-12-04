@@ -201,6 +201,39 @@ test "runPipelineWithOptionsAndDiagnostics rejects SELECT TYPE instead of droppi
     try testing.expectEqualStrings("CF4138", diag_info.code);
 }
 
+test "runPipeline imports USE-associated module variables in a contained procedure" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "module m\n" ++
+        "  character(8) :: name\n" ++
+        "end module\n" ++
+        "module n\n" ++
+        "contains\n" ++
+        "  subroutine s\n" ++
+        "    use m\n" ++
+        "    character(8) :: local\n" ++
+        "    local = name\n" ++
+        "  end subroutine\n" ++
+        "end module\n" ++
+        "program p\n" ++
+        "  use n\n" ++
+        "  call s\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "use_import_contained.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+}
+
 test "runPipeline compiles internal I/O to a character array component" {
     const testing = std.testing;
     const allocator = testing.allocator;

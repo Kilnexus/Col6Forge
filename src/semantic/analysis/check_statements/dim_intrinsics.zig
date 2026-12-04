@@ -12,7 +12,7 @@ pub const CheckError = anyerror;
 pub fn checkMaxMinDimArgs(self: *context.Context, name: []const u8, args: []*ast.Expr) CheckError!void {
     if (!isMaxMinDimIntrinsic(name) or args.len < 2) return;
     const dim_arg = args[1];
-    if (isNonDimKeywordActual(self, dim_arg)) return;
+    if (isNonDimKeywordActual(self, name, dim_arg)) return;
     if (exprIsOptionalDummy(self, dim_arg)) {
         return expr_diagnostics.emitExprKindDiagnostic(self, dim_arg, .assignment_mismatch, "must not be OPTIONAL");
     }
@@ -41,15 +41,28 @@ fn isMaxMinDimIntrinsic(name: []const u8) bool {
         std.ascii.eqlIgnoreCase(name, "minval");
 }
 
-fn isNonDimKeywordActual(self: *context.Context, arg: *ast.Expr) bool {
+fn isNonDimKeywordActual(self: *context.Context, intrinsic_name: []const u8, arg: *ast.Expr) bool {
+    if (actual_keywords.exprHasOwnKeyword(self, arg, "dim")) return false;
     if (actual_keywords.exprHasOwnKeyword(self, arg, "mask")) return true;
     if (actual_keywords.exprHasOwnKeyword(self, arg, "kind")) return true;
     if (actual_keywords.exprHasOwnKeyword(self, arg, "back")) return true;
+    // MAXLOC/MINLOC accept MASK as the second positional argument. Its
+    // declared type is LOGICAL whereas DIM is always INTEGER, so the type
+    // alone distinguishes the two, whether or not the dummy is OPTIONAL.
+    if (isMaxLocMinLocIntrinsic(intrinsic_name)) {
+        if (resolve_expr.exprTypeSpec(self, arg)) |spec| {
+            if (spec.lowered_kind == .logical) return true;
+        } else |_| {}
+    }
     const source = self.sourceForExpr(arg) orelse ast.SourceRef{};
     if (!actual_keywords.sourceHasKeywordAssignment(source.text, "mask")) return false;
     const spec = resolve_expr.exprTypeSpec(self, arg) catch return false;
     if (spec.lowered_kind == .logical) return true;
     return false;
+}
+
+fn isMaxLocMinLocIntrinsic(name: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(name, "maxloc") or std.ascii.eqlIgnoreCase(name, "minloc");
 }
 
 fn exprIsOptionalDummy(self: *context.Context, expr: *ast.Expr) bool {

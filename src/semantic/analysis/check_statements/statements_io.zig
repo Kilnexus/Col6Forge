@@ -113,7 +113,10 @@ pub fn checkOpen(self: *context.Context, open_stmt: ast.OpenStmt) CheckError!voi
         if (newunit_spec.lowered_kind != .integer or resolve_expr.exprRank(self, newunit_expr) != 0) {
             return emitExprConstraint(self, newunit_expr, "NEWUNIT specifier must be an INTEGER scalar variable");
         }
-        if (open_stmt.file == null and !openStatusIsScratch(open_stmt.status)) {
+        // gfortran only rejects an OPEN with NEWUNIT when neither FILE nor
+        // STATUS appears at all: a STATUS= that is a runtime value (or any
+        // explicit status) is accepted here and resolved at execution time.
+        if (open_stmt.file == null and open_stmt.status == null) {
             return stmt_diagnostics.emitCurrentStmtConstraint(self, "NEWUNIT specifier must have either FILE or STATUS='SCRATCH' provided");
         }
     }
@@ -146,7 +149,10 @@ pub fn checkOpen(self: *context.Context, open_stmt: ast.OpenStmt) CheckError!voi
                     &.{},
                 );
             }
-        } else {
+        } else if (statusExprIsNamedConstant(self, status_expr)) {
+            // A named constant is resolved at compile time, so an unknown
+            // value is a compile-time error; a runtime character value is
+            // accepted and checked by the I/O library instead.
             return stmt_diagnostics.emitCurrentStmtConstraint(self, "STATUS specifier in OPEN statement");
         }
     }
@@ -503,11 +509,13 @@ fn rejectConstantEvaluationFailureInExpr(self: *context.Context, expr: *ast.Expr
     };
 }
 
-fn openStatusIsScratch(status_expr: ?*ast.Expr) bool {
-    const expr = status_expr orelse return false;
-    if (expr.* != .literal or expr.literal.kind != .string) return false;
-    const text = std.mem.trim(u8, expr.literal.text, " '\"");
-    return std.ascii.eqlIgnoreCase(text, "SCRATCH");
+fn statusExprIsNamedConstant(self: *context.Context, status_expr: *ast.Expr) bool {
+    const name = switch (status_expr.*) {
+        .identifier => |ident| ident,
+        else => return false,
+    };
+    const idx = resolve_symbols.findSymbolIndex(self, name) orelse return false;
+    return self.symbols.items[idx].kind == .parameter;
 }
 
 fn rejectProtectedOutputSpecifier(self: *context.Context, expr: *ast.Expr) CheckError!void {

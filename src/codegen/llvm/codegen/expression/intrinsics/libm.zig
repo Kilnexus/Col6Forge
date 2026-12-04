@@ -349,6 +349,24 @@ pub fn emitAcos(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueR
     return emitLibmUnaryFloatValue(ctx, builder, "acosf", "acos", value);
 }
 
+pub fn emitAcosh(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 1) return error.InvalidIntrinsicCall;
+    const value = try dispatch.emitExpr(ctx, builder, args[0]);
+    return emitLibmUnaryFloatValue(ctx, builder, "acoshf", "acosh", value);
+}
+
+pub fn emitAsinh(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 1) return error.InvalidIntrinsicCall;
+    const value = try dispatch.emitExpr(ctx, builder, args[0]);
+    return emitLibmUnaryFloatValue(ctx, builder, "asinhf", "asinh", value);
+}
+
+pub fn emitAtanh(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 1) return error.InvalidIntrinsicCall;
+    const value = try dispatch.emitExpr(ctx, builder, args[0]);
+    return emitLibmUnaryFloatValue(ctx, builder, "atanhf", "atanh", value);
+}
+
 pub fn emitSinh(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     return emitComplexAwareLibmUnary(ctx, builder, args, "col6forge_csinh_ptr", "col6forge_zsinh_ptr", "sinhf", "sinh");
 }

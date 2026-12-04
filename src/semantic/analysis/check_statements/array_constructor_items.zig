@@ -92,6 +92,20 @@ pub fn checkAbstractItems(
     items: []const *ast.Expr,
 ) CheckError!void {
     for (items) |item| {
+        if (item.* == .call_or_subscript and
+            std.ascii.eqlIgnoreCase(item.call_or_subscript.name, "null") and
+            item.call_or_subscript.args.len <= 1)
+        {
+            const source = self.sourceForExpr(item) orelse self.sourceForExpr(expr_node) orelse ast.SourceRef{};
+            self.setDiagnostic(
+                if (source.line == 0) 1 else source.line,
+                if (source.column == 0) 1 else source.column,
+                catalog.semantic.assignment_type_mismatch.code,
+                "NULL() intrinsic cannot appear in an array constructor",
+                source.text,
+            );
+            return error.AssignmentTypeMismatch;
+        }
         const actual_spec = try resolve_expr.exprTypeSpec(self, item);
         try checkAbstractItem(self, item, actual_spec, expr_node);
     }

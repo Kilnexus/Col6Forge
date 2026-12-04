@@ -234,6 +234,178 @@ test "runPipeline imports USE-associated module variables in a contained procedu
     try testing.expect(result.output.len != 0);
 }
 
+test "runPipeline reads a scalar through a pointer component chain" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  type inner\n" ++
+        "    integer, pointer :: i(:)\n" ++
+        "  end type\n" ++
+        "  type outer\n" ++
+        "    type(inner), pointer :: inr(:)\n" ++
+        "  end type\n" ++
+        "  type(outer), pointer :: a\n" ++
+        "  integer :: x\n" ++
+        "  allocate(a)\n" ++
+        "  allocate(a%inr(1))\n" ++
+        "  allocate(a%inr(1)%i(1))\n" ++
+        "  a%inr(1)%i(1) = 7\n" ++
+        "  x = a%inr(1)%i(1)\n" ++
+        "  print *, x\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "pointer_component_chain.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+}
+
+test "runPipeline indexes an ASSOCIATE alias of an array section" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "module m\n" ++
+        "  type :: matrix\n" ++
+        "    integer, allocatable :: index(:,:)\n" ++
+        "  end type\n" ++
+        "contains\n" ++
+        "  subroutine s(x, k)\n" ++
+        "    type(matrix) :: x\n" ++
+        "    integer, intent(in) :: k\n" ++
+        "    integer :: first, second\n" ++
+        "    associate (row => x%index(:,k))\n" ++
+        "      first = row(1)\n" ++
+        "      second = row(2)\n" ++
+        "      x%index(1,k) = first + second\n" ++
+        "    end associate\n" ++
+        "  end subroutine\n" ++
+        "end module\n" ++
+        "program p\n" ++
+        "  use m\n" ++
+        "  type(matrix) :: v\n" ++
+        "  allocate(v%index(2,1))\n" ++
+        "  call s(v, 1)\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "associate_section_index.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+}
+
+test "runPipeline rejects NULL on the right-hand side of assignment" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  integer, pointer :: q\n" ++
+        "  integer :: i\n" ++
+        "  i = NULL()\n" ++
+        "  q = NULL()\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "null_assignment.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_capture = PipelineDiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    const diag_info = try diag_capture.expectError(allocator, file_path, .llvm, .{}, error.AssignmentTypeMismatch);
+    defer diag_capture.release(diag_info);
+    try testing.expect(std.mem.indexOf(u8, diag_info.message, "NULL appears") != null);
+}
+
+test "runPipeline rejects a hexadecimal DATA constant" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "      real x\n" ++
+        "      double precision dx\n" ++
+        "      data x/x'2ffde'/\n" ++
+        "      dx = x\n" ++
+        "      end\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "data_hex_constant.f", source);
+    defer allocator.free(file_path);
+
+    var diag_capture = PipelineDiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    const diag_info = try diag_capture.expectError(allocator, file_path, .llvm, .{}, error.InvalidArgumentCount);
+    defer diag_capture.release(diag_info);
+    try testing.expect(std.mem.indexOf(u8, diag_info.message, "Hexadecimal constant") != null);
+}
+
+test "runPipeline rejects unformatted transfer on an internal unit" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "      implicit none\n" ++
+        "      character :: a(3)\n" ++
+        "      write(a) 0\n" ++
+        "      end\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "internal_unformatted.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_capture = PipelineDiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    const diag_info = try diag_capture.expectError(allocator, file_path, .llvm, .{}, error.AssignmentTypeMismatch);
+    defer diag_capture.release(diag_info);
+    try testing.expect(std.mem.indexOf(u8, diag_info.message, "Unformatted I/O not allowed with internal unit") != null);
+}
+
+test "runPipeline rejects NULL in an array constructor" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  integer :: k(2)\n" ++
+        "  k = 42 + [1, null()]\n" ++
+        "  print *, k\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "null_array_constructor.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_capture = PipelineDiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    diag_capture.bag.clear();
+    if (runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_capture.bag)) |result| {
+        allocator.free(result.output);
+        return error.TestUnexpectedError;
+    } else |_| {}
+    try testing.expect(diag_capture.bag.has());
+    const diag_info = diag_capture.bag.take() orelse return error.TestExpectedEqual;
+    defer diag_capture.release(diag_info);
+    try testing.expect(std.mem.indexOf(u8, diag_info.message, "cannot appear in an array constructor") != null);
+}
+
 test "runPipeline compiles internal I/O to a character array component" {
     const testing = std.testing;
     const allocator = testing.allocator;

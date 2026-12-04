@@ -129,6 +129,19 @@ fn formatConstIntForType(ctx: *Context, ty: IRType, value: i64) []const u8 {
 pub fn coerce(ctx: *Context, builder: anytype, value: ValueRef, target: IRType) EmitError!ValueRef {
     if (value.ty == target) return value;
     if (value.is_ptr) return error.UnexpectedPointerValue;
+    if (value.ty == .ptr) {
+        // A designator that lowers to the address of its storage needs a load
+        // before an arithmetic conversion. Pointer/allocatable scalars and
+        // scalar subobjects are represented this way.
+        switch (target) {
+            .i32, .i64, .f32, .f64 => {
+                const loaded = try ctx.nextTemp();
+                try builder.load(loaded, target, value);
+                return .{ .name = loaded, .ty = target, .is_ptr = false };
+            },
+            else => {},
+        }
+    }
     if (complex.isComplexType(target)) return complex.coerceToComplex(ctx, builder, value, target);
     if (complex.isComplexType(value.ty)) {
         const real = try complex.extractComplex(ctx, builder, value, 0);

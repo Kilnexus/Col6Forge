@@ -693,11 +693,38 @@ fn lowerAssociateSubscript(
             .args = lowered_args,
         } }),
         .component => |comp| blk: {
-            if (comp.args.len != 0) return cloneAssociateExpr(ctx, selector);
+            if (comp.args.len == 0) {
+                break :blk try newExpr(ctx, .{ .component = .{
+                    .base = try cloneAssociateExpr(ctx, comp.base),
+                    .name = comp.name,
+                    .args = lowered_args,
+                    .has_parens = true,
+                } });
+            }
+            // The selector already carries subscripts (for example
+            // `pmatrix%index(:,i)`, a rank-one section of a rank-two array).
+            // Alias subscripts then fill the section's range positions, so
+            // `index(1)` becomes `pmatrix%index(1,i)` rather than dropping the
+            // alias subscript entirely.
+            const merged = try ctx.arena.alloc(*ast.Expr, comp.args.len);
+            var alias_idx: usize = 0;
+            for (comp.args, 0..) |component_arg, idx| {
+                if (component_arg.* == .dim_range) {
+                    const range = component_arg.dim_range;
+                    const is_bare_section = range.lower == null and range.stride == null and
+                        range.upper.* == .literal and range.upper.literal.kind == .assumed_size;
+                    if (!is_bare_section or alias_idx >= lowered_args.len) return cloneAssociateExpr(ctx, selector);
+                    merged[idx] = lowered_args[alias_idx];
+                    alias_idx += 1;
+                } else {
+                    merged[idx] = component_arg;
+                }
+            }
+            if (alias_idx != lowered_args.len) return cloneAssociateExpr(ctx, selector);
             break :blk try newExpr(ctx, .{ .component = .{
                 .base = try cloneAssociateExpr(ctx, comp.base),
                 .name = comp.name,
-                .args = lowered_args,
+                .args = merged,
                 .has_parens = true,
             } });
         },

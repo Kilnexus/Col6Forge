@@ -108,6 +108,8 @@ pub fn parseBozDigits(text: []const u8) ?BozDigits {
         'b' => 2,
         'o' => 8,
         'z' => 16,
+        // `X'...'` is the historical hexadecimal-constant spelling.
+        'x' => 16,
         else => return null,
     };
     const quote = text[1];

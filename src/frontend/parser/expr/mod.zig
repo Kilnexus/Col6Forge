@@ -446,7 +446,7 @@ fn parseCallArgExpr(lp: *LineParser, arena: std.mem.Allocator, depth: usize) Par
 fn isBozPrefix(text: []const u8) bool {
     if (text.len != 1) return false;
     return switch (std.ascii.toLower(text[0])) {
-        'b', 'o', 'z' => true,
+        'b', 'o', 'z', 'x' => true,
         else => false,
     };
 }

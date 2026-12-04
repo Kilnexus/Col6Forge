@@ -8,10 +8,17 @@ const resolve_symbols = @import("../resolve_symbols.zig");
 const symbols = @import("../../symbol/mod.zig");
 const assumed_size = @import("../assumed_size.zig");
 const equivalence = @import("../resolve_specs/equivalence.zig");
+const literal_utils = @import("../../evaluator/literals.zig");
 
 pub const CheckError = anyerror;
 
 pub fn checkDataInit(self: *context.Context, init: ast.DataInit) CheckError!void {
+    if (init.value.* == .literal and init.value.literal.kind == .string and
+        literal_utils.parseBozDigits(init.value.literal.text) != null)
+    {
+        // BOZ literal constants are not allowed as DATA values.
+        return emitDataTargetDiagnostic(self, init.value, "Hexadecimal constant");
+    }
     if (exprContainsComponentReference(init.value) and assumed_size.exprReferencesInvalidDimensions(self, init.value)) {
         return emitDataTargetDiagnostic(self, init.value, "Syntax error in DATA statement; a data value shall not be a component reference");
     }

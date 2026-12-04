@@ -109,6 +109,12 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             const defined_assignment_compatible = expr_semantics.isDefinedAssignmentCompatible(self, assign.target, assign.value, .{
                 .dummyArgTypeCompatible = dummyArgTypeCompatible,
             });
+            if (!defined_assignment_compatible and assign.value.* == .call_or_subscript and
+                std.ascii.eqlIgnoreCase(assign.value.call_or_subscript.name, "null") and
+                assign.value.call_or_subscript.args.len <= 1)
+            {
+                return emitExprConstraint(self, assign.value, "NULL appears on right-hand side of assignment");
+            }
             if (self.unit.pure and defined_assignment_compatible and procedure_constraints.pureProcedureUsesImpureDefinedAssignment(self)) {
                 return emitExprConstraint(self, assign.target, "is not PURE");
             }

@@ -32,6 +32,7 @@ pub fn checkWrite(self: *context.Context, write: ast.WriteStmt) CheckError!void 
     }
     try leaf_helpers.checkFormatSpec(self, write.format);
     try checkFormatLabelReference(self, write.format);
+    try rejectUnformattedInternalUnit(self, write.format, write.unit, write.controls);
     if (write.rec) |rec| try expr_semantics.checkExpr(self, rec, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
     for (write.args) |arg| {
         try rejectConstantEvaluationFailureInExpr(self, arg);
@@ -73,6 +74,7 @@ pub fn checkRead(self: *context.Context, read: ast.ReadStmt) CheckError!void {
     try leaf_helpers.checkDataTransferUnit(self, read.unit);
     try leaf_helpers.checkFormatSpec(self, read.format);
     try checkFormatLabelReference(self, read.format);
+    try rejectUnformattedInternalUnit(self, read.format, read.unit, read.controls);
     try leaf_helpers.checkReadFormatPositiveWidths(self, read.format);
     if (read.rec) |rec| try expr_semantics.checkExpr(self, rec, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
     for (read.args) |arg| {
@@ -308,6 +310,27 @@ pub fn checkClose(self: *context.Context, cls: ast.CloseStmt) CheckError!void {
             }
         }
     }
+}
+
+fn rejectUnformattedInternalUnit(
+    self: *context.Context,
+    format_spec: ast.FormatSpec,
+    unit: *ast.Expr,
+    controls: []const ast.ControlItem,
+) CheckError!void {
+    switch (format_spec) {
+        .none => {},
+        else => return,
+    }
+    // NAMELIST-directed transfer on an internal unit is formatted I/O.
+    for (controls) |ctrl| {
+        if (ctrl.name) |name| {
+            if (std.ascii.eqlIgnoreCase(name, "NML")) return;
+        }
+    }
+    const unit_spec = resolve_expr.exprTypeSpec(self, unit) catch return;
+    if (unit_spec.lowered_kind != .character) return;
+    return emitExprConstraint(self, unit, "Unformatted I/O not allowed with internal unit");
 }
 
 fn checkFormatLabelReference(self: *context.Context, format_spec: ast.FormatSpec) CheckError!void {

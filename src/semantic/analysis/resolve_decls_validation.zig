@@ -17,6 +17,12 @@ const declaration_history = @import("resolve_decls_declaration_history.zig");
 pub fn validateDeclaratorDoesNotRedeclareLocalDerivedType(self: *context.Context, name: []const u8) !void {
     if (!symbols_mod.hasLocalDerivedType(self, name)) return;
     const derived = symbols_mod.lookupDerivedType(self, name) orelse return;
+    // The iso_c_binding handle types are materialized internally as C_PTR and
+    // C_FUNPTR even when the program only imports a value of that type; a
+    // local entity may shadow that internal name.
+    if (derived.source.owner_name) |owner| {
+        if (std.ascii.eqlIgnoreCase(owner, "iso_c_binding")) return;
+    }
     const message = std.fmt.allocPrint(
         self.arena,
         "Symbol '{s}' is also declared as a type",

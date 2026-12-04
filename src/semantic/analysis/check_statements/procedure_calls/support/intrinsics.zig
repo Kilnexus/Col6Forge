@@ -130,6 +130,9 @@ pub fn checkIntrinsicCallConstraintsForExprArgs(
     }
     try checkMinMaxKeywordArgs(self, name, args);
     if (leaf_helpers.lookupIntrinsicArity(self, name) == null) return;
+    if (std.ascii.eqlIgnoreCase(name, "findloc") and args.len >= 2) {
+        try checkFindlocTypeConformance(self, args[0], args[1]);
+    }
     try checkIntrinsicSpecialActualRestrictionsForExprArgs(self, name, args);
     if (std.ascii.eqlIgnoreCase(name, "selected_char_kind")) {
         try checkSelectedCharKindExprArgs(self, args);
@@ -199,6 +202,20 @@ fn checkIntrinsicSpecialActualRestrictionsForCallArgs(
         if (arg != .expr) continue;
         try checkIntrinsicSpecialActualRestriction(self, name, arg.expr.value, actual_idx);
         actual_idx += 1;
+    }
+}
+
+fn checkFindlocTypeConformance(
+    self: *context.Context,
+    array: *ast.Expr,
+    value: *ast.Expr,
+) CheckError!void {
+    const array_spec = resolve_expr.exprTypeSpec(self, array) catch return;
+    const value_spec = resolve_expr.exprTypeSpec(self, value) catch return;
+    const array_kind = array_spec.kind_value orelse 1;
+    const value_kind = value_spec.kind_value orelse 1;
+    if (array_spec.lowered_kind != value_spec.lowered_kind or array_kind != value_kind) {
+        return emitIntrinsicArgDiagnostic(self, value, "ARRAY and VALUE in FINDLOC at (1) and (2) must be in type conformance");
     }
 }
 

@@ -406,6 +406,81 @@ test "runPipeline rejects NULL in an array constructor" {
     try testing.expect(std.mem.indexOf(u8, diag_info.message, "cannot appear in an array constructor") != null);
 }
 
+test "runPipeline validates the RESHAPE ORDER argument" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  integer, parameter :: a(2) = [2, 2]\n" ++
+        "  print *, reshape([1,2,3,4,5,6], [2,3], order=a)\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "reshape_order_invalid.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_capture = PipelineDiagCapture.init(allocator);
+    defer diag_capture.deinit();
+    const diag_info = try diag_capture.expectError(allocator, file_path, .llvm, .{}, error.InvalidArgumentCount);
+    defer diag_capture.release(diag_info);
+    try testing.expect(std.mem.indexOf(u8, diag_info.message, "not a permutation") != null);
+}
+
+test "runPipeline allows a blank SAVE statement with COMMON variables" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  implicit none\n" ++
+        "  integer :: block(3)\n" ++
+        "  common /blk/ block\n" ++
+        "  save\n" ++
+        "  block(1) = 1\n" ++
+        "  print *, block(1)\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "blank_save_common.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+}
+
+test "runPipeline lets a local entity shadow an internally materialized c_ptr" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "module m\n" ++
+        "  use, intrinsic :: iso_c_binding, only: c_null_ptr\n" ++
+        "  integer :: c_ptr\n" ++
+        "end module\n" ++
+        "program p\n" ++
+        "  use m\n" ++
+        "  c_ptr = 1\n" ++
+        "  print *, c_ptr\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "iso_c_binding_shadow.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(result.output.len != 0);
+}
+
 test "runPipeline compiles internal I/O to a character array component" {
     const testing = std.testing;
     const allocator = testing.allocator;

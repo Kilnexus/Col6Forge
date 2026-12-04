@@ -612,6 +612,20 @@ pub fn checkExprType(self: *context.Context, expr: *ast.Expr, comptime deps: any
         },
         .call_or_subscript => |call| {
             if (call.args.len != 0) try rejectIntrinsicConversionOverflow(self, expr, call.name, call.args);
+            // A derived type name is not a value: it cannot be passed as an
+            // actual argument even though the name exists in this scope.
+            for (call.args) |arg| {
+                if (arg.* != .identifier) continue;
+                const arg_name = arg.identifier;
+                if (resolve_symbols.findSymbolIndex(self, arg_name) != null) continue;
+                if (resolve_symbols.lookupDerivedType(self, arg_name) == null) continue;
+                const message = std.fmt.allocPrint(
+                    self.arena,
+                    "Derived type '{s}' at (1) is being used as an actual argument",
+                    .{arg_name},
+                ) catch "Derived type is being used as an actual argument";
+                return expr_diagnostics.emitExprKindDiagnostic(self, arg, .invalid_argument, message);
+            }
             if (literal_substring.isLiteralSubstringCall(call.name)) {
                 try literal_substring.checkBounds(self, call.args);
                 return try resolve_expr.exprType(self, expr);

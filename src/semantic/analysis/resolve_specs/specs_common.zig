@@ -317,7 +317,9 @@ fn commonEntityHasSaveAttribute(unit: ast.ProgramUnit, name: []const u8) bool {
                 }
             },
             .save => |save_decl| {
-                if (save_decl.save_all) return true;
+                // A blank SAVE statement does not apply to COMMON variables;
+                // only an explicit SAVE list can conflict with COMMON.
+                if (save_decl.save_all) continue;
                 for (save_decl.items) |save_item| {
                     switch (save_item) {
                         .name => |save_name| if (std.ascii.eqlIgnoreCase(save_name, name)) return true,

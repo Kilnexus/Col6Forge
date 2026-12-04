@@ -123,9 +123,8 @@ When `-ftime-report` or `--time-report` is enabled, the CLI will output a total/
 | `src/tools/` | Tools for golden/verify/gcc-dg/BLAS/LAPACK/perf/docgen/audit, etc. |
 | `tests/` | Test assets including NIST F78, GCC, BLAS, LAPACK, MINPACK, diagnostic golden, etc. |
 | `docs/` | Supplementary documentation; may lag behind except for error code docs |
-| `toolchain/` | Project-local Zig toolchain (gitignored), driven by `zig.cmd` |
+| `toolchain/` | Project-local Zig toolchain (gitignored), restored by `scripts/bootstrap-toolchain.ps1` |
 | `scripts/` | Maintenance scripts, e.g. `bootstrap-toolchain.ps1` to restore the vendored Zig |
-| `zig.cmd` | Windows entry point that pins and invokes the vendored Zig compiler |
 | `scratch/` | Experimental examples and mixed-language experiments |
 
 ## Environment Requirements
@@ -140,15 +139,16 @@ The repository's `build.zig.zon` explicitly declares:
 minimum_zig_version = 0.16.0
 ```
 
-On Windows the checkout ships its own pinned compiler. Prefer the wrapper so the
-build cannot be influenced by `PATH`, zvm, winget or another Zig installation:
+On Windows the checkout ships its own pinned compiler. Put it first on `PATH` so
+the build cannot be influenced by zvm, winget or another Zig installation:
 
 ```powershell
-.\zig.cmd build check -j1
+$env:PATH = "$PWD\toolchain\zig\0.16.0;$env:PATH"
+zig build check -j1
 ```
 
-`zig.cmd` forwards every argument to `toolchain\zig\0.16.0\zig.exe`, which is
-untracked and about 345 MB. Restore it after a fresh clone with
+`toolchain\zig\0.16.0\zig.exe` is untracked and about 345 MB. Restore it after a
+fresh clone with
 `powershell -NoProfile -File scripts\bootstrap-toolchain.ps1`. See
 [docs/toolchain.md](docs/toolchain.md) for layout, environment variables and the
 upgrade procedure.
@@ -161,8 +161,8 @@ upgrade procedure.
 zig build check
 ```
 
-On Windows, the pinned wrapper is equivalent and recommended:
-`.\zig.cmd build check`.
+On Windows, the same command works after putting the vendored compiler on
+`PATH` (see [Environment Requirements](#environment-requirements)).
 
 ### 2\. Output LLVM IR
 

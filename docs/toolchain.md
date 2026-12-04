@@ -7,9 +7,8 @@ manager (zvm) has selected, or which Zig another project installed system-wide.
 ## Layout
 
 ```text
-zig.cmd                              wrapper, the supported entry point on Windows
 scripts/bootstrap-toolchain.ps1      restores / upgrades the local toolchain
-toolchain/zig/<version>/              vendored distribution (gitignored)
+toolchain/zig/<version>/              vendored distribution (untracked)
 toolchain/zig/<version>/zig.exe
 toolchain/zig/<version>/lib/
 ```
@@ -19,28 +18,30 @@ toolchain/zig/<version>/lib/
 
 ## Usage
 
+Put the vendored compiler first on `PATH`, then use plain `zig`:
+
 ```powershell
-.\zig.cmd build check -j1
-.\zig.cmd build test
-.\zig.cmd build gcc-dg-verify -j1
-.\zig.cmd cc -- hello.f -o zig-out/hello.exe
+$env:PATH = "$PWD\toolchain\zig\0.16.0;$env:PATH"
+zig build check -j1
+zig build test
+zig build gcc-dg-verify -j1
+zig cc hello.f -o zig-out/hello.exe
 ```
 
-`zig.cmd` resolves the repository root from its own location, so it works from
-any shell, drive or working directory. It then:
+With the vendored directory on `PATH`:
 
-- puts `toolchain\zig\<version>` first on `PATH`, so plain `zig` subprocesses
-  (the build runner, test harness, `col6forge cc`, BLAS/LAPACK/gcc-dg runners)
-  resolve to the pinned compiler;
-- exports `ZIG_EXE` / `COL6FORGE_ZIG_EXE` / `ZIG_LIB_DIR`, which the compiler
-  driver and runners consult before scanning `PATH`;
-- pins `ZIG_LOCAL_CACHE_DIR` and `ZIG_GLOBAL_CACHE_DIR` to `.zig-cache` and
-  `.zig-global-cache` inside the checkout, so other Zig versions cannot poison
-  the caches and `git clean`-style cleanup is predictable;
-- returns the compiler's exit code unchanged.
+- plain `zig` subprocesses (the build runner, test harness, `col6forge cc`,
+  BLAS/LAPACK/gcc-dg runners) resolve to the pinned compiler;
+- the compiler driver and runners consult `ZIG_EXE` / `COL6FORGE_ZIG_EXE` /
+  `ZIG_LIB_DIR` before scanning `PATH`, so a local launcher can pin them
+  explicitly;
+- Zig's caches default to the user cache. Set `ZIG_LOCAL_CACHE_DIR` and
+  `ZIG_GLOBAL_CACHE_DIR` to `.zig-cache` and `.zig-global-cache` inside the
+  checkout to keep other Zig versions from poisoning the caches and to make
+  `git clean`-style cleanup predictable.
 
-The wrapper is a thin forwarder: any `zig` argument works, including
-`version`, `env`, `fmt`, `build` and `cc`.
+Local development setups may wrap these steps in an untracked launcher; such
+launchers are intentionally not part of this repository.
 
 ## Restore and Upgrade
 
@@ -66,7 +67,7 @@ To move to a new Zig release:
 
 1. update `minimum_zig_version` in `build.zig.zon`;
 2. run the bootstrap script with a matching `-Version`;
-3. update the version in `zig.cmd`;
+3. point your `PATH` (or local launcher) at the new version;
 4. run the full regression matrix.
 
 ## Non-Windows and CI

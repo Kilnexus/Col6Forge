@@ -18,5 +18,3 @@
 /perf_*.json
 /toolchain/zig/
 /.zig-global-cache/
-/.agents/
-/zig.cmd

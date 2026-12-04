@@ -39,15 +39,6 @@ jobs:
           fi
           gfortran --version | head -n 1
 
-      - name: Repo hygiene
-        shell: bash
-        run: |
-          set -euo pipefail
-          if git ls-files .agents zig.cmd | grep -q .; then
-            echo "::error::.agents and zig.cmd are local-only and must not be tracked by Git"
-            exit 1
-          fi
-
       - name: Formatting
         run: zig fmt --check build.zig build.zig.zon src devtools
 

@@ -283,6 +283,14 @@ pub fn isDefinedAssignmentCompatible(
     value: *ast.Expr,
     comptime deps: anytype,
 ) bool {
+    var match_actuals = [_]*ast.Expr{ target, value };
+    if (procedure_interfaces.matchedVisibleGenericSigForExprArgs(self, "assignment(=)", &match_actuals)) |matched_sig| {
+        if (matched_sig.kind == .subroutine and matched_sig.arg_count == 2 and matched_sig.alt_return_count == 0 and
+            procedure_calls.minimumRequiredProcedureArgs(matched_sig) <= 2)
+        {
+            return true;
+        }
+    }
     if (resolve_symbols.lookupKnownProcedureSig(self, "assignment(=)")) |sig| {
         if (sig.kind == .subroutine and sig.arg_count == 2 and sig.alt_return_count == 0 and
             procedure_calls.minimumRequiredProcedureArgs(sig) <= 2)

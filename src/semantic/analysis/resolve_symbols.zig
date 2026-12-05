@@ -121,6 +121,16 @@ pub fn lookupDerivedType(self: *const context.Context, name: []const u8) ?contex
         getLowercaseMapValue(context.Context.DerivedTypeInfo, self.known_host_derived_types, name);
 }
 
+/// Map a USE-renamed local name back to the remote name it was imported as.
+/// Returns `name` unchanged when no renaming applies.
+pub fn canonicalUseImportedName(self: *const context.Context, name: []const u8) []const u8 {
+    var it = use_association.targetIterator(self.unit.use_imports, name);
+    while (it.next()) |target| {
+        if (!std.ascii.eqlIgnoreCase(target.remote_name, name)) return target.remote_name;
+    }
+    return name;
+}
+
 pub fn lookupDerivedComponent(
     self: *const context.Context,
     type_name: []const u8,

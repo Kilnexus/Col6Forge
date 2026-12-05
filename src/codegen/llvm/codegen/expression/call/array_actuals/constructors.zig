@@ -160,7 +160,9 @@ pub fn analyzeStaticMaterializedArrayConstructorActual(
     if (!arrayConstructorHasOnlyScalarItems(ctor)) return null;
 
     const elem_info = arrayConstructorElementInfo(ctx, ctor) orelse return null;
-    if (elem_info.elem_ty == .i8 and elem_count == 1) return null;
+    // Single-character constructors are still rank-1 array values; they must
+    // materialize when the corresponding dummy is an array.
+
     const base_ptr = try support.emitHeapArrayTempPointerScaled(
         ctx,
         builder,

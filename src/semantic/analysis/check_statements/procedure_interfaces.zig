@@ -114,6 +114,7 @@ pub fn matchedVisibleGenericSigForExprArgs(
         appendGenericInterfaceSpecifics(self, &specifics, decl.interface_block) catch return null;
         for (specifics.items) |specific| {
             if (!exprArgsMatchGenericSig(self, specific.sig, args)) continue;
+            if (std.ascii.eqlIgnoreCase(interface_name, "assignment(=)")) std.debug.print("DBG spec match={} a0k={s} a0n={?s} a1k={s}\n", .{ exprArgsMatchGenericSig(self, specific.sig, args), if (specific.sig.args.len > 0) @tagName(specific.sig.args[0].type_spec.lowered_kind) else "none", if (specific.sig.args.len > 0) specific.sig.args[0].type_spec.derived_type_name else null, if (specific.sig.args.len > 1) @tagName(specific.sig.args[1].type_spec.lowered_kind) else "none" });
             local_match_count += 1;
             if (local_match_count == 1) local_match = specific.sig;
         }
@@ -660,8 +661,9 @@ fn genericActualTypeCompatible(
     if (expected.lowered_kind != actual.lowered_kind) return false;
     if (expected.lowered_kind != .derived) return true;
 
-    const expected_name = expected.derived_type_name orelse return false;
-    const actual_name = actual.derived_type_name orelse return false;
+    const expected_name = resolve_symbols.canonicalUseImportedName(self, expected.derived_type_name orelse return false);
+    const actual_name = resolve_symbols.canonicalUseImportedName(self, actual.derived_type_name orelse return false);
+    if (std.ascii.eqlIgnoreCase(expected_name, actual_name)) return true;
     return if (expected.polymorphic)
         resolve_symbols.isSameOrExtension(self, actual_name, expected_name)
     else

@@ -64,8 +64,9 @@ pub fn dummyArgTypeCompatible(
     if (expected.lowered_kind != actual.lowered_kind) return false;
     if (expected.lowered_kind != .derived) return true;
 
-    const expected_name = expected.derived_type_name orelse return false;
-    const actual_name = actual.derived_type_name orelse return false;
+    const expected_name = resolve_symbols.canonicalUseImportedName(self, expected.derived_type_name orelse return false);
+    const actual_name = resolve_symbols.canonicalUseImportedName(self, actual.derived_type_name orelse return false);
+    if (std.ascii.eqlIgnoreCase(expected_name, actual_name)) return true;
     const expected_iso_family = isoCBindingHandleFamily(expected_name);
     const actual_iso_family = isoCBindingHandleFamily(actual_name);
     if (expected_iso_family != null or actual_iso_family != null) {

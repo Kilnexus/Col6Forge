@@ -78,7 +78,9 @@ fn analyzeLocCallArgs(
         } else switch (positional_index) {
             1 => {
                 const arg_ty = try casting.exprType(ctx, arg);
-                if (isIntegerType(arg_ty))
+                if (isLogicalMaskExpr(arg, arg_ty))
+                    result.mask = arg
+                else if (isIntegerType(arg_ty))
                     result.dim = try dimIndex(ctx, arg, rank, hooks)
                 else
                     result.mask = arg;
@@ -90,6 +92,20 @@ fn analyzeLocCallArgs(
         }
     }
     return result;
+}
+
+/// A LOGICAL expression used in the second positional slot is a MASK
+/// (gfortran extension), not a DIM argument.
+fn isLogicalMaskExpr(expr: *Expr, ty: IRType) bool {
+    if (ty == .i1) return true;
+    return switch (expr.*) {
+        .binary => |bin| switch (bin.op) {
+            .eq, .ne, .lt, .le, .gt, .ge, .and_, .or_, .eqv, .neqv => true,
+            else => false,
+        },
+        .unary => |un| un.op == .not,
+        else => false,
+    };
 }
 
 fn dimIndex(ctx: *Context, expr: *Expr, rank: usize, hooks: anytype) !usize {

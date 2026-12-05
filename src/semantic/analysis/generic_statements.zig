@@ -47,7 +47,9 @@ pub fn validateGenericStatements(ctx: *context.Context) !void {
 
         if (symbols_mod.findSymbolIndex(ctx, generic_name)) |symbol_idx| {
             const symbol = ctx.symbols.items[symbol_idx];
-            if (symbol.kind == .variable or symbol.kind == .parameter) {
+            if ((symbol.kind == .variable or symbol.kind == .parameter) and
+                (symbol.type_explicit or declarationSourceFor(ctx, generic_name) != null))
+            {
                 const message = std.fmt.allocPrint(
                     ctx.arena,
                     "Symbol '{s}' at (1) has a type, which conflicts with its use as a generic name",

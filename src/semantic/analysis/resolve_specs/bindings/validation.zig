@@ -334,12 +334,20 @@ fn validateBindingImplementationReference(
     binding: ast.TypeBoundProcedureBinding,
 ) ?anyerror {
     if (binding.deferred or binding.interface_name != null) return null;
-    if (binding.owner_kind != .module) {
-        setBindingDiagnostic(self, binding, "must be a module procedure");
-        return error.UnexpectedTypeDecl;
-    }
 
     const impl_name = binding.implementation_name orelse binding.name;
+    if (binding.owner_kind != .module) {
+        // A type defined inside a procedure may still bind to a procedure
+        // that is visible as a module procedure (for example a USE-associated
+        // one); only an unresolved target is rejected here.
+        if (lookupQualifiedProcedureSig(self, binding.owner_name, impl_name) == null and
+            symbols_mod.lookupKnownProcedureSig(self, impl_name) == null)
+        {
+            setBindingDiagnostic(self, binding, "must be a module procedure");
+            return error.UnexpectedTypeDecl;
+        }
+    }
+
     if (procedure_interfaces.isAbstractInterfaceProcedure(self, impl_name)) {
         setBindingDiagnostic(self, binding, "explicit interface required");
         return error.UnexpectedTypeDecl;

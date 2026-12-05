@@ -33,6 +33,10 @@ pub fn parseImplicitTypeKind(lp: *LineParser, arena: std.mem.Allocator) !Implici
         _ = lp.consumeKeyword("LOGICAL");
         return .{ .type_kind = .logical, .kind_selector = try parseImplicitKindSelector(lp, arena), .char_len = null };
     }
+    if (isDoubleComplexTypeStart(lp.*)) {
+        _ = try consumeDoubleComplexType(lp);
+        return .{ .type_kind = .complex_double, .kind_selector = null, .char_len = null };
+    }
     if (isDoublePrecisionTypeStart(lp.*)) {
         _ = try consumeDoublePrecisionType(lp);
         return .{ .type_kind = .double_precision, .kind_selector = null, .char_len = null };

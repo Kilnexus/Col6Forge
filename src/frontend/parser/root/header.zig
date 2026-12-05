@@ -275,6 +275,9 @@ fn parseTypePrefix(arena: std.mem.Allocator, lp: *LineParser) !?TypeInfo {
             .char_len = parsed_len.expr,
         };
     }
+    if (try decl.consumeDoubleComplexType(lp)) {
+        return .{ .type_kind = .complex_double, .kind_selector = null, .char_len = null };
+    }
     if (try decl.consumeDoublePrecisionType(lp)) {
         return .{ .type_kind = .double_precision, .kind_selector = null, .char_len = null };
     }

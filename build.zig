@@ -27,6 +27,13 @@ fn propagateZigExe(run: *std.Build.Step.Run) void {
 // for defining build steps and express dependencies between them, allowing the
 // build runner to parallelize the build automatically (and the cache system to
 // know when a step doesn't need to be re-run).
+const CompileSuiteName = enum { dftatom, odepack, arpack };
+
+fn compileSuiteName(name: []const u8) CompileSuiteName {
+    if (std.mem.eql(u8, name, "odepack")) return .odepack;
+    if (std.mem.eql(u8, name, "arpack")) return .arpack;
+    return .dftatom;
+}
 pub fn build(b: *std.Build) void {
     // Standard target options allow the person running `zig build` to choose
     // what target to build for. Here we do not override the defaults, which
@@ -148,6 +155,18 @@ pub fn build(b: *std.Build) void {
         .name = "golden_runner",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/tools/golden_runner.zig"),
+            .target = target,
+            .optimize = tools_optimize,
+            .imports = &.{
+                .{ .name = "Col6Forge", .module = mod },
+            },
+        }),
+    });
+
+    const compile_suite_runner = b.addExecutable(.{
+        .name = "compile_suite_runner",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/tools/compile_suite_runner.zig"),
             .target = target,
             .optimize = tools_optimize,
             .imports = &.{
@@ -304,6 +323,7 @@ pub fn build(b: *std.Build) void {
 
     const install_golden_runner = b.addInstallArtifact(golden_runner, .{});
     const install_diagnostic_golden_runner = b.addInstallArtifact(diagnostic_golden_runner, .{});
+    const install_compile_suite_runner = b.addInstallArtifact(compile_suite_runner, .{});
     const install_verify_runner = b.addInstallArtifact(verify_runner, .{});
     const install_gcc_dg_runner = b.addInstallArtifact(gcc_dg_runner, .{});
     const install_blas_runner = b.addInstallArtifact(blas_runner, .{});
@@ -318,6 +338,7 @@ pub fn build(b: *std.Build) void {
     const tools_step = b.step("tools", "Install all developer runner tools");
     tools_step.dependOn(&install_golden_runner.step);
     tools_step.dependOn(&install_diagnostic_golden_runner.step);
+    tools_step.dependOn(&install_compile_suite_runner.step);
     tools_step.dependOn(&install_verify_runner.step);
     tools_step.dependOn(&install_gcc_dg_runner.step);
     tools_step.dependOn(&install_blas_runner.step);
@@ -573,6 +594,25 @@ pub fn build(b: *std.Build) void {
     }
     if (b.args) |args| {
         run_verify.addArgs(args);
+    }
+
+    const compile_suite_step = b.step("compile-suite", "Compile-only gate for vendored external Fortran suites");
+    const compile_suite_name = b.option([]const u8, "suite", "Suite to compile: dftatom, odepack, or arpack (example: zig build compile-suite -Dsuite=odepack)") orelse "dftatom";
+    const compile_suite_tests_dir = switch (compileSuiteName(compile_suite_name)) {
+        .dftatom => "tests/dftatom/cases",
+        .odepack => "tests/odepack/src",
+        .arpack => "tests/arpack/src",
+    };
+    const compile_suite_baseline = switch (compileSuiteName(compile_suite_name)) {
+        .dftatom => "tests/dftatom/baseline.txt",
+        .odepack => "tests/odepack/baseline.txt",
+        .arpack => "tests/arpack/baseline.txt",
+    };
+    const run_compile_suite = b.addRunArtifact(compile_suite_runner);
+    compile_suite_step.dependOn(&run_compile_suite.step);
+    run_compile_suite.addArgs(&.{ "--tests-dir", compile_suite_tests_dir, "--baseline", compile_suite_baseline });
+    if (b.args) |args| {
+        run_compile_suite.addArgs(args);
     }
 
     const gcc_dg_verify_step = b.step("gcc-dg-verify", "Run GCC gfortran.dg compile verification tests");

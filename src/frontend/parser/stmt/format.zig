@@ -388,6 +388,14 @@ fn parseFormatSequence(
             }
             if (index.* < text.len and (text[index.*] == 'E' or text[index.*] == 'e')) {
                 index.* += 1;
+                // ES/EN (F2008 10.7.2.3.3/4) use the same field syntax as E.
+                // Their mantissa convention is handled by the real formatter;
+                // the descriptor itself only needs to be recognised here.
+                if (index.* < text.len and (text[index.*] == 'S' or text[index.*] == 's' or
+                    text[index.*] == 'N' or text[index.*] == 'n'))
+                {
+                    index.* += 1;
+                }
                 const spec = try parseRealFormat(text, index, .e);
                 try appendRepeatedItem(&items, .{ .real = spec }, count, &flat_len);
                 has_descriptor = true;
@@ -466,6 +474,12 @@ fn parseFormatSequence(
         }
         if (ch == 'E' or ch == 'e') {
             index.* += 1;
+            // ES/EN (F2008 10.7.2.3.3/4) share the E field syntax.
+            if (index.* < text.len and (text[index.*] == 'S' or text[index.*] == 's' or
+                text[index.*] == 'N' or text[index.*] == 'n'))
+            {
+                index.* += 1;
+            }
             const spec = try parseRealFormat(text, index, .e);
             try appendItemFlat(&items, .{ .real = spec }, &flat_len);
             has_descriptor = true;

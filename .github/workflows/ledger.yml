@@ -72,12 +72,16 @@ jobs:
           if-no-files-found: warn
 
       - name: Publish pass rate to GitHub Pages
-        if: always() && hashFiles('artifacts/gcc-dg-status.json') != ''
+        if: always()
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if [ ! -f artifacts/gcc-dg-status.json ]; then
+            echo "::warning::no status document to publish"
+            exit 0
+          fi
           work="$(mktemp -d)"
           git clone --quiet --depth 1 --branch gh-pages \
             "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$work"

@@ -1,0 +1,95 @@
+name: Ledger
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ledger-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gcc-dg:
+    name: GCC DG (ledger and pass rate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    continue-on-error: true
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install Zig 0.16.0
+        shell: bash
+        run: bash .github/scripts/install-zig.sh 0.16.0
+
+      - name: Ensure gfortran
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v gfortran >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y gfortran
+          fi
+          gfortran --version | head -n 1
+
+      - name: GCC gfortran.dg verification
+        id: ledger
+        continue-on-error: true
+        run: zig build gcc-dg-verify -- --report artifacts/gcc-dg.json
+
+      - name: Summarise pass rate
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          if [ -f artifacts/gcc-dg.json ]; then
+            python3 devtools/ci/gcc_dg_summary.py \
+              --report artifacts/gcc-dg.json \
+              --status-json artifacts/gcc-dg-status.json \
+              --shields-json artifacts/gcc-dg-shields.json \
+              --markdown artifacts/gcc-dg-summary.md
+          else
+            echo "::warning::no gcc-dg report was produced"
+          fi
+
+      - name: Upload ledger artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gcc-dg-ledger
+          path: |
+            artifacts/gcc-dg.json
+            artifacts/gcc-dg-summary.md
+            artifacts/gcc-dg-status.json
+            artifacts/gcc-dg-shields.json
+          if-no-files-found: warn
+
+      - name: Publish pass rate to GitHub Pages
+        if: always() && hashFiles('artifacts/gcc-dg-status.json') != ''
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          git clone --quiet --depth 1 --branch gh-pages \
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$work"
+          cp artifacts/gcc-dg-status.json "$work"/gcc-dg-status.json
+          cp artifacts/gcc-dg-shields.json "$work"/gcc-dg-shields.json
+          cd "$work"
+          git config user.name "Col6Forge CI"
+          git config user.email "ci@col6forge.invalid"
+          git add gcc-dg-status.json gcc-dg-shields.json
+          if git diff --cached --quiet; then
+            echo "status unchanged"
+          else
+            git commit --quiet -m "status: gcc-dg pass rate for ${GITHUB_SHA:-unknown}"
+            git push --quiet origin HEAD:gh-pages
+          fi

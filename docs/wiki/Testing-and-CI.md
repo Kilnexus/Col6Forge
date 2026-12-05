@@ -63,7 +63,8 @@ Two workflows run on GitHub Actions:
 | Workflow | Trigger | Scope |
 | --- | --- | --- |
 | `Docs` | changes under `docs/**` or any `*.md` | Cheap checks only: public-doc link/encoding/private-path checks, wiki sidebar consistency, error-site build |
-| `CI` | code changes on `master`/PRs, nightly, manual | Build, unit tests, fuzz, golden and diagnostic goldens, architecture audit, NIST, BLAS, LAPACK; nightly also the full gcc-dg ledger and pass rate |
+| `Ledger` | nightly, manual | Full `gfortran.dg` ledger, pass rate and Pages status update |
+| `CI` | code changes on `master`/PRs, nightly, manual | Build, unit tests, fuzz, golden and diagnostic goldens, architecture audit, NIST, BLAS, LAPACK, per-suite status |
 
 Documentation-only changes do **not** start the full suite: `ci.yml` ignores `docs/**` and `*.md`
 paths, so editing the wiki or a page only runs the `Docs` job (a few seconds) instead of the whole
@@ -71,7 +72,7 @@ compiler matrix.
 
 ### Pass rate
 
-The nightly `gcc-dg` job writes the ledger, derives the pass rate and publishes it to GitHub Pages:
+The nightly `Ledger` workflow runs on `windows-latest` (so its numbers stay comparable with the recorded budget) and publishes the result to GitHub Pages:
 
 | Endpoint | Content |
 | --- | --- |

@@ -1,4 +1,4 @@
-﻿# Language Support
+# Language Support
 
 This page is the human-readable counterpart of the ledger in
 [Testing and CI](Testing-and-CI). It states what the compiler accepts confidently, what it accepts

@@ -1,4 +1,4 @@
-﻿# Architecture
+# Architecture
 
 ## Source layout
 

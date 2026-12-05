@@ -1,4 +1,4 @@
-﻿# Col6Forge
+# Col6Forge
 
 **A Fortran frontend and compiler driver written in Zig.** It reads `.f/.for/.f77/.f90/.f95/.f03`
 sources, runs its own lexical, parsing and semantic pipeline, emits LLVM IR, and hands that IR to

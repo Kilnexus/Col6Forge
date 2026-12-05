@@ -1,4 +1,4 @@
-﻿# Testing and CI
+# Testing and CI
 
 ## Gate reference
 

@@ -1,4 +1,4 @@
-﻿# Roadmap
+# Roadmap
 
 The roadmap is driven by the no-skip ledger: every scanned GCC `gfortran.dg` source appears in the
 report, so each gap has a number attached to it. Improving the compiler means moving cases from a

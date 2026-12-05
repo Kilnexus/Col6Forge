@@ -1,4 +1,4 @@
-﻿**Col6Forge** - a Fortran frontend and compiler driver in Zig.
+**Col6Forge** - a Fortran frontend and compiler driver in Zig.
 
 - [Home](Home)
 - [Getting Started](Getting-Started)

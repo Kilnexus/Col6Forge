@@ -147,7 +147,11 @@ fn emitCharArg(ctx: *Context, builder: anytype, node: ?*ast.Expr) EmitError!Char
 fn forgetDirectRecl(ctx: *Context, unit_expr: *ast.Expr) EmitError!void {
     if (unit_expr.* == .identifier) _ = ctx.direct_recl_by_name.remove(unit_expr.identifier);
     if (try evalConstIntSem(ctx, unit_expr)) |unit_const| {
-        _ = ctx.direct_recl.remove(@intCast(unit_const));
+        // Unit numbers are runtime INTEGER values; only those that fit the
+        // i32 key type can have been registered.
+        if (std.math.cast(i32, unit_const)) |unit_key| {
+            _ = ctx.direct_recl.remove(unit_key);
+        }
     }
 }
 
@@ -182,8 +186,9 @@ pub fn emitOpen(
                 try ctx.direct_recl_by_name.put(open.unit.identifier, recl_key);
             }
             if (try evalConstIntSem(ctx, open.unit)) |unit_const| {
-                const unit_key: i32 = @intCast(unit_const);
-                try ctx.direct_recl.put(unit_key, recl_key);
+                if (std.math.cast(i32, unit_const)) |unit_key| {
+                    try ctx.direct_recl.put(unit_key, recl_key);
+                }
             }
         }
     }

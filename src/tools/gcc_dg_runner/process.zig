@@ -564,6 +564,58 @@ pub fn processCase(
         }
     }
 
+    if (case.is_run and !expect_failure and !compile_failed) {
+        const exe_path = try std.fs.path.join(allocator, &.{ work_dir, "translated.exe" });
+        const link = runProcessCapture(
+            allocator,
+            &.{ "zig", "cc", "-O0", "-o", exe_path, obj_path },
+            null,
+            options.timeout_ms,
+        ) catch |err| {
+            outcome.stage = .runner_error;
+            outcome.diagnostic_excerpt = try report.excerpt(allocator, @errorName(err), report.diagnostic_excerpt_max);
+            return false;
+        };
+        defer link.deinit(allocator);
+        if (link.timed_out or !isZeroExit(link.term)) {
+            outcome.stage = .zigcc;
+            const link_err = if (link.stderr.len > 0) link.stderr else link.stdout;
+            const short = if (link_err.len > 16 * 1024) link_err[0 .. 16 * 1024] else link_err;
+            outcome.diagnostic_excerpt = try report.excerpt(allocator, short, report.diagnostic_excerpt_max);
+            log_state.stderr("link failed: {s}\n{s}\n", .{ case.rel_path, short });
+            return false;
+        }
+
+        const execution = runProcessCapture(allocator, &.{exe_path}, work_dir, options.timeout_ms) catch |err| {
+            outcome.stage = .runner_error;
+            outcome.diagnostic_excerpt = try report.excerpt(allocator, @errorName(err), report.diagnostic_excerpt_max);
+            return false;
+        };
+        defer execution.deinit(allocator);
+        if (execution.timed_out) {
+            outcome.stage = .run_behavior;
+            outcome.diagnostic_excerpt = try report.excerpt(allocator, "run timed out", report.diagnostic_excerpt_max);
+            log_state.stderr("run timed out: {s}\n", .{case.rel_path});
+            return false;
+        }
+        if (!isZeroExit(execution.term)) {
+            outcome.stage = .run_behavior;
+            const run_err = if (execution.stderr.len > 0) execution.stderr else execution.stdout;
+            const short = if (run_err.len > 16 * 1024) run_err[0 .. 16 * 1024] else run_err;
+            outcome.diagnostic_excerpt = try report.excerpt(allocator, short, report.diagnostic_excerpt_max);
+            log_state.stderr("run failed: {s}\n{s}\n", .{ case.rel_path, short });
+            return false;
+        }
+        for (case.expected_output_patterns) |pattern| {
+            if (std.mem.indexOf(u8, execution.stdout, pattern.pattern) == null) {
+                outcome.stage = .run_behavior;
+                const message = try std.fmt.allocPrint(allocator, "missing dg-output pattern: {s}", .{pattern.pattern});
+                outcome.diagnostic_excerpt = try report.excerpt(allocator, message, report.diagnostic_excerpt_max);
+                log_state.stderr("run output mismatch: {s}\n", .{case.rel_path});
+                return false;
+            }
+        }
+    }
     if (!options.keep_work) {
         cleanupWorkDir(work_dir_rel);
     } else if (options.verbose) {
@@ -583,7 +635,7 @@ test "processCase accepts repository c_ptr_tests_16 case" {
 
     const tests_dir = "tests/gcc-tests/gfortran.dg";
     const rel_path = "c_ptr_tests_16.f90";
-    const classification = try classifyCase(allocator, allocator, tests_dir, rel_path);
+    const classification = try classifyCase(allocator, allocator, tests_dir, rel_path, false);
     defer classification.deinit(allocator);
     const expectations = switch (classification) {
         .skip => |reason| {

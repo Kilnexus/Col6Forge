@@ -23,7 +23,8 @@ pub fn checkTypedItems(
             if (const_value == .integer) {
                 const kind_value = const_value.integer;
                 if (kind_value <= 0 or kind_value > 16) {
-                    const source = self.sourceForExpr(ctor.items[0]) orelse self.sourceForExpr(expr_node) orelse ast.SourceRef{};
+                    const anchor = if (ctor.items.len != 0) ctor.items[0] else expr_node;
+                    const source = self.sourceForExpr(anchor) orelse self.sourceForExpr(expr_node) orelse ast.SourceRef{};
                     self.setDiagnostic(
                         if (source.line == 0) 1 else source.line,
                         if (source.column == 0) 1 else source.column,

@@ -615,6 +615,17 @@ pub fn build(b: *std.Build) void {
         run_compile_suite.addArgs(args);
     }
 
+    const gcc_dg_run_step = b.step("gcc-dg-run", "Run GCC gfortran.dg dg-do run/link cases (link and execute)");
+    const gcc_dg_run_budget = b.option([]const u8, "gcc_dg_run_budget", "Fail gcc-dg run verification when a failure category grows beyond this budget JSON") orelse "devtools/gcc-dg-full-budget.json";
+    const run_gcc_dg_full = b.addRunArtifact(gcc_dg_runner);
+    propagateZigExe(run_gcc_dg_full);
+    gcc_dg_run_step.dependOn(&run_gcc_dg_full.step);
+    run_gcc_dg_full.addArg("--dg-do-run");
+    run_gcc_dg_full.addArg("--report-budget");
+    run_gcc_dg_full.addArg(gcc_dg_run_budget);
+    if (b.args) |args| {
+        run_gcc_dg_full.addArgs(args);
+    }
     const gcc_dg_verify_step = b.step("gcc-dg-verify", "Run GCC gfortran.dg compile verification tests");
     const gcc_dg_strict = b.option(bool, "gcc_dg_strict", "Fail gcc-dg verification on dg-warning mismatches (same as passing --strict-diagnostics)") orelse false;
     const gcc_dg_budget = b.option([]const u8, "gcc_dg_budget", "Fail gcc-dg verification when a failure category grows beyond this budget JSON");

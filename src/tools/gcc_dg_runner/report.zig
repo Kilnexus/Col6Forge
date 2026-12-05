@@ -51,6 +51,9 @@ pub const Stage = enum {
     zigcc,
     /// `zig cc` exceeded the per-case timeout.
     timeout,
+    /// The program compiled but its run-time behaviour was wrong (non-zero
+    /// exit, crash, timeout while executing, or a dg-output mismatch).
+    run_behavior,
     /// Expected failure, we failed, but a dg-error pattern did not match.
     dg_error_mismatch,
     /// Expected dg-warning pattern did not match (strict level warning/full).
@@ -126,7 +129,7 @@ pub fn classify(outcome: Outcome) Category {
         // compile failure (dg-error / dg-shouldfail); matched expected-failure
         // cases reset their stage to `.none` before returning success.
         .pipeline => if (outcome.expect_failure) .ok else .wrong_reject,
-        .zigcc, .timeout => .backend_failure,
+        .zigcc, .timeout, .run_behavior => .backend_failure,
         .missed_reject => .missed_reject,
         .dg_error_mismatch => .diag_mismatch,
         // Strict-level dg-warning/aux/output mismatches are not the

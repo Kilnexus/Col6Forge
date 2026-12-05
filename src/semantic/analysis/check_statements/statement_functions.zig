@@ -42,6 +42,107 @@ pub fn validateAssignment(self: *context.Context, assign: ast.Assignment) CheckE
     if (statementFunctionValueCallsArgument(stmt_fn.value, stmt_fn.args)) {
         return emitCurrentStmtConstraint(self, "Invalid use of statement function argument");
     }
+    if (statementFunctionIsRecursive(self, stmt_fn.name, stmt_fn.value, 0)) {
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Statement function '{s}' at (1) is recursive",
+            .{stmt_fn.name},
+        ) catch "Statement function is recursive";
+        return emitCurrentStmtConstraint(self, message);
+    }
+}
+
+/// Statement functions may not be recursive, directly or through other
+/// statement functions (F2018 10.1.4). Walking the definitions keeps this a
+/// front-end diagnostic instead of an unbounded expression-resolution loop.
+fn statementFunctionIsRecursive(
+    self: *context.Context,
+    root_name: []const u8,
+    value: *ast.Expr,
+    depth: usize,
+) bool {
+    if (depth > 32) return false;
+    return expressionCallsStatementFunctionRecursively(self, root_name, value, depth);
+}
+
+fn expressionCallsStatementFunctionRecursively(
+    self: *context.Context,
+    root_name: []const u8,
+    expr_node: *ast.Expr,
+    depth: usize,
+) bool {
+    switch (expr_node.*) {
+        .call_or_subscript => |call| {
+            const def = findStatementFunctionDefinition(self, call.name) orelse {
+                for (call.args) |arg| {
+                    if (expressionCallsStatementFunctionRecursively(self, root_name, arg, depth)) return true;
+                }
+                return false;
+            };
+            if (std.ascii.eqlIgnoreCase(call.name, root_name)) return true;
+            if (expressionCallsStatementFunctionRecursively(self, root_name, def.value, depth + 1)) return true;
+            for (call.args) |arg| {
+                if (expressionCallsStatementFunctionRecursively(self, root_name, arg, depth)) return true;
+            }
+            return false;
+        },
+        .substring => |sub| {
+            for (sub.args) |arg| {
+                if (expressionCallsStatementFunctionRecursively(self, root_name, arg, depth)) return true;
+            }
+            if (sub.start) |start| {
+                if (expressionCallsStatementFunctionRecursively(self, root_name, start, depth)) return true;
+            }
+            if (sub.end) |end| {
+                if (expressionCallsStatementFunctionRecursively(self, root_name, end, depth)) return true;
+            }
+            return false;
+        },
+        .component => |comp| {
+            if (expressionCallsStatementFunctionRecursively(self, root_name, comp.base, depth)) return true;
+            for (comp.args) |arg| {
+                if (expressionCallsStatementFunctionRecursively(self, root_name, arg, depth)) return true;
+            }
+            return false;
+        },
+        .unary => |un| return expressionCallsStatementFunctionRecursively(self, root_name, un.expr, depth),
+        .binary => |bin| {
+            return expressionCallsStatementFunctionRecursively(self, root_name, bin.left, depth) or
+                expressionCallsStatementFunctionRecursively(self, root_name, bin.right, depth);
+        },
+        .complex_literal => |complex| {
+            return expressionCallsStatementFunctionRecursively(self, root_name, complex.real, depth) or
+                expressionCallsStatementFunctionRecursively(self, root_name, complex.imag, depth);
+        },
+        .array_constructor => |ctor| {
+            for (ctor.items) |item| {
+                if (expressionCallsStatementFunctionRecursively(self, root_name, item, depth)) return true;
+            }
+            return false;
+        },
+        .dim_range => |range| {
+            if (range.lower) |lower| {
+                if (expressionCallsStatementFunctionRecursively(self, root_name, lower, depth)) return true;
+            }
+            if (expressionCallsStatementFunctionRecursively(self, root_name, range.upper, depth)) return true;
+            if (range.stride) |stride| {
+                if (expressionCallsStatementFunctionRecursively(self, root_name, stride, depth)) return true;
+            }
+            return false;
+        },
+        .implied_do => |implied_do| {
+            for (implied_do.items) |item| {
+                if (expressionCallsStatementFunctionRecursively(self, root_name, item, depth)) return true;
+            }
+            if (expressionCallsStatementFunctionRecursively(self, root_name, implied_do.start, depth)) return true;
+            if (expressionCallsStatementFunctionRecursively(self, root_name, implied_do.end, depth)) return true;
+            if (implied_do.step) |step| {
+                if (expressionCallsStatementFunctionRecursively(self, root_name, step, depth)) return true;
+            }
+            return false;
+        },
+        else => return false,
+    }
 }
 
 pub fn validateCalls(self: *context.Context, expr_node: *ast.Expr) CheckError!void {

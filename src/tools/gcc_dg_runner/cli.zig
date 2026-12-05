@@ -9,6 +9,9 @@ pub const Options = struct {
     emit: Col6Forge.EmitKind,
     timeout_ms: u64,
     show_help: bool,
+    /// Also run `dg-do run/link` cases: link the translated program and check
+    /// its exit status (and dg-output patterns) instead of compiling only.
+    run_mode: bool = false,
     verbose: bool,
     keep_work: bool,
     strict_level: StrictLevel,
@@ -42,6 +45,7 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
     var timeout_ms: u64 = 120_000;
     var show_help = false;
     var verbose = false;
+    var run_mode = false;
     var keep_work = false;
     var strict_level: StrictLevel = .off;
     var report_path: ?[]const u8 = null;
@@ -81,6 +85,10 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
         }
         if (std.mem.eql(u8, arg, "--verbose")) {
             verbose = true;
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "--dg-do-run")) {
+            run_mode = true;
             continue;
         }
         if (std.mem.eql(u8, arg, "--keep-work")) {
@@ -136,6 +144,7 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
     return .{ .success = .{
         .tests_dir = tests_dir,
         .filter = filter,
+        .run_mode = run_mode,
         .emit = emit,
         .timeout_ms = timeout_ms,
         .show_help = show_help,
@@ -164,6 +173,7 @@ pub fn printUsage(file: zig_api.File) !void {
         \\  --report <path>    Write a per-case JSON failure ledger (categories, clusters)
         \\  --report-summary <path> Write a Markdown summary of the JSON ledger
         \\  --report-budget <path> Fail when a failure category grows beyond its budget
+        \\  --dg-do-run        Execute dg-do run/link cases instead of only compiling them
         \\  --verbose          Print additional skip/selection context
         \\  -emit-llvm         Emit LLVM IR (default)
         \\  -h, --help         Show this help

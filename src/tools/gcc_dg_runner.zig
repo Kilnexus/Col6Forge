@@ -63,6 +63,7 @@ pub fn main(init: std.process.Init) !void {
         options.tests_dir,
         options.filter,
         &skips,
+        options.run_mode,
     ) catch |err| {
         if (err == error.NoTestCases) {
             log_state.stderr(

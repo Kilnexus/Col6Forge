@@ -20,7 +20,7 @@ pub const SupportedDgOptions = struct {
     fixed_form: Col6Forge.frontend.fixed_form.Options = .{},
 };
 
-pub fn hasUnsupportedDgOptions(text: []const u8) bool {
+pub fn hasUnsupportedDgOptions(text: []const u8, run_mode: bool) bool {
     if (containsNoCase(text, "dg-add-options")) return true;
 
     var it = std.mem.splitScalar(u8, text, '\n');
@@ -30,26 +30,33 @@ pub fn hasUnsupportedDgOptions(text: []const u8) bool {
 
         if (containsNoCase(line, "dg-options")) {
             const payload = extractDirectivePattern(line, "dg-options") orelse return true;
-            if (optionsTextHasUnsupportedFlags(payload)) return true;
+            if (optionsTextHasUnsupportedFlags(payload, run_mode)) return true;
         }
         if (containsNoCase(line, "dg-additional-options")) {
             const payload = extractDirectivePattern(line, "dg-additional-options") orelse return true;
-            if (optionsTextHasUnsupportedFlags(payload)) return true;
+            if (optionsTextHasUnsupportedFlags(payload, run_mode)) return true;
         }
     }
     return false;
 }
 
-fn optionsTextHasUnsupportedFlags(text: []const u8) bool {
-    return containsNoCase(text, "-std=") or
-        containsNoCase(text, "-fopenmp") or
+fn optionsTextHasUnsupportedFlags(text: []const u8, run_mode: bool) bool {
+    // Flags that need a feature we do not implement yet stay unsupported in
+    // both modes: preprocessing, coarrays, OpenMP/OpenACC, DEC extensions.
+    const feature_gap = containsNoCase(text, "-fopenmp") or
         containsNoCase(text, "-fopenacc") or
         containsNoCase(text, "-fcoarray") or
         containsNoCase(text, "-cpp") or
+        containsNoCase(text, "-fdec");
+    if (feature_gap) return true;
+    // In full mode the dialect switches, -nocpp and the form selectors are
+    // accepted: the dialect policy and fixed/free-form selection are part of
+    // the pipeline options, so such cases can be compiled instead of skipped.
+    if (run_mode) return false;
+    return containsNoCase(text, "-std=") or
         containsNoCase(text, "-nocpp") or
         containsNoCase(text, "-ffixed-form") or
-        containsNoCase(text, "-ffree-form") or
-        containsNoCase(text, "-fdec");
+        containsNoCase(text, "-ffree-form");
 }
 
 pub fn parseSupportedDgOptions(text: []const u8) SupportedDgOptions {

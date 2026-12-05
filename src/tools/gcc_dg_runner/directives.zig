@@ -90,6 +90,8 @@ pub const TestCase = struct {
     fixed_form: Col6Forge.frontend.fixed_form.Options = .{},
     expect_compile_error: bool,
     expect_should_fail: bool,
+    /// `dg-do run`/`dg-do link`: the program must be linked and executed.
+    is_run: bool = false,
     expected_error_patterns: []ExpectedErrorPattern,
     expected_warning_patterns: []ExpectedWarningPattern,
     expected_aux_patterns: []ExpectedAuxPattern,
@@ -159,6 +161,8 @@ pub const CaseExpectations = struct {
     fixed_form: Col6Forge.frontend.fixed_form.Options = .{},
     expect_compile_error: bool,
     expect_should_fail: bool,
+    /// `dg-do run`/`dg-do link`: the program must be linked and executed.
+    is_run: bool = false,
     expected_error_patterns: []ExpectedErrorPattern,
     expected_warning_patterns: []ExpectedWarningPattern,
     expected_aux_patterns: []ExpectedAuxPattern,
@@ -210,6 +214,7 @@ pub fn collectRunnableCases(
     tests_dir: []const u8,
     filter: ?[]const u8,
     skips: *SkipCounts,
+    run_mode: bool,
 ) ![]TestCase {
     var list: std.ArrayList(TestCase) = .empty;
     errdefer {
@@ -231,7 +236,7 @@ pub fn collectRunnableCases(
 
         skips.total_sources += 1;
 
-        const classification = try classifyCase(persist_allocator, temp_allocator, tests_dir, entry.path);
+        const classification = try classifyCase(persist_allocator, temp_allocator, tests_dir, entry.path, run_mode);
         const expectations = switch (classification) {
             .skip => |skip_reason| {
                 skips.add(skip_reason);
@@ -298,6 +303,7 @@ pub fn classifyCase(
     temp_allocator: std.mem.Allocator,
     tests_dir: []const u8,
     rel_path: []const u8,
+    run_mode: bool,
 ) !CaseClassification {
     if (isPreprocessedFortran(rel_path)) return .{ .skip = .preprocessed_source };
 
@@ -312,11 +318,12 @@ pub fn classifyCase(
 
     const dg_do = parseDgDoKind(bytes);
     if (dg_do == .none) return .{ .skip = .no_dg_do };
-    if (dg_do != .compile) return .{ .skip = .do_not_compile };
+    const wants_run = dg_do == .run or dg_do == .link;
+    if (dg_do != .compile and !(run_mode and wants_run)) return .{ .skip = .do_not_compile };
     if (dgDoHasTargetGuard(bytes)) return .{ .skip = .dg_do_target_guarded };
     if (hasTargetPredicates(bytes)) return .{ .skip = .target_predicate };
     if (hasAdditionalSources(bytes)) return .{ .skip = .additional_sources };
-    if (hasUnsupportedDgOptions(bytes)) return .{ .skip = .unsupported_dg_options };
+    if (hasUnsupportedDgOptions(bytes, run_mode)) return .{ .skip = .unsupported_dg_options };
     if (hasUnsupportedDejagnu(bytes)) return .{ .skip = .unsupported_dejagnu };
 
     const parsed_diag = try parseDiagDirectives(persist_allocator, bytes);
@@ -336,6 +343,7 @@ pub fn classifyCase(
         .fixed_form = supported_options.fixed_form,
         .expect_compile_error = parsed_diag.has_error,
         .expect_should_fail = parsed_diag.has_should_fail,
+        .is_run = run_mode and wants_run,
         .expected_error_patterns = parsed_diag.error_patterns,
         .expected_warning_patterns = parsed_diag.warning_patterns,
         .expected_aux_patterns = parsed_diag.aux_patterns,
@@ -799,6 +807,7 @@ test "classifyCase diagnostic patterns have explicit ownership" {
         allocator,
         "tests/gcc-tests/gfortran.dg",
         "achar_3.f90",
+        false,
     );
     defer classification.deinit(allocator);
 
@@ -835,6 +844,7 @@ test "gcc-dg case collection fails when the filter selects no cases" {
             "tests/gcc-tests/gfortran.dg",
             "no-such-gcc-dg-case-zzz",
             &skips,
+            false,
         ),
     );
 }

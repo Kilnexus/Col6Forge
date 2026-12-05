@@ -265,6 +265,7 @@ pub fn boundProcedureIRName(
                 .owner_name = owner_name,
                 .owner_kind = owner_kind,
                 .args = &.{},
+                .ancestor_module_names = ctx.unit.ancestor_module_names,
                 .decls = &.{},
                 .stmts = &.{},
             });
@@ -361,6 +362,7 @@ fn singleTargetInterfaceProcedure(ctx: *Context, interface_block: anytype, gener
                 .owner_name = owner,
                 .owner_kind = .module,
                 .args = &.{},
+                .ancestor_module_names = ctx.unit.ancestor_module_names,
                 .decls = &.{},
                 .stmts = &.{},
             }) catch return null
@@ -392,6 +394,7 @@ fn singleTargetInterfaceProcedure(ctx: *Context, interface_block: anytype, gener
                 .owner_name = owner,
                 .owner_kind = .module,
                 .args = &.{},
+                .ancestor_module_names = ctx.unit.ancestor_module_names,
                 .decls = &.{},
                 .stmts = &.{},
             }) catch return null
@@ -423,6 +426,7 @@ fn singleTargetInterfaceProcedure(ctx: *Context, interface_block: anytype, gener
                 .owner_name = owner,
                 .owner_kind = .module,
                 .args = &.{},
+                .ancestor_module_names = ctx.unit.ancestor_module_names,
                 .decls = &.{},
                 .stmts = &.{},
             }) catch return null
@@ -501,6 +505,7 @@ fn resolveVisibleProcedureCallTarget(ctx: *Context, name: []const u8) ?VisiblePr
         .owner_name = owner_name,
         .owner_kind = .module,
         .args = &.{},
+        .ancestor_module_names = ctx.unit.ancestor_module_names,
         .decls = &.{},
         .stmts = &.{},
     }) catch return null;
@@ -514,6 +519,7 @@ fn resolveVisibleProcedureCallTarget(ctx: *Context, name: []const u8) ?VisiblePr
         .owner_name = owner_name,
         .owner_kind = .procedure,
         .args = &.{},
+        .ancestor_module_names = ctx.unit.ancestor_module_names,
         .decls = &.{},
         .stmts = &.{},
     }) catch return null;
@@ -536,6 +542,7 @@ fn resolveUseAssociatedProcedureCallTarget(ctx: *Context, local_name: []const u8
             .owner_name = target.module_name,
             .owner_kind = .module,
             .args = &.{},
+            .ancestor_module_names = ctx.unit.ancestor_module_names,
             .decls = &.{},
             .stmts = &.{},
         }) catch return null;

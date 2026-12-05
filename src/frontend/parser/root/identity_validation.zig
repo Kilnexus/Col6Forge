@@ -12,10 +12,15 @@ pub fn validate(program: ast.Program, diag_bag: *parse_diag.Bag) void {
     for (program.units, 0..) |unit, idx| {
         if (unit.kind != .subroutine and unit.kind != .function) continue;
         validateContainedNameAgainstPrelude(program, unit, diag_bag);
-        for (program.units[0..idx]) |prior| {
+        const unit_owner = enclosingOwnerIndex(program, unit, idx);
+        for (program.units[0..idx], 0..) |prior, prior_idx| {
             if (prior.kind != .subroutine and prior.kind != .function) continue;
             if (!std.ascii.eqlIgnoreCase(prior.name, unit.name)) continue;
-            const same_lexical_owner = prior.owner_name != null and unit.owner_name != null and sameOwner(prior.owner_name, unit.owner_name);
+            // Same-named procedures in *different* scopes are distinct entities;
+            // compare owners by the owning unit, not by the owner name alone.
+            const same_lexical_owner = unit_owner != null and
+                sameOwner(prior.owner_name, unit.owner_name) and
+                unit_owner == enclosingOwnerIndex(program, prior, prior_idx);
             if (!same_lexical_owner and !importsProcedure(program, unit, prior)) continue;
             noteDuplicate(program, diag_bag, prior, unit);
             break;
@@ -107,6 +112,18 @@ fn validateContainedNameAgainstPrelude(program: ast.Program, unit: ast.ProgramUn
     }
 }
 
+/// Index of the program unit that lexically encloses `unit`, found by scanning
+/// backwards for the matching owner name. Two procedures share a scope only
+/// when they resolve to the same owner *unit*, not merely the same owner name.
+fn enclosingOwnerIndex(program: ast.Program, unit: ast.ProgramUnit, unit_idx: usize) ?usize {
+    const owner_name = unit.owner_name orelse return null;
+    var idx = unit_idx;
+    while (idx > 0) {
+        idx -= 1;
+        if (std.ascii.eqlIgnoreCase(program.units[idx].name, owner_name)) return idx;
+    }
+    return null;
+}
 fn sameOwner(left: ?[]const u8, right: ?[]const u8) bool {
     if (left == null or right == null) return left == null and right == null;
     return std.ascii.eqlIgnoreCase(left.?, right.?);

@@ -295,6 +295,7 @@ fn procedureIRNameForOwner(
         .owner_name = owner_name,
         .owner_kind = owner_kind,
         .args = &.{},
+        .ancestor_module_names = ctx.unit.ancestor_module_names,
         .decls = &.{},
         .stmts = &.{},
     });
@@ -352,15 +353,14 @@ fn boundProcedureIRName(
 ) ![]const u8 {
     if (binding.owner_name) |owner_name| {
         if (binding.owner_kind) |owner_kind| {
-            return utils.mangleProcedureUnitName(ctx.allocator, .{
-                .kind = .subroutine,
-                .name = proc_name,
-                .owner_name = owner_name,
-                .owner_kind = owner_kind,
-                .args = &.{},
-                .decls = &.{},
-                .stmts = &.{},
-            });
+            return utils.mangleOwnedProcedureName(
+                ctx.allocator,
+                .subroutine,
+                proc_name,
+                owner_name,
+                owner_kind,
+                ctx.unit.ancestor_module_names,
+            );
         }
     }
     return ctx.mangleName(proc_name);

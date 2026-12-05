@@ -426,6 +426,7 @@ fn procedureDefinedIRName(
         .owner_name = owner_name,
         .owner_kind = owner_kind,
         .args = &.{},
+        .ancestor_module_names = ctx.unit.ancestor_module_names,
         .decls = &.{},
         .stmts = &.{},
     });
@@ -463,6 +464,7 @@ fn visibleQualifiedProcedureIRName(
                 .owner_name = owner_name,
                 .owner_kind = owner_kind,
                 .args = &.{},
+                .ancestor_module_names = ctx.unit.ancestor_module_names,
                 .decls = &.{},
                 .stmts = &.{},
             });
@@ -535,6 +537,7 @@ fn hostAssociatedProcedureIRName(
         .owner_name = owner_name,
         .owner_kind = .module,
         .args = &.{},
+        .ancestor_module_names = ctx.unit.ancestor_module_names,
         .decls = &.{},
         .stmts = &.{},
     }) catch null;

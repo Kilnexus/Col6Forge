@@ -39,11 +39,40 @@ pub fn mangleProcedureUnitName(allocator: std.mem.Allocator, unit: ast.ProgramUn
         defer allocator.free(owner_mangled);
         const name_mangled = try lowerName(allocator, unit.name);
         defer allocator.free(name_mangled);
+        // A procedure-nested procedure is only reachable from inside its host,
+        // so qualify it with the enclosing module: two hosts with the same name
+        // in different modules must not share a symbol.
+        if ((unit.owner_kind orelse .procedure) == .procedure and unit.ancestor_module_names.len != 0) {
+            const module_mangled = try lowerName(allocator, unit.ancestor_module_names[unit.ancestor_module_names.len - 1]);
+            defer allocator.free(module_mangled);
+            return std.fmt.allocPrint(allocator, "{s}_{s}__{s}__{s}_", .{ owner_prefix, module_mangled, owner_mangled, name_mangled });
+        }
         return std.fmt.allocPrint(allocator, "{s}_{s}__{s}_", .{ owner_prefix, owner_mangled, name_mangled });
     }
     return mangleName(allocator, unit.name);
 }
 
+/// Mangle the IR symbol of a procedure owned by `owner_name`, keeping the
+/// enclosing module ancestry so distinct hosts stay distinct.
+pub fn mangleOwnedProcedureName(
+    allocator: std.mem.Allocator,
+    kind: ast.ProgramUnitKind,
+    name: []const u8,
+    owner_name: []const u8,
+    owner_kind: ast.LexicalOwnerKind,
+    ancestor_module_names: []const []const u8,
+) ![]const u8 {
+    return mangleProcedureUnitName(allocator, .{
+        .kind = kind,
+        .name = name,
+        .owner_name = owner_name,
+        .owner_kind = owner_kind,
+        .ancestor_module_names = ancestor_module_names,
+        .args = &.{},
+        .decls = &.{},
+        .stmts = &.{},
+    });
+}
 pub fn lowerName(allocator: std.mem.Allocator, name: []const u8) ![]const u8 {
     var buffer = std.array_list.Managed(u8).init(allocator);
     for (name) |ch| {

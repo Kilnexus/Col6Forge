@@ -82,6 +82,25 @@ fn decodeTransferResult(
                 .{ .integer = int_value };
         },
         .derived => .{ .string = (try decodeDerivedTransferBytes(resolver, raw, mold_expr, mold_spec)) orelse return null },
+        .real, .double_precision => blk: {
+            // Only literal molds give a reliable storage size here; a mold that
+            // names an entity (possibly undeclared) is not a constant.
+            if (mold_expr.* != .literal) return null;
+            const bytes = transferStorageBytesForExpr(resolver, mold_expr, mold_spec) orelse return null;
+            const count = @min(bytes, @min(raw.len, @sizeOf(u64)));
+            var accum: u64 = 0;
+            var index: usize = 0;
+            while (index < count) : (index += 1) {
+                accum |= @as(u64, raw[index]) << @intCast(index * 8);
+            }
+            if (bytes == 4) {
+                break :blk .{ .real = .{ .value = @as(f64, @as(f32, @bitCast(@as(u32, @truncate(accum))))) } };
+            }
+            if (bytes == 8) {
+                break :blk .{ .real = .{ .value = @as(f64, @bitCast(accum)), .is_double = true } };
+            }
+            break :blk null;
+        },
         else => null,
     };
 }

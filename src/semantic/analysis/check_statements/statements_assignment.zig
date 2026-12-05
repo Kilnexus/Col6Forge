@@ -431,7 +431,24 @@ pub fn rejectAssignmentLiteralOverflow(
     target_spec: symbols.TypeSpec,
 ) !void {
     if (target.* == .identifier and declarationUsesUnsigned(self, target.identifier)) return;
-    if (value.* != .literal) return;
+    if (value.* != .literal) {
+        if (target_spec.lowered_kind != .integer) return;
+        const folded = resolve_const.evalConst(self, value) catch return;
+        const number = switch (folded orelse return) {
+            .real => |real| real.value,
+            else => return,
+        };
+        if (std.math.isFinite(number)) return;
+        const source = self.sourceForExpr(value) orelse ast.SourceRef{};
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.assignment_type_mismatch.code,
+            "Conversion of an Infinity or Not-a-Number at (1) to INTEGER",
+            source.text,
+        );
+        return error.AssignmentTypeMismatch;
+    }
     const lit = value.literal;
     if (target_spec.lowered_kind == .integer and lit.kind == .integer) {
         const kind = target_spec.kind_value orelse 4;

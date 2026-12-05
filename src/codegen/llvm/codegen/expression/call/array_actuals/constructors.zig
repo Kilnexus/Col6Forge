@@ -159,7 +159,8 @@ pub fn analyzeStaticMaterializedArrayConstructorActual(
     if (elem_count == 0) return null;
     if (!arrayConstructorHasOnlyScalarItems(ctor)) return null;
 
-    const elem_info = arrayConstructorElementInfo(ctx, ctor) orelse return null;
+    const elem_info = arrayConstructorElementInfo(ctx, ctor) orelse
+        return try emitRuntimeLengthCharacterConstructorActual(ctx, builder, ctor, elem_count);
     // Single-character constructors are still rank-1 array values; they must
     // materialize when the corresponding dummy is an array.
 
@@ -203,6 +204,83 @@ pub fn analyzeStaticMaterializedArrayConstructorActual(
         .extents = extents,
         .multipliers = multipliers,
         .address_scale = elem_info.address_scale,
+        .storage = .materialized_temp,
+        .owned_heap_ptr = base_ptr,
+        .contiguous = true,
+    };
+}
+
+fn emitRuntimeLengthCharacterConstructorActual(
+    ctx: *Context,
+    builder: anytype,
+    ctor: ast.ArrayConstructor,
+    elem_count: usize,
+) anyerror!?ArrayActualPlan {
+    if (!arrayConstructorHasOnlyScalarItems(ctor)) return null;
+    var plans = try ctx.allocator.alloc(dispatch.CharacterValuePlan, elem_count);
+    defer ctx.allocator.free(plans);
+    var max_len: ?ValueRef = null;
+    var plan_idx: usize = 0;
+    for (ctor.items) |item| {
+        if (plan_idx >= elem_count) return null;
+        if (!dispatch.isCharacterExpr(ctx, item)) return null;
+        const plan = (try dispatch.emitCharacterValuePlan(ctx, builder, item)) orelse return null;
+        var len = plan.logical_len;
+        if (len.ty != .i64) len = try casting.coerce(ctx, builder, len, .i64);
+        plans[plan_idx] = plan;
+        plan_idx += 1;
+        max_len = if (max_len) |current| blk: {
+            // max(a, b) = -min(-a, -b) using the shared i64 minimum helper.
+            const zero = support.i64Const(ctx, 0);
+            const neg_current_name = try ctx.nextTemp();
+            try builder.binary(neg_current_name, "sub", .i64, zero, current);
+            const neg_len_name = try ctx.nextTemp();
+            try builder.binary(neg_len_name, "sub", .i64, zero, len);
+            const min = try support.emitMinI64(
+                ctx,
+                builder,
+                .{ .name = neg_current_name, .ty = .i64, .is_ptr = false },
+                .{ .name = neg_len_name, .ty = .i64, .is_ptr = false },
+            );
+            const max_name = try ctx.nextTemp();
+            try builder.binary(max_name, "sub", .i64, zero, min);
+            break :blk .{ .name = max_name, .ty = .i64, .is_ptr = false };
+        } else len;
+    }
+    if (plan_idx != elem_count) return null;
+    const scale = max_len orelse return null;
+
+    const base_ptr = try support.emitHeapArrayTempPointerScaled(
+        ctx,
+        builder,
+        .i8,
+        support.i64Const(ctx, @intCast(elem_count)),
+        scale,
+    );
+    for (plans, 0..) |plan, idx| {
+        const dst_ptr = try character_buffers.emitContiguousCharacterElementPtr(
+            ctx,
+            builder,
+            base_ptr,
+            scale,
+            support.i64Const(ctx, @intCast(idx)),
+        );
+        var src_len = plan.logical_len;
+        if (src_len.ty != .i64) src_len = try casting.coerce(ctx, builder, src_len, .i64);
+        try character_buffers.emitCopyCharacterBytesPadded(ctx, builder, dst_ptr, scale, plan.ptr, src_len);
+    }
+
+    const extents = try ctx.allocator.alloc(ValueRef, 1);
+    extents[0] = support.i64Const(ctx, @intCast(elem_count));
+    const multipliers = try ctx.allocator.alloc(ValueRef, 1);
+    multipliers[0] = support.i64Const(ctx, 1);
+    return .{
+        .base_ptr = base_ptr,
+        .elem_ty = .i8,
+        .extents = extents,
+        .multipliers = multipliers,
+        .address_scale = scale,
+        .character_len = scale,
         .storage = .materialized_temp,
         .owned_heap_ptr = base_ptr,
         .contiguous = true,

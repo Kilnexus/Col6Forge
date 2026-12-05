@@ -428,6 +428,11 @@ pub fn processCase(
         };
     };
     errdefer outcome.stage = .runner_error;
+    if (case.requirement != .none) {
+        outcome.requirement = case.requirement.label();
+        outcome.stage = .not_supported;
+        return false;
+    }
     emitPipelineToFile(allocator, abs_input_path, options.emit, ll_path, case.bounds_check, case.range_check, case.fbackslash, case.implicit_none, case.default_module_private, case.allow_argument_mismatch, case.allow_invalid_boz, case.cray_pointer, case.realloc_lhs, case.max_array_constructor_elements, case.fixed_form, &pipeline_diag_bag) catch |err| {
         compile_failed = true;
         outcome.stage = .pipeline;
@@ -565,7 +570,12 @@ pub fn processCase(
     }
 
     if (case.is_run and !expect_failure and !compile_failed) {
-        const exe_path = try std.fs.path.join(allocator, &.{ work_dir, "translated.exe" });
+        // The runner executes with the work directory as cwd, so both the
+        // program path and the cwd must be absolute: repo-relative paths would
+        // be re-resolved against the work directory and fail with FileNotFound.
+        const abs_work_dir = try zig_api.cwd().realPathFileAlloc(work_dir, allocator);
+        defer allocator.free(abs_work_dir);
+        const exe_path = try std.fs.path.join(allocator, &.{ abs_work_dir, "translated.exe" });
         const link = runProcessCapture(
             allocator,
             &.{ "zig", "cc", "-O0", "-o", exe_path, obj_path },
@@ -586,7 +596,8 @@ pub fn processCase(
             return false;
         }
 
-        const execution = runProcessCapture(allocator, &.{exe_path}, work_dir, options.timeout_ms) catch |err| {
+        const execution = runProcessCapture(allocator, &.{exe_path}, abs_work_dir, options.timeout_ms) catch |err| {
+            log_state.stderr("run spawn failed: {s}: {s}\n", .{ case.rel_path, @errorName(err) });
             outcome.stage = .runner_error;
             outcome.diagnostic_excerpt = try report.excerpt(allocator, @errorName(err), report.diagnostic_excerpt_max);
             return false;
@@ -637,13 +648,7 @@ test "processCase accepts repository c_ptr_tests_16 case" {
     const rel_path = "c_ptr_tests_16.f90";
     const classification = try classifyCase(allocator, allocator, tests_dir, rel_path, false);
     defer classification.deinit(allocator);
-    const expectations = switch (classification) {
-        .skip => |reason| {
-            std.debug.print("unexpected skip: {s}\n", .{@tagName(reason)});
-            return error.TestUnexpectedResult;
-        },
-        .runnable => |value| value,
-    };
+    const expectations = classification;
 
     const input_path = try std.fs.path.join(allocator, &.{ tests_dir, rel_path });
     defer allocator.free(input_path);

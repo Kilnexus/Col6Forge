@@ -10,6 +10,7 @@ const zig_api = Col6Forge.zig_api;
 const report = @import("report.zig");
 
 pub const Budget = struct {
+    not_supported: usize = 0,
     wrong_reject: usize = 0,
     missed_reject: usize = 0,
     diag_mismatch: usize = 0,
@@ -19,6 +20,7 @@ pub const Budget = struct {
     pub fn allowed(self: Budget, category: report.Category) ?usize {
         return switch (category) {
             .ok => null,
+            .not_supported => self.not_supported,
             .wrong_reject => self.wrong_reject,
             .missed_reject => self.missed_reject,
             .diag_mismatch => self.diag_mismatch,
@@ -82,6 +84,7 @@ test "parse accepts a category budget" {
         \\  "schema_version": 1,
         \\  "categories": {
         \\    "ok": 2790,
+        \\    "not_supported": 12,
         \\    "wrong_reject": 239,
         \\    "diag_mismatch": 224,
         \\    "missed_reject": 189,
@@ -91,18 +94,19 @@ test "parse accepts a category budget" {
         \\}
     ;
     const budget = try parse(std.testing.allocator, text);
+    try std.testing.expectEqual(@as(usize, 12), budget.not_supported);
     try std.testing.expectEqual(@as(usize, 239), budget.wrong_reject);
     try std.testing.expectEqual(@as(usize, 0), budget.infra);
 }
 
 test "parse rejects missing categories and negative counts" {
     const missing =
-        \\{"categories":{"wrong_reject":1,"diag_mismatch":0,"missed_reject":0,"backend_failure":0}}
+        \\{"categories":{"not_supported":0,"wrong_reject":1,"diag_mismatch":0,"missed_reject":0,"backend_failure":0}}
     ;
     try std.testing.expectError(error.MissingBudgetCategory, parse(std.testing.allocator, missing));
 
     const negative =
-        \\{"categories":{"wrong_reject":-1,"diag_mismatch":0,"missed_reject":0,"backend_failure":0,"infra":0}}
+        \\{"categories":{"not_supported":0,"wrong_reject":-1,"diag_mismatch":0,"missed_reject":0,"backend_failure":0,"infra":0}}
     ;
     try std.testing.expectError(error.InvalidBudgetFile, parse(std.testing.allocator, negative));
 }

@@ -17,6 +17,7 @@ const printParseArgError = cli.printParseArgError;
 const printUsage = cli.printUsage;
 const directives = @import("gcc_dg_runner/directives.zig");
 const SkipCounts = directives.SkipCounts;
+const RequirementCounts = directives.RequirementCounts;
 const collectRunnableCases = directives.collectRunnableCases;
 const freeRunnableCases = directives.freeRunnableCases;
 const countExpectedErrorCases = directives.countExpectedErrorCases;
@@ -56,7 +57,7 @@ pub fn main(init: std.process.Init) !void {
     defer allocator.free(root_path);
 
     var log_state: LogState = .{};
-    var skips = SkipCounts{};
+    var skips = RequirementCounts{};
     const cases = collectRunnableCases(
         allocator,
         allocator,
@@ -67,8 +68,8 @@ pub fn main(init: std.process.Init) !void {
     ) catch |err| {
         if (err == error.NoTestCases) {
             log_state.stderr(
-                "no runnable gcc-dg cases selected: sources={d} skipped={d}\n",
-                .{ skips.total_sources, skips.totalSkipped() },
+                "no gcc-dg cases selected: sources={d}\n",
+                .{skips.total_sources},
             );
         }
         return err;
@@ -76,7 +77,7 @@ pub fn main(init: std.process.Init) !void {
     defer freeRunnableCases(allocator, cases);
 
     if (options.verbose) {
-        log_state.stdout("selected {d} runnable cases from {d} source files\n", .{ cases.len, skips.total_sources });
+        log_state.stdout("selected {d} cases from {d} source files\n", .{ cases.len, skips.total_sources });
     }
     const expected_error_cases = countExpectedErrorCases(cases);
     const expected_should_fail_cases = countExpectedShouldFailCases(cases);
@@ -101,7 +102,7 @@ pub fn main(init: std.process.Init) !void {
         logProgress(&log_state, &progress, case.rel_path);
         const records_before = if (recorder) |ledger| ledger.records.items.len else 0;
         const ok = processCase(allocator, root_path, case, options, &log_state, recorder) catch |err| {
-            failures += 1;
+            if (case.requirement == .none) failures += 1;
             if (recorder) |ledger| {
                 // processCase records its own outcome unless it errored out
                 // before reaching its deferred recording.
@@ -112,11 +113,13 @@ pub fn main(init: std.process.Init) !void {
             _ = progress.completed.fetchAdd(1, .seq_cst);
             continue;
         };
-        if (!ok) failures += 1;
+        if (!ok and case.requirement == .none) failures += 1;
         _ = progress.completed.fetchAdd(1, .seq_cst);
     }
-    const passed = cases.len - failures;
-    printSummary(&log_state, cases.len, passed, failures, expected_error_cases, expected_should_fail_cases, expected_warning_cases, expected_aux_cases, expected_output_cases, options, skips);
+    const not_supported = skips.notSupported();
+    const runnable = cases.len - not_supported;
+    const passed = runnable - failures;
+    printSummary(&log_state, runnable, passed, failures, expected_error_cases, expected_should_fail_cases, expected_warning_cases, expected_aux_cases, expected_output_cases, options, skips);
     var budget_satisfied = false;
     if (wants_report) {
         var report_arena = std.heap.ArenaAllocator.init(allocator);
@@ -126,10 +129,11 @@ pub fn main(init: std.process.Init) !void {
             .strict_level = cli.strictLevelLabel(options.strict_level),
             .timeout_ms = options.timeout_ms,
             .scanned_sources = skips.total_sources,
-            .runnable = cases.len,
+            .runnable = runnable,
+            .not_supported = not_supported,
             .passed = passed,
             .failed = failures,
-            .skipped = skips.totalSkipped(),
+            .skipped = 0,
             .expected_error_cases = expected_error_cases,
             .expected_should_fail_cases = expected_should_fail_cases,
             .expected_warning_cases = expected_warning_cases,

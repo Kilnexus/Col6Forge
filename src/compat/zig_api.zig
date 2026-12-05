@@ -146,6 +146,10 @@ pub const Dir = struct {
         try self.raw.deleteTree(io(), path);
     }
 
+    pub fn realPathFileAlloc(self: Dir, sub_path: []const u8, allocator: std.mem.Allocator) ![:0]u8 {
+        return self.raw.realPathFileAlloc(io(), sub_path, allocator);
+    }
+
     pub fn access(self: Dir, path: []const u8, options: anytype) !void {
         try self.raw.access(io(), path, mapAccessOptions(options));
     }

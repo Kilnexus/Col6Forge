@@ -22,6 +22,27 @@ const DgDoKind = enum {
     other,
 };
 
+/// Language/runtime capability a test needs. Cases that need an unimplemented
+/// capability are still collected, compiled or recorded, and reported in the
+/// `not_supported` category instead of being skipped.
+pub const Requirement = enum {
+    none,
+    openmp,
+    openacc,
+    coarray,
+    cpp,
+    dec,
+    preprocess,
+    assemble,
+    target_specific,
+    multi_source,
+    auxiliary,
+
+    pub fn label(self: Requirement) []const u8 {
+        return @tagName(self);
+    }
+};
+
 pub const SkipReason = enum {
     no_dg_do,
     do_not_compile,
@@ -92,6 +113,8 @@ pub const TestCase = struct {
     expect_should_fail: bool,
     /// `dg-do run`/`dg-do link`: the program must be linked and executed.
     is_run: bool = false,
+    /// Capability the case requires; `.none` means it must run end to end.
+    requirement: Requirement = .none,
     expected_error_patterns: []ExpectedErrorPattern,
     expected_warning_patterns: []ExpectedWarningPattern,
     expected_aux_patterns: []ExpectedAuxPattern,
@@ -163,6 +186,8 @@ pub const CaseExpectations = struct {
     expect_should_fail: bool,
     /// `dg-do run`/`dg-do link`: the program must be linked and executed.
     is_run: bool = false,
+    /// Capability the case requires; `.none` means it must run end to end.
+    requirement: Requirement = .none,
     expected_error_patterns: []ExpectedErrorPattern,
     expected_warning_patterns: []ExpectedWarningPattern,
     expected_aux_patterns: []ExpectedAuxPattern,
@@ -208,12 +233,48 @@ pub const ParsedDiagDirectives = struct {
     }
 };
 
+pub const RequirementCounts = struct {
+    total_sources: usize = 0,
+    none: usize = 0,
+    openmp: usize = 0,
+    openacc: usize = 0,
+    coarray: usize = 0,
+    cpp: usize = 0,
+    dec: usize = 0,
+    preprocess: usize = 0,
+    assemble: usize = 0,
+    target_specific: usize = 0,
+    multi_source: usize = 0,
+    auxiliary: usize = 0,
+
+    pub fn add(self: *RequirementCounts, requirement: Requirement) void {
+        self.total_sources += 1;
+        switch (requirement) {
+            .none => self.none += 1,
+            .openmp => self.openmp += 1,
+            .openacc => self.openacc += 1,
+            .coarray => self.coarray += 1,
+            .cpp => self.cpp += 1,
+            .dec => self.dec += 1,
+            .preprocess => self.preprocess += 1,
+            .assemble => self.assemble += 1,
+            .target_specific => self.target_specific += 1,
+            .multi_source => self.multi_source += 1,
+            .auxiliary => self.auxiliary += 1,
+        }
+    }
+
+    pub fn notSupported(self: RequirementCounts) usize {
+        return self.total_sources - self.none;
+    }
+};
+
 pub fn collectRunnableCases(
     persist_allocator: std.mem.Allocator,
     temp_allocator: std.mem.Allocator,
     tests_dir: []const u8,
     filter: ?[]const u8,
-    skips: *SkipCounts,
+    counts: *RequirementCounts,
     run_mode: bool,
 ) ![]TestCase {
     var list: std.ArrayList(TestCase) = .empty;
@@ -234,17 +295,10 @@ pub fn collectRunnableCases(
             if (!std.mem.containsAtLeast(u8, entry.path, 1, needle)) continue;
         }
 
-        skips.total_sources += 1;
-
-        const classification = try classifyCase(persist_allocator, temp_allocator, tests_dir, entry.path, run_mode);
-        const expectations = switch (classification) {
-            .skip => |skip_reason| {
-                skips.add(skip_reason);
-                continue;
-            },
-            .runnable => |value| value,
-        };
-        errdefer expectations.deinit(persist_allocator);
+        const expectations = try classifyCase(persist_allocator, temp_allocator, tests_dir, entry.path, run_mode);
+        var deinit_expectations = true;
+        defer if (deinit_expectations) expectations.deinit(persist_allocator);
+        counts.add(expectations.requirement);
 
         const input_path = try std.fs.path.join(persist_allocator, &.{ tests_dir, entry.path });
         errdefer persist_allocator.free(input_path);
@@ -274,7 +328,11 @@ pub fn collectRunnableCases(
             .expected_aux_patterns = expectations.expected_aux_patterns,
             .expected_output_patterns = expectations.expected_output_patterns,
             .prune_output_patterns = expectations.prune_output_patterns,
+            .is_run = run_mode and (expectations.is_run),
+            .requirement = expectations.requirement,
         });
+        // Ownership of the pattern slices moved into the case.
+        deinit_expectations = false;
     }
 
     if (list.items.len == 0) return error.NoTestCases;
@@ -304,32 +362,24 @@ pub fn classifyCase(
     tests_dir: []const u8,
     rel_path: []const u8,
     run_mode: bool,
-) !CaseClassification {
-    if (isPreprocessedFortran(rel_path)) return .{ .skip = .preprocessed_source };
-
+) !CaseExpectations {
     const input_path = try std.fs.path.join(temp_allocator, &.{ tests_dir, rel_path });
     defer temp_allocator.free(input_path);
 
     const bytes = zig_api.cwd().readFileAlloc(temp_allocator, input_path, 8 * 1024 * 1024) catch |err| switch (err) {
-        error.FileTooBig => return .{ .skip = .unsupported_dejagnu },
+        error.FileTooBig => return emptyExpectations(.auxiliary),
         else => return err,
     };
     defer temp_allocator.free(bytes);
 
-    const dg_do = parseDgDoKind(bytes);
-    if (dg_do == .none) return .{ .skip = .no_dg_do };
-    const wants_run = dg_do == .run or dg_do == .link;
-    if (dg_do != .compile and !(run_mode and wants_run)) return .{ .skip = .do_not_compile };
-    if (dgDoHasTargetGuard(bytes)) return .{ .skip = .dg_do_target_guarded };
-    if (hasTargetPredicates(bytes)) return .{ .skip = .target_predicate };
-    if (hasAdditionalSources(bytes)) return .{ .skip = .additional_sources };
-    if (hasUnsupportedDgOptions(bytes, run_mode)) return .{ .skip = .unsupported_dg_options };
-    if (hasUnsupportedDejagnu(bytes)) return .{ .skip = .unsupported_dejagnu };
+    const requirement = requirementFor(rel_path, bytes, run_mode);
+    if (requirement != .none) return emptyExpectations(requirement);
 
+    const dg_do = parseDgDoKind(bytes);
+    const wants_run = dg_do == .run or dg_do == .link;
     const parsed_diag = try parseDiagDirectives(persist_allocator, bytes);
     const supported_options = parseSupportedDgOptions(bytes);
-
-    return .{ .runnable = .{
+    return .{
         .bounds_check = supported_options.bounds_check,
         .range_check = supported_options.range_check,
         .fbackslash = supported_options.fbackslash,
@@ -343,15 +393,58 @@ pub fn classifyCase(
         .fixed_form = supported_options.fixed_form,
         .expect_compile_error = parsed_diag.has_error,
         .expect_should_fail = parsed_diag.has_should_fail,
-        .is_run = run_mode and wants_run,
         .expected_error_patterns = parsed_diag.error_patterns,
         .expected_warning_patterns = parsed_diag.warning_patterns,
         .expected_aux_patterns = parsed_diag.aux_patterns,
         .expected_output_patterns = parsed_diag.output_patterns,
         .prune_output_patterns = parsed_diag.prune_output_patterns,
-    } };
+        .is_run = run_mode and wants_run,
+        .requirement = .none,
+    };
 }
 
+fn emptyExpectations(requirement: Requirement) CaseExpectations {
+    return .{
+        .bounds_check = false,
+        .range_check = false,
+        .fbackslash = false,
+        .implicit_none = false,
+        .allow_argument_mismatch = false,
+        .allow_invalid_boz = false,
+        .max_array_constructor_elements = 65535,
+        .expect_compile_error = false,
+        .expect_should_fail = false,
+        .expected_error_patterns = &.{},
+        .expected_warning_patterns = &.{},
+        .expected_aux_patterns = &.{},
+        .expected_output_patterns = &.{},
+        .prune_output_patterns = &.{},
+        .requirement = requirement,
+    };
+}
+
+/// Decide which capability a source needs. Everything is still collected and
+/// reported; the requirement only routes the case to the `not_supported`
+/// ledger instead of failing silently.
+fn requirementFor(rel_path: []const u8, bytes: []const u8, run_mode: bool) Requirement {
+    _ = run_mode;
+    if (isPreprocessedFortran(rel_path)) return .cpp;
+    if (parseDgDoKind(bytes) == .none) return .auxiliary;
+    if (containsNoCaseFn(bytes, "dg-do preprocess")) return .preprocess;
+    if (containsNoCaseFn(bytes, "dg-do assemble")) return .assemble;
+    if (dgDoHasTargetGuard(bytes) or hasTargetPredicates(bytes)) return .target_specific;
+    if (hasAdditionalSources(bytes)) return .multi_source;
+    if (containsNoCaseFn(bytes, "-fopenmp")) return .openmp;
+    if (containsNoCaseFn(bytes, "-fopenacc")) return .openacc;
+    if (containsNoCaseFn(bytes, "-fcoarray")) return .coarray;
+    if (containsNoCaseFn(bytes, "-fdec")) return .dec;
+    if (containsNoCaseFn(bytes, "-cpp")) return .cpp;
+    return .none;
+}
+
+fn containsNoCaseFn(text: []const u8, needle: []const u8) bool {
+    return indexOfNoCase(text, needle) != null;
+}
 fn parseDgDoKind(text: []const u8) DgDoKind {
     const idx = indexOfNoCase(text, "dg-do") orelse return .none;
     var i = idx + "dg-do".len;
@@ -811,10 +904,7 @@ test "classifyCase diagnostic patterns have explicit ownership" {
     );
     defer classification.deinit(allocator);
 
-    const expectations = switch (classification) {
-        .runnable => |value| value,
-        .skip => return error.TestUnexpectedResult,
-    };
+    const expectations = classification;
     try std.testing.expect(expectations.expected_error_patterns.len > 0);
     try std.testing.expect(expectations.expected_warning_patterns.len > 0);
 }
@@ -835,7 +925,7 @@ test "diagnostic directive parsing propagates allocation failures without leaks"
 }
 
 test "gcc-dg case collection fails when the filter selects no cases" {
-    var skips = SkipCounts{};
+    var skips = RequirementCounts{};
     try std.testing.expectError(
         error.NoTestCases,
         collectRunnableCases(

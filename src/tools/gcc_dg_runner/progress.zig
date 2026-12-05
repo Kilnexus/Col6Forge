@@ -6,7 +6,7 @@ const cli = @import("cli.zig");
 const Options = cli.Options;
 const strictLevelLabel = cli.strictLevelLabel;
 const directives = @import("directives.zig");
-const SkipCounts = directives.SkipCounts;
+const RequirementCounts = directives.RequirementCounts;
 pub fn printSummary(
     log_state: *LogState,
     runnable: usize,
@@ -18,7 +18,7 @@ pub fn printSummary(
     expected_aux_cases: usize,
     expected_output_cases: usize,
     options: Options,
-    skips: SkipCounts,
+    skips: RequirementCounts,
 ) void {
     log_state.stdout("gcc-dg compile summary\n", .{});
     log_state.stdout("  scanned fortran sources: {d}\n", .{skips.total_sources});
@@ -29,16 +29,17 @@ pub fn printSummary(
     log_state.stdout("  runnable with dg-warning expectation: {d}\n", .{expected_warning_cases});
     log_state.stdout("  runnable with dg-message/note/bogus expectation: {d}\n", .{expected_aux_cases});
     log_state.stdout("  runnable with dg-output/prune-output expectation: {d}\n", .{expected_output_cases});
-    log_state.stdout("  skipped: {d}\n", .{skips.totalSkipped()});
-    log_state.stdout("    no dg-do: {d}\n", .{skips.no_dg_do});
-    log_state.stdout("    dg-do not compile: {d}\n", .{skips.do_not_compile});
-    log_state.stdout("    dg-do target-guarded: {d}\n", .{skips.dg_do_target_guarded});
-    log_state.stdout("    expected diagnostics: {d}\n", .{skips.expected_diagnostics});
-    log_state.stdout("    target predicates: {d}\n", .{skips.target_predicate});
-    log_state.stdout("    additional sources/modules: {d}\n", .{skips.additional_sources});
-    log_state.stdout("    unsupported dg-options: {d}\n", .{skips.unsupported_dg_options});
-    log_state.stdout("    unsupported dejagnu directives: {d}\n", .{skips.unsupported_dejagnu});
-    log_state.stdout("    preprocessed source (.F*): {d}\n", .{skips.preprocessed_source});
+    log_state.stdout("  not supported by the compiler: {d}\n", .{skips.notSupported()});
+    log_state.stdout("    OpenMP: {d}\n", .{skips.openmp});
+    log_state.stdout("    OpenACC: {d}\n", .{skips.openacc});
+    log_state.stdout("    coarray: {d}\n", .{skips.coarray});
+    log_state.stdout("    cpp/preprocessed: {d}\n", .{skips.cpp});
+    log_state.stdout("    DEC extensions: {d}\n", .{skips.dec});
+    log_state.stdout("    dg-do preprocess: {d}\n", .{skips.preprocess});
+    log_state.stdout("    dg-do assemble: {d}\n", .{skips.assemble});
+    log_state.stdout("    target-specific: {d}\n", .{skips.target_specific});
+    log_state.stdout("    multi-source: {d}\n", .{skips.multi_source});
+    log_state.stdout("    auxiliary/include files: {d}\n", .{skips.auxiliary});
 }
 
 pub const LogState = struct {

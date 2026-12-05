@@ -37,6 +37,10 @@ pub const Category = enum {
     ok,
     wrong_reject,
     missed_reject,
+    /// The case needs a language/runtime feature the compiler does not
+    /// implement yet (OpenMP, coarray, cpp, ...). It is compiled or recorded
+    /// with the missing requirement instead of being silently skipped.
+    not_supported,
     diag_mismatch,
     backend_failure,
     infra,
@@ -64,6 +68,8 @@ pub const Stage = enum {
     dg_output_mismatch,
     /// Expected compile failure, but the source compiled.
     missed_reject,
+    /// The case exercises a feature that is not implemented yet.
+    not_supported,
     /// The runner itself errored (allocation/spawn/infrastructure).
     runner_error,
 };
@@ -96,6 +102,7 @@ pub const Outcome = struct {
     expect_compile_error: bool = false,
     diag_code: []const u8 = "",
     diag_message: []const u8 = "",
+    requirement: []const u8 = "",
     diagnostic_excerpt: []const u8 = "",
     mismatch_pattern: []const u8 = "",
     mismatch_line_no: usize = 0,
@@ -107,6 +114,7 @@ pub const Outcome = struct {
 pub const CaseRecord = struct {
     rel_path: []const u8,
     family: []const u8,
+    requirement: []const u8 = "",
     category: Category,
     stage: Stage,
     expect_failure: bool,
@@ -130,6 +138,7 @@ pub fn classify(outcome: Outcome) Category {
         // cases reset their stage to `.none` before returning success.
         .pipeline => if (outcome.expect_failure) .ok else .wrong_reject,
         .zigcc, .timeout, .run_behavior => .backend_failure,
+        .not_supported => .not_supported,
         .missed_reject => .missed_reject,
         .dg_error_mismatch => .diag_mismatch,
         // Strict-level dg-warning/aux/output mismatches are not the
@@ -329,14 +338,19 @@ pub const Recorder = struct {
         errdefer allocator.free(diag_message);
         // Only failures need the raw excerpt; keeping it for passing cases
         // would bloat the ledger without adding clustering signal.
-        const diagnostic_excerpt = if (category == .ok)
+        const diagnostic_excerpt = if (category == .ok or category == .not_supported)
             try allocator.dupe(u8, "")
         else
             try dupeSanitizedUtf8(allocator, outcome.diagnostic_excerpt);
         errdefer allocator.free(diagnostic_excerpt);
         const mismatch_pattern = try dupeSanitizedUtf8(allocator, outcome.mismatch_pattern);
         errdefer allocator.free(mismatch_pattern);
-        const expected_patterns = try makeExpectedPatterns(allocator, case);
+        const requirement = try dupeSanitizedUtf8(allocator, outcome.requirement);
+        errdefer allocator.free(requirement);
+        const expected_patterns = if (category == .not_supported)
+            try allocator.alloc(ExpectedPatternRecord, 0)
+        else
+            try makeExpectedPatterns(allocator, case);
         errdefer {
             for (expected_patterns) |row| allocator.free(row.pattern);
             if (expected_patterns.len != 0) allocator.free(expected_patterns);
@@ -345,6 +359,7 @@ pub const Recorder = struct {
         return .{
             .rel_path = rel_path,
             .family = family,
+            .requirement = requirement,
             .category = category,
             .stage = outcome.stage,
             .expect_failure = outcome.expect_failure,
@@ -363,6 +378,7 @@ pub const Recorder = struct {
 fn freeRecord(allocator: std.mem.Allocator, record: CaseRecord) void {
     allocator.free(record.rel_path);
     allocator.free(record.family);
+    allocator.free(record.requirement);
     allocator.free(record.diag_code);
     allocator.free(record.diag_message);
     allocator.free(record.diagnostic_excerpt);
@@ -435,6 +451,7 @@ pub const SuiteStats = struct {
     timeout_ms: u64,
     scanned_sources: usize,
     runnable: usize,
+    not_supported: usize = 0,
     passed: usize,
     failed: usize,
     skipped: usize,

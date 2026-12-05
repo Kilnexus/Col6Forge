@@ -1,0 +1,72 @@
+name: Docs
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - "docs/**"
+      - "**/*.md"
+      - "devtools/publish-wiki.ps1"
+      - "devtools/build-errors-site.ps1"
+  pull_request:
+    paths:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    name: Documentation checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Public documentation checks
+        run: python3 devtools/ci/check_public_docs.py
+
+      - name: Wiki source consistency
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          wiki = pathlib.Path("docs/wiki")
+          pages = {page.stem for page in wiki.glob("*.md") if not page.name.startswith("_")}
+          sidebar = (wiki / "_Sidebar.md").read_text(encoding="utf-8")
+          linked = set(re.findall(r"\[[^\]]*\]\(([^)]+)\)", sidebar))
+          missing = sorted(pages - linked)
+          dangling = sorted(linked - pages - {"Home"})
+          problems = []
+          if missing:
+              problems.append(f"pages missing from _Sidebar.md: {', '.join(missing)}")
+          if dangling:
+              problems.append(f"_Sidebar.md links to unknown pages: {', '.join(dangling)}")
+          for problem in problems:
+              print(f"::error::{problem}")
+          if problems:
+              sys.exit(1)
+          print(f"wiki sidebar OK ({len(pages)} pages)")
+          PY
+
+      - name: Error code lookup site builds
+        shell: pwsh
+        run: |
+          ./devtools/build-errors-site.ps1
+          if (-not (Test-Path artifacts/errors-site/index.html)) {
+            throw "error code site was not generated"
+          }
+          $html = Get-Content artifacts/errors-site/index.html -Raw
+          if ($html -notmatch "CF4138") {
+            throw "generated site does not contain the expected error codes"
+          }

@@ -41,6 +41,11 @@ pub fn parseImplicitTypeKind(lp: *LineParser, arena: std.mem.Allocator) !Implici
         _ = lp.expect(.l_paren) orelse return error.UnexpectedToken;
         const name = lp.readName(arena) orelse return error.MissingName;
         _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+        // F2018 R703 also allows the intrinsic keyword spelling inside
+        // TYPE(...), for example `type(integer)` for INTEGER.
+        if (intrinsicTypeKeyword(name)) |kind| {
+            return .{ .type_kind = kind, .kind_selector = null, .char_len = null };
+        }
         return .{
             .type_kind = .derived,
             .kind_selector = null,
@@ -73,6 +78,15 @@ pub fn parseImplicitTypeKind(lp: *LineParser, arena: std.mem.Allocator) !Implici
     return error.UnknownType;
 }
 
+/// Intrinsic type denoted by a bare keyword inside `TYPE(...)`.
+fn intrinsicTypeKeyword(name: []const u8) ?ast.TypeKind {
+    if (std.ascii.eqlIgnoreCase(name, "integer")) return .integer;
+    if (std.ascii.eqlIgnoreCase(name, "real")) return .real;
+    if (std.ascii.eqlIgnoreCase(name, "complex")) return .complex;
+    if (std.ascii.eqlIgnoreCase(name, "logical")) return .logical;
+    if (std.ascii.eqlIgnoreCase(name, "character")) return .character;
+    return null;
+}
 fn parseImplicitKindSelector(lp: *LineParser, arena: std.mem.Allocator) !?*ast.Expr {
     if (!implicitTypeHasSelector(lp.*)) return null;
     if (lp.peekIs(.star)) return declarators.parseStarOnlyKindSelector(lp, arena);
@@ -171,6 +185,11 @@ pub fn parseTypeKind(lp: *LineParser, arena: std.mem.Allocator) !ParsedTypeSpec 
         const name = lp.readName(arena) orelse return error.MissingName;
         const actuals = try parseDerivedTypeActuals(lp, arena);
         _ = lp.expect(.r_paren) orelse return error.UnexpectedToken;
+        // F2018 R703 also allows the intrinsic keyword spelling inside
+        // TYPE(...), for example `type(integer)` for INTEGER.
+        if (intrinsicTypeKeyword(name)) |kind| {
+            return .{ .type_kind = kind };
+        }
         return .{
             .type_kind = .derived,
             .derived_type_name = name,

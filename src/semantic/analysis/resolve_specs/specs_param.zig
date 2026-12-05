@@ -31,15 +31,21 @@ pub fn applyParameterSpec(self: *context.Context, param: ast.ParameterDecl) !voi
             return error.DuplicateDeclaration;
         }
         const idx = try symbols_mod.ensureDeclaredSymbol(self, assign.name);
-        var sym = &self.symbols.items[idx];
-        sym.kind = .parameter;
-        sym.storage = .local;
-        if (sym.isCharacter() and characterParameterInitializerKindMismatch(self, sym.*, assign.value)) {
+        {
+            const sym = &self.symbols.items[idx];
+            sym.kind = .parameter;
+            sym.storage = .local;
+        }
+        // `&self.symbols.items[idx]` must never be held across calls that can
+        // intern another symbol: the backing array may be reallocated and the
+        // pointer would dangle (observed as a corrupt lowered_kind tag).
+        if (self.symbols.items[idx].isCharacter() and characterParameterInitializerKindMismatch(self, self.symbols.items[idx], assign.value)) {
             setAttributeConflictDiagnostic(self, "Character parameter initializer cannot be converted to the declared CHARACTER kind");
             return error.InvalidArgumentCount;
         }
         try initializer_array_limits.validate(self, assign.name, assign.value);
-        if (sym.dims.len != 0) {
+        if (self.symbols.items[idx].dims.len != 0) {
+            const sym = &self.symbols.items[idx];
             if (sym.isCharacter() and sym.effectiveCharLenKind() != .constant) {
                 if (inferCharacterParameterLength(self, assign.value)) |char_len| {
                     sym.applyTypeSpec(sym.type_spec.withCharacterLength(.constant, char_len));
@@ -59,14 +65,15 @@ pub fn applyParameterSpec(self: *context.Context, param: ast.ParameterDecl) !voi
         };
         const const_val = check_const.coerceParameterValue(
             self,
-            sym.type_spec,
+            self.symbols.items[idx].type_spec,
             assigned_value,
         ) catch |err| {
-            reportParameterCoercionError(self, assign.name, sym.loweredKind(), assigned_value, err);
+            reportParameterCoercionError(self, assign.name, self.symbols.items[idx].loweredKind(), assigned_value, err);
             return err;
         };
-        sym.const_value = const_val;
+        self.symbols.items[idx].const_value = const_val;
 
+        const sym = &self.symbols.items[idx];
         if (sym.isCharacter() and sym.effectiveCharLenKind() != .constant) {
             switch (const_val) {
                 .string => |bytes| {
@@ -89,11 +96,19 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
             return error.ParameterNotConstant;
         };
         const idx = try symbols_mod.ensureDeclaredSymbol(self, item.name);
-        var sym = &self.symbols.items[idx];
-        sym.kind = .parameter;
-        sym.storage = .local;
+        {
+            const sym = &self.symbols.items[idx];
+            sym.kind = .parameter;
+            sym.storage = .local;
+        }
+        // Never hold `&self.symbols.items[idx]` across a call that can intern
+        // another symbol: the backing array may be reallocated and the stale
+        // pointer reads a corrupt type tag.
         try initializer_array_limits.validate(self, item.name, init_expr);
-        if (sym.dims.len != 0 and dimsAreImpliedShape(sym.dims) and !initializerShapeIsKnown(self, init_expr)) {
+        if (self.symbols.items[idx].dims.len != 0 and
+            dimsAreImpliedShape(self.symbols.items[idx].dims) and
+            !initializerShapeIsKnown(self, init_expr))
+        {
             const source = self.current_decl_source orelse ast.DeclSource{};
             const message = if (init_expr.* == .array_constructor)
                 "Cannot determine shape of array constructor initializer"
@@ -108,7 +123,10 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
             );
             return error.ParameterNotConstant;
         }
-        if (sym.dims.len != 0 and dimsAreImpliedShape(sym.dims) and exprMentionsAssumedSizeSymbol(self, init_expr)) {
+        if (self.symbols.items[idx].dims.len != 0 and
+            dimsAreImpliedShape(self.symbols.items[idx].dims) and
+            exprMentionsAssumedSizeSymbol(self, init_expr))
+        {
             const source = self.current_decl_source orelse ast.DeclSource{};
             const message = std.fmt.allocPrint(
                 self.arena,
@@ -125,7 +143,8 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
             return error.ParameterNotConstant;
         }
 
-        if (sym.dims.len != 0) {
+        if (self.symbols.items[idx].dims.len != 0) {
+            const sym = &self.symbols.items[idx];
             if (sym.isCharacter() and sym.effectiveCharLenKind() != .constant) {
                 if (inferCharacterParameterLength(self, init_expr)) |char_len| {
                     sym.applyTypeSpec(sym.type_spec.withCharacterLength(.constant, char_len));
@@ -137,8 +156,12 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
                     if (err == error.ParameterNotConstant) helpers.setCurrentDeclFormatDiagnostic(self, catalog.semantic.parameter_not_constant.code, "PARAMETER '{s}' value is not a constant expression; non-constant initialization expression at (1)", .{item.name});
                     return err;
                 };
-                sym.const_value = check_const.coerceParameterValue(self, sym.type_spec, assigned_value) catch |err| {
-                    reportParameterCoercionError(self, item.name, sym.loweredKind(), assigned_value, err);
+                self.symbols.items[idx].const_value = check_const.coerceParameterValue(
+                    self,
+                    self.symbols.items[idx].type_spec,
+                    assigned_value,
+                ) catch |err| {
+                    reportParameterCoercionError(self, item.name, self.symbols.items[idx].loweredKind(), assigned_value, err);
                     return err;
                 };
             }
@@ -157,14 +180,15 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
         };
         const const_val = check_const.coerceParameterValue(
             self,
-            sym.type_spec,
+            self.symbols.items[idx].type_spec,
             assigned_value,
         ) catch |err| {
-            reportParameterCoercionError(self, item.name, sym.loweredKind(), assigned_value, err);
+            reportParameterCoercionError(self, item.name, self.symbols.items[idx].loweredKind(), assigned_value, err);
             return err;
         };
-        sym.const_value = const_val;
+        self.symbols.items[idx].const_value = const_val;
 
+        const sym = &self.symbols.items[idx];
         if (sym.isCharacter() and sym.effectiveCharLenKind() != .constant) {
             switch (const_val) {
                 .string => |bytes| {

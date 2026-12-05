@@ -749,6 +749,14 @@ pub fn checkKnownProcedureCallArity(
     }
 
     if (leaf_helpers.lookupIntrinsicArity(self, name)) |arity| {
+        // A user procedure of the same name overrides the intrinsic, so its own
+        // interface governs the argument count instead of the intrinsic arity.
+        const user_sig = resolve_symbols.lookupKnownProcedureSig(self, name);
+        const user_overrides = if (user_sig) |sig|
+            (if (is_call_stmt) sig.kind == .subroutine else sig.kind == .function)
+        else
+            false;
+        if (user_overrides or currentUnitDeclaresExternalProcedure(self, name)) return;
         if (got_alt_return != 0) {
             return emitNamedProcedureDiagnostic(self, name, error.InvalidArgumentCount, "wrong number of arguments");
         }

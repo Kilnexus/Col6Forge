@@ -57,7 +57,9 @@ pub fn validate(self: *context.Context, interface_block: ast.InterfaceBlock) ?an
     for (interface_block.module_procedures, 0..) |procedure_name, idx| {
         const source = interface_block.module_procedure_sources[idx];
 
-        if (symbols_mod.isIntrinsicName(procedure_name)) {
+        if (symbols_mod.isIntrinsicName(procedure_name) and
+            symbols_mod.lookupKnownProcedureSigInOwner(self, self.unit.name, procedure_name) == null)
+        {
             helpers.setSourceDiagnostic(self, source, "Intrinsic procedure cannot be a MODULE PROCEDURE");
             return error.DuplicateDeclaration;
         }

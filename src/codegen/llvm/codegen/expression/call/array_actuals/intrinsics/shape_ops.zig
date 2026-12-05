@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../../../../../../input.zig");
+const common = @import("../../../../common.zig");
 const memory = @import("../../../memory.zig");
 const dispatch = @import("../../../dispatch/mod.zig");
 const casting = @import("../../../casting.zig");
@@ -302,15 +303,81 @@ fn reshapeResultExtents(
     if (expr.* == .call_or_subscript and std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "shape") and expr.call_or_subscript.args.len == 1) {
         return shapeSubjectExtents(ctx, builder, expr.call_or_subscript.args[0], hooks);
     }
+    if (expr.* == .identifier) {
+        // A named constant array used as the SHAPE argument.
+        const items = try flatten_core.flattenArrayValuedExprItems(ctx, expr) orelse return null;
+        const extents = try ctx.allocator.alloc(ValueRef, items.len);
+        for (items, 0..) |item, idx| {
+            const value = hooks.evalConstIntArg(ctx, item) orelse hooks.staticIntExprValue(item) orelse return null;
+            extents[idx] = support.i64Const(ctx, value);
+        }
+        return extents;
+    }
     if (expr.* != .array_constructor) return null;
 
     const ctor = expr.array_constructor;
-    const extents = try ctx.allocator.alloc(ValueRef, ctor.items.len);
-    for (ctor.items, 0..) |item, idx| {
-        const value = hooks.evalConstIntArg(ctx, item) orelse hooks.staticIntExprValue(item) orelse return null;
-        extents[idx] = support.i64Const(ctx, value);
+    var rank: usize = 0;
+    for (ctor.items) |item| {
+        rank = std.math.add(usize, rank, reshapeShapeItemExtent(ctx, item) orelse return null) catch return null;
     }
+    if (rank == 0) return null;
+    const extents = try ctx.allocator.alloc(ValueRef, rank);
+    var extent_idx: usize = 0;
+    for (ctor.items) |item| {
+        if (reshapeShapeItemExtent(ctx, item).? == 1) {
+            const value = hooks.evalConstIntArg(ctx, item) orelse hooks.staticIntExprValue(item) orelse return null;
+            extents[extent_idx] = support.i64Const(ctx, value);
+            extent_idx += 1;
+            continue;
+        }
+        const item_extents = try emitReshapeShapeArrayItemExtents(ctx, builder, item) orelse return null;
+        if (item_extents.len + extent_idx > rank) return null;
+        for (item_extents) |value| {
+            extents[extent_idx] = value;
+            extent_idx += 1;
+        }
+    }
+    if (extent_idx != rank) return null;
     return extents;
+}
+
+/// Number of shape entries contributed by one `RESHAPE` shape item: a scalar
+/// contributes one dimension, an array item contributes one per element.
+fn reshapeShapeItemExtent(ctx: *Context, item: *Expr) ?usize {
+    return switch (item.*) {
+        .identifier => |name| blk: {
+            const sym = ctx.findSymbol(name) orelse break :blk null;
+            if (sym.dims.len == 0) break :blk 1;
+            break :blk common.arrayElementCount(ctx.sem, sym.dims) catch null;
+        },
+        else => 1,
+    };
+}
+
+fn emitReshapeShapeArrayItemExtents(
+    ctx: *Context,
+    builder: anytype,
+    item: *Expr,
+) !?[]ValueRef {
+    const name = switch (item.*) {
+        .identifier => |name| name,
+        else => return null,
+    };
+    const sym = ctx.findSymbol(name) orelse return null;
+    if (sym.dims.len == 0) return null;
+    const elem_count = common.arrayElementCount(ctx.sem, sym.dims) catch return null;
+    const elem_ty = ctx.typeFromKind(sym.loweredKind());
+    const base_ptr = try ctx.getPointer(name);
+    const values = try ctx.allocator.alloc(ValueRef, elem_count);
+    for (values, 0..) |*value, idx| {
+        const elem_ptr_name = try ctx.nextTemp();
+        try builder.gep(elem_ptr_name, elem_ty, base_ptr, support.i64Const(ctx, @intCast(idx)));
+        const loaded_name = try ctx.nextTemp();
+        try builder.load(loaded_name, elem_ty, .{ .name = elem_ptr_name, .ty = .ptr, .is_ptr = true });
+        const loaded = ValueRef{ .name = loaded_name, .ty = elem_ty, .is_ptr = false };
+        value.* = if (elem_ty == .i64) loaded else try casting.coerce(ctx, builder, loaded, .i64);
+    }
+    return values;
 }
 
 fn emitMaskedSelectValue(

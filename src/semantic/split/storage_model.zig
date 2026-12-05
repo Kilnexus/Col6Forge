@@ -252,11 +252,16 @@ fn buildEquivalenceGroups(
         has_equivalence = true;
         for (decl.equivalence.groups) |group| {
             if (group.items.len == 0) continue;
-            const root = try equivalenceDesignator(sem_unit, symbol_index, group.items[0]);
+            const root = equivalenceDesignator(sem_unit, symbol_index, group.items[0]) catch continue;
             const root_node = try ensureSymbolNode(&nodes, &node_by_symbol, root.symbol_index);
             var idx: usize = 1;
             while (idx < group.items.len) : (idx += 1) {
-                const designator = try equivalenceDesignator(sem_unit, symbol_index, group.items[idx]);
+                const designator = equivalenceDesignator(sem_unit, symbol_index, group.items[idx]) catch {
+                    // A designator that is not resolvable in this unit belongs
+                    // to an inherited (mirrored) EQUIVALENCE; the declaring
+                    // unit lays it out.
+                    return allocator.alloc(EquivalenceGroup, 0);
+                };
                 const node_idx = try ensureSymbolNode(&nodes, &node_by_symbol, designator.symbol_index);
                 const relation = subNoOverflow(root.designator_byte_offset, designator.designator_byte_offset) orelse
                     return error.InvalidEquivalence;

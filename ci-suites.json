@@ -1,13 +1,13 @@
 {
-  "commit": "2d0403287366",
-  "pass_rate_pct": 33.33,
-  "passed": 2,
-  "run_url": "https://github.com/Kilnexus/Col6Forge/actions/runs/47536285602",
+  "commit": "94d2b8089f43",
+  "pass_rate_pct": 0.0,
+  "passed": 0,
+  "run_url": "https://github.com/Kilnexus/Col6Forge/actions/runs/47536373846",
   "schema": 1,
   "suites": {
-    "architecture-audit": "success",
+    "architecture-audit": "cancelled",
     "blas-verification": "cancelled",
-    "golden": "success",
+    "golden": "cancelled",
     "guardrails-and-unit": "cancelled",
     "lapack-strict-verification": "cancelled",
     "nist-strict-verification": "cancelled"

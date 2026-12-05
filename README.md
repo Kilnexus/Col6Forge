@@ -8,6 +8,12 @@ Starting from `.f/.for/.f77/.f90/.f95/.f03` inputs, going through lexical/parsin
 
 </div>
 
+## Documentation
+
+In-depth documentation lives in the [project wiki](https://github.com/Kilnexus/Col6Forge/wiki):
+getting started, architecture, language support, module interfaces, testing and CI, performance
+tooling, diagnostics, roadmap and FAQ. The wiki sources are versioned in `docs/wiki/` and published
+with `devtools/publish-wiki.ps1`.
 ## Project Overview
 
 Col6Forge is currently not a "wrapper script for gfortran", but a genuine, standalone frontend pipeline:

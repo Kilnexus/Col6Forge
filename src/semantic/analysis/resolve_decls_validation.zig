@@ -231,6 +231,7 @@ pub fn validateKnownFunctionResultDeclaration(
         }
     }
     const has_visible_explicit_interface = procedure_interfaces.calleeHasVisibleExplicitInterface(self, sym.name);
+    if (hostAssociatedGenericName(self, sym.name)) return;
     if (self.unit.kind == .function) {
         const result_name = self.unit.result_name orelse self.unit.name;
         if (std.ascii.eqlIgnoreCase(sym.name, result_name)) return;
@@ -545,4 +546,20 @@ fn declaresNameIgnoreCase(text: []const u8, name: []const u8) bool {
 
 fn isIdentifierChar(ch: u8) bool {
     return std.ascii.isAlphanumeric(ch) or ch == 95;
+}
+
+/// A local declaration may shadow a host-associated generic interface; the
+/// generic is not the entity being declared, so result-type consistency does
+/// not apply.
+fn hostAssociatedGenericName(self: *context.Context, name: []const u8) bool {
+    for (self.unit.decls, 0..) |decl, idx| {
+        if (decl != .interface_block) continue;
+        const interface_name = decl.interface_block.name orelse continue;
+        if (!std.ascii.eqlIgnoreCase(interface_name, name)) continue;
+        const owner = if (idx < self.unit.decl_sources.len) self.unit.decl_sources[idx].owner_name else null;
+        const declared_here = idx >= self.unit.prelude_decl_count and
+            (owner == null or std.ascii.eqlIgnoreCase(owner.?, self.unit.name));
+        return !declared_here;
+    }
+    return false;
 }

@@ -6,6 +6,7 @@ const constants = @import("resolve_const.zig");
 const decl_diag = @import("resolve_decls_diag_helpers.zig");
 const decl_scan = @import("decl_scan.zig");
 const resolve_expr = @import("resolve_expr.zig");
+const procedure_interfaces = @import("check_statements/procedure_interfaces.zig");
 const symbols = @import("../symbol/mod.zig");
 const symbols_mod = @import("resolve_symbols.zig");
 pub fn validateDeclaratorDimensionExprs(self: *context.Context, dims: []*ast.Expr) !void {
@@ -373,6 +374,8 @@ fn validateRestrictedSpecProcedureCall(self: *context.Context, call: ast.CallOrS
 }
 
 fn validateIntrinsicSpecCall(self: *context.Context, call: ast.CallOrSubscript) !void {
+    // A visible generic interface shadows the intrinsic inquiry function.
+    if (procedure_interfaces.matchedVisibleGenericSigForExprArgs(self, call.name, call.args) != null) return;
     const needs_dim_check =
         std.ascii.eqlIgnoreCase(call.name, "size") or
         std.ascii.eqlIgnoreCase(call.name, "lbound") or

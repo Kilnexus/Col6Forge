@@ -209,6 +209,9 @@ fn checkInquiryDimArg(
     name: []const u8,
     args: []*ast.Expr,
 ) CheckError!void {
+    // A visible generic interface shadows the intrinsic inquiry function, so
+    // the intrinsic DIM rules do not apply to that call.
+    if (procedure_interfaces.matchedVisibleGenericSigForExprArgs(self, name, args) != null) return;
     if (!(std.ascii.eqlIgnoreCase(name, "size") or std.ascii.eqlIgnoreCase(name, "lbound") or std.ascii.eqlIgnoreCase(name, "ubound")) or args.len < 2) return;
     if (actual_keywords.exprHasOwnKeyword(self, args[1], "kind")) return;
     if (resolve_expr.exprRank(self, args[1]) != 0) {

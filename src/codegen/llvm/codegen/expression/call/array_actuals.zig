@@ -568,7 +568,7 @@ pub fn resolveArrayActual(ctx: *Context, builder: anytype, expr: *Expr) anyerror
             std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "pack")))
     {
         const call_expr = expr.call_or_subscript;
-        if (call_expr.args.len >= 2 and call_expr.args.len <= 3) {
+        if (call_expr.args.len >= 2 and call_expr.args.len <= 4) {
             if (try resolveArrayActual(ctx, builder, call_expr.args[0])) |actual| {
                 return try validatedArrayActual(actual);
             }

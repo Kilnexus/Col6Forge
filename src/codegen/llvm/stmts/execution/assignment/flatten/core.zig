@@ -4,6 +4,7 @@ const context = @import("../../../../codegen/context/mod.zig");
 const evaluator = @import("../../../../../../semantic/evaluator.zig");
 const const_eval = @import("const_eval.zig");
 const metadata = @import("metadata.zig");
+const pure_helpers = @import("../../../../codegen/context/support/pure_helpers.zig");
 
 const Context = context.Context;
 const EmitError = anyerror;
@@ -114,6 +115,17 @@ fn flattenIntrinsicArrayValuedCall(ctx: *Context, call: ast.CallOrSubscript) Emi
     if (std.ascii.eqlIgnoreCase(call.name, "cshift") or std.ascii.eqlIgnoreCase(call.name, "eoshift")) {
         if (call.args.len < 2 or call.args.len > 4) return null;
         return flattenArrayValuedExprItems(ctx, call.args[0]);
+    }
+    if (std.ascii.eqlIgnoreCase(call.name, "shape") or
+        std.ascii.eqlIgnoreCase(call.name, "lbound") or
+        std.ascii.eqlIgnoreCase(call.name, "ubound"))
+    {
+        if (call.args.len != 1) return null;
+        // SHAPE/LBOUND/UBOUND return one integer per subject dimension. Only a
+        // zero-rank subject yields an empty result that can be flattened
+        // without materializing element values.
+        if ((pure_helpers.staticExprRank(ctx, call.args[0])) != 0) return null;
+        return try ctx.allocator.alloc(*ast.Expr, 0);
     }
     if (std.ascii.eqlIgnoreCase(call.name, "unpack")) {
         if (call.args.len != 3) return null;

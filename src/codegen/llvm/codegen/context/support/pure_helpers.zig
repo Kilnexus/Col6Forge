@@ -16,6 +16,21 @@ pub fn componentDescriptorBytes(rank: usize, has_char_len_slot: bool) usize {
     return bytes;
 }
 
+/// Static rank of an expression when it can be determined without lowering:
+/// literals are scalar, symbols contribute their declared rank, and a call or
+/// section keeps the un-subscripted dimensions of its callee.
+pub fn staticExprRank(self: anytype, expr: *const input.Expr) usize {
+    return switch (expr.*) {
+        .literal => 0,
+        .identifier => |name| if (self.findSymbol(name)) |sym| sym.dims.len else 0,
+        .call_or_subscript => |call| blk: {
+            const sym = self.findSymbol(call.name) orelse break :blk 0;
+            break :blk if (call.args.len < sym.dims.len) sym.dims.len - call.args.len else 0;
+        },
+        else => 0,
+    };
+}
+
 pub const SizeAlign = struct {
     size: usize,
     alignment: usize,

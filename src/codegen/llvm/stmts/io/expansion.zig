@@ -7,6 +7,7 @@ const expr = @import("../../codegen/expression/mod.zig");
 const complex = @import("../../codegen/expression/complex.zig");
 const array_actuals = @import("../../codegen/expression/call/array_actuals.zig");
 const utils = @import("../../codegen/utils.zig");
+const pure_helpers = @import("../../codegen/context/support/pure_helpers.zig");
 
 const Context = context.Context;
 const ValueRef = context.ValueRef;
@@ -368,11 +369,25 @@ fn appendExpandedIoArg(
     }
     if (arg.* == .array_constructor) {
         for (arg.array_constructor.items) |item| {
+            if (isZeroSizedBoundsItem(ctx, item)) continue;
             try appendExpandedIoArg(ctx, clone_allocator, expanded, implied_finals, item);
         }
         return;
     }
     try expanded.append(arg);
+}
+
+/// `SHAPE`/`LBOUND`/`UBOUND` of a scalar subject denote an empty integer
+/// array; it contributes no values to an I/O list.
+fn isZeroSizedBoundsItem(ctx: *Context, item: *ast.Expr) bool {
+    if (item.* != .call_or_subscript) return false;
+    const call = item.call_or_subscript;
+    if (call.args.len != 1) return false;
+    const is_bounds_like = std.ascii.eqlIgnoreCase(call.name, "shape") or
+        std.ascii.eqlIgnoreCase(call.name, "lbound") or
+        std.ascii.eqlIgnoreCase(call.name, "ubound");
+    if (!is_bounds_like) return false;
+    return pure_helpers.staticExprRank(ctx, call.args[0]) == 0;
 }
 
 const ExpandedImpliedItem = struct {
@@ -387,8 +402,17 @@ fn flattenIoArrayValuedExpr(
     return switch (arg.*) {
         .array_constructor => |ctor| blk: {
             if (ctor.type_spec != null or ctor.items.len == 0) break :blk null;
-            const items = try allocator.alloc(*ast.Expr, ctor.items.len);
-            @memcpy(items, ctor.items);
+            var visible: usize = 0;
+            for (ctor.items) |item| {
+                if (!isZeroSizedBoundsItem(ctx, item)) visible += 1;
+            }
+            const items = try allocator.alloc(*ast.Expr, visible);
+            var idx: usize = 0;
+            for (ctor.items) |item| {
+                if (isZeroSizedBoundsItem(ctx, item)) continue;
+                items[idx] = item;
+                idx += 1;
+            }
             break :blk items;
         },
         .unary => |un| blk: {

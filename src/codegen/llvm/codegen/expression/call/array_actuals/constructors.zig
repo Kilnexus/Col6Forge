@@ -7,6 +7,7 @@ const io_utils = @import("../../../../stmts/io/utils.zig");
 const character_buffers = @import("../../../../shared/character_buffers.zig");
 const shared = @import("../shared.zig");
 const support = @import("../array_actuals_support.zig");
+const pure_helpers = @import("../../../../codegen/context/support/pure_helpers.zig");
 
 const Context = shared.Context;
 const Expr = shared.Expr;
@@ -126,7 +127,7 @@ pub fn analyzeStaticZeroSizedArrayConstructorActual(
     builder: anytype,
     ctor: ast.ArrayConstructor,
 ) anyerror!?ArrayActualPlan {
-    const elem_count = staticArrayConstructorCount(ctor) orelse return null;
+    const elem_count = staticArrayConstructorCount(ctx, ctor) orelse return null;
     if (elem_count != 0) return null;
 
     const elem_info = arrayConstructorElementInfo(ctx, ctor) orelse return null;
@@ -155,7 +156,7 @@ pub fn analyzeStaticMaterializedArrayConstructorActual(
     builder: anytype,
     ctor: ast.ArrayConstructor,
 ) anyerror!?ArrayActualPlan {
-    const elem_count = staticArrayConstructorCount(ctor) orelse return null;
+    const elem_count = staticArrayConstructorCount(ctx, ctor) orelse return null;
     if (elem_count == 0) return null;
     if (!arrayConstructorHasOnlyScalarItems(ctor)) return null;
 
@@ -398,24 +399,39 @@ fn arrayConstructorHasOnlyScalarItems(ctor: ast.ArrayConstructor) bool {
     return true;
 }
 
-fn staticArrayConstructorCount(ctor: ast.ArrayConstructor) ?usize {
+fn staticArrayConstructorCount(ctx: *Context, ctor: ast.ArrayConstructor) ?usize {
     var total: usize = 0;
     for (ctor.items) |item| {
-        total = std.math.add(usize, total, staticArrayConstructorItemCount(item) orelse return null) catch return null;
+        total = std.math.add(usize, total, staticArrayConstructorItemCount(ctx, item) orelse return null) catch return null;
     }
     return total;
 }
 
-fn staticArrayConstructorItemCount(expr: *Expr) ?usize {
+/// Element count of an array-valued intrinsic item (SHAPE/LBOUND/UBOUND),
+/// whose result size equals the rank of its subject.
+fn staticBoundsLikeItemCount(ctx: *Context, call: ast.CallOrSubscript) ?usize {
+    if (call.args.len != 1) return null;
+    const is_bounds_like = std.ascii.eqlIgnoreCase(call.name, "shape") or
+        std.ascii.eqlIgnoreCase(call.name, "lbound") or
+        std.ascii.eqlIgnoreCase(call.name, "ubound");
+    if (!is_bounds_like) return null;
+    // Only the empty result of a scalar subject can be counted without also
+    // lowering the per-element result values.
+    if (pure_helpers.staticExprRank(ctx, call.args[0]) != 0) return null;
+    return 0;
+}
+
+fn staticArrayConstructorItemCount(ctx: *Context, expr: *Expr) ?usize {
     return switch (expr.*) {
         .implied_do => |implied| blk: {
             const trip_count = staticImpliedDoTripCount(implied) orelse return null;
             var per_iter: usize = 0;
             for (implied.items) |item| {
-                per_iter = std.math.add(usize, per_iter, staticArrayConstructorItemCount(item) orelse return null) catch return null;
+                per_iter = std.math.add(usize, per_iter, staticArrayConstructorItemCount(ctx, item) orelse return null) catch return null;
             }
             break :blk std.math.mul(usize, trip_count, per_iter) catch return null;
         },
+        .call_or_subscript => |call| if (staticBoundsLikeItemCount(ctx, call)) |count| count else 1,
         else => 1,
     };
 }

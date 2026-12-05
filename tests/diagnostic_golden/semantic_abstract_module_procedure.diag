@@ -1,7 +1,7 @@
 error[CF3116]: must be in a generic module interface
   --> tests/diagnostic_golden/semantic_abstract_module_procedure.f90:3:1
    = stage: semantic
-   = help: see docs/errors.md#CF3116
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3116
   |
 3 |     module procedure foo
   | ^ invalid MODULE PROCEDURE here

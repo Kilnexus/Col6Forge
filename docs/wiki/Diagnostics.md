@@ -1,5 +1,13 @@
 # Diagnostics
 
+## Live lookup
+
+Every diagnostic printed by the compiler ends with a link like
+`help: see https://kilnexus.github.io/Col6Forge/#CF4138`, which opens the searchable
+**[CF error code lookup](https://kilnexus.github.io/Col6Forge/)**. The page is generated from the same
+catalog (`src/common/error_catalog.zig`) and includes a real example for every code that has a
+diagnostic golden file. Deep links use the fragment form `#CFxxxx`.
+
 ## Code space
 
 Every diagnostic carries a stable `CFxxxx` code. The catalog is

@@ -1,7 +1,7 @@
 error[CF3170]: Missing actual argument
   --> tests/diagnostic_golden_cc/semantic_interface_arity.f:8:7
    = stage: semantic
-   = help: see docs/errors.md#CF3170
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3170
   |
 8 |       X=F(1)
   |       ^ call site conflicts here

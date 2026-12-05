@@ -1,7 +1,7 @@
 error[CF3116]: Ambiguous interfaces in generic interface at (1)
   --> tests/diagnostic_golden_cc/semantic_ambiguous_interfaces_multi.f90:5:1
    = stage: semantic
-   = help: see docs/errors.md#CF3116
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3116
   |
 5 |     module procedure sub_c
   | ^ ambiguous specific here

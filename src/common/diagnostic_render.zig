@@ -2,8 +2,9 @@ const std = @import("std");
 const diagnostic = @import("diagnostic.zig");
 const catalog = @import("error_catalog.zig");
 
-const docs_dir = "docs";
-const docs_file = "errors.md";
+/// Public error-code reference: a static site generated from the same catalog and
+/// served by GitHub Pages. Diagnostics link straight to the matching entry.
+const error_docs_origin = "https://kilnexus.github.io/Col6Forge/";
 
 const ansi_reset = "\x1b[0m";
 const ansi_bold = "\x1b[1m";
@@ -55,7 +56,7 @@ pub fn writeDiagnosticWithOptions(
     }
     if (options.show_docs_help and diag.code.len != 0) {
         try writeStyled(writer, options, ansi_dim, "   = ");
-        try writer.print("help: see {s}/{s}#{s}\n", .{ docs_dir, docs_file, diag.code });
+        try writer.print("help: see {s}#{s}\n", .{ error_docs_origin, diag.code });
     }
 
     if (diag.line_text.len != 0) {
@@ -393,7 +394,7 @@ test "writeDiagnostic renders structured plain text with grouped related spans" 
         "error[" ++ catalog.semantic.invalid_char_len.code ++ "]: " ++ catalog.semantic.invalid_char_len.message ++ "\n" ++
         "  --> demo.f:2:7\n" ++
         "   = stage: semantic\n" ++
-        "   = help: see " ++ docs_dir ++ "/" ++ docs_file ++ "#" ++ catalog.semantic.invalid_char_len.code ++ "\n" ++
+        "   = help: see " ++ error_docs_origin ++ "#" ++ catalog.semantic.invalid_char_len.code ++ "\n" ++
         "  |\n" ++
         "2 |       CHARACTER*(*) A\n" ++
         "  |       ^ reported here\n" ++

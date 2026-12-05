@@ -1,7 +1,7 @@
 error[CF3116]: Ambiguous interfaces in generic interface at (1)
   --> tests/diagnostic_golden/semantic_call_ambiguous_interfaces.f90:12:8
    = stage: semantic
-   = help: see docs/errors.md#CF3116
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3116
    |
 12 |   call foo(1)
    |        ^ call site conflicts here

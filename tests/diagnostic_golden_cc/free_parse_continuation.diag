@@ -1,7 +1,7 @@
 error[CF2004]: missing required identifier
   --> tests/diagnostic_golden_cc/free_parse_continuation.f90:3:3
    = stage: parser
-   = help: see docs/errors.md#CF2004
+   = help: see https://kilnexus.github.io/Col6Forge/#CF2004
   |
 3 |   )
   |   ^ identifier required here

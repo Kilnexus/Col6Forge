@@ -56,6 +56,42 @@ The ledger is emitted with
 zig build gcc-dg-verify -- --report artifacts/gcc-dg.json --report-summary artifacts/gcc-dg.md
 ```
 
+## Automated CI
+
+Two workflows run on GitHub Actions:
+
+| Workflow | Trigger | Scope |
+| --- | --- | --- |
+| `Docs` | changes under `docs/**` or any `*.md` | Cheap checks only: public-doc link/encoding/private-path checks, wiki sidebar consistency, error-site build |
+| `CI` | code changes on `master`/PRs, nightly, manual | Build, unit tests, fuzz, golden and diagnostic goldens, architecture audit, NIST, BLAS, LAPACK; nightly also the full gcc-dg ledger and pass rate |
+
+Documentation-only changes do **not** start the full suite: `ci.yml` ignores `docs/**` and `*.md`
+paths, so editing the wiki or a page only runs the `Docs` job (a few seconds) instead of the whole
+compiler matrix.
+
+### Pass rate
+
+The nightly `gcc-dg` job writes the ledger, derives the pass rate and publishes it to GitHub Pages:
+
+| Endpoint | Content |
+| --- | --- |
+| `https://kilnexus.github.io/Col6Forge/` | Error code lookup |
+| `https://kilnexus.github.io/Col6Forge/gcc-dg-status.json` | Full ledger summary: accounted/runnable/passed/failed, pass rate, coverage, per-category counts, missing-capability breakdown |
+| `https://kilnexus.github.io/Col6Forge/gcc-dg-shields.json` | shields.io endpoint used by the badge |
+| `https://kilnexus.github.io/Col6Forge/ci-suites.json` | Per-suite results for the latest non-PR run |
+
+Definitions:
+
+- **pass rate** = `ok / (accounted - not_supported)` - how many of the cases the compiler claims to
+  support actually pass;
+- **coverage** = `(accounted - not_supported) / accounted` - how much of the suite is claimed;
+- **skipped** is always `0`: every scanned source is accounted for.
+
+The badge is live:
+
+```markdown
+[![gfortran.dg pass rate](https://img.shields.io/endpoint?url=https%3A%2F%2Fkilnexus.github.io%2FCol6Forge%2Fgcc-dg-shields.json)](https://kilnexus.github.io/Col6Forge/gcc-dg-status.json)
+```
 ## Reference-comparison suites
 
 `zig build verify` compiles and runs NIST F78 programs with both gfortran and Col6Forge and compares

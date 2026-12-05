@@ -1,7 +1,7 @@
 error[CF3141]: Type mismatch in function result
   --> tests/diagnostic_golden/semantic_actual_procedure_result_mismatch.f90:14:14
    = stage: semantic
-   = help: see docs/errors.md#CF3141
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3141
    |
 14 |   call outer(actual)
    |              ^ actual argument conflicts here

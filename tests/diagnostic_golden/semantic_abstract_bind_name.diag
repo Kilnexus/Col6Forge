@@ -1,7 +1,7 @@
 error[CF3116]: NAME not allowed on BIND.C. for ABSTRACT INTERFACE
   --> tests/diagnostic_golden/semantic_abstract_bind_name.f90:3:5
    = stage: semantic
-   = help: see docs/errors.md#CF3116
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3116
   |
 3 |     subroutine foo() bind(c, name="bar")
   |     ^ invalid BIND(C) NAME here

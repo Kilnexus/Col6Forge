@@ -1,7 +1,7 @@
 error[CF3116]: neither function nor subroutine
   --> tests/diagnostic_golden/semantic_non_procedure_specific.f90:4:1
    = stage: semantic
-   = help: see docs/errors.md#CF3116
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3116
   |
 4 |     procedure x
   | ^ referenced non-procedure here

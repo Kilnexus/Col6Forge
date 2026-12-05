@@ -5,6 +5,9 @@ sources, runs its own lexical, parsing and semantic pipeline, emits LLVM IR, and
 `zig cc` for object/executable generation. It is a standalone frontend, not a wrapper around
 gfortran.
 
+[![CI](https://github.com/Kilnexus/Col6Forge/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Kilnexus/Col6Forge/actions/workflows/ci.yml)
+[![Docs](https://github.com/Kilnexus/Col6Forge/actions/workflows/docs.yml/badge.svg?branch=master)](https://github.com/Kilnexus/Col6Forge/actions/workflows/docs.yml)
+[![gfortran.dg pass rate](https://img.shields.io/endpoint?url=https%3A%2F%2Fkilnexus.github.io%2FCol6Forge%2Fgcc-dg-shields.json)](https://kilnexus.github.io/Col6Forge/gcc-dg-status.json)
 ## Pipeline at a glance
 
 ```text
@@ -39,6 +42,7 @@ left.
 
 ## Quick links
 
+- **Error code lookup**: <https://kilnexus.github.io/Col6Forge/> (searchable CFxxxx reference with real examples)
 - [Getting Started](Getting-Started) - build the compiler and compile `hello.f`
 - [Architecture](Architecture) - source layout and pipeline stages
 - [Language Support](Language-Support) - supported, limited, rejected, missing

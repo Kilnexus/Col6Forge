@@ -1,7 +1,7 @@
 error[CF3116]: is already present in the interface
   --> tests/diagnostic_golden_cc/semantic_prelude_interface_reuse.f90:13:5
    = stage: semantic
-   = help: see docs/errors.md#CF3116
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3116
    |
 13 |     subroutine bar(x)
    |     ^ duplicate specific here

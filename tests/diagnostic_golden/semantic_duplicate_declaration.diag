@@ -1,7 +1,7 @@
 error[CF3116]: duplicate declaration for the same symbol
   --> tests/diagnostic_golden/semantic_duplicate_declaration.f:3:7
    = stage: semantic
-   = help: see docs/errors.md#CF3116
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3116
   |
 3 |       REAL A
   |       ^ redeclared here

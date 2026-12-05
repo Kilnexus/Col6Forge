@@ -1,7 +1,7 @@
 error[CF3116]: ambiguous reference
   --> tests/diagnostic_golden/semantic_ambiguous_reference.f90:19:3
    = stage: semantic
-   = help: see docs/errors.md#CF3116
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3116
    |
 19 |   print *, my_fun(a)
    |   ^ ambiguous reference here

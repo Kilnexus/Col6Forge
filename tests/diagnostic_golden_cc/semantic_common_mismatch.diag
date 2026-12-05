@@ -1,7 +1,7 @@
 error[CF3115]: COMMON block layout mismatch across program units
   --> tests/diagnostic_golden_cc/semantic_common_mismatch.f:7:7
    = stage: semantic
-   = help: see docs/errors.md#CF3115
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3115
   |
 7 |       COMMON /BLK/ A
   |       ^ conflicting COMMON layout here

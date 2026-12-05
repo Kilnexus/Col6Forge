@@ -1,7 +1,7 @@
 error[CF3119]: invalid operand type for expression operator
   --> tests/diagnostic_golden_cc/semantic_expr_operands.f:3:9
    = stage: semantic
-   = help: see docs/errors.md#CF3119
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3119
   |
 3 |       I='A'+1
   |         ^

@@ -1,7 +1,7 @@
 error[CF3107]: is of the ABSTRACT type 'base_t'
   --> tests/diagnostic_golden_cc/semantic_concrete_abstract_type_decl.f90:6:5
    = stage: semantic
-   = help: see docs/errors.md#CF3107
+   = help: see https://kilnexus.github.io/Col6Forge/#CF3107
   |
 6 |     type(base_t) :: x
   |     ^ concrete abstract-type entity here

@@ -23,6 +23,13 @@ pub fn emitAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) E
 
     if (try emitComplexPartAssignment(ctx, builder, assign)) return;
 
+    // Deferred-length allocatable character targets own their storage, so the
+    // assignment reallocates them to the value length before copying.
+    if (try character_mod.emitDeferredCharacterAssignment(ctx, builder, assign.target, assign.value)) {
+        character_mod.trackCharAssignment(ctx, assign.target, null);
+        return;
+    }
+
     if (assign.target.* == .call_or_subscript) {
         const target = assign.target.call_or_subscript;
         const kind = ctx.ref_kinds.get(@as(usize, @intFromPtr(assign.target))) orelse .unknown;

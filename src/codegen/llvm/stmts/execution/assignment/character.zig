@@ -1,8 +1,11 @@
 const std = @import("std");
 const ast = @import("../../../../input.zig");
+const ir = @import("../../../../ir.zig");
 const context = @import("../../../codegen/context/mod.zig");
 const expr = @import("../../../codegen/expression/mod.zig");
 const expr_dispatch = @import("../../../codegen/expression/dispatch/mod.zig");
+const expr_memory = @import("../../../codegen/expression/memory.zig");
+const managed_slots = @import("../../../codegen/context/support/managed_slots.zig");
 const utils = @import("../../../codegen/utils.zig");
 
 const Context = context.Context;
@@ -160,6 +163,16 @@ pub fn storeCharacterValueDynamic(
         }
         return err;
     };
+    try copyCharacterValuePlan(ctx, builder, target_ptr, target_len, plan);
+}
+
+pub fn copyCharacterValuePlan(
+    ctx: *Context,
+    builder: anytype,
+    target_ptr: ValueRef,
+    target_len: ValueRef,
+    plan: expr_dispatch.CharacterValuePlan,
+) EmitError!void {
     var target_len_i32 = target_len;
     if (target_len_i32.ty != .i32) {
         target_len_i32 = try expr.coerceCheckedI32(ctx, builder, target_len_i32);
@@ -224,6 +237,91 @@ pub fn storeCharacterValueDynamic(
     try builder.br(loop_cond);
 
     try builder.label(loop_end);
+}
+
+const DeferredCharTarget = struct {
+    storage: ValueRef,
+    current: ValueRef,
+    len_slot: ?ValueRef = null,
+    managed_name: ?[]const u8 = null,
+};
+
+/// `character(len=:), allocatable` targets are reallocated to the value's
+/// length: copy the new bytes first, release the old buffer, then publish the
+/// new pointer (and length for stored descriptors). Returns false for every
+/// other target so the regular assignment paths stay untouched.
+pub fn emitDeferredCharacterAssignment(
+    ctx: *Context,
+    builder: anytype,
+    target: *ast.Expr,
+    value_expr: *ast.Expr,
+) EmitError!bool {
+    const info = (try deferredCharacterTarget(ctx, builder, target)) orelse return false;
+    const plan = (try expr_dispatch.emitCharacterValuePlan(ctx, builder, value_expr)) orelse {
+        return error.UnsupportedCharacterArgumentLength;
+    };
+    var src_len = plan.logical_len;
+    if (src_len.ty != .i32) src_len = try expr.coerceCheckedI32(ctx, builder, src_len);
+    const src_len_i64 = try expr.coerce(ctx, builder, src_len, .i64);
+
+    const malloc_name = try ctx.ensureDeclRaw("malloc", .ptr, &[_]ir.IRType{.i64}, false);
+    const alloc_name = try ctx.nextTemp();
+    try builder.callTyped(alloc_name, .ptr, malloc_name, &.{src_len_i64});
+    const new_ptr = ValueRef{ .name = alloc_name, .ty = .ptr, .is_ptr = true };
+
+    try copyCharacterValuePlan(ctx, builder, new_ptr, src_len, plan);
+
+    const free_name = try ctx.ensureDeclRaw("free", .void, &[_]ir.IRType{.ptr}, false);
+    try builder.callTyped(null, .void, free_name, &.{info.current});
+
+    try builder.store(new_ptr, info.storage);
+    if (info.len_slot) |len_slot| try builder.store(src_len_i64, len_slot);
+    if (info.managed_name) |name| {
+        try ctx.locals.put(name, new_ptr);
+        try ctx.char_arg_lens.put(name, src_len);
+    }
+    return true;
+}
+
+fn deferredCharacterTarget(
+    ctx: *Context,
+    builder: anytype,
+    target: *ast.Expr,
+) EmitError!?DeferredCharTarget {
+    switch (target.*) {
+        .identifier => |name| {
+            const sym = ctx.findSymbol(name) orelse return null;
+            if (!sym.is_allocatable or sym.dims.len != 0) return null;
+            if (sym.effectiveCharLenKind() != .deferred) return null;
+            const slot = managed_slots.get(ctx, name) orelse return null;
+            const current_name = try ctx.nextTemp();
+            try builder.load(current_name, .ptr, slot);
+            return .{
+                .storage = slot,
+                .current = .{ .name = current_name, .ty = .ptr, .is_ptr = false },
+                .managed_name = name,
+            };
+        },
+        .component => |comp| {
+            if (comp.has_parens or comp.args.len != 0) return null;
+            const base_name = ctx.derivedTypeNameForExpr(comp.base) orelse return null;
+            const layout = ctx.lookupDerivedComponentLayout(base_name, comp.name) orelse return null;
+            if (!layout.allocatable or layout.dims.len != 0) return null;
+            if (layout.type_spec.char_len_kind != .deferred) return null;
+
+            const storage = try expr_memory.emitComponentStoragePtr(ctx, builder, comp);
+            const len_slot_name = try ctx.nextTemp();
+            try builder.gep(len_slot_name, .i8, storage, constI64(ctx, @intCast(@sizeOf(usize))));
+            const current_name = try ctx.nextTemp();
+            try builder.load(current_name, .ptr, storage);
+            return .{
+                .storage = storage,
+                .current = .{ .name = current_name, .ty = .ptr, .is_ptr = false },
+                .len_slot = .{ .name = len_slot_name, .ty = .ptr, .is_ptr = true },
+            };
+        },
+        else => return null,
+    }
 }
 
 pub fn emitSubstringLenValue(ctx: *Context, builder: anytype, sub: ast.SubstringExpr) EmitError!ValueRef {

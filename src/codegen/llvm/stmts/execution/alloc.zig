@@ -71,6 +71,67 @@ pub fn emitAllocate(ctx: *Context, builder: anytype, allocate: ast.AllocateStmt)
     }
 }
 
+fn effectiveDerivedTypeName(sym: ast.sema.Symbol, type_spec: ?ast.AllocateTypeSpec) ?[]const u8 {
+    if (type_spec) |spec| {
+        if (spec.type_kind == .derived) return spec.derived_type_name;
+        return null;
+    }
+    if (sym.loweredKind() != .derived) return null;
+    return sym.type_spec.derived_type_name;
+}
+
+fn componentDerivedTypeName(component: context.DerivedComponentLayout) ?[]const u8 {
+    if (component.type_spec.lowered_kind != .derived) return null;
+    return component.type_spec.derived_type_name;
+}
+
+/// A freshly allocated object starts with every allocatable/pointer component
+/// unallocated. Zero the block when the derived type carries any, so later
+/// component reads/frees see a valid null descriptor instead of heap garbage.
+fn zeroDerivedAllocation(
+    ctx: *Context,
+    builder: anytype,
+    ptr: ValueRef,
+    bytes: ValueRef,
+    type_name: ?[]const u8,
+) EmitError!void {
+    const name = type_name orelse return;
+    if (!derivedLayoutNeedsZeroing(ctx, name, 0)) return;
+    const memset_name = try ctx.ensureDeclRaw(
+        "llvm.memset.p0.i64",
+        .void,
+        &[_]llvm_types.IRType{ .ptr, .i8, .i64, .i1 },
+        false,
+    );
+    try builder.callTyped(null, .void, memset_name, &.{
+        ptr,
+        .{ .name = "0", .ty = .i8, .is_ptr = false },
+        bytes,
+        .{ .name = "false", .ty = .i1, .is_ptr = false },
+    });
+}
+
+fn derivedLayoutNeedsZeroing(ctx: *Context, type_name: []const u8, depth: usize) bool {
+    if (depth > 8) return false;
+    const layout = ctx.findDerivedTypeLayout(type_name) orelse return false;
+    for (layout.components) |component| {
+        if (component.procedure) continue;
+        if (component.allocatable or component.pointer) return true;
+        if (component.type_spec.lowered_kind == .character and
+            component.type_spec.char_len_kind == .deferred)
+        {
+            return true;
+        }
+        if (component.type_spec.lowered_kind == .derived) {
+            if (component.type_spec.derived_type_name) |nested| {
+                if (derivedLayoutNeedsZeroing(ctx, nested, depth + 1)) return true;
+            }
+        }
+    }
+    if (layout.parent_name) |parent| return derivedLayoutNeedsZeroing(ctx, parent, depth + 1);
+    return false;
+}
+
 fn emitAllocateItem(
     ctx: *Context,
     builder: anytype,
@@ -115,6 +176,9 @@ fn emitAllocateNamedItem(
     const ptr_tmp = try ctx.nextTemp();
     try builder.callTyped(ptr_tmp, .ptr, malloc_name, &.{total_bytes});
     const base_ptr = ValueRef{ .name = ptr_tmp, .ty = .ptr, .is_ptr = true };
+    // Allocatable/pointer components must start unallocated; the runtime has
+    // no other chance to publish that state for a freshly allocated object.
+    try zeroDerivedAllocation(ctx, builder, base_ptr, total_bytes, effectiveDerivedTypeName(sym, type_spec));
     try storeNamedAllocationPointer(ctx, builder, sym, name, base_ptr);
     try ctx.markManagedAllocation(name);
     try updateAllocatedCharacterLen(ctx, builder, sym, type_spec, options);
@@ -164,6 +228,7 @@ fn emitAllocateComponentItem(
     const ptr_tmp = try ctx.nextTemp();
     try builder.callTyped(ptr_tmp, .ptr, malloc_name, &.{total_bytes});
     const base_ptr = ValueRef{ .name = ptr_tmp, .ty = .ptr, .is_ptr = true };
+    try zeroDerivedAllocation(ctx, builder, base_ptr, total_bytes, componentDerivedTypeName(component));
     try builder.store(base_ptr, storage_ptr);
     try updateAllocatedComponentCharacterLen(ctx, builder, comp, component, type_spec, options);
 

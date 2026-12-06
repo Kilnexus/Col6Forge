@@ -15,6 +15,43 @@ with limitations, and what it deliberately rejects.
 - **Internal procedures** and `CONTAINS`.
 - **Formatted and list-directed I/O**, internal writes, dynamic (variable) formats.
 
+## Floating-point kinds
+
+| Fortran type | Format | Status |
+| --- | --- | --- |
+| `REAL(4)` / default `REAL` | IEEE 754 binary32 | Supported |
+| `REAL(8)` / `DOUBLE PRECISION` | IEEE 754 binary64 | Supported |
+| `REAL(10)` | x87 80-bit extended (15 exponent bits, 64-bit significand with an explicit integer bit) | Not implemented; planned for x86 targets |
+| `REAL(16)` | IEEE 754 binary128 | Not implemented (needs `fp128` lowering and a soft-float runtime) |
+| `COMPLEX(4)` / `COMPLEX(8)` | pairs of the supported real kinds | Supported |
+| `COMPLEX(10)` / `COMPLEX(16)` | pairs of the 80-bit / 128-bit kinds | Not implemented |
+
+### Why `REAL(10)` is x86-only
+
+- **LLVM already has the type.** `x86_fp80` is an official LLVM IR floating-point type, and constant
+  folding works through APFloat's `x87DoubleExtended` semantics. Flang models `REAL(KIND=10)` the
+  same way, so nothing needs to be added to LLVM itself.
+- **Arithmetic only exists on x86.** No other mainstream target has 80-bit extended hardware. On
+  non-x86 targets the value can only be carried as an 80-bit integer plus soft-float helpers - this
+  is exactly how Zig lowers its `f80` type (`x86_fp80` on x86, `u80` plus compiler-rt helpers
+  elsewhere), and it is also why Col6Forge plans `REAL(10)` for x86 only.
+- **Optimisation is conservative.** LLVM does not vectorise or aggressively propagate `x86_fp80`,
+  so `REAL(10)` is a compatibility/precision feature rather than a fast path.
+- **ABI details matter.** 16-byte size and alignment on x86_64; 12-byte size with 4-byte alignment
+  on i386. On Windows, MSVC's `long double` is 64-bit, so `REAL(10)` must not cross an ABI boundary
+  with MSVC-built libraries.
+
+Implementing it requires, in order:
+
+1. accept `KIND=10` in type resolution (kind selector, `selected_real_kind`, `storage_size`);
+2. lower arithmetic, comparisons and constants to `x86_fp80` (APFloat `x87DoubleExtended`);
+3. lay out storage, derived-type components and array elements per the ABI above;
+4. runtime I/O for 80-bit values - formatted and list-directed reads/writes currently only have a
+   `double` path.
+
+`REAL(16)`/`COMPLEX(16)` additionally need `fp128` code generation and a binary128 software runtime;
+they are out of scope for the near term.
+
 ## Implemented with explicit limitations
 
 | Feature | Limitation |
@@ -40,6 +77,8 @@ with limitations, and what it deliberately rejects.
   ledger as `not_supported`).
 - **`-cpp` preprocessing** of `.F`/`.F90`/`.fpp` sources.
 - **DEC extensions** (`-fdec`).
+- **`REAL(10)` / `REAL(16)`** and their complex forms (see [Floating-point kinds](#floating-point-kinds)
+  for the exact status, platform constraints and implementation steps).
 - Advanced F2003 procedure pointers and complex abstract interfaces in all positions.
 
 Each missing capability is enumerated in the `not_supported` category of the ledger, broken down by

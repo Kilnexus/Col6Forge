@@ -50,6 +50,18 @@ Each stage has an explicit profile sampling point (`read`, `normalize`, `parse`,
 unformatted/direct/stream I/O, `PAUSE`, numeric helpers and the pieces the driver needs. The driver
 builds a per-target runtime object cache under `zig-cache/cc-driver/cache/`.
 
+## Floating-point lowering
+
+Real kinds map onto LLVM floating-point types: `REAL(4)` to `float`, `REAL(8)`/`DOUBLE PRECISION`
+to `double`, and the complex kinds to `{ float, float }` / `{ double, double }`. Constants are
+generated with APFloat semantics and the runtime I/O path is written against `double`.
+
+`REAL(10)` (`x86_fp80`, x87 80-bit extended) and `REAL(16)` (`fp128`, binary128) are not lowered
+yet. LLVM already has both IR types, so the work is on this side: type resolution, ABI layout,
+arithmetic and constants, plus 80-bit/128-bit I/O in the runtime. The platform constraints and the
+implementation order are documented in [Language Support](Language-Support); in short, 80-bit
+arithmetic only exists on x86 and LLVM optimises `x86_fp80` conservatively.
+
 ## Where to start reading
 
 - Pipeline: `src/driver/pipeline/`

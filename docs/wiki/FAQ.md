@@ -57,3 +57,15 @@ Open an issue on <https://github.com/Kilnexus/Col6Forge/issues> with:
 2. the exact command line,
 3. the diagnostic code (`CFxxxx`) and the message,
 4. for wrong-code bugs, the expected and actual program output.
+
+## Does Col6Forge support `REAL(10)` / 80-bit `long double`?
+
+Not yet. LLVM already has the necessary IR type (`x86_fp80`) and Flang models `REAL(KIND=10)` with
+it, so this is a front-end and lowering task rather than a toolchain dependency: kind `10` is not
+resolved, storage layout and arithmetic are not lowered, constants do not use the x87 extended
+format, and the runtime has no 80-bit I/O path.
+
+Because 80-bit extended arithmetic only exists on x86, the feature is planned for x86 targets only
+(16-byte size/alignment on x86_64, 12/4 on i386). Two practical caveats: LLVM optimises `x86_fp80`
+conservatively, and MSVC's `long double` is 64-bit, so values must not cross an MSVC ABI boundary.
+See [Language Support](Language-Support) for the status table and implementation order.

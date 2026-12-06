@@ -40,6 +40,15 @@ multi-source tests.
    Run-time type/rank descriptors and dispatch; a contained project with a clear test target.
 7. **Diagnostic alignment** (`diag_mismatch`, 120).
    Cheap wins: wording, primary span, and note structure that match the reference test expectations.
+8. **`REAL(10)` - 80-bit extended precision (x86 only).**
+   LLVM already provides `x86_fp80` (and Flang models `REAL(KIND=10)` with it), so this is a
+   front-end/lowering task rather than a toolchain dependency: map `KIND=10` in type resolution,
+   lower arithmetic and constants to `x86_fp80` (APFloat `x87DoubleExtended`), implement the
+   x86_64 (16/16) and i386 (12/4) layout rules, and add 80-bit formatted/list-directed I/O to the
+   runtime. Limits to document for users: arithmetic exists only on x86, LLVM optimises `x86_fp80`
+   conservatively, and MSVC's `long double` is 64-bit so the type must not cross an MSVC ABI
+   boundary. It unlocks the `REAL(10)` and `-mlong-double-80` style cases in the ledger.
+   `REAL(16)` (`fp128`) needs a binary128 software runtime and stays out of scope for now.
 
 ## Definition of progress
 

@@ -1,18 +1,18 @@
 {
   "accounted": 8529,
   "categories": {
-    "backend_failure": 486,
+    "backend_failure": 481,
     "diag_mismatch": 120,
     "infra": 0,
     "missed_reject": 383,
     "not_supported": 1743,
-    "ok": 4452,
+    "ok": 4457,
     "wrong_reject": 1345
   },
-  "commit": "404b455796b5",
+  "commit": "e09463f07310",
   "coverage_pct": 79.56,
-  "failed": 2334,
-  "generated_at": "2026-12-06T12:38:07Z",
+  "failed": 2329,
+  "generated_at": "2026-12-06T14:02:15Z",
   "not_supported": 1743,
   "not_supported_by_requirement": {
     "assemble": 3,
@@ -26,9 +26,9 @@
     "preprocess": 10,
     "target_specific": 317
   },
-  "pass_rate_pct": 65.61,
-  "passed": 4452,
-  "run_url": "https://github.com/Kilnexus/Col6Forge/actions/runs/47648212192",
+  "pass_rate_pct": 65.68,
+  "passed": 4457,
+  "run_url": "https://github.com/Kilnexus/Col6Forge/actions/runs/47656171225",
   "runnable": 6786,
   "schema": 1,
   "skipped": 0

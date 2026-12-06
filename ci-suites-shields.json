@@ -1,6 +1,6 @@
 {
-  "color": "lightgrey",
+  "color": "brightgreen",
   "label": "CI suites",
-  "message": "incomplete",
+  "message": "6/6 (100%)",
   "schemaVersion": 1
 }

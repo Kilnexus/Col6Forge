@@ -165,6 +165,13 @@ pub fn symbolStorageIRType(sym: input.sema.Symbol, target_layout: input.sema.Tar
         llvm_types.typeFromKindWithLayout(sym.loweredKind(), target_layout);
 }
 
+/// A scalar ALLOCATABLE stores its current data pointer directly in the local
+/// entry (`installManagedPtrSlot`), so that entry is the object address and is
+/// not a slot holding the address. Scalars that are POINTER keep a slot.
+pub fn localHoldsDataPointer(sym: input.sema.Symbol) bool {
+    return sym.is_allocatable and sym.dims.len == 0;
+}
+
 pub fn isIsoCNullPointerNamedConstant(sym: input.sema.Symbol, name: []const u8) bool {
     if (sym.loweredKind() != .derived) return false;
     const derived_name = sym.type_spec.derived_type_name orelse return false;

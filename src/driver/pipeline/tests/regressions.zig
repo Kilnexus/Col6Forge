@@ -928,3 +928,48 @@ test "runPipeline lowers bounds checks to the runtime bounds reporter" {
     try testing.expect(std.mem.indexOf(u8, result.output, "@col6forge_set_runtime_source_context") != null);
     try testing.expect(diag_bag.take() == null);
 }
+
+test "runPipeline stores through a scalar allocatable derived object address" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  implicit none\n" ++
+        "  type :: t\n" ++
+        "    integer :: n\n" ++
+        "  end type t\n" ++
+        "  type(t), allocatable :: a\n" ++
+        "  allocate(a)\n" ++
+        "  a%n = 1\n" ++
+        "  if (a%n /= 1) stop 1\n" ++
+        "end program p\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "allocatable_component_store.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+
+    // A scalar ALLOCATABLE keeps its data pointer directly, so the allocation
+    // result is the object address. Component access must use it as that
+    // address instead of loading a pointer out of the object first.
+    const malloc_marker = " = call ptr @malloc(";
+    const malloc_at = std.mem.indexOf(u8, result.output, malloc_marker) orelse return error.TestUnexpectedResult;
+    const line_start = (std.mem.lastIndexOfScalar(u8, result.output[0..malloc_at], '\n') orelse 0) + 1;
+    const object_ptr = std.mem.trim(u8, result.output[line_start..malloc_at], " ");
+    try testing.expect(std.mem.startsWith(u8, object_ptr, "%"));
+
+    const store_pattern = try std.fmt.allocPrint(allocator, "store i32 1, ptr {s}\n", .{object_ptr});
+    defer allocator.free(store_pattern);
+    try testing.expect(std.mem.indexOf(u8, result.output, store_pattern) != null);
+
+    const load_pattern = try std.fmt.allocPrint(allocator, "{s} = load ptr, ptr ", .{object_ptr});
+    defer allocator.free(load_pattern);
+    try testing.expect(std.mem.indexOf(u8, result.output, load_pattern) == null);
+    try testing.expect(diag_bag.take() == null);
+}

@@ -38,6 +38,9 @@ pub fn emitResolved(
         if (sym.storage == .dummy) {
             return .{ .name = ptr.name, .ty = .ptr, .is_ptr = false };
         }
+        if (common.localHoldsDataPointer(sym)) {
+            return .{ .name = ptr.name, .ty = .ptr, .is_ptr = false };
+        }
         const tmp = try ctx.nextTemp();
         try builder.load(tmp, .ptr, ptr);
         return .{ .name = tmp, .ty = .ptr, .is_ptr = false };

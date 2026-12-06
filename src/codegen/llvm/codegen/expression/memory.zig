@@ -384,6 +384,10 @@ fn emitDerivedObjectPtr(ctx: *Context, builder: anytype, expr: *Expr) anyerror!V
         .identifier => |name| blk: {
             const sym = ctx.findSymbol(name) orelse return error.UnknownSymbol;
             const ptr = try ctx.getPointer(name);
+            // A scalar ALLOCATABLE keeps its current data pointer in the local
+            // entry (`installManagedPtrSlot`); that entry is the object
+            // address, not a slot holding it, so it must not be dereferenced.
+            if (common.localHoldsDataPointer(sym)) break :blk ptr;
             if (sym.is_pointer) {
                 const tmp = try ctx.nextTemp();
                 try builder.load(tmp, .ptr, ptr);

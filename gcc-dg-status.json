@@ -9,10 +9,10 @@
     "ok": 3716,
     "wrong_reject": 1345
   },
-  "commit": "612ef77f60a6",
+  "commit": "636f4fc31945",
   "coverage_pct": 79.56,
   "failed": 3070,
-  "generated_at": "2026-12-05T16:18:24Z",
+  "generated_at": "2026-12-06T02:48:42Z",
   "not_supported": 1743,
   "not_supported_by_requirement": {
     "assemble": 3,
@@ -28,7 +28,7 @@
   },
   "pass_rate_pct": 54.76,
   "passed": 3716,
-  "run_url": "https://github.com/Kilnexus/Col6Forge/actions/runs/47539714178",
+  "run_url": "https://github.com/Kilnexus/Col6Forge/actions/runs/47599141390",
   "runnable": 6786,
   "schema": 1,
   "skipped": 0

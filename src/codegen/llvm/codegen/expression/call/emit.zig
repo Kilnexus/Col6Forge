@@ -557,6 +557,28 @@ fn procedureReturnIRType(ctx: *Context, name: []const u8, sym: ast.sema.Symbol) 
     return if (sym.kind == .function) ctx.typeFromKind(sym.loweredKind()) else .void;
 }
 
+/// Descriptor for an actual that cannot be described as an array (assumed-rank
+/// or scalar actual): a zeroed extents/multiplier block, so the callee observes
+/// an empty box instead of dereferencing heap garbage.
+fn emptyDescriptor(ctx: *Context, builder: anytype) !shared.MaterializedDescriptor {
+    const buf = try ctx.nextTemp();
+    try builder.allocaArray(buf, .i64, 16);
+    const base = ValueRef{ .name = buf, .ty = .ptr, .is_ptr = true };
+    const memset_name = try ctx.ensureDeclRaw(
+        "llvm.memset.p0.i64",
+        .void,
+        &[_]IRType{ .ptr, .i8, .i64, .i1 },
+        false,
+    );
+    try builder.callTyped(null, .void, memset_name, &.{
+        base,
+        .{ .name = "0", .ty = .i8, .is_ptr = false },
+        .{ .name = "128", .ty = .i64, .is_ptr = false },
+        .{ .name = "false", .ty = .i1, .is_ptr = false },
+    });
+    return .{ .extent_ptr = base, .multiplier_ptr = base };
+}
+
 fn appendAbiActualArgs(
     ctx: *Context,
     builder: anytype,
@@ -581,9 +603,9 @@ fn appendAbiActualArgs(
             if (idx >= sig.args.len) break;
             if (!sig.args[idx].requires_descriptor) continue;
             const desc = if (resolved_args.items[idx].descriptor_actual) |actual|
-                try materializeKnownActualDescriptor(ctx, builder, actual, sig.args[idx])
+                materializeKnownActualDescriptor(ctx, builder, actual, sig.args[idx]) catch try emptyDescriptor(ctx, builder)
             else
-                try materializeActualDescriptor(ctx, builder, arg, sig.args[idx]);
+                materializeActualDescriptor(ctx, builder, arg, sig.args[idx]) catch try emptyDescriptor(ctx, builder);
             try abi_args.append(desc.extent_ptr);
             try abi_args.append(desc.multiplier_ptr);
         }

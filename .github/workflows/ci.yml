@@ -335,14 +335,23 @@ jobs:
               json.dump(document, handle, indent=2, sort_keys=True)
               handle.write("\n")
 
-          rate = document["pass_rate_pct"]
-          color = "brightgreen" if rate >= 99.5 else "green" if rate >= 85 else "yellow" if rate >= 70 else "orange" if rate >= 50 else "red"
-          shields = {
-              "schemaVersion": 1,
-              "label": "CI suites",
-              "message": f"{passed}/{total} ({rate:.0f}%)",
-              "color": color,
-          }
+          incomplete = any(result in ("cancelled", "skipped") for result in suites.values())
+          if incomplete:
+              shields = {
+                  "schemaVersion": 1,
+                  "label": "CI suites",
+                  "message": "incomplete",
+                  "color": "lightgrey",
+              }
+          else:
+              rate = document["pass_rate_pct"]
+              color = "brightgreen" if rate >= 99.5 else "green" if rate >= 85 else "yellow" if rate >= 70 else "orange" if rate >= 50 else "red"
+              shields = {
+                  "schemaVersion": 1,
+                  "label": "CI suites",
+                  "message": f"{passed}/{total} ({rate:.0f}%)",
+                  "color": color,
+              }
           with open("ci-suites-shields.json", "w", encoding="utf-8") as handle:
               json.dump(shields, handle, indent=2, sort_keys=True)
               handle.write("\n")

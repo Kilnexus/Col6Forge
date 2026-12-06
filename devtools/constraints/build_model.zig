@@ -35,7 +35,7 @@ pub const Model = struct {
     unsupported: []const Unsupported = &.{},
 
     pub fn root(self: Model, id: ModuleId) *const RootModule {
-        return &self.roots[@intFromEnum(id)];
+        return &self.roots[@backingInt(id)];
     }
 
     pub fn findModuleByBinding(self: Model, binding: []const u8) ?ModuleId {
@@ -44,7 +44,7 @@ pub const Model = struct {
             const candidate = root_module.binding orelse continue;
             if (!std.mem.eql(u8, candidate, binding)) continue;
             if (match != null) return null;
-            match = @enumFromInt(@as(u32, @intCast(idx)));
+            match = @fromBackingInt(@intCast(@as(u32, @intCast(idx))));
         }
         return match;
     }
@@ -144,7 +144,7 @@ pub fn extract(
     const node_tags = tree.nodes.items(.tag);
     for (node_tags, 0..) |tag, idx| {
         if (!isCallTag(tag)) continue;
-        const node: std.zig.Ast.Node.Index = @enumFromInt(idx);
+        const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(idx));
         var call_buffer: [1]std.zig.Ast.Node.Index = undefined;
         const call = tree.fullCall(&call_buffer, node) orelse continue;
         const callee = try access.normalizedAccessPath(scratch, scratch, tree.*, call.ast.fn_expr) orelse continue;
@@ -216,7 +216,7 @@ fn collectCallBindings(
 ) !void {
     for (tree.nodes.items(.tag), 0..) |tag, idx| switch (tag) {
         .global_var_decl, .local_var_decl, .simple_var_decl, .aligned_var_decl => {
-            const node: std.zig.Ast.Node.Index = @enumFromInt(idx);
+            const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(idx));
             const var_decl = tree.fullVarDecl(node) orelse continue;
             if (tree.tokenTag(var_decl.ast.mut_token) != .keyword_const) continue;
             const init_node = var_decl.ast.init_node.unwrap() orelse continue;
@@ -278,7 +278,7 @@ fn collectAllowedCreateCalls(
     // them. Reuse is accepted only from one of these already modeled roots.
     for (tree.nodes.items(.tag), 0..) |tag, idx| {
         if (!isCallTag(tag)) continue;
-        const artifact_node: std.zig.Ast.Node.Index = @enumFromInt(idx);
+        const artifact_node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(idx));
         if (!isSupportedBuildSite(tree, build_body, artifact_node)) continue;
         var call_buffer: [1]std.zig.Ast.Node.Index = undefined;
         const artifact = tree.fullCall(&call_buffer, artifact_node) orelse continue;
@@ -314,7 +314,7 @@ fn collectAllowedCreateCalls(
     // variables, and computed root modules are evidence, never implicit roots.
     for (tree.nodes.items(.tag), 0..) |tag, idx| {
         if (!isCallTag(tag)) continue;
-        const artifact_node: std.zig.Ast.Node.Index = @enumFromInt(idx);
+        const artifact_node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(idx));
         if (!isSupportedBuildSite(tree, build_body, artifact_node)) continue;
         var call_buffer: [1]std.zig.Ast.Node.Index = undefined;
         const artifact = tree.fullCall(&call_buffer, artifact_node) orelse continue;
@@ -384,7 +384,7 @@ fn isSupportedBuildSite(
 
     for (tree.nodes.items(.tag), 0..) |tag, idx| {
         if (!isDynamicContainer(tag)) continue;
-        const container: std.zig.Ast.Node.Index = @enumFromInt(idx);
+        const container: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(idx));
         if (container == build_body) continue;
         if (containsSpan(access.nodeSpan(tree, container), span)) return false;
     }
@@ -460,7 +460,7 @@ fn appendAddModule(
         binding,
         params[1],
     );
-    const module: ModuleId = @enumFromInt(@as(u32, @intCast(builder.roots.items.len)));
+    const module: ModuleId = @fromBackingInt(@intCast(@as(u32, @intCast(builder.roots.items.len))));
     try builder.roots.append(scratch, root_module);
 
     const name = try parseStringLiteral(storage, tree, params[0]) orelse {
@@ -684,7 +684,7 @@ fn rejectModuleMutations(
             else => false,
         };
         if (!can_name_member) continue;
-        const node: std.zig.Ast.Node.Index = @enumFromInt(idx);
+        const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(idx));
         const path = try access.normalizedAccessPath(scratch, scratch, tree, node) orelse {
             if (isBuiltinNamed(tree, node, "@field")) {
                 try builder.appendUnsupported(scratch, access.nodeSpan(tree, node));
@@ -706,7 +706,7 @@ fn rejectUnmodeledRootModuleFields(
     processed: *const ProcessedFields,
 ) !void {
     for (tree.nodes.items(.tag), 0..) |_, idx| {
-        const node: std.zig.Ast.Node.Index = @enumFromInt(idx);
+        const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(idx));
         var struct_buffer: [2]std.zig.Ast.Node.Index = undefined;
         const init = tree.fullStructInit(&struct_buffer, node) orelse continue;
         for (init.ast.fields) |field| {
@@ -724,7 +724,7 @@ fn rejectUnmodeledRootFields(
     processed_root_fields: *const ProcessedFields,
 ) !void {
     for (tree.nodes.items(.tag), 0..) |_, idx| {
-        const node: std.zig.Ast.Node.Index = @enumFromInt(idx);
+        const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(idx));
         var struct_buffer: [2]std.zig.Ast.Node.Index = undefined;
         const init = tree.fullStructInit(&struct_buffer, node) orelse continue;
         for (init.ast.fields) |field| {
@@ -777,7 +777,7 @@ fn validateStaticWiring(
                 try builder.appendUnsupported(scratch, other.name_span);
             }
         }
-        if (builder.roots.items[@intFromEnum(named.module)].binding == null) {
+        if (builder.roots.items[@backingInt(named.module)].binding == null) {
             try builder.appendUnsupported(scratch, named.name_span);
         }
     }
@@ -790,7 +790,7 @@ fn rejectEscapedModuleBindings(
 ) !void {
     for (tree.nodes.items(.tag), 0..) |tag, idx| {
         if (tag != .identifier) continue;
-        const node: std.zig.Ast.Node.Index = @enumFromInt(idx);
+        const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(idx));
         const name = tree.tokenSlice(tree.nodeMainToken(node));
         if (!isModuleBinding(builder.roots.items, name)) continue;
         const span = access.nodeSpan(tree, node);
@@ -819,7 +819,7 @@ fn isNamedImportReference(roots: []const RootModule, span: access.ByteSpan) bool
 fn isDiscardedIdentifier(tree: std.zig.Ast, identifier: std.zig.Ast.Node.Index) bool {
     for (tree.nodes.items(.tag), 0..) |tag, idx| {
         if (tag != .assign) continue;
-        const assignment: std.zig.Ast.Node.Index = @enumFromInt(idx);
+        const assignment: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(idx));
         const lhs, const rhs = tree.nodeData(assignment).node_and_node;
         if (rhs != identifier or tree.nodeTag(lhs) != .identifier) continue;
         if (std.mem.eql(u8, tree.tokenSlice(tree.nodeMainToken(lhs)), "_")) return true;

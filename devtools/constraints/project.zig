@@ -166,7 +166,7 @@ pub const ProjectSnapshot = struct {
                     );
                     snapshot.stats.files_read += 1;
 
-                    var tree = try std.zig.Ast.parse(gpa, source, .zig);
+                    var tree = try std.zig.Ast.parse(gpa, source, .{});
                     snapshot.stats.ast_parses += 1;
                     defer tree.deinit(gpa);
                     if (tree.errors.len != 0) {
@@ -214,7 +214,7 @@ pub const ProjectSnapshot = struct {
                 std.log.err("duplicate canonical source path in project snapshot: {s}", .{source_file.path});
                 return error.DuplicateSourcePath;
             }
-            result.value_ptr.* = @enumFromInt(@as(u32, @intCast(idx)));
+            result.value_ptr.* = @fromBackingInt(@intCast(@as(u32, @intCast(idx))));
         }
 
         std.debug.assert(snapshot.stats.tree_walks == 1);
@@ -231,7 +231,7 @@ pub const ProjectSnapshot = struct {
     }
 
     pub fn file(self: *const ProjectSnapshot, id: FileId) *const SourceFile {
-        return &self.files.items[@intFromEnum(id)];
+        return &self.files.items[@backingInt(id)];
     }
 
     pub fn findFile(self: *const ProjectSnapshot, canonical_path: []const u8) ?FileId {

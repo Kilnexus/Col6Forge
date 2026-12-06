@@ -588,7 +588,7 @@ fn functionHeaderProvidesExplicitResultType(ctx: *const context.Context) bool {
     for (ctx.unit.decls, 0..) |decl, decl_idx| {
         if (decl_idx >= ctx.unit.decl_sources.len) continue;
         const decl_source = ctx.unit.decl_sources[decl_idx];
-        if (std.ascii.indexOfIgnoreCase(decl_source.text, "function") == null) continue;
+        if (std.ascii.findIgnoreCase(decl_source.text, "function") == null) continue;
         switch (decl) {
             .type_decl => |type_decl| {
                 for (type_decl.items) |item| {

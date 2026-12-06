@@ -21,7 +21,7 @@ toolchain/zig/<version>/lib/
 Put the vendored compiler first on `PATH`, then use plain `zig`:
 
 ```powershell
-$env:PATH = "$PWD\toolchain\zig\0.16.0;$env:PATH"
+$env:PATH = "$PWD\toolchain\zig\0.17.1;$env:PATH"
 zig build check -j1
 zig build test
 zig build gcc-dg-verify -j1
@@ -60,7 +60,7 @@ The script resolves a source distribution in this order and verifies it with
 
 ```powershell
 # explicit source, replace an existing copy
-powershell -NoProfile -File scripts\bootstrap-toolchain.ps1 -Source 'D:\zig\0.16.0' -Force
+powershell -NoProfile -File scripts\bootstrap-toolchain.ps1 -Source 'D:\zig\0.17.1' -Force
 ```
 
 To move to a new Zig release:

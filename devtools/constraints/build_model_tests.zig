@@ -19,7 +19,7 @@ test "extracts static roots and named import wiring" {
         \\    _ = exe; _ = exe_tests;
         \\}
     ;
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -32,7 +32,7 @@ test "extracts static roots and named import wiring" {
     try std.testing.expectEqualStrings("src/root.zig", model.roots[0].root_path.?);
     try std.testing.expectEqualStrings("src/main.zig", model.roots[1].root_path.?);
     try std.testing.expectEqualStrings("Col6Forge", model.roots[1].imports[0].name);
-    try std.testing.expectEqual(@as(usize, 0), @intFromEnum(model.findModuleByBinding("mod").?));
+    try std.testing.expectEqual(@as(usize, 0), @backingInt(model.findModuleByBinding("mod").?));
 }
 
 test "dynamic Build wiring is retained as unsupported evidence" {
@@ -46,7 +46,7 @@ test "dynamic Build wiring is retained as unsupported evidence" {
         \\    _ = (@as(*std.Build, b)).createModule(.{ .root_source_file = b.path("src/main.zig") });
         \\}
     ;
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -78,7 +78,7 @@ test "unmodeled Build roots and mutation wiring fail closed" {
         \\    _ = dynamic; _ = object;
         \\}
     ;
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -111,7 +111,7 @@ test "helper and conditional module decoys cannot become root contexts" {
         \\    _ = exe;
         \\}
     ;
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -136,7 +136,7 @@ test "mutable module bindings cannot redirect static named imports" {
         \\    _ = exe;
         \\}
     ;
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -156,7 +156,7 @@ test "module bindings cannot escape the modeled import table" {
         \\    observe(mod);
         \\}
     ;
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -179,7 +179,7 @@ fn checkAllocationFailures(allocator: std.mem.Allocator) !void {
         \\    _ = exe;
         \\}
     ;
-    var tree = try std.zig.Ast.parse(allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(allocator, source, .{});
     defer tree.deinit(allocator);
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();

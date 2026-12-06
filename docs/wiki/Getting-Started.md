@@ -2,8 +2,8 @@
 
 ## Requirements
 
-- **Zig 0.16.0 or newer.** `build.zig.zon` pins `minimum_zig_version = 0.16.0`.
-- A repo-local pinned compiler ships with the checkout (`toolchain/zig/0.16.0`, untracked, ~345 MB).
+- **Zig 0.17.1 or newer.** `build.zig.zon` pins `minimum_zig_version = 0.17.1`.
+- A repo-local pinned compiler ships with the checkout (`toolchain/zig/0.17.1`, untracked, ~345 MB).
   Restore it after a fresh clone with `scripts/bootstrap-toolchain.ps1`.
 - Run every command from the repository root.
 - `gfortran` is only needed for the reference-comparison suites (NIST F78, BLAS, LAPACK).
@@ -12,7 +12,7 @@
 On Windows, put the pinned compiler first on `PATH` so another Zig installation cannot interfere:
 
 ```powershell
-$env:PATH = "$PWD\toolchain\zig\0.16.0;$env:PATH"
+$env:PATH = "$PWD\toolchain\zig\0.17.1;$env:PATH"
 zig build check -j1
 ```
 

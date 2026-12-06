@@ -23,9 +23,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Zig 0.16.0
+      - name: Install Zig 0.17.1
         shell: bash
-        run: bash .github/scripts/install-zig.sh 0.16.0
+        run: bash .github/scripts/install-zig.sh 0.17.1
 
       - name: Ensure gfortran
         shell: bash

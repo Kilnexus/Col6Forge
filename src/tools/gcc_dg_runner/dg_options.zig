@@ -90,7 +90,7 @@ pub fn parseSupportedDgOptions(text: []const u8) SupportedDgOptions {
 
 fn parseMaxArrayConstructorElements(line: []const u8) ?usize {
     const prefix = "-fmax-array-constructor=";
-    const start = std.ascii.indexOfIgnoreCase(line, prefix) orelse return null;
+    const start = std.ascii.findIgnoreCase(line, prefix) orelse return null;
     const value_start = start + prefix.len;
     var value_end = value_start;
     while (value_end < line.len and std.ascii.isDigit(line[value_end])) value_end += 1;

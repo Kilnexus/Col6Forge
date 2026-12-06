@@ -178,7 +178,7 @@ pub fn extract(
     try collectImportBindings(scratch, &import_bindings, tree.*, node_tags);
 
     for (node_tags, 0..) |tag, idx| {
-        const node: std.zig.Ast.Node.Index = @enumFromInt(idx);
+        const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(idx));
         switch (tag) {
             .test_decl => try builder.test_blocks.append(scratch, nodeSpan(tree.*, node)),
             .fn_decl => try appendFunctionDefinition(
@@ -245,7 +245,7 @@ fn collectImportBindings(
 ) !void {
     for (node_tags, 0..) |tag, idx| switch (tag) {
         .global_var_decl, .local_var_decl, .simple_var_decl, .aligned_var_decl => {
-            const node: std.zig.Ast.Node.Index = @enumFromInt(idx);
+            const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(idx));
             const binding = importBinding(tree, node) orelse continue;
             const result = try bindings.getOrPut(allocator, binding.import_node);
             std.debug.assert(!result.found_existing);
@@ -647,7 +647,7 @@ fn normalizeBodyAst(
     storage: std.mem.Allocator,
     body: []const u8,
 ) ![]const u8 {
-    const source = try scratch.dupeZ(u8, body);
+    const source = try scratch.dupeSentinel(u8, body, 0);
     defer scratch.free(source);
 
     var tokenizer = std.zig.Tokenizer.init(source);
@@ -664,7 +664,6 @@ fn normalizeBodyAst(
             .char_literal,
             .multiline_string_literal_line,
             .string_literal,
-            .invalid_periodasterisks,
             .invalid,
             => try out.appendSlice(scratch, "STR;"),
             .doc_comment,

@@ -120,37 +120,37 @@ const InternalListWriter = struct {
 };
 
 fn appendListI32(out: *InternalListWriter, value: c_int) void {
-    var tmp: [64]u8 = [_]u8{0} ** 64;
+    var tmp: [64]u8 = @splat(0);
     _ = snprintf(&tmp[0], tmp.len, "%d", value);
     out.writeSlice(tmp[0..cstrlenRaw(tmp[0..])]);
 }
 
 fn appendListI64(out: *InternalListWriter, value: i64) void {
-    var tmp: [96]u8 = [_]u8{0} ** 96;
+    var tmp: [96]u8 = @splat(0);
     _ = snprintf(&tmp[0], tmp.len, "%lld", @as(c_longlong, @intCast(value)));
     out.writeSlice(tmp[0..cstrlenRaw(tmp[0..])]);
 }
 
 fn appendListF32(out: *InternalListWriter, value: f32) void {
-    var tmp: [96]u8 = [_]u8{0} ** 96;
+    var tmp: [96]u8 = @splat(0);
     _ = snprintf(&tmp[0], tmp.len, "%.9g", @as(f64, @floatCast(value)));
     out.writeSlice(tmp[0..cstrlenRaw(tmp[0..])]);
 }
 
 fn appendListF64(out: *InternalListWriter, value: f64) void {
-    var tmp: [128]u8 = [_]u8{0} ** 128;
+    var tmp: [128]u8 = @splat(0);
     _ = snprintf(&tmp[0], tmp.len, "%.17g", value);
     out.writeSlice(tmp[0..cstrlenRaw(tmp[0..])]);
 }
 
 fn appendListC32(out: *InternalListWriter, real: f32, imag: f32) void {
-    var tmp: [192]u8 = [_]u8{0} ** 192;
+    var tmp: [192]u8 = @splat(0);
     _ = snprintf(&tmp[0], tmp.len, "(%.9g,%.9g)", @as(f64, @floatCast(real)), @as(f64, @floatCast(imag)));
     out.writeSlice(tmp[0..cstrlenRaw(tmp[0..])]);
 }
 
 fn appendListC64(out: *InternalListWriter, real: f64, imag: f64) void {
-    var tmp: [256]u8 = [_]u8{0} ** 256;
+    var tmp: [256]u8 = @splat(0);
     _ = snprintf(&tmp[0], tmp.len, "(%.17g,%.17g)", real, imag);
     out.writeSlice(tmp[0..cstrlenRaw(tmp[0..])]);
 }
@@ -340,13 +340,13 @@ pub export fn col6forge_read_internal_list_v(
     const rec_stride: usize = @intCast(len);
     const record_count: usize = @intCast(count);
 
-    var record: [4096]u8 = [_]u8{0} ** 4096;
+    var record: [4096]u8 = @splat(0);
     var rec_index: usize = 0;
     var idx: usize = 0;
     loadInternalRecord(&record, src, rec_len);
 
     const total = runtimeArgCount(arg_count);
-    var token: [4096]u8 = [_]u8{0} ** 4096;
+    var token: [4096]u8 = @splat(0);
     var arg_idx: usize = 0;
     while (arg_idx < total) : (arg_idx += 1) {
         const kind = runtimeArgKindAt(arg_kinds, arg_idx, total);
@@ -492,7 +492,7 @@ fn readInternalCoreWithProvider(
     arg_kinds: ?[*]const u8,
     arg_count: c_int,
 ) ?c_int {
-    var record: [4096]u8 = [_]u8{0} ** 4096;
+    var record: [4096]u8 = @splat(0);
     if (!loadRecordForProvider(provider, 0, rec_count, rec_len, &record)) return null;
 
     const total_args: usize = @intCast(@max(arg_count, 0));
@@ -582,7 +582,7 @@ fn readInternalCoreWithProvider(
             continue;
         }
 
-        var field: [4096]u8 = [_]u8{0} ** 4096;
+        var field: [4096]u8 = @splat(0);
         var used: c_int = 0;
         if (width <= 0) {
             while (idx < rec_len and isSpace(record[idx])) : (idx += 1) {}
@@ -867,9 +867,9 @@ test "read internal core treats blank fixed-width integer fields as zero" {
     };
     const fmt = "%7d%7d%7d%7d%7d%7d%7d%7d%7d%7d%7d%7d";
 
-    var values: [12]c_int = [_]c_int{0} ** 12;
+    var values: [12]c_int = @splat(0);
     var ptrs: [12]?*anyopaque = undefined;
-    var kinds: [12]u8 = [_]u8{'d'} ** 12;
+    var kinds: [12]u8 = @splat('d');
     for (&values, 0..) |*value, idx| {
         ptrs[idx] = @ptrCast(value);
     }

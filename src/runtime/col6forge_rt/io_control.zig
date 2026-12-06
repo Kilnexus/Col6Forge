@@ -37,6 +37,17 @@ pub export fn col6forge_open_unit_is_open(unit: c_int) callconv(.c) c_int {
     return io_unit_manager.openIsOpen(unit);
 }
 
+/// Unit 5 (and the legacy unit 0) is stdin unless it was explicitly opened.
+/// Formatted and list-directed reads share this rule; it lives here because it
+/// only queries the unit-manager open table.
+pub fn defaultInputUnitUsesStdin(unit: c_int) bool {
+    if (unit != 5 and unit != 0) return false;
+    if (col6forge_open_unit_is_open(unit) == 0) return true;
+
+    var filename_buf: [COL6FORGE_FILENAME_MAX]u8 = @splat(0);
+    return col6forge_open_unit_copy_filename(unit, &filename_buf, filename_buf.len) == 0;
+}
+
 pub export fn col6forge_open_unit_blank_code(unit: c_int) callconv(.c) c_int {
     return io_unit_manager.openBlankCode(unit);
 }
@@ -173,7 +184,7 @@ fn decodeCloseStatus(text: ?[*]const u8, len: c_int, default: c_int) c_int {
 fn openImpl(unit: c_int, file: ?[*]const u8, file_len: c_int, access: c_int, form: c_int, blank: c_int, status: c_int) c_int {
     if (io_unit_manager.openReserve(unit) == 0) return 1;
 
-    var resolved_name: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+    var resolved_name: [COL6FORGE_FILENAME_MAX]u8 = @splat(0);
     if (io_unit_manager.prepareOpenFilename(unit, file, file_len, status, &resolved_name) == 0) return 1;
 
     // Reopening a unit must drop any cached read/write stream handles.
@@ -220,7 +231,7 @@ pub export fn col6forge_open_ex(
 }
 
 pub export fn col6forge_close(unit: c_int, status: c_int) callconv(.c) void {
-    var delete_name: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+    var delete_name: [COL6FORGE_FILENAME_MAX]u8 = @splat(0);
     var delete_ready = false;
     const delete_requested = status == 2 or io_unit_manager.openIsScratch(unit) != 0;
 
@@ -287,7 +298,7 @@ pub export fn col6forge_inquire_unit(
         .form = 0,
         .blank = 0,
     };
-    var filename: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+    var filename: [COL6FORGE_FILENAME_MAX]u8 = @splat(0);
 
     _ = io_unit_manager.openGetMeta(unit, &meta);
     _ = io_unit_manager.openCopyFilename(unit, &filename, filename.len);
@@ -302,7 +313,7 @@ pub export fn col6forge_inquire_unit(
         } else if (filename[0] != 0) {
             v.* = if (col6forgeFileExists(asConstCStr(&filename))) 1 else 0;
         } else {
-            var name: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+            var name: [COL6FORGE_FILENAME_MAX]u8 = @splat(0);
             unit_filename(unit, &name, name.len);
             v.* = if (col6forgeFileExists(asConstCStr(&name))) 1 else 0;
         }
@@ -363,7 +374,7 @@ pub export fn col6forge_inquire_file(
 ) callconv(.c) void {
     if (iostat) |v| v.* = 0;
 
-    var name: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+    var name: [COL6FORGE_FILENAME_MAX]u8 = @splat(0);
     col6forge_trim_filename(file, file_len, &name, name.len);
 
     var found_unit: c_int = -1;
@@ -446,15 +457,15 @@ test "open state supports negative and large unit numbers" {
     try std.testing.expectEqual(@as(c_int, 1), col6forge_open_unit_is_open(big_unit));
     try std.testing.expectEqual(@as(c_int, 2), col6forge_open_unit_blank_code(big_unit));
 
-    var copy_neg: [64]u8 = [_]u8{0} ** 64;
-    var copy_big: [64]u8 = [_]u8{0} ** 64;
+    var copy_neg: [64]u8 = @splat(0);
+    var copy_big: [64]u8 = @splat(0);
     try std.testing.expectEqual(@as(c_int, 1), col6forge_open_unit_copy_filename(neg_unit, &copy_neg, copy_neg.len));
     try std.testing.expectEqual(@as(c_int, 1), col6forge_open_unit_copy_filename(big_unit, &copy_big, copy_big.len));
     try std.testing.expectEqualStrings(neg_name, copy_neg[0..zLen(&copy_neg)]);
     try std.testing.expectEqualStrings(big_name, copy_big[0..zLen(&copy_big)]);
 
-    var resolved_neg: [64]u8 = [_]u8{0} ** 64;
-    var resolved_big: [64]u8 = [_]u8{0} ** 64;
+    var resolved_neg: [64]u8 = @splat(0);
+    var resolved_big: [64]u8 = @splat(0);
     unit_filename(neg_unit, &resolved_neg, resolved_neg.len);
     unit_filename(big_unit, &resolved_big, resolved_big.len);
     try std.testing.expectEqualStrings(neg_name, resolved_neg[0..zLen(&resolved_neg)]);
@@ -517,7 +528,7 @@ test "open status enforces creation preservation replacement and scratch cleanup
 
     try testing.expectEqual(@as(c_int, 1), col6forge_open_ex(213, path.ptr, @intCast(path.len), null, 0, null, 0, null, 0, scratch.ptr, @intCast(scratch.len), 0, 0));
     try testing.expectEqual(@as(c_int, 0), col6forge_open_ex(214, null, 0, null, 0, null, 0, null, 0, scratch.ptr, @intCast(scratch.len), 0, 0));
-    var scratch_name: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+    var scratch_name: [COL6FORGE_FILENAME_MAX]u8 = @splat(0);
     try testing.expectEqual(@as(c_int, 1), col6forge_open_unit_copy_filename(214, &scratch_name, scratch_name.len));
     const scratch_path = scratch_name[0..zLen(&scratch_name)];
     defer std.Io.Dir.cwd().deleteFile(io, scratch_path) catch {};

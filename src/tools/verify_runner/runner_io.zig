@@ -745,7 +745,7 @@ pub fn isZeroExit(term: std.process.Child.Term) bool {
 pub fn exitCode(term: std.process.Child.Term) u32 {
     return switch (term) {
         .exited => |code| code,
-        .signal => |signal| 128 + @intFromEnum(signal),
+        .signal => |signal| 128 + @backingInt(signal),
         else => 255,
     };
 }

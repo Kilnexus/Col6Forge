@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version="${1:-0.16.0}"
+version="${1:-0.17.1}"
 platform="x86_64-linux"
 [[ "$version" =~ ^[0-9A-Za-z.-]+$ ]] || { echo "invalid Zig version: $version" >&2; exit 1; }
 

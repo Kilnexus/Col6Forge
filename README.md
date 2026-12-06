@@ -135,25 +135,25 @@ When `-ftime-report` or `--time-report` is enabled, the CLI will output a total/
 
 ## Environment Requirements
 
-- Zig: `0.16.0` or higher
+- Zig: `0.17.1` or higher
 - It is recommended to execute all commands in the root directory of the repository.
 - To run NIST / BLAS / LAPACK baseline verification, `gfortran` is typically required on the machine.
 
 The repository's `build.zig.zon` explicitly declares:
 
 ```text
-minimum_zig_version = 0.16.0
+minimum_zig_version = 0.17.1
 ```
 
 On Windows the checkout ships its own pinned compiler. Put it first on `PATH` so
 the build cannot be influenced by zvm, winget or another Zig installation:
 
 ```powershell
-$env:PATH = "$PWD\toolchain\zig\0.16.0;$env:PATH"
+$env:PATH = "$PWD\toolchain\zig\0.17.1;$env:PATH"
 zig build check -j1
 ```
 
-`toolchain\zig\0.16.0\zig.exe` is untracked and about 345 MB. Restore it after a
+`toolchain\zig\0.17.1\zig.exe` is untracked and about 345 MB. Restore it after a
 fresh clone with
 `powershell -NoProfile -File scripts\bootstrap-toolchain.ps1`. See
 [docs/toolchain.md](docs/toolchain.md) for layout, environment variables and the

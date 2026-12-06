@@ -12,7 +12,7 @@ const COL6FORGE_LIST_WRAP: usize = 132;
 const ListWriter = struct {
     unit: c_int,
     strict_status: c_int,
-    line: [COL6FORGE_LIST_WRAP + 1]u8 = [_]u8{0} ** (COL6FORGE_LIST_WRAP + 1),
+    line: [COL6FORGE_LIST_WRAP + 1]u8 = @splat(0),
     len: usize = 0,
 
     fn init(unit: c_int, strict_status: c_int) ListWriter {
@@ -115,37 +115,37 @@ fn writeEmptyLine(unit: c_int, strict_status: c_int) c_int {
 }
 
 fn writeTokenI32(writer: *ListWriter, value: c_int, with_separator: bool) bool {
-    var tmp: [64]u8 = [_]u8{0} ** 64;
+    var tmp: [64]u8 = @splat(0);
     const token = formatI32(value, &tmp) orelse return false;
     return writer.appendToken(token, with_separator);
 }
 
 fn writeTokenI64(writer: *ListWriter, value: i64, with_separator: bool) bool {
-    var tmp: [96]u8 = [_]u8{0} ** 96;
+    var tmp: [96]u8 = @splat(0);
     const token = formatI64(value, &tmp) orelse return false;
     return writer.appendToken(token, with_separator);
 }
 
 fn writeTokenF32(writer: *ListWriter, value: f32, with_separator: bool) bool {
-    var tmp: [96]u8 = [_]u8{0} ** 96;
+    var tmp: [96]u8 = @splat(0);
     const token = formatF32(value, &tmp) orelse return false;
     return writer.appendToken(token, with_separator);
 }
 
 fn writeTokenF64(writer: *ListWriter, value: f64, with_separator: bool) bool {
-    var tmp: [128]u8 = [_]u8{0} ** 128;
+    var tmp: [128]u8 = @splat(0);
     const token = formatF64(value, &tmp) orelse return false;
     return writer.appendToken(token, with_separator);
 }
 
 fn writeTokenC32(writer: *ListWriter, real: f32, imag: f32, with_separator: bool) bool {
-    var tmp: [192]u8 = [_]u8{0} ** 192;
+    var tmp: [192]u8 = @splat(0);
     const token = formatC32(real, imag, &tmp) orelse return false;
     return writer.appendToken(token, with_separator);
 }
 
 fn writeTokenC64(writer: *ListWriter, real: f64, imag: f64, with_separator: bool) bool {
-    var tmp: [256]u8 = [_]u8{0} ** 256;
+    var tmp: [256]u8 = @splat(0);
     const token = formatC64(real, imag, &tmp) orelse return false;
     return writer.appendToken(token, with_separator);
 }

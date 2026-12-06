@@ -20,7 +20,7 @@ fn emitCharacterKindMismatch(
     right_expr: *ast.Expr,
 ) void {
     const src = self.current_source orelse self.sourceForExpr(right_expr) orelse self.sourceForExpr(left_expr) orelse return;
-    const message = if (std.ascii.indexOfIgnoreCase(src.text, "case") != null)
+    const message = if (std.ascii.findIgnoreCase(src.text, "case") != null)
         std.fmt.allocPrint(self.arena, "must be of kind {d}", .{defaultCharacterKind(left_spec.kind_value)}) catch "must be of kind 1"
     else switch (op) {
         .concat => "Operands of string concatenation operator are of different kind",

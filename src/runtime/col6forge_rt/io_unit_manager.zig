@@ -40,7 +40,7 @@ const StreamEntry = struct {
 };
 
 var manager_mutex: zig_compat.Mutex = .{};
-var fixed_entries: [COL6FORGE_MAX_UNITS]StreamEntry = [_]StreamEntry{.{}} ** COL6FORGE_MAX_UNITS;
+var fixed_entries: [COL6FORGE_MAX_UNITS]StreamEntry = @splat(.{});
 var extra_entries: std.AutoHashMapUnmanaged(c_int, *StreamEntry) = .{};
 var extra_unit_pos: std.AutoHashMapUnmanaged(c_int, c_long) = .{};
 var extra_open_units: std.AutoHashMapUnmanaged(c_int, OpenState) = .{};
@@ -128,10 +128,10 @@ pub fn prepareOpenFilename(
     status: c_int,
     out: *[COL6FORGE_FILENAME_MAX]u8,
 ) c_int {
-    out.* = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+    out.* = @splat(0);
     if (status == 3) {
         if (file != null and file_len > 0) {
-            var supplied: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+            var supplied: [COL6FORGE_FILENAME_MAX]u8 = @splat(0);
             col6forge_trim_filename(file, file_len, &supplied, supplied.len);
             if (supplied[0] != 0) return 0;
         }
@@ -158,7 +158,7 @@ fn ensureOpenUnitLocked(unit: c_int) ?*OpenState {
 
     extra_open_units.put(runtimeAllocator(), unit, .{
         .opened = 0,
-        .filename = [_]u8{0} ** COL6FORGE_FILENAME_MAX,
+        .filename = @splat(0),
         .access = 0,
         .form = 0,
         .blank = 0,
@@ -322,7 +322,7 @@ pub fn openFindUnitByFilename(file: ?[*]const u8, file_len: c_int, out_unit: ?*c
     if (out_unit == null) return 0;
     out_unit.?.* = -1;
 
-    var name: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+    var name: [COL6FORGE_FILENAME_MAX]u8 = @splat(0);
     col6forge_trim_filename(file, file_len, &name, name.len);
     if (name[0] == 0) return 0;
     const wanted_name = cstrSlice(asConstCStr(&name));
@@ -446,7 +446,7 @@ fn closeEntryStream(entry: *StreamEntry) void {
 }
 
 fn reopenEntryStream(entry: *StreamEntry, unit: c_int, mode: [*:0]const u8, mode_kind: StreamMode) bool {
-    var name: [COL6FORGE_FILENAME_MAX]u8 = [_]u8{0} ** COL6FORGE_FILENAME_MAX;
+    var name: [COL6FORGE_FILENAME_MAX]u8 = @splat(0);
     unit_filename(unit, &name, name.len);
 
     closeEntryStream(entry);

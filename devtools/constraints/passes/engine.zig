@@ -339,9 +339,9 @@ fn checkDependencies(
         const target = queue.items[cursor];
         for (graph.importedBy(target)) |source| {
             stats.fact_checks += 1;
-            const source_idx: usize = @intFromEnum(source);
+            const source_idx: usize = @backingInt(source);
             if (witness[source_idx] != null) continue;
-            witness[source_idx] = witness[@intFromEnum(target)];
+            witness[source_idx] = witness[@backingInt(target)];
             try queue.append(allocator, source);
         }
     }
@@ -355,7 +355,7 @@ fn checkDependencies(
                 .file => |target| target,
                 else => continue,
             };
-            const forbidden = witness[@intFromEnum(to)] orelse continue;
+            const forbidden = witness[@backingInt(to)] orelse continue;
             const import = file.facts.imports[edge.import_index];
             try findings.append(.{
                 .contract_id = contract_spec.id,
@@ -568,7 +568,7 @@ fn appendProjectFinding(
 }
 
 fn fileId(idx: usize) project.FileId {
-    return @enumFromInt(@as(u32, @intCast(idx)));
+    return @fromBackingInt(@intCast(@as(u32, @intCast(idx))));
 }
 
 test "forbidden dependencies include transitive local import paths" {

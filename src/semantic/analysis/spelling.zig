@@ -12,8 +12,9 @@ const minimum_name_length: usize = 3;
 pub fn distance(a: []const u8, b: []const u8) usize {
     if (a.len == 0) return b.len;
     if (b.len == 0) return a.len;
-    var prev = std.heap.stackFallback(256, std.heap.page_allocator);
-    const allocator = prev.get();
+    var buffer: [256]u8 = undefined;
+    var prev = std.heap.BufferFirstAllocator.init(&buffer, std.heap.page_allocator);
+    const allocator = prev.allocator();
     const row = allocator.alloc(usize, b.len + 1) catch return std.math.maxInt(usize);
     defer allocator.free(row);
     for (row, 0..) |*slot, idx| slot.* = idx;

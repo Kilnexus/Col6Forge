@@ -274,7 +274,7 @@ fn checkStaticElementalBinaryConformance(
 fn inferFirstKeywordFromCallSource(self: *context.Context, call_expr: *ast.Expr, callee_name: []const u8) ?[]const u8 {
     const source = self.sourceForExpr(call_expr) orelse return null;
     const line = source.text;
-    const name_pos = std.ascii.indexOfIgnoreCase(line, callee_name) orelse return null;
+    const name_pos = std.ascii.findIgnoreCase(line, callee_name) orelse return null;
     var pos = name_pos + callee_name.len;
     while (pos < line.len and (line[pos] == ' ' or line[pos] == '\t')) : (pos += 1) {}
     if (pos >= line.len or line[pos] != '(') return null;

@@ -160,7 +160,7 @@ pub fn parseSelectCaseStatement(
     var clauses = std.array_list.Managed(CaseClause).init(arena);
     var seen_character_ranges = std.array_list.Managed(CharacterCaseRange).init(arena);
     var seen_integer_ranges = std.array_list.Managed(IntegerCaseRange).init(arena);
-    var seen_logical_values = std.EnumSet(LogicalCaseValue).initEmpty();
+    var seen_logical_values: std.EnumSet(LogicalCaseValue) = .empty;
     var default_stmts: ?[]Stmt = null;
     var saw_end_select = false;
 

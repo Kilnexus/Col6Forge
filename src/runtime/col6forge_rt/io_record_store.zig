@@ -44,12 +44,12 @@ extern var direct_units: [COL6FORGE_MAX_UNITS]DirectUnit;
 extern var unformatted_units: [COL6FORGE_MAX_UNITS]UnformattedUnit;
 extern fn unit_filename(unit: c_int, buf: ?[*]u8, len: usize) void;
 
-var store_unit_locks: [COL6FORGE_STORE_LOCK_STRIPES]zig_compat.Mutex = [_]zig_compat.Mutex{.{}} ** COL6FORGE_STORE_LOCK_STRIPES;
+var store_unit_locks: [COL6FORGE_STORE_LOCK_STRIPES]zig_compat.Mutex = @splat(.{});
 
 var extra_direct_units: [COL6FORGE_STORE_LOCK_STRIPES]std.AutoHashMapUnmanaged(c_int, *DirectUnit) =
-    [_]std.AutoHashMapUnmanaged(c_int, *DirectUnit){.{}} ** COL6FORGE_STORE_LOCK_STRIPES;
+    @splat(.{});
 var extra_unformatted_units: [COL6FORGE_STORE_LOCK_STRIPES]std.AutoHashMapUnmanaged(c_int, *UnformattedUnit) =
-    [_]std.AutoHashMapUnmanaged(c_int, *UnformattedUnit){.{}} ** COL6FORGE_STORE_LOCK_STRIPES;
+    @splat(.{});
 
 const UNFORMATTED_FILE_MAGIC = "C6UF1";
 const UNFORMATTED_ENTRY_RECORD: u8 = 0;
@@ -176,7 +176,7 @@ fn getUnformattedUnit(unit: c_int, create_if_missing: bool) ?*UnformattedUnit {
 }
 
 fn unitFilePath(unit: c_int, out: *[COL6FORGE_FILENAME_MAX]u8) [*:0]const u8 {
-    out.* = [_]u8{0} ** out.len;
+    out.* = @splat(0);
     unit_filename(unit, out, out.len);
     return @ptrCast(out);
 }

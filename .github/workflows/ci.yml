@@ -35,9 +35,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Install Zig 0.16.0
+      - name: Install Zig 0.17.1
         shell: bash
-        run: bash .github/scripts/install-zig.sh 0.16.0
+        run: bash .github/scripts/install-zig.sh 0.17.1
 
       - name: Ensure gfortran
         shell: bash
@@ -77,9 +77,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Install Zig 0.16.0
+      - name: Install Zig 0.17.1
         shell: pwsh
-        run: ./.github/scripts/install-zig.ps1 -Version 0.16.0
+        run: ./.github/scripts/install-zig.ps1 -Version 0.17.1
 
       - name: Build and test
         run: |
@@ -99,9 +99,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Install Zig 0.16.0
+      - name: Install Zig 0.17.1
         shell: bash
-        run: bash .github/scripts/install-zig.sh 0.16.0
+        run: bash .github/scripts/install-zig.sh 0.17.1
 
       - name: Architecture audit
         run: zig build architecture-audit -j1
@@ -114,9 +114,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Install Zig 0.16.0
+      - name: Install Zig 0.17.1
         shell: bash
-        run: bash .github/scripts/install-zig.sh 0.16.0
+        run: bash .github/scripts/install-zig.sh 0.17.1
 
       - name: Ensure gfortran
         shell: bash
@@ -152,9 +152,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Install Zig 0.16.0
+      - name: Install Zig 0.17.1
         shell: bash
-        run: bash .github/scripts/install-zig.sh 0.16.0
+        run: bash .github/scripts/install-zig.sh 0.17.1
 
       - name: Ensure gfortran
         shell: bash
@@ -177,9 +177,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Install Zig 0.16.0
+      - name: Install Zig 0.17.1
         shell: bash
-        run: bash .github/scripts/install-zig.sh 0.16.0
+        run: bash .github/scripts/install-zig.sh 0.17.1
 
       - name: Ensure gfortran
         shell: bash
@@ -202,9 +202,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Install Zig 0.16.0
+      - name: Install Zig 0.17.1
         shell: bash
-        run: bash .github/scripts/install-zig.sh 0.16.0
+        run: bash .github/scripts/install-zig.sh 0.17.1
 
       - name: Ensure gfortran
         shell: bash
@@ -264,9 +264,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Install Zig 0.16.0
+      - name: Install Zig 0.17.1
         shell: bash
-        run: bash .github/scripts/install-zig.sh 0.16.0
+        run: bash .github/scripts/install-zig.sh 0.17.1
 
       - name: Ensure gfortran
         shell: bash

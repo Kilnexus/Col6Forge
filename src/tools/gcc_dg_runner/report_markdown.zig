@@ -227,9 +227,9 @@ test "markdown summary renders an empty ledger" {
     const allocator = testing.allocator;
 
     var categories: [report_schema.category_count]report_schema.CategoryCount = undefined;
-    for (&categories, 0..) |*entry, idx| entry.* = .{ .category = @enumFromInt(idx), .count = 0 };
+    for (&categories, 0..) |*entry, idx| entry.* = .{ .category = @fromBackingInt(@intCast(idx)), .count = 0 };
     var stages: [report_schema.stage_count]report_schema.StageCount = undefined;
-    for (&stages, 0..) |*entry, idx| entry.* = .{ .stage = @enumFromInt(idx), .count = 0 };
+    for (&stages, 0..) |*entry, idx| entry.* = .{ .stage = @fromBackingInt(@intCast(idx)), .count = 0 };
     const ledger = Report{
         .schema_version = report_schema.report_schema_version,
         .generated_unix_ms = 0,
@@ -295,10 +295,10 @@ test "markdown summary renders short and long cluster cells" {
     }};
 
     var categories: [report_schema.category_count]report_schema.CategoryCount = undefined;
-    for (&categories, 0..) |*entry, idx| entry.* = .{ .category = @enumFromInt(idx), .count = 0 };
-    categories[@intFromEnum(Category.wrong_reject)].count = 4;
+    for (&categories, 0..) |*entry, idx| entry.* = .{ .category = @fromBackingInt(@intCast(idx)), .count = 0 };
+    categories[@backingInt(Category.wrong_reject)].count = 4;
     var stages: [report_schema.stage_count]report_schema.StageCount = undefined;
-    for (&stages, 0..) |*entry, idx| entry.* = .{ .stage = @enumFromInt(idx), .count = 0 };
+    for (&stages, 0..) |*entry, idx| entry.* = .{ .stage = @fromBackingInt(@intCast(idx)), .count = 0 };
 
     const ledger = Report{
         .schema_version = report_schema.report_schema_version,

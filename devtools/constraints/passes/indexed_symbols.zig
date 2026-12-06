@@ -367,7 +367,7 @@ fn appendProjectFinding(
 }
 
 fn fileId(idx: usize) project.FileId {
-    return @enumFromInt(@as(u32, @intCast(idx)));
+    return @fromBackingInt(@intCast(@as(u32, @intCast(idx))));
 }
 
 test "member access matching is segment-boundary aware" {

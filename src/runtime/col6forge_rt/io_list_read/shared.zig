@@ -3,6 +3,7 @@ const runtime_args = @import("../runtime_args.zig");
 const runtime_memory = @import("../runtime_memory.zig");
 const runtime_stride = @import("../runtime_stride.zig");
 const runtime_text = @import("../runtime_text.zig");
+const io_control = @import("../io_control.zig");
 pub const COL6FORGE_LIST_TOKEN_MAX = 4096;
 
 pub const FILE = opaque {};
@@ -65,9 +66,9 @@ pub const ListReadCursor = struct {
     repeat_remaining: usize = 0,
     repeat_item_len: usize = 0,
     repeat_is_null: bool = false,
-    repeat_item: [COL6FORGE_LIST_TOKEN_MAX]u8 = [_]u8{0} ** COL6FORGE_LIST_TOKEN_MAX,
+    repeat_item: [COL6FORGE_LIST_TOKEN_MAX]u8 = @splat(0),
     scalar_pending_len: usize = 0,
-    scalar_pending: [COL6FORGE_LIST_TOKEN_MAX]u8 = [_]u8{0} ** COL6FORGE_LIST_TOKEN_MAX,
+    scalar_pending: [COL6FORGE_LIST_TOKEN_MAX]u8 = @splat(0),
 };
 
 pub const ListInput = struct {
@@ -125,7 +126,7 @@ fn listItemSlice(item: []const u8) []const u8 {
 fn parseFloat64Text(text: []const u8) ?f64 {
     const trimmed = std.mem.trim(u8, text, " \t\r\n");
     if (trimmed.len == 0 or trimmed.len + 1 > COL6FORGE_LIST_TOKEN_MAX) return null;
-    var buf: [COL6FORGE_LIST_TOKEN_MAX]u8 = [_]u8{0} ** COL6FORGE_LIST_TOKEN_MAX;
+    var buf: [COL6FORGE_LIST_TOKEN_MAX]u8 = @splat(0);
     @memcpy(buf[0..trimmed.len], trimmed);
     return parseFloat64Token(buf[0 .. trimmed.len + 1]);
 }
@@ -294,16 +295,8 @@ pub fn initListReadCursor() ListReadCursor {
     return .{};
 }
 
-fn defaultInputUnitUsesStdin(unit: c_int) bool {
-    if (unit != 5 and unit != 0) return false;
-    if (col6forge_open_unit_is_open(unit) == 0) return true;
-
-    var filename_buf: [4096]u8 = [_]u8{0} ** 4096;
-    return col6forge_open_unit_copy_filename(unit, &filename_buf, filename_buf.len) == 0;
-}
-
 pub fn col6forgeOpenListInput(unit: c_int) ?ListInput {
-    if (defaultInputUnitUsesStdin(unit)) {
+    if (io_control.defaultInputUnitUsesStdin(unit)) {
         const stdin = col6forge_rt_stdin() orelse return null;
         return .{ .file = stdin, .is_stdin = true, .start_pos = 0, .managed = false };
     }

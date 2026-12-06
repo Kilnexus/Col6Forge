@@ -14,7 +14,7 @@ pub fn exprHasOwnKeyword(self: *context.Context, arg: *ast.Expr, keyword: []cons
 
 pub fn sourceHasKeywordAssignment(text: []const u8, keyword: []const u8) bool {
     var start: usize = 0;
-    while (std.ascii.indexOfIgnoreCase(text[start..], keyword)) |rel| {
+    while (std.ascii.findIgnoreCase(text[start..], keyword)) |rel| {
         var pos = start + rel + keyword.len;
         while (pos < text.len and (text[pos] == ' ' or text[pos] == '\t')) : (pos += 1) {}
         if (pos < text.len and text[pos] == '=') return true;

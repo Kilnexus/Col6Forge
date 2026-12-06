@@ -3,7 +3,7 @@ const ast = @import("../../ast/nodes.zig");
 
 pub fn duplicateRoutineName(program: ast.Program, line: usize, directive: []const u8) ?[]const u8 {
     const marker = "!$accROUTINE(";
-    const marker_idx = std.ascii.indexOfIgnoreCase(directive, marker) orelse return null;
+    const marker_idx = std.ascii.findIgnoreCase(directive, marker) orelse return null;
     const name_start = marker_idx + marker.len;
     const close_rel = std.mem.indexOfScalar(u8, directive[name_start..], ')') orelse return null;
     const name = std.mem.trim(u8, directive[name_start .. name_start + close_rel], " \t");

@@ -109,7 +109,7 @@ pub fn checkMinMaxKeywordArgs(self: *context.Context, name: []const u8, args: []
     const family = minMaxFamily(name) orelse return;
     if (args.len == 0) return;
 
-    var used: [256]bool = [_]bool{false} ** 256;
+    var used: [256]bool = @splat(false);
     var positional: usize = 0;
     var saw_keyword = false;
     for (args) |arg| {

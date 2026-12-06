@@ -95,7 +95,7 @@ pub const Comparator = struct {
 fn exitCode(term: std.process.Child.Term) u32 {
     return switch (term) {
         .exited => |code| code,
-        .signal => |signal| 128 + @intFromEnum(signal),
+        .signal => |signal| 128 + @backingInt(signal),
         else => 255,
     };
 }

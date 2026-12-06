@@ -69,7 +69,7 @@ pub fn findClusters(
 
     for (snapshot.files.items, 0..) |*file, file_idx| {
         if (!std.mem.startsWith(u8, file.path, root_prefix)) continue;
-        const file_id: project.FileId = @enumFromInt(@as(u32, @intCast(file_idx)));
+        const file_id: project.FileId = @fromBackingInt(@intCast(@as(u32, @intCast(file_idx))));
         for (file.facts.fingerprints(mode)) |*fingerprint| {
             try functions.append(allocator, .{
                 .file = file_id,

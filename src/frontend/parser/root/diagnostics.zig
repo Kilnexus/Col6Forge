@@ -53,7 +53,7 @@ fn setOpenmpDiagnostic(diag_bag: *parse_diag.Bag, line: logical_line.LogicalLine
 }
 
 fn containsIgnoreCase(haystack: []const u8, needle: []const u8) bool {
-    return std.ascii.indexOfIgnoreCase(haystack, needle) != null;
+    return std.ascii.findIgnoreCase(haystack, needle) != null;
 }
 
 pub fn sourceFromLine(line: logical_line.LogicalLine) ast.DeclSource {

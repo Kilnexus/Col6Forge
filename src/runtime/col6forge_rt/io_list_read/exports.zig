@@ -93,7 +93,7 @@ fn readListBlock(
     defer col6forgeCloseListInput(unit, input, commit_pos);
     const file = input.file;
 
-    var token: [COL6FORGE_LIST_TOKEN_MAX]u8 = [_]u8{0} ** COL6FORGE_LIST_TOKEN_MAX;
+    var token: [COL6FORGE_LIST_TOKEN_MAX]u8 = @splat(0);
     var cursor = initListReadCursor();
     const raw: [*]u8 = @ptrCast(base.?);
 
@@ -196,7 +196,7 @@ pub export fn col6forge_read_list_v(
         return 0;
     }
 
-    var token: [COL6FORGE_LIST_TOKEN_MAX]u8 = [_]u8{0} ** COL6FORGE_LIST_TOKEN_MAX;
+    var token: [COL6FORGE_LIST_TOKEN_MAX]u8 = @splat(0);
     var cursor = initListReadCursor();
     var idx: usize = 0;
     while (idx < total) : (idx += 1) {
@@ -316,7 +316,7 @@ pub export fn col6forge_read_list_mix_v_n(
         }
     }
 
-    var token: [COL6FORGE_LIST_TOKEN_MAX]u8 = [_]u8{0} ** COL6FORGE_LIST_TOKEN_MAX;
+    var token: [COL6FORGE_LIST_TOKEN_MAX]u8 = @splat(0);
     var cursor = initListReadCursor();
 
     const pre_total = runtimeArgCount(pre_count);

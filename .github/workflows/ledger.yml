@@ -25,9 +25,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Install Zig 0.16.0
+      - name: Install Zig 0.17.1
         shell: pwsh
-        run: ./.github/scripts/install-zig.ps1 -Version 0.16.0
+        run: ./.github/scripts/install-zig.ps1 -Version 0.17.1
 
       - name: GCC gfortran.dg verification
         id: ledger

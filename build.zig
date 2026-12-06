@@ -34,6 +34,21 @@ fn compileSuiteName(name: []const u8) CompileSuiteName {
     if (std.mem.eql(u8, name, "arpack")) return .arpack;
     return .dftatom;
 }
+
+/// Absolute path of the directory containing `build.zig`, baked into the driver
+/// so it can find `src/runtime` after the build runner moves artifacts into the
+/// cache or install tree. Zig 0.17 removed `Build.pathFromRoot`; resolve the
+/// build root through the configure-phase Io instead.
+fn projectRoot(b: *std.Build) []const u8 {
+    const io = b.graph.io;
+    var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    if (b.root.root_dir.path) |sub_path| {
+        const n = std.Io.Dir.cwd().realPathFile(io, sub_path, &buffer) catch return b.dupe(sub_path);
+        return b.dupe(buffer[0..n]);
+    }
+    const n = std.Io.Dir.cwd().realPath(io, &buffer) catch return b.dupe(".");
+    return b.dupe(buffer[0..n]);
+}
 pub fn build(b: *std.Build) void {
     // Standard target options allow the person running `zig build` to choose
     // what target to build for. Here we do not override the defaults, which
@@ -45,17 +60,17 @@ pub fn build(b: *std.Build) void {
     // set a preferred release mode, allowing the user to decide how to optimize.
     const optimize = b.standardOptimizeOption(.{});
     const tools_optimize = b.option(
-        std.builtin.OptimizeMode,
+        std.lang.Optimize,
         "tools_optimize",
         "Optimization mode for build tools (golden/verify/gcc-dg/blas/lapack/test-harness/perf tools)",
-    ) orelse .Debug;
+    ) orelse .debug;
     const run_from_install = b.option(
         bool,
         "run_from_install",
         "Run `zig build run` from zig-out/bin via install step (default: false, runs from cache artifact)",
     ) orelse false;
     const driver_build_options = b.addOptions();
-    driver_build_options.addOption([]const u8, "project_root", b.pathFromRoot("."));
+    driver_build_options.addOption([]const u8, "project_root", projectRoot(b));
     // It's also possible to define more custom flags to toggle optional features
     // of this build script using `b.option()`. All defined flags (including
     // target and optimize options) will be listed when running `zig build --help`
@@ -374,18 +389,14 @@ pub fn build(b: *std.Build) void {
 
     // This allows the user to pass arguments to the application in the build
     // command itself, like this: `zig build run -- arg1 arg2 etc`
-    if (b.args) |args| {
-        run_cmd.addArgs(args);
-    }
+    run_cmd.addPassthruArgs();
 
     // Compiler-driver entrypoint:
     // zig build cc -- hello.f -o zig-out/hello.exe
     const cc_step = b.step("cc", "Compile/link Fortran through col6forge cc driver");
     const run_cc = b.addRunArtifact(cc_exe);
     cc_step.dependOn(&run_cc.step);
-    if (b.args) |args| {
-        run_cc.addArgs(args);
-    }
+    run_cc.addPassthruArgs();
 
     const core_tests = b.addTest(.{
         .root_module = b.createModule(.{
@@ -532,17 +543,13 @@ pub fn build(b: *std.Build) void {
     const run_duplicate_candidates = b.addRunArtifact(constraints_cli);
     run_duplicate_candidates.addArg("duplicates");
     duplicate_candidates_step.dependOn(&run_duplicate_candidates.step);
-    if (b.args) |args| {
-        run_duplicate_candidates.addArgs(args);
-    }
+    run_duplicate_candidates.addPassthruArgs();
 
     const run_duplicate_baseline = b.addRunArtifact(constraints_cli);
     run_duplicate_baseline.addArg("baseline");
     run_duplicate_baseline.addArg("--write");
     duplicate_baseline_step.dependOn(&run_duplicate_baseline.step);
-    if (b.args) |args| {
-        run_duplicate_baseline.addArgs(args);
-    }
+    run_duplicate_baseline.addPassthruArgs();
 
     const run_duplicate_check = b.addRunArtifact(constraints_cli);
     run_duplicate_check.addArg("duplicates");
@@ -552,31 +559,23 @@ pub fn build(b: *std.Build) void {
     const constraints_step = b.step("constraints", "Run the project contract CLI");
     const run_constraints = b.addRunArtifact(constraints_cli);
     constraints_step.dependOn(&run_constraints.step);
-    if (b.args) |args| {
-        run_constraints.addArgs(args);
-    }
+    run_constraints.addPassthruArgs();
 
     const golden_step = b.step("golden", "Run golden file tests");
     const run_golden = b.addRunArtifact(golden_runner);
     golden_step.dependOn(&run_golden.step);
-    if (b.args) |args| {
-        run_golden.addArgs(args);
-    }
+    run_golden.addPassthruArgs();
 
     const diagnostic_golden_step = b.step("diagnostic-golden", "Run diagnostic golden file tests");
     const run_diagnostic_golden = b.addRunArtifact(diagnostic_golden_runner);
     diagnostic_golden_step.dependOn(&run_diagnostic_golden.step);
-    if (b.args) |args| {
-        run_diagnostic_golden.addArgs(args);
-    }
+    run_diagnostic_golden.addPassthruArgs();
 
     const cc_diagnostic_golden_step = b.step("cc-diagnostic-golden", "Run cc translation diagnostic golden file tests");
     const run_cc_diagnostic_golden = b.addRunArtifact(diagnostic_golden_runner);
     run_cc_diagnostic_golden.addArgs(&.{ "--mode", "cc-translate" });
     cc_diagnostic_golden_step.dependOn(&run_cc_diagnostic_golden.step);
-    if (b.args) |args| {
-        run_cc_diagnostic_golden.addArgs(args);
-    }
+    run_cc_diagnostic_golden.addPassthruArgs();
 
     const verify_step = b.step("verify", "Run NIST F78 verification tests");
     const verify_fcvs21_f95 = b.option(bool, "fcvs21_f95", "Verify with the Fortran 95 adapted NIST F78 suite (example: zig build verify -Dfcvs21_f95 -- --filter FM715)") orelse false;
@@ -592,9 +591,7 @@ pub fn build(b: *std.Build) void {
     } else if (verify_fcsv78) {
         run_verify.addArgs(&.{ "--tests-dir", "tests/NIST_F78_test_suite/FCSV78" });
     }
-    if (b.args) |args| {
-        run_verify.addArgs(args);
-    }
+    run_verify.addPassthruArgs();
 
     const compile_suite_step = b.step("compile-suite", "Compile-only gate for vendored external Fortran suites");
     const compile_suite_name = b.option([]const u8, "suite", "Suite to compile: dftatom, odepack, or arpack (example: zig build compile-suite -Dsuite=odepack)") orelse "dftatom";
@@ -611,9 +608,7 @@ pub fn build(b: *std.Build) void {
     const run_compile_suite = b.addRunArtifact(compile_suite_runner);
     compile_suite_step.dependOn(&run_compile_suite.step);
     run_compile_suite.addArgs(&.{ "--tests-dir", compile_suite_tests_dir, "--baseline", compile_suite_baseline });
-    if (b.args) |args| {
-        run_compile_suite.addArgs(args);
-    }
+    run_compile_suite.addPassthruArgs();
 
     const gcc_dg_verify_step = b.step("gcc-dg-verify", "Run the whole GCC gfortran.dg suite (compile, link and execute; no skips)");
     const gcc_dg_strict = b.option(bool, "gcc_dg_strict", "Fail gcc-dg verification on dg-warning mismatches (same as passing --strict-diagnostics)") orelse false;
@@ -627,17 +622,13 @@ pub fn build(b: *std.Build) void {
     }
     run_gcc_dg_verify.addArg("--report-budget");
     run_gcc_dg_verify.addArg(gcc_dg_budget);
-    if (b.args) |args| {
-        run_gcc_dg_verify.addArgs(args);
-    }
+    run_gcc_dg_verify.addPassthruArgs();
 
     const blas_verify_step = b.step("blas-verify", "Run BLAS 3.12.0 verification tests");
     const run_blas_verify = b.addRunArtifact(blas_runner);
     propagateZigExe(run_blas_verify);
     blas_verify_step.dependOn(&run_blas_verify.step);
-    if (b.args) |args| {
-        run_blas_verify.addArgs(args);
-    }
+    run_blas_verify.addPassthruArgs();
 
     const lapack_verify_step = b.step("lapack-verify", "Run LAPACK-lite 3.1.1 verification tests");
     const lapack_fail_on_fallback = b.option(bool, "lapack_fail_on_fallback", "Fail LAPACK verification immediately when any fallback path is taken") orelse false;
@@ -649,41 +640,31 @@ pub fn build(b: *std.Build) void {
         .fail_on_fallback = lapack_fail_on_fallback,
         .max_fallbacks = lapack_max_fallbacks,
     });
-    if (b.args) |args| {
-        run_lapack_verify.addArgs(args);
-    }
+    run_lapack_verify.addPassthruArgs();
 
     const lapack_verify_strict_step = b.step("lapack-verify-strict", "Run LAPACK-lite verification and fail on any fallback path");
     const run_lapack_verify_strict = b.addRunArtifact(lapack_runner);
     propagateZigExe(run_lapack_verify_strict);
     lapack_verify_strict_step.dependOn(&run_lapack_verify_strict.step);
     addFallbackGateArgs(run_lapack_verify_strict, .{ .fail_on_fallback = true });
-    if (b.args) |args| {
-        run_lapack_verify_strict.addArgs(args);
-    }
+    run_lapack_verify_strict.addPassthruArgs();
 
     const test_all_step = b.step("test-all", "Run unified test harness");
     const run_test_all = b.addRunArtifact(test_harness);
     propagateZigExe(run_test_all);
     test_all_step.dependOn(&run_test_all.step);
-    if (b.args) |args| {
-        run_test_all.addArgs(args);
-    }
+    run_test_all.addPassthruArgs();
 
     const perf_bench_step = b.step("perf-bench", "Run BLAS/LAPACK benchmark sampling and emit JSON");
     const run_perf_bench = b.addRunArtifact(perf_bench);
     propagateZigExe(run_perf_bench);
     perf_bench_step.dependOn(&run_perf_bench.step);
-    if (b.args) |args| {
-        run_perf_bench.addArgs(args);
-    }
+    run_perf_bench.addPassthruArgs();
 
     const perf_compare_step = b.step("perf-compare", "Compare two benchmark JSON reports and fail on regressions");
     const run_perf_compare = b.addRunArtifact(perf_compare);
     perf_compare_step.dependOn(&run_perf_compare.step);
-    if (b.args) |args| {
-        run_perf_compare.addArgs(args);
-    }
+    run_perf_compare.addPassthruArgs();
 
     const perf_regress_step = b.step("perf-regress", "Alias of perf-compare for CI regression checks");
     perf_regress_step.dependOn(&run_perf_compare.step);
@@ -691,9 +672,7 @@ pub fn build(b: *std.Build) void {
     const perf_dashboard_step = b.step("perf-dashboard", "Update performance history JSON and generate PERFORMANCE.md");
     const run_perf_dashboard = b.addRunArtifact(perf_dashboard);
     perf_dashboard_step.dependOn(&run_perf_dashboard.step);
-    if (b.args) |args| {
-        run_perf_dashboard.addArgs(args);
-    }
+    run_perf_dashboard.addPassthruArgs();
 
     // Just like flags, top level steps are also listed in the `--help` menu.
     //

@@ -11,7 +11,7 @@ const COL6FORGE_FMT_RING_SLOTS: usize = 512;
 
 const FmtThreadState = struct {
     next_slot: usize = 0,
-    buffers: [COL6FORGE_FMT_RING_SLOTS][COL6FORGE_FMT_BUFFER_LEN]u8 = [_][COL6FORGE_FMT_BUFFER_LEN]u8{[_]u8{0} ** COL6FORGE_FMT_BUFFER_LEN} ** COL6FORGE_FMT_RING_SLOTS,
+    buffers: [COL6FORGE_FMT_RING_SLOTS][COL6FORGE_FMT_BUFFER_LEN]u8 = @splat(@splat(0)),
 };
 threadlocal var fmt_thread_state: FmtThreadState = .{};
 
@@ -194,8 +194,8 @@ pub export fn col6forge_fmt_copy(dst: ?[*]u8, dst_len: c_int, src: ?[*:0]const u
 }
 
 pub export fn col6forge_fmt_i(width: c_int, min_digits: c_int, sign_plus: c_int, value: c_int) callconv(.c) [*:0]const u8 {
-    var tmp: [128]u8 = [_]u8{0} ** 128;
-    var digits: [128]u8 = [_]u8{0} ** 128;
+    var tmp: [128]u8 = @splat(0);
+    var digits: [128]u8 = @splat(0);
     const out = nextFmtBuffer();
     const explicit_zero_min_digits = min_digits < 0;
     const effective_min_digits: c_int = if (explicit_zero_min_digits) 0 else min_digits;
@@ -250,8 +250,8 @@ pub export fn col6forge_fmt_i(width: c_int, min_digits: c_int, sign_plus: c_int,
 }
 
 pub export fn col6forge_fmt_i64(width: c_int, min_digits: c_int, sign_plus: c_int, value: i64) callconv(.c) [*:0]const u8 {
-    var tmp: [160]u8 = [_]u8{0} ** 160;
-    var digits: [160]u8 = [_]u8{0} ** 160;
+    var tmp: [160]u8 = @splat(0);
+    var digits: [160]u8 = @splat(0);
     const out = nextFmtBuffer();
     const explicit_zero_min_digits = min_digits < 0;
     const effective_min_digits: c_int = if (explicit_zero_min_digits) 0 else min_digits;
@@ -338,8 +338,8 @@ test "col6forge_fmt_e overflows when zero-precision mantissa still needs decimal
 }
 
 pub export fn col6forge_fmt_f(width: c_int, precision: c_int, sign_plus: c_int, value: f64) callconv(.c) [*:0]const u8 {
-    var tmp: [128]u8 = [_]u8{0} ** 128;
-    var tmp2: [128]u8 = [_]u8{0} ** 128;
+    var tmp: [128]u8 = @splat(0);
+    var tmp2: [128]u8 = @splat(0);
     const out = nextFmtBuffer();
     var p = precision;
     if (p < 0) p = 0;
@@ -404,9 +404,9 @@ pub export fn col6forge_fmt_f(width: c_int, precision: c_int, sign_plus: c_int, 
 }
 
 pub export fn col6forge_fmt_e(width: c_int, precision: c_int, exp_width: c_int, scale_factor: c_int, sign_plus: c_int, value: f64) callconv(.c) [*:0]const u8 {
-    var tmp: [128]u8 = [_]u8{0} ** 128;
-    var tmp2: [128]u8 = [_]u8{0} ** 128;
-    var exp_buf: [16]u8 = [_]u8{0} ** 16;
+    var tmp: [128]u8 = @splat(0);
+    var tmp2: [128]u8 = @splat(0);
+    var exp_buf: [16]u8 = @splat(0);
     const out = nextFmtBuffer();
 
     var p = precision;
@@ -553,7 +553,7 @@ pub export fn col6forge_fmt_g(width: c_int, precision: c_int, exp_width: c_int, 
         width_f = width - exp_pad;
     }
 
-    var tmp: [128]u8 = [_]u8{0} ** 128;
+    var tmp: [128]u8 = @splat(0);
     if (sign_plus != 0) {
         _ = snprintf(&tmp[0], tmp.len, "%+.*f", frac, value);
     } else {

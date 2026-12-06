@@ -239,7 +239,7 @@ fn appendFormattedNumeric(
     const is_int_like = conv == 'd' or conv == 'c';
     if (!is_int_like and conv != 'f') return true;
 
-    var spec: [64]u8 = [_]u8{0} ** 64;
+    var spec: [64]u8 = @splat(0);
     var sp: usize = 0;
     spec[sp] = '%';
     sp += 1;
@@ -271,7 +271,7 @@ fn appendFormattedNumeric(
     sp += 1;
     spec[sp] = 0;
 
-    var tmp: [256]u8 = [_]u8{0} ** 256;
+    var tmp: [256]u8 = @splat(0);
     const written = callSnprintfNumeric(
         &tmp[0],
         tmp.len,

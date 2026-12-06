@@ -2,11 +2,11 @@
 
 ## Which Zig version do I need?
 
-`0.16.0` or newer (`build.zig.zon` declares `minimum_zig_version = 0.16.0`). On Windows the checkout
-may ship a pinned compiler under `toolchain/zig/0.16.0`; put it first on `PATH`:
+`0.17.1` or newer (`build.zig.zon` declares `minimum_zig_version = 0.17.1`). On Windows the checkout
+may ship a pinned compiler under `toolchain/zig/0.17.1`; put it first on `PATH`:
 
 ```powershell
-$env:PATH = "$PWD\toolchain\zig\0.16.0;$env:PATH"
+$env:PATH = "$PWD\toolchain\zig\0.17.1;$env:PATH"
 ```
 
 ## Why do I have to build with `-j1`?

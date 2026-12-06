@@ -133,10 +133,10 @@ pub const printProgram = print.printProgram;
 
 comptime {
     for (std.meta.declarations(nodes)) |decl| {
-        if (!@hasDecl(@This(), decl.name)) {
+        if (!@hasDecl(@This(), decl)) {
             @compileError(std.fmt.comptimePrint(
                 "ast/mod.zig missing re-export for nodes.{s}",
-                .{decl.name},
+                .{decl},
             ));
         }
     }

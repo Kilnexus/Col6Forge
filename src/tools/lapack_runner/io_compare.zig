@@ -50,7 +50,7 @@ pub fn runProcessCaptureWithInputPath(
 }
 
 fn executableArg(allocator: std.mem.Allocator, exe_path: []const u8) ![:0]u8 {
-    if (std.fs.path.isAbsolute(exe_path)) return allocator.dupeZ(u8, exe_path);
+    if (std.fs.path.isAbsolute(exe_path)) return allocator.dupeSentinel(u8, exe_path, 0);
     return std.Io.Dir.cwd().realPathFileAlloc(zig_api.defaultIo(), exe_path, allocator);
 }
 
@@ -292,7 +292,7 @@ pub fn isZeroExit(term: std.process.Child.Term) bool {
 pub fn exitCode(term: std.process.Child.Term) u32 {
     return switch (term) {
         .exited => |code| code,
-        .signal => |signal| 128 + @intFromEnum(signal),
+        .signal => |signal| 128 + @backingInt(signal),
         else => 255,
     };
 }

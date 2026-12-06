@@ -129,13 +129,13 @@ test "list item reader handles nulls, repeats, and complex items" {
     const path = try tmp.dir.realPathFileAlloc(std.testing.io, "input.txt", std.testing.allocator);
     defer std.testing.allocator.free(path);
 
-    const path_z = try std.testing.allocator.dupeZ(u8, path);
+    const path_z = try std.testing.allocator.dupeSentinel(u8, path, 0);
     defer std.testing.allocator.free(path_z);
     const file = fopen(path_z, "rb") orelse return error.TestUnexpectedResult;
     defer _ = fclose(file);
 
     var cursor = initListReadCursor();
-    var token: [shared.COL6FORGE_LIST_TOKEN_MAX]u8 = [_]u8{0} ** shared.COL6FORGE_LIST_TOKEN_MAX;
+    var token: [shared.COL6FORGE_LIST_TOKEN_MAX]u8 = @splat(0);
 
     var avd: f64 = 1.0;
     try std.testing.expectEqual(shared.ListReadItemResult.null, col6forgeReadListItem(file, &cursor, token[0..]));
@@ -185,28 +185,28 @@ test "list reader keeps trailing quote literal across records for character item
     const path = try tmp.dir.realPathFileAlloc(std.testing.io, "input.txt", std.testing.allocator);
     defer std.testing.allocator.free(path);
 
-    const path_z = try std.testing.allocator.dupeZ(u8, path);
+    const path_z = try std.testing.allocator.dupeSentinel(u8, path, 0);
     defer std.testing.allocator.free(path_z);
     const file = fopen(path_z, "rb") orelse return error.TestUnexpectedResult;
     defer _ = fclose(file);
 
     var cursor = initListReadCursor();
-    var token: [shared.COL6FORGE_LIST_TOKEN_MAX]u8 = [_]u8{0} ** shared.COL6FORGE_LIST_TOKEN_MAX;
+    var token: [shared.COL6FORGE_LIST_TOKEN_MAX]u8 = @splat(0);
     try std.testing.expectEqual(shared.ListReadItemResult.value, col6forgeReadListItem(file, &cursor, token[0..]));
     shared.col6forgeDiscardToRecordEnd(file);
 
     cursor = initListReadCursor();
-    var a15: [15]u8 = [_]u8{' '} ** 15;
+    var a15: [15]u8 = @splat(' ');
     try std.testing.expectEqual(shared.ListReadItemResult.value, col6forgeReadListItemForKind(file, &cursor, token[0..], 's'));
     try std.testing.expect(applyListItemToArg('s', @ptrCast(&a15[0]), a15.len, .value, token[0..]));
     try std.testing.expectEqualStrings("XYZ'           ", a15[0..]);
 
-    var a8: [8]u8 = [_]u8{' '} ** 8;
+    var a8: [8]u8 = @splat(' ');
     try std.testing.expectEqual(shared.ListReadItemResult.value, col6forgeReadListItemForKind(file, &cursor, token[0..], 's'));
     try std.testing.expect(applyListItemToArg('s', @ptrCast(&a8[0]), a8.len, .value, token[0..]));
     try std.testing.expectEqualStrings("CAN'T, A", a8[0..]);
 
-    var a9: [9]u8 = [_]u8{' '} ** 9;
+    var a9: [9]u8 = @splat(' ');
     try std.testing.expectEqual(shared.ListReadItemResult.value, col6forgeReadListItemForKind(file, &cursor, token[0..], 's'));
     try std.testing.expect(applyListItemToArg('s', @ptrCast(&a9[0]), a9.len, .value, token[0..]));
     try std.testing.expectEqualStrings("123456789", a9[0..]);
@@ -223,25 +223,25 @@ test "list reader preserves quoted character payload after repeat prefix" {
     const path = try tmp.dir.realPathFileAlloc(std.testing.io, "input.txt", std.testing.allocator);
     defer std.testing.allocator.free(path);
 
-    const path_z = try std.testing.allocator.dupeZ(u8, path);
+    const path_z = try std.testing.allocator.dupeSentinel(u8, path, 0);
     defer std.testing.allocator.free(path_z);
     const file = fopen(path_z, "rb") orelse return error.TestUnexpectedResult;
     defer _ = fclose(file);
 
     var cursor = initListReadCursor();
-    var token: [shared.COL6FORGE_LIST_TOKEN_MAX]u8 = [_]u8{0} ** shared.COL6FORGE_LIST_TOKEN_MAX;
+    var token: [shared.COL6FORGE_LIST_TOKEN_MAX]u8 = @splat(0);
 
-    var first: [3]u8 = [_]u8{' '} ** 3;
+    var first: [3]u8 = @splat(' ');
     try std.testing.expectEqual(shared.ListReadItemResult.value, col6forgeReadListItemForKind(file, &cursor, token[0..], 's'));
     try std.testing.expect(applyListItemToArg('s', @ptrCast(&first[0]), first.len, .value, token[0..]));
     try std.testing.expectEqualStrings("A,B", first[0..]);
 
-    var second: [3]u8 = [_]u8{' '} ** 3;
+    var second: [3]u8 = @splat(' ');
     try std.testing.expectEqual(shared.ListReadItemResult.value, col6forgeReadListItemForKind(file, &cursor, token[0..], 's'));
     try std.testing.expect(applyListItemToArg('s', @ptrCast(&second[0]), second.len, .value, token[0..]));
     try std.testing.expectEqualStrings("A,B", second[0..]);
 
-    var third: [1]u8 = [_]u8{' '} ** 1;
+    var third: [1]u8 = @splat(' ');
     try std.testing.expectEqual(shared.ListReadItemResult.value, col6forgeReadListItemForKind(file, &cursor, token[0..], 's'));
     try std.testing.expect(applyListItemToArg('s', @ptrCast(&third[0]), third.len, .value, token[0..]));
     try std.testing.expectEqualStrings("Z", third[0..]);

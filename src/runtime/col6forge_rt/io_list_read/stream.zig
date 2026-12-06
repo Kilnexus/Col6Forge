@@ -44,7 +44,7 @@ fn allocListReadStreamState(unit: c_int, input: ?ListInput, status_mode: c_int, 
         .terminated = false,
         .status_mode = status_mode,
         .status = status,
-        .token = [_]u8{0} ** COL6FORGE_LIST_TOKEN_MAX,
+        .token = @splat(0),
         .cursor = initListReadCursor(),
     };
     return state;

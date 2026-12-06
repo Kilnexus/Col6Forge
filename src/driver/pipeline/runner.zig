@@ -497,7 +497,7 @@ test "INCLUDE expansion enforces a global size budget" {
 
     const include_path = try writeIncludeTestFile(&tmp, allocator, "x", "12345678901234567");
     defer allocator.free(include_path);
-    const source = "include\"x\"\n" ** 8;
+    const source = "include\"x\"\n" ++ "include\"x\"\n" ++ "include\"x\"\n" ++ "include\"x\"\n" ++ "include\"x\"\n" ++ "include\"x\"\n" ++ "include\"x\"\n" ++ "include\"x\"\n";
     const input_path = try writeIncludeTestFile(&tmp, allocator, "root.f90", source);
     defer allocator.free(input_path);
     var diag_bag = diag.Bag.init(allocator);

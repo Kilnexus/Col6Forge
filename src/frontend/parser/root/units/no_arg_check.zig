@@ -9,8 +9,8 @@ pub fn consumeNoArgCheckDirectiveLine(
 ) !bool {
     const trimmed = std.mem.trim(u8, line.text, " \t");
     if (!std.ascii.startsWithIgnoreCase(trimmed, "!gcc$")) return false;
-    if (std.ascii.indexOfIgnoreCase(trimmed, "attributes") == null) return false;
-    if (std.ascii.indexOfIgnoreCase(trimmed, "no_arg_check") == null) return false;
+    if (std.ascii.findIgnoreCase(trimmed, "attributes") == null) return false;
+    if (std.ascii.findIgnoreCase(trimmed, "no_arg_check") == null) return false;
     const sep = std.mem.indexOf(u8, trimmed, "::") orelse return false;
     var rest = trimmed[sep + 2 ..];
     while (true) {

@@ -62,14 +62,14 @@ pub const Policy = struct {
 };
 
 pub const Stats = struct {
-    counts: [std.meta.fields(Kind).len]usize = [_]usize{0} ** std.meta.fields(Kind).len,
+    counts: [@typeInfo(Kind).@"enum".field_names.len]usize = @splat(0),
 
     pub fn record(self: *Stats, kind: Kind) void {
-        self.counts[@intFromEnum(kind)] += 1;
+        self.counts[@backingInt(kind)] += 1;
     }
 
     pub fn count(self: Stats, kind: Kind) usize {
-        return self.counts[@intFromEnum(kind)];
+        return self.counts[@backingInt(kind)];
     }
 
     pub fn total(self: Stats) usize {
@@ -101,9 +101,9 @@ pub const Tracker = struct {
 };
 
 pub fn parseMode(text: []const u8) !Mode {
-    inline for (std.meta.fields(Mode)) |field| {
-        if (std.ascii.eqlIgnoreCase(text, field.name)) {
-            return @field(Mode, field.name);
+    inline for (@typeInfo(Mode).@"enum".field_names) |name| {
+        if (std.ascii.eqlIgnoreCase(text, name)) {
+            return @field(Mode, name);
         }
     }
     return error.InvalidFallbackPolicy;

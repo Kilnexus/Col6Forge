@@ -70,16 +70,16 @@ const unformatted_zero = UnformattedUnit{
 };
 const open_zero = OpenUnit{
     .opened = 0,
-    .filename = [_]u8{0} ** COL6FORGE_FILENAME_MAX,
+    .filename = @splat(0),
     .access = 0,
     .form = 0,
     .blank = 0,
 };
 
-pub export var unit_pos: [COL6FORGE_MAX_UNITS]c_long = [_]c_long{0} ** COL6FORGE_MAX_UNITS;
-pub export var direct_units: [COL6FORGE_MAX_UNITS]DirectUnit = [_]DirectUnit{direct_zero} ** COL6FORGE_MAX_UNITS;
-pub export var unformatted_units: [COL6FORGE_MAX_UNITS]UnformattedUnit = [_]UnformattedUnit{unformatted_zero} ** COL6FORGE_MAX_UNITS;
-pub export var open_units: [COL6FORGE_MAX_UNITS]OpenUnit align(16) = [_]OpenUnit{open_zero} ** COL6FORGE_MAX_UNITS;
+pub export var unit_pos: [COL6FORGE_MAX_UNITS]c_long = @splat(0);
+pub export var direct_units: [COL6FORGE_MAX_UNITS]DirectUnit = @splat(direct_zero);
+pub export var unformatted_units: [COL6FORGE_MAX_UNITS]UnformattedUnit = @splat(unformatted_zero);
+pub export var open_units: [COL6FORGE_MAX_UNITS]OpenUnit align(16) = @splat(open_zero);
 
 const runtime_formatting = @import("col6forge_rt/formatting.zig");
 const runtime_complex_math = @import("col6forge_rt/complex_math.zig");

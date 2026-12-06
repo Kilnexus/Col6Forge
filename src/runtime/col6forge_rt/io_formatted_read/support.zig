@@ -158,14 +158,6 @@ pub fn shouldGracefullyExitOnReadEof(is_stdin: bool, code: c_int) bool {
     return code == -1 and is_stdin;
 }
 
-pub fn defaultInputUnitUsesStdin(unit: c_int) bool {
-    if (unit != 5 and unit != 0) return false;
-    if (col6forge_open_unit_is_open(unit) == 0) return true;
-
-    var filename_buf: [4096]u8 = [_]u8{0} ** 4096;
-    return col6forge_open_unit_copy_filename(unit, &filename_buf, filename_buf.len) == 0;
-}
-
 pub fn abortReadFatal(unit: c_int, is_stdin: bool, managed_read_stream: bool, stream: ?*FILE, start_pos: c_long) void {
     if (!is_stdin and managed_read_stream and stream != null) {
         col6forge_unit_stream_release_read(unit, @ptrCast(stream.?), start_pos, 0);
@@ -224,7 +216,7 @@ pub const FormattedReadStreamState = struct {
     status_mode: c_int = 0,
     status: c_int = 0,
     commit_stream_pos: bool = true,
-    record: [4096]u8 = [_]u8{0} ** 4096,
+    record: [4096]u8 = @splat(0),
     record_len: usize = 0,
     idx: usize = 0,
 };
@@ -293,7 +285,7 @@ pub fn initExternalStreamState(
         .status_mode = status_mode,
     };
 
-    if (defaultInputUnitUsesStdin(unit)) {
+    if (io_control.defaultInputUnitUsesStdin(unit)) {
         state.source.external.is_stdin = true;
         state.source.external.stream = col6forge_rt_stdin();
         if (state.source.external.stream == null) {
@@ -460,7 +452,7 @@ pub fn streamConsumeValue(
     kind: u8,
     arg_len: c_int,
 ) c_int {
-    var field: [4096]u8 = [_]u8{0} ** 4096;
+    var field: [4096]u8 = @splat(0);
     var used: c_int = 0;
     if (streamReadField(state, width, &field, &used) != 0) return state.status;
 

@@ -24,7 +24,7 @@ fn writeLineWithOptionalNl(stream: *FILE, src: [*]const u8, src_len: usize) bool
 
     const total = src_len + 1;
     if (total <= 4096) {
-        var line: [4096]u8 = [_]u8{0} ** 4096;
+        var line: [4096]u8 = @splat(0);
         @memcpy(line[0..src_len], src[0..src_len]);
         line[src_len] = '\n';
         return fwrite(@ptrCast(&line), 1, total, stream) == total;

@@ -2,7 +2,7 @@ const std = @import("std");
 const facts = @import("facts.zig");
 
 test "facts extraction produces one coherent AST fact set" {
-    const source = try std.testing.allocator.dupeZ(u8,
+    const source = try std.testing.allocator.dupeSentinel(u8,
         \\const dep = @import("dep.zig");
         \\pub const Thing = struct {};
         \\const run_alias = dep.run;
@@ -12,10 +12,10 @@ test "facts extraction produces one coherent AST fact set" {
         \\}
         \\test "fixture" { dep.testingCall(); }
         \\
-    );
+    , 0);
     defer std.testing.allocator.free(source);
 
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
 
@@ -51,7 +51,7 @@ test "facts extraction produces one coherent AST fact set" {
 }
 
 test "access path facts preserve wrappers and mark indirect calls incomplete" {
-    const source = try std.testing.allocator.dupeZ(u8,
+    const source = try std.testing.allocator.dupeSentinel(u8,
         \\const dep = @import("dep.zig");
         \\const run_alias = (dep.run);
         \\fn invoke() void {
@@ -61,10 +61,10 @@ test "access path facts preserve wrappers and mark indirect calls incomplete" {
         \\    (@as(@TypeOf(dep.execute), dep.execute))();
         \\}
         \\
-    );
+    , 0);
     defer std.testing.allocator.free(source);
 
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
 
@@ -100,13 +100,13 @@ test "access path facts preserve wrappers and mark indirect calls incomplete" {
 }
 
 test "non-literal imports remain explicit architecture evidence" {
-    const source = try std.testing.allocator.dupeZ(u8,
+    const source = try std.testing.allocator.dupeSentinel(u8,
         \\const dep = @import("dep" ++ ".zig");
         \\
-    );
+    , 0);
     defer std.testing.allocator.free(source);
 
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
 
@@ -118,7 +118,7 @@ test "non-literal imports remain explicit architecture evidence" {
 }
 
 test "lexical and AST fingerprints preserve renamed structural duplicates" {
-    const source = try std.testing.allocator.dupeZ(u8,
+    const source = try std.testing.allocator.dupeSentinel(u8,
         \\fn alpha(input: i32) i32 {
         \\    const result = input + 1;
         \\    return result;
@@ -128,9 +128,9 @@ test "lexical and AST fingerprints preserve renamed structural duplicates" {
         \\    return output;
         \\}
         \\
-    );
+    , 0);
     defer std.testing.allocator.free(source);
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
 
@@ -152,7 +152,7 @@ test "lexical and AST fingerprints preserve renamed structural duplicates" {
 }
 
 test "lexical fingerprints tokenize compact numeric expressions consistently" {
-    const source = try std.testing.allocator.dupeZ(u8,
+    const source = try std.testing.allocator.dupeSentinel(u8,
         \\fn compact(value: i32) i32 {
         \\    return 1+value;
         \\}
@@ -160,9 +160,9 @@ test "lexical fingerprints tokenize compact numeric expressions consistently" {
         \\    return 1 + input;
         \\}
         \\
-    );
+    , 0);
     defer std.testing.allocator.free(source);
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
 
@@ -177,15 +177,15 @@ test "lexical fingerprints tokenize compact numeric expressions consistently" {
 }
 
 test "multiline string contents cannot create lexical function facts" {
-    const source = try std.testing.allocator.dupeZ(u8,
+    const source = try std.testing.allocator.dupeSentinel(u8,
         \\const fixture =
         \\    \\fn fake() void {}
         \\;
         \\fn real() void {}
         \\
-    );
+    , 0);
     defer std.testing.allocator.free(source);
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
 
@@ -197,7 +197,7 @@ test "multiline string contents cannot create lexical function facts" {
 }
 
 test "nested functions stay in AST advisory fingerprints only" {
-    const source = try std.testing.allocator.dupeZ(u8,
+    const source = try std.testing.allocator.dupeSentinel(u8,
         \\fn Factory() type {
         \\    return struct {
         \\        fn alpha() void {}
@@ -205,9 +205,9 @@ test "nested functions stay in AST advisory fingerprints only" {
         \\    };
         \\}
         \\
-    );
+    , 0);
     defer std.testing.allocator.free(source);
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 0), tree.errors.len);
 
@@ -219,9 +219,9 @@ test "nested functions stay in AST advisory fingerprints only" {
 }
 
 test "invalid Zig source has parse errors before facts extraction" {
-    const source = try std.testing.allocator.dupeZ(u8, "const broken = ;\n");
+    const source = try std.testing.allocator.dupeSentinel(u8, "const broken = ;\n", 0);
     defer std.testing.allocator.free(source);
-    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .zig);
+    var tree = try std.zig.Ast.parse(std.testing.allocator, source, .{});
     defer tree.deinit(std.testing.allocator);
     try std.testing.expect(tree.errors.len != 0);
 }

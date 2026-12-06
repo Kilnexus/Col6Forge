@@ -53,7 +53,7 @@ const parseIntegerField = support.parseIntegerField;
 const parseInteger64Field = support.parseInteger64Field;
 const isAllAsterisksField = support.isAllAsterisksField;
 const shouldGracefullyExitOnReadEof = support.shouldGracefullyExitOnReadEof;
-const defaultInputUnitUsesStdin = support.defaultInputUnitUsesStdin;
+const defaultInputUnitUsesStdin = io_control.defaultInputUnitUsesStdin;
 const abortReadFatal = support.abortReadFatal;
 const failRead = support.failRead;
 const primeReversionPos = support.primeReversionPos;
@@ -184,7 +184,7 @@ pub export fn col6forge_formatted_read_core(
         }
     }
 
-    var record: [4096]u8 = [_]u8{0} ** 4096;
+    var record: [4096]u8 = @splat(0);
     var record_len: usize = 0;
     if (!readRecordLine(stream, &record, &record_len)) {
         return failRead(unit, status_mode, -1, is_stdin, managed_read_stream, stream, start_pos, &commit_stream_pos);
@@ -273,7 +273,7 @@ pub export fn col6forge_formatted_read_core(
             continue;
         }
 
-        var field: [4096]u8 = [_]u8{0} ** 4096;
+        var field: [4096]u8 = @splat(0);
         var used: c_int = 0;
         var field_overflow = false;
         if (conv != 'S') {
@@ -493,7 +493,7 @@ test "dynamic formatted read stream handles FM903 fixed-width implied-do record"
     const state_any = col6forge_read_internal_stream_begin_dynamic(&record, record.len, 1, fmt.ptr, fmt.len) orelse return error.TestUnexpectedResult;
 
     var count: c_int = 0;
-    var values: [5]c_int = [_]c_int{0} ** 5;
+    var values: [5]c_int = @splat(0);
 
     try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_read_stream_next(state_any, @ptrCast(&count), 'd', 0));
     for (&values) |*value| {
@@ -515,9 +515,9 @@ test "formatted read stream handles external file FM903 record" {
 
     const abs_path = try tmp.dir.realPathFileAlloc(std.testing.io, "fm903.dat", std.testing.allocator);
     defer std.testing.allocator.free(abs_path);
-    const c_path = try std.testing.allocator.dupeZ(u8, abs_path);
+    const c_path = try std.testing.allocator.dupeSentinel(u8, abs_path, 0);
     defer std.testing.allocator.free(c_path);
-    const mode = try std.testing.allocator.dupeZ(u8, "rb");
+    const mode = try std.testing.allocator.dupeSentinel(u8, "rb", 0);
     defer std.testing.allocator.free(mode);
 
     const stream = fopen(c_path, mode) orelse return error.TestUnexpectedResult;
@@ -544,7 +544,7 @@ test "formatted read stream handles external file FM903 record" {
     try std.testing.expect(loadNextStreamRecord(&state));
 
     var count: c_int = 0;
-    var values: [5]c_int = [_]c_int{0} ** 5;
+    var values: [5]c_int = @splat(0);
     try std.testing.expectEqual(@as(c_int, 0), consumeFormattedReadStreamArg(&state, @ptrCast(&count), 'd', 0));
     for (&values) |*value| {
         try std.testing.expectEqual(@as(c_int, 0), consumeFormattedReadStreamArg(&state, @ptrCast(value), 'd', 0));
@@ -572,7 +572,7 @@ test "formatted read stream via unit manager handles FM903 external record" {
     const state_any = col6forge_formatted_read_stream_begin_dynamic(7, fmt.ptr, @intCast(fmt.len), 1) orelse return error.TestUnexpectedResult;
 
     var count: c_int = 0;
-    var values: [5]c_int = [_]c_int{0} ** 5;
+    var values: [5]c_int = @splat(0);
     try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_read_stream_next(state_any, @ptrCast(&count), 'd', 0));
     for (&values) |*value| {
         try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_read_stream_next(state_any, @ptrCast(value), 'd', 0));
@@ -601,7 +601,7 @@ test "formatted read stream via unit manager handles FM903 lowered static format
     const state_any = col6forge_formatted_read_stream_begin(7, lowered_fmt, 1) orelse return error.TestUnexpectedResult;
 
     var count: c_int = 0;
-    var values: [5]c_int = [_]c_int{0} ** 5;
+    var values: [5]c_int = @splat(0);
     try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_read_stream_next(state_any, @ptrCast(&count), 'd', 0));
     for (&values) |*value| {
         try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_read_stream_next(state_any, @ptrCast(value), 'd', 0));
@@ -627,7 +627,7 @@ test "formatted read stream via unit manager handles FM903 relative path" {
     const state_any = col6forge_formatted_read_stream_begin(7, lowered_fmt, 1) orelse return error.TestUnexpectedResult;
 
     var count: c_int = 0;
-    var values: [5]c_int = [_]c_int{0} ** 5;
+    var values: [5]c_int = @splat(0);
     try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_read_stream_next(state_any, @ptrCast(&count), 'd', 0));
     for (&values) |*value| {
         try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_read_stream_next(state_any, @ptrCast(value), 'd', 0));
@@ -657,7 +657,7 @@ test "formatted read stream via unit manager handles FM903 relative path through
     const state_any = col6forge_formatted_read_stream_begin(7, lowered_fmt, 1) orelse return error.TestUnexpectedResult;
 
     var count: c_int = 0;
-    var values: [5]c_int = [_]c_int{0} ** 5;
+    var values: [5]c_int = @splat(0);
     try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_read_stream_next(state_any, @ptrCast(&count), 'd', 0));
     for (&values) |*value| {
         try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_read_stream_next(state_any, @ptrCast(value), 'd', 0));
@@ -687,7 +687,7 @@ test "formatted read stream via C ABI handles FM903 relative path" {
     const state_any = c_begin_stream(7, lowered_fmt, 1) orelse return error.TestUnexpectedResult;
 
     var count: c_int = 0;
-    var values: [5]c_int = [_]c_int{0} ** 5;
+    var values: [5]c_int = @splat(0);
     try std.testing.expectEqual(@as(c_int, 0), c_next_stream(state_any, @ptrCast(&count), 'd', 0));
     for (&values) |*value| {
         try std.testing.expectEqual(@as(c_int, 0), c_next_stream(state_any, @ptrCast(value), 'd', 0));
@@ -708,7 +708,7 @@ test "formatted read stream treats blank fixed-width integer fields as zero" {
     const state_any = col6forge_read_internal_stream_begin(&record, record.len, 1, fmt) orelse return error.TestUnexpectedResult;
     defer _ = col6forge_formatted_read_stream_finish(state_any);
 
-    var values: [12]c_int = [_]c_int{0} ** 12;
+    var values: [12]c_int = @splat(0);
     for (&values) |*value| {
         try std.testing.expectEqual(@as(c_int, 0), col6forge_formatted_read_stream_next(state_any, @ptrCast(value), 'd', 0));
     }

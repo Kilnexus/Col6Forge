@@ -887,7 +887,7 @@ fn orphanContainsMisplacedMessage(self: *Parser, line_index: usize) !?[]const u8
     var lp = LineParser.init(line, tokens);
     if (lp.isKeywordSplit("USE")) return "Unexpected USE statement in CONTAINS section";
     if (lp.isKeywordSplit("IMPLICIT")) {
-        if (std.ascii.indexOfIgnoreCase(line.text, "none") != null) {
+        if (std.ascii.findIgnoreCase(line.text, "none") != null) {
             return "Unexpected IMPLICIT NONE statement in CONTAINS section";
         }
         return "Unexpected IMPLICIT statement in CONTAINS section";

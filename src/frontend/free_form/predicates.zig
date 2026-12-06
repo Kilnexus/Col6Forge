@@ -61,14 +61,14 @@ pub fn isPreservedDirectiveLine(line: []const u8) bool {
     const trimmed = std.mem.trimStart(u8, line, " \t");
     if (isInvalidOpenmpDirectiveLine(trimmed)) return true;
     if (!std.ascii.startsWithIgnoreCase(trimmed, "!gcc$")) return false;
-    return std.ascii.indexOfIgnoreCase(trimmed, "attributes") != null and
-        std.ascii.indexOfIgnoreCase(trimmed, "no_arg_check") != null;
+    return std.ascii.findIgnoreCase(trimmed, "attributes") != null and
+        std.ascii.findIgnoreCase(trimmed, "no_arg_check") != null;
 }
 
 fn isInvalidOpenmpDirectiveLine(trimmed: []const u8) bool {
     if (!std.ascii.startsWithIgnoreCase(trimmed, "!$OMP")) return false;
-    const has_copyprivate_nowait = std.ascii.indexOfIgnoreCase(trimmed, "COPYPRIVATE") != null and
-        std.ascii.indexOfIgnoreCase(trimmed, "NOWAIT") != null;
+    const has_copyprivate_nowait = std.ascii.findIgnoreCase(trimmed, "COPYPRIVATE") != null and
+        std.ascii.findIgnoreCase(trimmed, "NOWAIT") != null;
     if (has_copyprivate_nowait) return true;
 
     var compact_buf: [256]u8 = undefined;

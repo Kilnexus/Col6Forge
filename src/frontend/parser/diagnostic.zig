@@ -24,21 +24,21 @@ pub fn errorInfo(err: anyerror) catalog.ErrorInfo {
 
 fn refineParseCode(code: []const u8, message: []const u8, line_text: []const u8) []const u8 {
     if (!std.mem.eql(u8, code, catalog.parser.unexpected_token.code)) return code;
-    if (std.ascii.indexOfIgnoreCase(message, "Syntax error in SUBMODULE statement") != null) return catalog.parser.invalid_submodule_stmt_syntax.code;
-    if (std.ascii.indexOfIgnoreCase(message, "found outside of a module") != null) return catalog.parser.misplaced_module_only_construct.code;
-    if (std.ascii.indexOfIgnoreCase(message, "Unexpected assignment") != null) return catalog.parser.unexpected_assignment_recovery.code;
-    if (std.ascii.indexOfIgnoreCase(message, "Expecting END PROGRAM statement") != null) return catalog.parser.expected_end_program_recovery.code;
-    if (std.ascii.indexOfIgnoreCase(message, "does not contain a MODULE PROCEDURE") != null) return catalog.parser.missing_module_procedure_binding.code;
-    if (std.ascii.indexOfIgnoreCase(message, "Mismatch in MODULE PROCEDURE formal argument names") != null) return catalog.parser.module_procedure_formal_name_mismatch.code;
-    if (std.ascii.indexOfIgnoreCase(message, "Expecting END SUBROUTINE") != null) return catalog.parser.expected_end_subroutine_recovery.code;
-    if (std.ascii.indexOfIgnoreCase(message, "Expecting END MODULE") != null) return catalog.parser.expected_end_module_recovery.code;
-    if (std.ascii.indexOfIgnoreCase(message, "Expecting END INTERFACE") != null) return catalog.parser.expected_end_interface_recovery.code;
-    if (std.ascii.indexOfIgnoreCase(message, "PRIVATE attribute") != null or
-        std.ascii.indexOfIgnoreCase(message, "PUBLIC attribute") != null)
+    if (std.ascii.findIgnoreCase(message, "Syntax error in SUBMODULE statement") != null) return catalog.parser.invalid_submodule_stmt_syntax.code;
+    if (std.ascii.findIgnoreCase(message, "found outside of a module") != null) return catalog.parser.misplaced_module_only_construct.code;
+    if (std.ascii.findIgnoreCase(message, "Unexpected assignment") != null) return catalog.parser.unexpected_assignment_recovery.code;
+    if (std.ascii.findIgnoreCase(message, "Expecting END PROGRAM statement") != null) return catalog.parser.expected_end_program_recovery.code;
+    if (std.ascii.findIgnoreCase(message, "does not contain a MODULE PROCEDURE") != null) return catalog.parser.missing_module_procedure_binding.code;
+    if (std.ascii.findIgnoreCase(message, "Mismatch in MODULE PROCEDURE formal argument names") != null) return catalog.parser.module_procedure_formal_name_mismatch.code;
+    if (std.ascii.findIgnoreCase(message, "Expecting END SUBROUTINE") != null) return catalog.parser.expected_end_subroutine_recovery.code;
+    if (std.ascii.findIgnoreCase(message, "Expecting END MODULE") != null) return catalog.parser.expected_end_module_recovery.code;
+    if (std.ascii.findIgnoreCase(message, "Expecting END INTERFACE") != null) return catalog.parser.expected_end_interface_recovery.code;
+    if (std.ascii.findIgnoreCase(message, "PRIVATE attribute") != null or
+        std.ascii.findIgnoreCase(message, "PUBLIC attribute") != null)
     {
         return catalog.parser.invalid_visibility_statement.code;
     }
-    if (std.ascii.indexOfIgnoreCase(message, "Syntax error in ABSTRACT INTERFACE statement") != null) return catalog.parser.invalid_abstract_interface_stmt_syntax.code;
+    if (std.ascii.findIgnoreCase(message, "Syntax error in ABSTRACT INTERFACE statement") != null) return catalog.parser.invalid_abstract_interface_stmt_syntax.code;
     if (isAttributeStmtLine(line_text)) return catalog.parser.invalid_attribute_stmt_syntax.code;
     if (isBindEntityStmtLine(line_text)) return catalog.parser.invalid_bind_entity_stmt_syntax.code;
     if (isCharacterDeclLine(line_text)) return catalog.parser.invalid_character_decl_syntax.code;
@@ -99,19 +99,19 @@ fn isProcedureHeadLine(line_text: []const u8) bool {
 }
 
 fn isOperatorDeclLine(line_text: []const u8, message: []const u8) bool {
-    return std.ascii.indexOfIgnoreCase(line_text, "operator(") != null or
-        std.ascii.indexOfIgnoreCase(line_text, "assignment(") != null or
-        std.ascii.indexOfIgnoreCase(message, "operator") != null or
-        std.ascii.indexOfIgnoreCase(message, "assignment") != null;
+    return std.ascii.findIgnoreCase(line_text, "operator(") != null or
+        std.ascii.findIgnoreCase(line_text, "assignment(") != null or
+        std.ascii.findIgnoreCase(message, "operator") != null or
+        std.ascii.findIgnoreCase(message, "assignment") != null;
 }
 
 fn isComponentDeclLine(line_text: []const u8, message: []const u8) bool {
-    if (std.ascii.indexOfIgnoreCase(message, "component") != null) return true;
+    if (std.ascii.findIgnoreCase(message, "component") != null) return true;
     if (!startsWithWord(line_text, "procedure")) return false;
-    return std.ascii.indexOfIgnoreCase(line_text, "nopass") != null or
-        std.ascii.indexOfIgnoreCase(line_text, "pass") != null or
-        std.ascii.indexOfIgnoreCase(line_text, "deferred") != null or
-        std.ascii.indexOfIgnoreCase(line_text, "non_overridable") != null;
+    return std.ascii.findIgnoreCase(line_text, "nopass") != null or
+        std.ascii.findIgnoreCase(line_text, "pass") != null or
+        std.ascii.findIgnoreCase(line_text, "deferred") != null or
+        std.ascii.findIgnoreCase(line_text, "non_overridable") != null;
 }
 
 fn containsDoubleColon(line_text: []const u8) bool {
@@ -136,9 +136,9 @@ fn isNamedConstructStmtLine(line_text: []const u8) bool {
 }
 
 fn hasPercentActualSyntax(line_text: []const u8) bool {
-    return std.ascii.indexOfIgnoreCase(line_text, "%val(") != null or
-        std.ascii.indexOfIgnoreCase(line_text, "%ref(") != null or
-        std.ascii.indexOfIgnoreCase(line_text, "%loc(") != null;
+    return std.ascii.findIgnoreCase(line_text, "%val(") != null or
+        std.ascii.findIgnoreCase(line_text, "%ref(") != null or
+        std.ascii.findIgnoreCase(line_text, "%loc(") != null;
 }
 
 fn isIoStmtLine(line_text: []const u8) bool {
@@ -176,8 +176,8 @@ fn hasCoarraySyntax(line_text: []const u8) bool {
 }
 
 fn isDoConcurrentLine(line_text: []const u8) bool {
-    return std.ascii.indexOfIgnoreCase(line_text, "do concurrent") != null or
-        std.ascii.indexOfIgnoreCase(line_text, "do, concurrent") != null;
+    return std.ascii.findIgnoreCase(line_text, "do concurrent") != null or
+        std.ascii.findIgnoreCase(line_text, "do, concurrent") != null;
 }
 
 fn isEnumStmtLine(line_text: []const u8) bool {
@@ -190,7 +190,7 @@ fn hasComponentSubstringSyntax(line_text: []const u8) bool {
 }
 
 fn hasDefinedOperatorSyntax(line_text: []const u8) bool {
-    return std.ascii.indexOfIgnoreCase(line_text, ".op.") != null;
+    return std.ascii.findIgnoreCase(line_text, ".op.") != null;
 }
 
 fn isNamelistStmtLine(line_text: []const u8) bool {
@@ -210,7 +210,7 @@ fn isForallStmtLine(line_text: []const u8) bool {
 }
 
 fn isSelectRankStmtLine(line_text: []const u8) bool {
-    return std.ascii.indexOfIgnoreCase(line_text, "select rank") != null;
+    return std.ascii.findIgnoreCase(line_text, "select rank") != null;
 }
 
 fn isProcedureDeclLine(line_text: []const u8) bool {

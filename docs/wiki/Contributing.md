@@ -2,7 +2,7 @@
 
 ## Ground rules
 
-- **Zig 0.16.0**, run from the repository root, builds serialized with `-j1`.
+- **Zig 0.17.1**, run from the repository root, builds serialized with `-j1`.
 - Changes must keep every gate green (see [Testing and CI](Testing-and-CI)) and must not grow any
   budget in `devtools/gcc-dg-budget.json` or the duplicate-code budget.
 - **No test-name or matcher special cases in the compiler.** Behaviour is fixed generally; tests only

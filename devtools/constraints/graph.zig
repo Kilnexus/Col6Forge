@@ -43,7 +43,7 @@ pub const Graph = struct {
         errdefer graph.deinit();
 
         for (snapshot.files.items, 0..) |file, file_idx| {
-            const from: project.FileId = @enumFromInt(@as(u32, @intCast(file_idx)));
+            const from: project.FileId = @fromBackingInt(@intCast(@as(u32, @intCast(file_idx))));
             for (file.facts.imports, 0..) |import, import_idx| {
                 try graph.edges.append(gpa, .{
                     .from = from,
@@ -60,7 +60,7 @@ pub const Graph = struct {
         for (snapshot.files.items, 0..) |_, file_idx| {
             graph.offsets.items[file_idx] = @intCast(edge_idx);
             while (edge_idx < graph.edges.items.len and
-                @intFromEnum(graph.edges.items[edge_idx].from) == file_idx)
+                @backingInt(graph.edges.items[edge_idx].from) == file_idx)
             {
                 edge_idx += 1;
             }
@@ -86,7 +86,7 @@ pub const Graph = struct {
     }
 
     pub fn importsFrom(self: *const Graph, file: project.FileId) []const ImportEdge {
-        const idx: usize = @intFromEnum(file);
+        const idx: usize = @backingInt(file);
         std.debug.assert(idx < self.vertexCount());
         const start: usize = self.offsets.items[idx];
         const end: usize = self.offsets.items[idx + 1];
@@ -94,7 +94,7 @@ pub const Graph = struct {
     }
 
     pub fn importedBy(self: *const Graph, file: project.FileId) []const project.FileId {
-        const idx: usize = @intFromEnum(file);
+        const idx: usize = @backingInt(file);
         std.debug.assert(idx < self.vertexCount());
         const start: usize = self.reverse_offsets.items[idx];
         const end: usize = self.reverse_offsets.items[idx + 1];
@@ -105,7 +105,7 @@ pub const Graph = struct {
         try self.reverse_offsets.resize(self.gpa, vertex_count + 1);
         @memset(self.reverse_offsets.items, 0);
         for (self.edges.items) |edge| switch (edge.target) {
-            .file => |target| self.reverse_offsets.items[@intFromEnum(target) + 1] += 1,
+            .file => |target| self.reverse_offsets.items[@backingInt(target) + 1] += 1,
             else => {},
         };
         for (1..self.reverse_offsets.items.len) |idx| {
@@ -120,7 +120,7 @@ pub const Graph = struct {
                 .file => |target| target,
                 else => continue,
             };
-            const target_idx: usize = @intFromEnum(target);
+            const target_idx: usize = @backingInt(target);
             self.reverse_files.items[cursors[target_idx]] = edge.from;
             cursors[target_idx] += 1;
         }
@@ -147,7 +147,7 @@ pub const Graph = struct {
             const root_path = root_module.root_path orelse continue;
             const root_file = snapshot.findFile(root_path) orelse continue;
             const owned = ownership[root_idx * vertex_count ..][0..vertex_count];
-            owned[@intFromEnum(root_file)] = true;
+            owned[@backingInt(root_file)] = true;
             queue.clearRetainingCapacity();
             try queue.append(self.gpa, root_file);
 
@@ -158,7 +158,7 @@ pub const Graph = struct {
                         .file => |file| file,
                         else => continue,
                     };
-                    const target_idx: usize = @intFromEnum(target);
+                    const target_idx: usize = @backingInt(target);
                     if (owned[target_idx]) continue;
                     owned[target_idx] = true;
                     try queue.append(self.gpa, target);
@@ -214,7 +214,7 @@ fn resolveNamedTarget(
     var saw_context = false;
     var resolved: ?project.FileId = null;
     for (snapshot.build.roots, 0..) |root_module, root_idx| {
-        if (!ownership[root_idx * vertex_count + @intFromEnum(source)]) continue;
+        if (!ownership[root_idx * vertex_count + @backingInt(source)]) continue;
         saw_context = true;
         const named_import = findNamedImport(root_module, import_name) orelse {
             return .{ .invalid_named = .unwired };
@@ -247,7 +247,7 @@ fn resolveRootTarget(
     var saw_context = false;
     var resolved: ?project.FileId = null;
     for (snapshot.build.roots, 0..) |root_module, root_idx| {
-        if (!ownership[root_idx * vertex_count + @intFromEnum(source)]) continue;
+        if (!ownership[root_idx * vertex_count + @backingInt(source)]) continue;
         saw_context = true;
         const root_path = root_module.root_path orelse return .{ .invalid_named = .missing_target };
         const root_file = snapshot.findFile(root_path) orelse return .{ .invalid_named = .missing_target };
@@ -280,8 +280,8 @@ fn isBuiltinModule(name: []const u8) bool {
 }
 
 fn lessThanEdge(_: void, lhs: ImportEdge, rhs: ImportEdge) bool {
-    const lhs_file = @intFromEnum(lhs.from);
-    const rhs_file = @intFromEnum(rhs.from);
+    const lhs_file = @backingInt(lhs.from);
+    const rhs_file = @backingInt(rhs.from);
     if (lhs_file != rhs_file) return lhs_file < rhs_file;
     return lhs.import_index < rhs.import_index;
 }

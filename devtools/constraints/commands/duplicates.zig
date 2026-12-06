@@ -163,8 +163,8 @@ fn parseMode(value: []const u8) ?facts.FingerprintMode {
 }
 
 fn parseDomain(value: []const u8) ?project.Domain {
-    inline for (@typeInfo(project.Domain).@"enum".fields) |field| {
-        const domain: project.Domain = @enumFromInt(field.value);
+    inline for (@typeInfo(project.Domain).@"enum".field_values) |value_int| {
+        const domain: project.Domain = @fromBackingInt(@intCast(value_int));
         if (std.mem.eql(u8, value, domain.label())) return domain;
     }
     return null;

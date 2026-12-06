@@ -111,9 +111,9 @@ pub fn currentImplicitNoneExternalIsDuplicate(self: *const context.Context) bool
 }
 
 fn implicitNoneSourceMentionsExternal(text: []const u8) bool {
-    return std.ascii.indexOfIgnoreCase(text, "implicit") != null and
-        std.ascii.indexOfIgnoreCase(text, "none") != null and
-        std.ascii.indexOfIgnoreCase(text, "external") != null;
+    return std.ascii.findIgnoreCase(text, "implicit") != null and
+        std.ascii.findIgnoreCase(text, "none") != null and
+        std.ascii.findIgnoreCase(text, "external") != null;
 }
 
 pub fn currentImplicitNoneIsDuplicate(self: *const context.Context) bool {
@@ -163,13 +163,13 @@ pub fn currentImplicitMappingFollowsImplicitNoneType(self: *const context.Contex
 }
 
 fn implicitSourceMentionsNone(text: []const u8) bool {
-    return std.ascii.indexOfIgnoreCase(text, "implicit") != null and
-        std.ascii.indexOfIgnoreCase(text, "none") != null;
+    return std.ascii.findIgnoreCase(text, "implicit") != null and
+        std.ascii.findIgnoreCase(text, "none") != null;
 }
 
 fn implicitNoneMentionsTypeOrPlain(text: []const u8) bool {
-    if (std.ascii.indexOfIgnoreCase(text, "type") != null) return true;
-    const open = std.ascii.indexOfIgnoreCase(text, "none");
+    if (std.ascii.findIgnoreCase(text, "type") != null) return true;
+    const open = std.ascii.findIgnoreCase(text, "none");
     const rest = if (open) |idx| text[idx + 4 ..] else return true;
     return std.mem.indexOfAny(u8, rest, "(\t ") == null;
 }

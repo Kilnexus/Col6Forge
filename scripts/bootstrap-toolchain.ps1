@@ -25,11 +25,11 @@
     powershell -NoProfile -File scripts\bootstrap-toolchain.ps1
 
 .EXAMPLE
-    powershell -NoProfile -File scripts\bootstrap-toolchain.ps1 -Source 'D:\zig\0.16.0' -Force
+    powershell -NoProfile -File scripts\bootstrap-toolchain.ps1 -Source 'D:\zig\0.17.1' -Force
 #>
 [CmdletBinding()]
 param(
-    [string] $Version = '0.16.0',
+    [string] $Version = '0.17.1',
     [string] $Source,
     [switch] $Force
 )

@@ -1,4 +1,4 @@
-param([string] $Version = '0.16.0')
+param([string] $Version = '0.17.1')
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'

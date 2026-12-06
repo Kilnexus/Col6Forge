@@ -56,10 +56,10 @@ pub fn parse(allocator: std.mem.Allocator, text: []const u8) !Budget {
     if (categories != .object) return error.InvalidBudgetFile;
 
     var budget = Budget{};
-    inline for (std.meta.fields(Budget)) |field| {
-        const value = categories.object.get(field.name) orelse return error.MissingBudgetCategory;
+    inline for (@typeInfo(Budget).@"struct".field_names) |name| {
+        const value = categories.object.get(name) orelse return error.MissingBudgetCategory;
         if (value != .integer or value.integer < 0) return error.InvalidBudgetFile;
-        @field(budget, field.name) = std.math.cast(usize, value.integer) orelse return error.BudgetCountOverflow;
+        @field(budget, name) = std.math.cast(usize, value.integer) orelse return error.BudgetCountOverflow;
     }
     return budget;
 }

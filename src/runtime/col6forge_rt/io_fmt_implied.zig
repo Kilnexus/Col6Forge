@@ -90,7 +90,7 @@ fn flushLine(unit: c_int, out: *LineBuffer) c_int {
 }
 
 fn appendFormattedInteger(line: *LineBuffer, value: i64, wide: bool, width: c_int) bool {
-    var stack_buf: [128]u8 = [_]u8{0} ** 128;
+    var stack_buf: [128]u8 = @splat(0);
     const spec = if (wide) "%*lld" else "%*d";
     const written = if (wide)
         snprintf(&stack_buf[0], stack_buf.len, spec, width, @as(c_longlong, @intCast(value)))

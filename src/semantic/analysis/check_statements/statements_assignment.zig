@@ -498,8 +498,8 @@ pub fn rejectAssignmentLiteralOverflow(
 fn declarationUsesUnsigned(self: *context.Context, name: []const u8) bool {
     for (self.unit.decl_sources) |source| {
         if (source.text.len == 0) continue;
-        if (std.ascii.indexOfIgnoreCase(source.text, "unsigned") == null) continue;
-        if (std.ascii.indexOfIgnoreCase(source.text, name) == null) continue;
+        if (std.ascii.findIgnoreCase(source.text, "unsigned") == null) continue;
+        if (std.ascii.findIgnoreCase(source.text, name) == null) continue;
         return true;
     }
     return false;

@@ -74,8 +74,8 @@ pub const Stage = enum {
     runner_error,
 };
 
-pub const category_count: usize = @typeInfo(Category).@"enum".fields.len;
-pub const stage_count: usize = @typeInfo(Stage).@"enum".fields.len;
+pub const category_count: usize = @typeInfo(Category).@"enum".field_names.len;
+pub const stage_count: usize = @typeInfo(Stage).@"enum".field_names.len;
 
 pub const ExpectedKind = enum {
     @"error",
@@ -579,17 +579,17 @@ pub fn buildReport(
     const records = recorder.records.items;
 
     const categories = try allocator.alloc(CategoryCount, category_count);
-    var category_counts = [_]usize{0} ** category_count;
-    for (records) |record| category_counts[@intFromEnum(record.category)] += 1;
+    var category_counts: [category_count]usize = @splat(0);
+    for (records) |record| category_counts[@backingInt(record.category)] += 1;
     for (categories, 0..) |*entry, idx| {
-        entry.* = .{ .category = @enumFromInt(idx), .count = category_counts[idx] };
+        entry.* = .{ .category = @fromBackingInt(@intCast(idx)), .count = category_counts[idx] };
     }
 
     const stages = try allocator.alloc(StageCount, stage_count);
-    var stage_counts = [_]usize{0} ** stage_count;
-    for (records) |record| stage_counts[@intFromEnum(record.stage)] += 1;
+    var stage_counts: [stage_count]usize = @splat(0);
+    for (records) |record| stage_counts[@backingInt(record.stage)] += 1;
     for (stages, 0..) |*entry, idx| {
-        entry.* = .{ .stage = @enumFromInt(idx), .count = stage_counts[idx] };
+        entry.* = .{ .stage = @fromBackingInt(@intCast(idx)), .count = stage_counts[idx] };
     }
 
     var clusters: std.ArrayList(CategoryClusters) = .empty;

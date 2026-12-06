@@ -549,7 +549,7 @@ pub export fn col6forge_formatted_write_stream_finish(state_any: ?*anyopaque) ca
 }
 
 test "formatted write stream wraps integer vector across reversion" {
-    var buf = [_]u8{0} ** 80;
+    var buf: [80]u8 = @splat(0);
     const fmt = "    %S4;:  %I6,0,0;%I6,0,0;\n           \x03%I6,0,0;%I6,0,0;";
     const state_any = col6forge_write_internal_stream_begin(&buf, 40, 2, fmt) orelse return error.TestUnexpectedResult;
 
@@ -569,7 +569,7 @@ test "formatted write stream wraps integer vector across reversion" {
 }
 
 test "formatted write stream lowers runtime format expr for internal unit" {
-    var buf = [_]u8{0} ** 80;
+    var buf: [80]u8 = @splat(0);
     const fmt = "(A4,':',I4)";
     const state_any = col6forge_write_internal_stream_begin_dynamic(&buf, 40, 1, fmt.ptr, fmt.len) orelse return error.TestUnexpectedResult;
 
@@ -615,7 +615,7 @@ test "formatted write stream flushes literal-only tabbed format before finish" {
 }
 
 test "formatted write stream preserves trailing slash blank record" {
-    var buf = [_]u8{0} ** 32;
+    var buf: [32]u8 = @splat(0);
     const fmt = "%I8,0,0;\n";
     const state_any = col6forge_write_internal_stream_begin(&buf, 8, 2, fmt) orelse return error.TestUnexpectedResult;
     var value: c_int = 7;

@@ -22,7 +22,8 @@
 ```
 
 Useful types: `feat`, `fix`, `perf`, `test`, `docs`, `refactor`, `build`. Keep the subject short and
-put the measured effect (for example `ok 3146 -> 3147, no regressions`) in the body.
+put the measured effect (for example `ok 3714 -> 3720, no regressions`) in the body; those numbers come
+from the full ledger with `--dg-do-run`, the only pass-rate definition the project reports.
 
 ## Adding a test
 

@@ -20,13 +20,13 @@ const LogState = progress_mod.LogState;
 const Progress = progress_mod.Progress;
 const logProgress = progress_mod.logProgress;
 const report = @import("report.zig");
-const ProcessResult = struct {
+pub const ProcessResult = struct {
     stdout: []const u8,
     stderr: []const u8,
     term: std.process.Child.Term,
     timed_out: bool,
 
-    fn deinit(self: ProcessResult, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: ProcessResult, allocator: std.mem.Allocator) void {
         allocator.free(self.stdout);
         allocator.free(self.stderr);
     }
@@ -34,7 +34,7 @@ const ProcessResult = struct {
 
 var work_run_counter = std.atomic.Value(u64).init(0);
 
-fn runProcessCapture(
+pub fn runProcessCapture(
     allocator: std.mem.Allocator,
     argv: []const []const u8,
     cwd: ?[]const u8,
@@ -103,7 +103,7 @@ fn runProcessCapture(
     };
 }
 
-fn isZeroExit(term: std.process.Child.Term) bool {
+pub fn isZeroExit(term: std.process.Child.Term) bool {
     return switch (term) {
         .exited => |code| code == 0,
         else => false,
@@ -379,6 +379,7 @@ pub fn processCase(
     root_path: []const u8,
     case: TestCase,
     options: Options,
+    runtime_object: ?[]const u8,
     log_state: *LogState,
     recorder: ?*report.Recorder,
 ) !bool {
@@ -578,9 +579,15 @@ pub fn processCase(
         const abs_work_dir = try zig_api.cwd().realPathFileAlloc(work_dir, allocator);
         defer allocator.free(abs_work_dir);
         const exe_path = try std.fs.path.join(allocator, &.{ abs_work_dir, "translated.exe" });
+        // A program that touches runtime services (I/O, character comparison,
+        // runtime diagnostics) only links when the runtime object joins the
+        // link line; without it every such case fails with `undefined symbol`.
+        var link_args: std.ArrayList([]const u8) = .empty;
+        defer link_args.deinit(allocator);
+        try appendLinkArgs(allocator, &link_args, exe_path, obj_path, runtime_object);
         const link = runProcessCapture(
             allocator,
-            &.{ "zig", "cc", "-O0", "-o", exe_path, obj_path },
+            link_args.items,
             null,
             options.timeout_ms,
         ) catch |err| {
@@ -639,6 +646,35 @@ pub fn processCase(
     return true;
 }
 
+/// Build the `zig cc` link line for an executed case. The runtime object is
+/// part of the link contract: every `col6forge_*` export the translated code
+/// calls has to resolve, or the case is reported as a backend failure.
+fn appendLinkArgs(
+    allocator: std.mem.Allocator,
+    args: *std.ArrayList([]const u8),
+    exe_path: []const u8,
+    obj_path: []const u8,
+    runtime_object: ?[]const u8,
+) !void {
+    try args.appendSlice(allocator, &.{ "zig", "cc", "-O0", "-o", exe_path, obj_path });
+    if (runtime_object) |runtime_path| try args.append(allocator, runtime_path);
+}
+
+test "link arguments include the runtime object" {
+    var args: std.ArrayList([]const u8) = .empty;
+    defer args.deinit(std.testing.allocator);
+    try appendLinkArgs(std.testing.allocator, &args, "translated.exe", "translated.o", "runtime.o");
+    try std.testing.expectEqual(@as(usize, 7), args.items.len);
+    try std.testing.expectEqualStrings("runtime.o", args.items[6]);
+}
+
+test "link arguments omit an unavailable runtime object" {
+    var args: std.ArrayList([]const u8) = .empty;
+    defer args.deinit(std.testing.allocator);
+    try appendLinkArgs(std.testing.allocator, &args, "translated.exe", "translated.o", null);
+    try std.testing.expectEqual(@as(usize, 6), args.items.len);
+}
+
 test "processCase accepts repository c_ptr_tests_16 case" {
     const testing = std.testing;
     const allocator = testing.allocator;
@@ -694,6 +730,7 @@ test "processCase accepts repository c_ptr_tests_16 case" {
             .keep_work = false,
             .strict_level = .off,
         },
+        null,
         &log_state,
         null,
     );

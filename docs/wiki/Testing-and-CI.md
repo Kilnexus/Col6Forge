@@ -80,6 +80,7 @@ The nightly `Ledger` workflow runs on `windows-latest` (so its numbers stay comp
 | `https://kilnexus.github.io/Col6Forge/gcc-dg-status.json` | Full ledger summary: accounted/runnable/passed/failed, pass rate, coverage, per-category counts, missing-capability breakdown |
 | `https://kilnexus.github.io/Col6Forge/gcc-dg-shields.json` | shields.io endpoint used by the badge |
 | `https://kilnexus.github.io/Col6Forge/ci-suites.json` | Per-suite results for the latest non-PR run |
+| `https://kilnexus.github.io/Col6Forge/ci-suites-shields.json` | shields.io endpoint for the suite badge |
 
 Definitions:
 

@@ -315,8 +315,9 @@ jobs:
           NEEDS_JSON: ${{ toJson(needs) }}
         run: |
           set -euo pipefail
-          python3 - <<'PY' > ci-suites.json
-          import json, os, pathlib
+          python3 - <<'PY'
+          import json, os
+
           needs = json.loads(os.environ["NEEDS_JSON"])
           suites = {name: data.get("result", "unknown") for name, data in needs.items()}
           total = len(suites)
@@ -330,7 +331,21 @@ jobs:
               "total": total,
               "pass_rate_pct": round(100.0 * passed / total, 2) if total else 0.0,
           }
-          print(json.dumps(document, indent=2, sort_keys=True))
+          with open("ci-suites.json", "w", encoding="utf-8") as handle:
+              json.dump(document, handle, indent=2, sort_keys=True)
+              handle.write("\n")
+
+          rate = document["pass_rate_pct"]
+          color = "brightgreen" if rate >= 99.5 else "green" if rate >= 85 else "yellow" if rate >= 70 else "orange" if rate >= 50 else "red"
+          shields = {
+              "schemaVersion": 1,
+              "label": "CI suites",
+              "message": f"{passed}/{total} ({rate:.0f}%)",
+              "color": color,
+          }
+          with open("ci-suites-shields.json", "w", encoding="utf-8") as handle:
+              json.dump(shields, handle, indent=2, sort_keys=True)
+              handle.write("\n")
           PY
           cat ci-suites.json >> "$GITHUB_STEP_SUMMARY"
 
@@ -344,10 +359,11 @@ jobs:
           git clone --quiet --depth 1 --branch gh-pages \
             "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$work"
           cp ci-suites.json "$work"/ci-suites.json
+          cp ci-suites-shields.json "$work"/ci-suites-shields.json
           cd "$work"
           git config user.name "Col6Forge CI"
           git config user.email "ci@col6forge.invalid"
-          git add ci-suites.json
+          git add ci-suites.json ci-suites-shields.json
           if git diff --cached --quiet; then
             echo "suite status unchanged"
           else

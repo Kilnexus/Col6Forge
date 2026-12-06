@@ -8,6 +8,7 @@ gfortran.
 [![CI](https://github.com/Kilnexus/Col6Forge/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Kilnexus/Col6Forge/actions/workflows/ci.yml)
 [![Docs](https://github.com/Kilnexus/Col6Forge/actions/workflows/docs.yml/badge.svg?branch=master)](https://github.com/Kilnexus/Col6Forge/actions/workflows/docs.yml)
 [![gfortran.dg pass rate](https://img.shields.io/endpoint?url=https%3A%2F%2Fkilnexus.github.io%2FCol6Forge%2Fgcc-dg-shields.json)](https://kilnexus.github.io/Col6Forge/gcc-dg-status.json)
+[![CI suites](https://img.shields.io/endpoint?url=https%3A%2F%2Fkilnexus.github.io%2FCol6Forge%2Fci-suites-shields.json)](https://kilnexus.github.io/Col6Forge/ci-suites.json)
 ## Pipeline at a glance
 
 ```text

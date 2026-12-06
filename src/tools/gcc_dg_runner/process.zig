@@ -55,7 +55,9 @@ fn runProcessCapture(
         .stderr = .pipe,
         .create_no_window = builtin.os.tag == .windows,
     });
-    defer child.kill(io);
+    // A timeout monitor may already have killed and reaped the child; only
+    // kill a child that is still running, and never wait() on a reaped one.
+    defer if (child.id != null) child.kill(io);
 
     var done = std.atomic.Value(bool).init(false);
     var timed_out = std.atomic.Value(bool).init(false);
@@ -96,7 +98,7 @@ fn runProcessCapture(
     return .{
         .stdout = stdout_slice,
         .stderr = stderr_slice,
-        .term = try child.wait(io),
+        .term = if (child.id == null) std.process.Child.Term{ .unknown = 0 } else try child.wait(io),
         .timed_out = timed_out.load(.seq_cst),
     };
 }

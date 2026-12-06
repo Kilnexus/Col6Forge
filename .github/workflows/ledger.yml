@@ -33,7 +33,7 @@ jobs:
         id: ledger
         continue-on-error: true
         shell: pwsh
-        run: zig build gcc-dg-verify -- --report artifacts/gcc-dg.json
+        run: zig build gcc-dg-verify -- --timeout 300000 --report artifacts/gcc-dg.json
 
       - name: Summarise pass rate
         if: always()

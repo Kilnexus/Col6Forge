@@ -293,6 +293,7 @@ pub const Recorder = struct {
         for (self.records.items) |case_record| {
             self.allocator.free(case_record.rel_path);
             self.allocator.free(case_record.family);
+            self.allocator.free(case_record.requirement);
             self.allocator.free(case_record.diag_code);
             self.allocator.free(case_record.diag_message);
             self.allocator.free(case_record.diagnostic_excerpt);
@@ -791,6 +792,7 @@ test "recorder keeps expected patterns and classification" {
         .expect_compile_error = true,
         .diag_code = "CF3051",
         .diag_message = "unexpected token",
+        .requirement = "dg-error",
         .diagnostic_excerpt = "error[CF3051]: unexpected token",
         .mismatch_pattern = "Symbol 'x' has no implicit type",
         .mismatch_line_no = 4,
@@ -798,6 +800,9 @@ test "recorder keeps expected patterns and classification" {
     try testing.expectEqual(@as(usize, 1), recorder.records.items.len);
     const record = recorder.records.items[0];
     try testing.expectEqualStrings("achar", record.family);
+    // The recorder owns its own copy of the requirement text; `deinit` must
+    // release it, otherwise the runner leaks one allocation per recorded case.
+    try testing.expectEqualStrings("dg-error", record.requirement);
     try testing.expectEqual(Category.diag_mismatch, record.category);
     try testing.expectEqual(Stage.dg_error_mismatch, record.stage);
     try testing.expectEqual(@as(usize, 1), record.expected_patterns.len);

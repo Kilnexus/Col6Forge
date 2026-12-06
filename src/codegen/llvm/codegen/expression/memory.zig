@@ -394,6 +394,10 @@ fn emitDerivedObjectPtr(ctx: *Context, builder: anytype, expr: *Expr) anyerror!V
                 break :blk .{ .name = tmp, .ty = .ptr, .is_ptr = true };
             }
             if (sym.storage == .dummy) break :blk ptr;
+            // A derived array's local entry is already the object base (the
+            // array alloca or the allocatable data pointer); only a scalar
+            // derived local keeps a slot holding that address.
+            if (sym.dims.len != 0) break :blk ptr;
             const tmp = try ctx.nextTemp();
             try builder.load(tmp, .ptr, ptr);
             break :blk .{ .name = tmp, .ty = .ptr, .is_ptr = true };

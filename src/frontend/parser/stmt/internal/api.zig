@@ -443,6 +443,10 @@ fn parseForallStatement(
         };
     }
 
+    // A FORALL triplets lower to nested DO loops; masks and anything else keep
+    // the historical "run the body once" fallback.
+    const loops = parseForallLoopClauses(arena, lines[index.*], lp.tokens[header_start..header_end], do_ctx) catch null;
+
     // Block FORALL: FORALL (...) <newline> ... END FORALL
     if (lp.peek() == null) {
         const header_line = lines[index.*];
@@ -463,30 +467,119 @@ fn parseForallStatement(
             try block_stmts.append(parsed);
         }
         if (!end_seen) return error.UnexpectedEOF;
-        if (block_stmts.items.len == 0) {
-            return .{
-                .label = label,
-                .node = .{ .cont = {} },
-                .source_line = header_line.span.start_line,
-                .source_column = defaultSourceColumn(header_line),
-                .source_text = header_line.text,
-            };
-        }
-        var tail = block_stmts.items.len;
-        while (tail > 1) {
-            tail -= 1;
-            try do_ctx.pushPending(block_stmts.items[tail]);
-        }
-        var first = block_stmts.items[0];
-        if (first.label == null) first.label = label;
-        return first;
+        return finishForallStatement(arena, header_line, label, loops, block_stmts.items, do_ctx);
     }
 
     // Single-line FORALL is parsed as one action statement body.
     const body = action_stmt.parseActionStmtNode(arena, lines[index.*], lp, do_ctx, .top_level, actionCallbacks()) catch return error.UnexpectedToken;
     if (lp.peek() != null) return error.UnexpectedToken;
     index.* += 1;
-    return makeStmtWithSource(lines[index.* - 1], label, body);
+    const single = [_]Stmt{makeStmtWithSource(lines[index.* - 1], label, body)};
+    return finishForallStatement(arena, lines[index.* - 1], label, loops, &single, do_ctx);
+}
+
+/// Parse `i = lower:upper[:stride][, ...]` into one DO loop per triplet, outer
+/// clause first. Returns null for masks or syntax the lowering does not cover.
+fn parseForallLoopClauses(
+    arena: std.mem.Allocator,
+    line: logical_line.LogicalLine,
+    tokens: []lexer.Token,
+    do_ctx: *DoContext,
+) !?[]Stmt {
+    if (tokens.len == 0) return null;
+    var lp = LineParser.init(line, tokens);
+    var loops = std.array_list.Managed(Stmt).init(arena);
+    while (true) {
+        const tok = lp.peek() orelse return null;
+        if (tok.kind != .identifier) return null;
+        const name = lp.readName(arena) orelse return null;
+        if (!lp.consume(.equals)) return null;
+        const lower = expr.parseExpr(&lp, arena, 0) catch return null;
+        if (!lp.consume(.colon)) return null;
+        const upper = expr.parseExpr(&lp, arena, 0) catch return null;
+        var step: ?*ast.Expr = null;
+        if (lp.consume(.colon)) {
+            step = expr.parseExpr(&lp, arena, 0) catch return null;
+        }
+        const end_label = try do_ctx.nextLabel(arena);
+        try loops.append(.{
+            .label = null,
+            .node = .{ .do_loop = .{
+                .end_label = end_label,
+                .var_name = name,
+                .start = lower,
+                .end = upper,
+                .step = step,
+            } },
+            .source_line = line.span.start_line,
+            .source_column = defaultSourceColumn(line),
+            .source_text = line.text,
+        });
+        if (!lp.consume(.comma)) break;
+    }
+    if (lp.peek() != null) return null;
+    if (loops.items.len == 0) return null;
+    return loops.items;
+}
+
+/// Emit `loop1, loop2, ..., body, end(loopN), ..., end(loop1)` as the linear
+/// statement stream the block emitter expects, and return the first loop.
+fn finishForallStatement(
+    arena: std.mem.Allocator,
+    line: logical_line.LogicalLine,
+    label: ?[]const u8,
+    loops: ?[]const Stmt,
+    body: []const Stmt,
+    do_ctx: *DoContext,
+) !Stmt {
+    if (loops) |items| {
+        if (items.len != 0 and body.len != 0) {
+            // Pending statements pop LIFO, so push the reverse execution order.
+            for (items) |loop| {
+                try do_ctx.pushPending(try makeForallEndStmt(arena, line, loop.node.do_loop.end_label));
+            }
+            var body_idx = body.len;
+            while (body_idx > 0) {
+                body_idx -= 1;
+                try do_ctx.pushPending(body[body_idx]);
+            }
+            var loop_idx = items.len;
+            while (loop_idx > 1) {
+                loop_idx -= 1;
+                try do_ctx.pushPending(items[loop_idx]);
+            }
+            var first = items[0];
+            if (first.label == null) first.label = label;
+            return first;
+        }
+    }
+    if (body.len == 0) {
+        return .{
+            .label = label,
+            .node = .{ .cont = {} },
+            .source_line = line.span.start_line,
+            .source_column = defaultSourceColumn(line),
+            .source_text = line.text,
+        };
+    }
+    var tail = body.len;
+    while (tail > 1) {
+        tail -= 1;
+        try do_ctx.pushPending(body[tail]);
+    }
+    var first = body[0];
+    if (first.label == null) first.label = label;
+    return first;
+}
+
+fn makeForallEndStmt(arena: std.mem.Allocator, line: logical_line.LogicalLine, end_label: []const u8) !Stmt {
+    return .{
+        .label = try arena.dupe(u8, end_label),
+        .node = .{ .cont = {} },
+        .source_line = line.span.start_line,
+        .source_column = defaultSourceColumn(line),
+        .source_text = line.text,
+    };
 }
 
 fn isEndForallLine(lp: LineParser) bool {

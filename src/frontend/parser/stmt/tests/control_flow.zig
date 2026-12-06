@@ -930,3 +930,32 @@ test "parseStatement preserves SELECT RANK clause metadata" {
     try testing.expect(select_rank.clauses[0].rank_expr != null);
     try testing.expect(select_rank.clauses[1].kind == .rank_default);
 }
+
+test "parseStatement lowers a FORALL triplet to a counted DO loop" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source = "  forall (i = 1:10) a(i) = i\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var idx: usize = 0;
+    var do_ctx = DoContext.init(arena.allocator());
+    var param_ints = std.StringHashMap(i64).init(arena.allocator());
+    var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
+    var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
+
+    const stmt = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
+    try testing.expect(stmt.node == .do_loop);
+    try testing.expectEqualStrings("i", stmt.node.do_loop.var_name);
+
+    // The body and the synthesized loop terminator follow through the pending
+    // stream: body first, then the cont carrying the loop's end label.
+    const body_stmt = do_ctx.popPending() orelse return error.TestUnexpectedResult;
+    try testing.expect(body_stmt.node == .assignment);
+    const end_stmt = do_ctx.popPending() orelse return error.TestUnexpectedResult;
+    try testing.expect(end_stmt.node == .cont);
+    try testing.expectEqualStrings(stmt.node.do_loop.end_label, end_stmt.label.?);
+}

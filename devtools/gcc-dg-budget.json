@@ -2,9 +2,9 @@
   "schema_version": 1,
   "note": "Accepted counts for the FULL gfortran.dg ledger: every scanned source is accounted for (no skips). Cases that need a capability which is not implemented yet are counted in not_supported. A category must never grow; shrinking it is allowed. backend_failure carries an 8-case margin because executing programs is time-sensitive and a few cases can flip between runs without a compiler change. Keep this file in lockstep with the nightly Ledger workflow: after a genuine improvement, lower the numbers in the same change.",
   "categories": {
-    "ok": 4526,
+    "ok": 4529,
     "not_supported": 1743,
-    "wrong_reject": 1345,
+    "wrong_reject": 1341,
     "diag_mismatch": 120,
     "missed_reject": 382,
     "backend_failure": 421,

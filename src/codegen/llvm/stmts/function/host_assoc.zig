@@ -124,6 +124,13 @@ fn hostAssocOwnerName(
     unit_has_contains: bool,
 ) ?[]const u8 {
     if (sym.is_host_associated) return sym.host_owner_name;
+    // A module's intrinsic data mirrored into a USE'ing program names the module
+    // on its declaration; both units must reach the same global slot. Derived
+    // mirrors keep their per-unit copy until module objects have their own
+    // storage representation.
+    if (sym.loweredKind() != .derived and sym.storage == .local) {
+        if (ctx.foreignDeclarationOwner(sym)) |owner| return owner;
+    }
     if (unit_has_contains and sym.storage == .local) return ctx.unit.name;
     if (isCapturedDeferredDummy(sym, unit_has_contains)) return ctx.unit.name;
     return null;

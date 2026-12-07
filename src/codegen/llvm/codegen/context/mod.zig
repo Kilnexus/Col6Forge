@@ -408,6 +408,17 @@ pub const Context = struct {
         return self.locals.get(name) orelse error.UnknownSymbol;
     }
 
+    /// Declarations mirrored into this unit from a USE'd module keep the
+    /// defining module on their source; that module owns their storage.
+    pub fn foreignDeclarationOwner(self: *const Context, sym: input.sema.Symbol) ?[]const u8 {
+        const owner = sym.declaration_owner_name orelse return null;
+        const own: ?[]const u8 = if (self.unit.kind == .module) self.unit.name else self.unit.owner_name;
+        if (own) |own_name| {
+            if (std.ascii.eqlIgnoreCase(owner, own_name)) return null;
+        }
+        return owner;
+    }
+
     pub fn findSymbol(self: *const Context, name: []const u8) ?input.sema.Symbol {
         if (self.symbol_index_exact.get(name)) |idx_exact| {
             return self.sem.symbols[idx_exact];

@@ -7,7 +7,6 @@ const call_mod = @import("call/mod.zig");
 pub const emitExpr = dispatch.emitExpr;
 pub const emitLValue = dispatch.emitLValue;
 pub const emitDefaultComponentInitializers = dispatch.emitDefaultComponentInitializers;
-pub const emitIntentOutComponentInitializers = dispatch.emitIntentOutComponentInitializers;
 pub const emitCharacterLenValue = dispatch.emitCharacterLenValue;
 pub const emitCharacterLenValueOrOne = dispatch.emitCharacterLenValueOrOne;
 pub const emitCharacterSymbolLenValue = dispatch.emitCharacterSymbolLenValue;

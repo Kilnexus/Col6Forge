@@ -10,7 +10,6 @@ pub const CharacterValuePlan = shared.CharacterValuePlan;
 pub const emitLValue = core.emitLValue;
 pub const emitExpr = core.emitExpr;
 pub const emitDefaultComponentInitializers = component_defaults.emitDefaultComponentInitializers;
-pub const emitIntentOutComponentInitializers = component_defaults.emitIntentOutComponentInitializers;
 pub const emitDefinedBinaryOperatorValueCall = defined_operators.emitDefinedBinaryOperatorValueCall;
 
 pub const isCharacterExpr = character.isCharacterExpr;

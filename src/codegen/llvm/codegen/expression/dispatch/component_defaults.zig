@@ -68,28 +68,3 @@ pub fn emitDefaultComponentInitializers(
         try emitStructureConstructorMissingComponentInit(ctx, builder, component_ptr, component);
     }
 }
-
-/// Default-initialize the components of an INTENT(OUT) dummy. Allocatable
-/// components are left alone here: INTENT(OUT) unallocates them, which is a
-/// separate step from applying default values.
-pub fn emitIntentOutComponentInitializers(
-    ctx: *Context,
-    builder: anytype,
-    object_ptr: ValueRef,
-    type_name: []const u8,
-) EmitError!void {
-    const layout = ctx.findDerivedTypeLayout(type_name) orelse return error.UnknownSymbol;
-    if (layout.is_parameterized) return;
-    for (layout.components) |component| {
-        if (component.procedure) continue;
-        if (component.allocatable) continue;
-        if (component.default_initializer == null and !component.pointer) continue;
-        var component_ptr = object_ptr;
-        if (component.offset != 0) {
-            const gep_name = try ctx.nextTemp();
-            try builder.gep(gep_name, .i8, object_ptr, try ctx.constI64(@intCast(component.offset)));
-            component_ptr = .{ .name = gep_name, .ty = .ptr, .is_ptr = true };
-        }
-        try emitStructureConstructorMissingComponentInit(ctx, builder, component_ptr, component);
-    }
-}

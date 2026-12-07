@@ -620,10 +620,16 @@ pub fn processCase(
         }
         if (!isZeroExit(execution.term)) {
             outcome.stage = .run_behavior;
+            const exit_code: i32 = switch (execution.term) {
+                .exited => |code| code,
+                else => -1,
+            };
             const run_err = if (execution.stderr.len > 0) execution.stderr else execution.stdout;
             const short = if (run_err.len > 16 * 1024) run_err[0 .. 16 * 1024] else run_err;
-            outcome.diagnostic_excerpt = try report.excerpt(allocator, short, report.diagnostic_excerpt_max);
-            log_state.stderr("run failed: {s}\n{s}\n", .{ case.rel_path, short });
+            const message = try formatRunFailure(allocator, exit_code, short);
+            defer allocator.free(message);
+            outcome.diagnostic_excerpt = try report.excerpt(allocator, message, report.diagnostic_excerpt_max);
+            log_state.stderr("run failed: {s} (exit code {d})\n{s}\n", .{ case.rel_path, exit_code, short });
             return false;
         }
         for (case.expected_output_patterns) |pattern| {
@@ -644,6 +650,13 @@ pub fn processCase(
 
     outcome.stage = .none;
     return true;
+}
+
+/// A failing executed case exits without printing in most suites; record the
+/// status code so a ledger diff can tell which check or crash fired.
+fn formatRunFailure(allocator: std.mem.Allocator, exit_code: i32, output: []const u8) ![]const u8 {
+    if (output.len == 0) return std.fmt.allocPrint(allocator, "exit code {d}", .{exit_code});
+    return std.fmt.allocPrint(allocator, "exit code {d}: {s}", .{ exit_code, output });
 }
 
 /// Build the `zig cc` link line for an executed case. The runtime object is
@@ -735,4 +748,15 @@ test "processCase accepts repository c_ptr_tests_16 case" {
         null,
     );
     try testing.expect(ok);
+}
+
+test "run failure excerpt records the exit code" {
+    const allocator = std.testing.allocator;
+    const empty = try formatRunFailure(allocator, 11, "");
+    defer allocator.free(empty);
+    try std.testing.expectEqualStrings("exit code 11", empty);
+
+    const with_output = try formatRunFailure(allocator, 2, "boom");
+    defer allocator.free(with_output);
+    try std.testing.expectEqualStrings("exit code 2: boom", with_output);
 }

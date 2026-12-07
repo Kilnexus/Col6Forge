@@ -527,8 +527,16 @@ pub fn checkStmtNode(self: *context.Context, node: ast.StmtNode) CheckError!void
             if ((loop_kind != .integer or loop_sym.dims.len != 0) and !allow_legacy_numeric_do) {
                 return emitCurrentStmtConstraint(self, "DO variable must be a scalar INTEGER");
             }
-            const start_ty = try expr_semantics.checkExprType(self, loop.start, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
-            const end_ty = try expr_semantics.checkExprType(self, loop.end, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible });
+            const start_ty = expr_semantics.checkExprType(self, loop.start, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible }) catch |err| {
+                // The count already failed to type; gfortran reports the failed
+                // conversion for the unknown bound as well.
+                if (self.hasDiagnostic()) return emitExprConstraint(self, loop.start, "Cannot convert UNKNOWN to INTEGER");
+                return err;
+            };
+            const end_ty = expr_semantics.checkExprType(self, loop.end, .{ .dummyArgTypeCompatible = dummyArgTypeCompatible }) catch |err| {
+                if (self.hasDiagnostic()) return emitExprConstraint(self, loop.end, "Cannot convert UNKNOWN to INTEGER");
+                return err;
+            };
             if (self.dialect == .f77_legacy) {
                 if (!statements_control.isLegacyDialectDoControlKind(start_ty)) {
                     return emitExprConstraint(self, loop.start, "DO start must be numeric under -std=f77");

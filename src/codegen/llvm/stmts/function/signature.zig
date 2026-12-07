@@ -117,6 +117,11 @@ pub fn emit(ctx: *Context, builder: anytype, info: SignatureInfo) EmitError!void
         }
     }
 
+    // A module procedure body declares its dummies through the interface, so the
+    // body symbol can lack the shape while callers pass the descriptor the
+    // interface promised. Follow the interface signature, or the two sides
+    // disagree on the argument list.
+    const interface_sig = ctx.lookupKnownProcedureSig(ctx.unit.name);
     for (ctx.unit.args, 0..) |_, idx| {
         const arg_name = try utils.formatTempName(ctx.allocator, "arg", next_arg_index);
         try builder.defineArgPtr(arg_name, next_arg_index == 0);
@@ -127,6 +132,8 @@ pub fn emit(ctx: *Context, builder: anytype, info: SignatureInfo) EmitError!void
                 try char_dummy_names.append(formal_name);
             }
             if (sym.storage == .dummy and locals_mod.symbolHasDeferredDims(sym)) {
+                try descriptor_dummy_names.append(formal_name);
+            } else if (interfaceArgNeedsDescriptor(interface_sig, idx)) {
                 try descriptor_dummy_names.append(formal_name);
             }
         }
@@ -250,6 +257,12 @@ pub fn emit(ctx: *Context, builder: anytype, info: SignatureInfo) EmitError!void
             .{ .name = descriptor_multiplier_args.items[idx], .ty = .ptr, .is_ptr = true },
         );
     }
+}
+
+fn interfaceArgNeedsDescriptor(sig: ?ast.sema.KnownProcedureSig, idx: usize) bool {
+    const known = sig orelse return false;
+    if (idx >= known.args.len) return false;
+    return known.args[idx].requires_descriptor;
 }
 
 fn functionReturnSymbolName(unit: ast.ProgramUnit) []const u8 {

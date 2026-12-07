@@ -68,55 +68,6 @@ fn dummyIsIntentOut(unit: ast.ProgramUnit, name: []const u8) bool {
     return false;
 }
 
-/// Finalizable locals are finalized when their scope ends (F2018 9.7.3.2).
-/// Allocatable ones own their storage, so it is released afterwards.
-pub fn emitLocalFinalizations(ctx: *Context, builder: anytype) EmitError!void {
-    for (ctx.sem.symbols) |sym| {
-        if (sym.storage != .local) continue;
-        if (sym.is_host_associated or sym.is_external) continue;
-        if (sym.is_pointer) continue;
-        if (sym.loweredKind() != .derived) continue;
-        const type_name = sym.type_spec.derived_type_name orelse continue;
-        const layout = ctx.findDerivedTypeLayout(type_name) orelse continue;
-        if (layout.final_subroutines.len == 0) continue;
-        if (sym.dims.len != 0) continue;
-        const slot = ctx.locals.get(sym.name) orelse continue;
-        if (sym.is_allocatable) {
-            try emitFinalizeAllocatableLocal(ctx, builder, slot, type_name);
-        } else {
-            try emitFinalizeObject(ctx, builder, slot, type_name);
-        }
-    }
-}
-
-fn emitFinalizeAllocatableLocal(
-    ctx: *Context,
-    builder: anytype,
-    slot: ValueRef,
-    type_name: []const u8,
-) EmitError!void {
-    const data_name = try ctx.nextTemp();
-    try builder.load(data_name, .ptr, slot);
-    const data_ptr = ValueRef{ .name = data_name, .ty = .ptr, .is_ptr = false };
-    const is_set = try ctx.nextTemp();
-    try builder.compare(
-        is_set,
-        "icmp",
-        "ne",
-        .ptr,
-        data_ptr,
-        .{ .name = "null", .ty = .ptr, .is_ptr = false },
-    );
-    const then_label = try ctx.nextLabel("finalize_local_then");
-    const done_label = try ctx.nextLabel("finalize_local_exit");
-    try builder.brCond(.{ .name = is_set, .ty = .i1, .is_ptr = false }, then_label, done_label);
-    try builder.label(then_label);
-    try emitFinalizeObject(ctx, builder, data_ptr, type_name);
-    try builder.store(.{ .name = "null", .ty = .ptr, .is_ptr = false }, slot);
-    try builder.br(done_label);
-    try builder.label(done_label);
-}
-
 fn finalizerIRName(ctx: *Context, final_proc: context.FinalProcedure) ![]const u8 {
     if (final_proc.owner_name) |owner_name| {
         if (final_proc.owner_kind) |owner_kind| {

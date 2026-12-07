@@ -1,5 +1,4 @@
 const std = @import("std");
-const finalization = @import("../function/finalization.zig");
 const ast = @import("../../../input.zig");
 const common = @import("../../codegen/common.zig");
 const context = @import("../../codegen/context/mod.zig");
@@ -140,7 +139,6 @@ pub fn emitReturnStmt(ctx: *Context, builder: anytype, ret: ast.ReturnStmt) Emit
 }
 
 pub fn emitDefaultReturn(ctx: *Context, builder: anytype) EmitError!void {
-    try finalization.emitLocalFinalizations(ctx, builder);
     if (ctx.unit.kind == .function) {
         const return_symbol_name = functionReturnSymbolName(ctx.unit);
         const sym = ctx.findSymbol(return_symbol_name) orelse return error.UnknownSymbol;

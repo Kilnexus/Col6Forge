@@ -9,6 +9,7 @@ const expr_memory = @import("../../codegen/expression/memory.zig");
 const llvm_types = @import("../../types.zig");
 const utils = @import("../../codegen/utils.zig");
 const assignment_mod = @import("assignment/mod.zig");
+const structure_constructor = @import("../../codegen/expression/dispatch/core_structure_constructor.zig");
 
 const Context = context.Context;
 const ValueRef = context.ValueRef;
@@ -233,7 +234,7 @@ fn emitAllocateItem(
     // targets have no typed assignment path yet, so they keep the historical
     // allocate-only behaviour.
     if (allocationOption(options, .source)) |source_expr| {
-        if (allocationSourceCopySupported(ctx, item.target)) {
+        if (allocationSourceCopySupported(ctx, item.target, source_expr)) {
             try assignment_mod.emitAssignment(ctx, builder, .{ .target = item.target, .value = source_expr });
         }
     }
@@ -246,19 +247,52 @@ fn isUnlimitedPolymorphic(spec: ast.TypeSpec) bool {
     return spec.polymorphic and spec.derived_type_name == null;
 }
 
-fn allocationSourceCopySupported(ctx: *Context, target: *ast.Expr) bool {
-    switch (target.*) {
-        .identifier => |name| {
+fn allocationSourceCopySupported(ctx: *Context, target: *ast.Expr, source_expr: *ast.Expr) bool {
+    const target_type_name = switch (target.*) {
+        .identifier => |name| blk: {
             const sym = ctx.findSymbol(name) orelse return false;
-            return !isUnlimitedPolymorphic(sym.type_spec);
+            if (sym.loweredKind() != .derived) return false;
+            if (isUnlimitedPolymorphic(sym.type_spec)) return false;
+            break :blk sym.type_spec.derived_type_name orelse return false;
         },
-        .component => |comp| {
+        .component => |comp| blk: {
             const base_name = ctx.derivedTypeNameForExpr(comp.base) orelse return false;
             const component = ctx.lookupDerivedComponentLayout(base_name, comp.name) orelse return false;
-            return !isUnlimitedPolymorphic(component.type_spec);
+            if (component.type_spec.lowered_kind != .derived) return false;
+            if (isUnlimitedPolymorphic(component.type_spec)) return false;
+            break :blk component.type_spec.derived_type_name orelse return false;
+        },
+        else => return false,
+    };
+    // Only the value forms whose element-wise copy is implemented: a
+    // constructor of derived objects, or a value of the same derived type.
+    switch (source_expr.*) {
+        .array_constructor => {
+            const items = structure_constructor.flattenStructureConstructorArrayItems(ctx, source_expr) catch return false;
+            const flattened = items orelse return false;
+            if (flattened.len == 0) return false;
+            for (flattened) |item| {
+                if (!isDerivedConstructorItem(ctx, item)) return false;
+            }
+            return true;
+        },
+        .identifier, .component => {
+            const source_name = ctx.derivedTypeNameForExpr(source_expr) orelse return false;
+            return std.ascii.eqlIgnoreCase(source_name, target_type_name);
         },
         else => return false,
     }
+}
+
+/// A constructor item for a derived element: `t(...)` or an object of the
+/// derived type.
+fn isDerivedConstructorItem(ctx: *Context, item: *ast.Expr) bool {
+    return switch (item.*) {
+        .identifier => |name| if (ctx.findSymbol(name)) |sym| sym.loweredKind() == .derived else false,
+        .component => ctx.derivedTypeNameForExpr(item) != null,
+        .call_or_subscript => |call_expr| ctx.findDerivedTypeLayout(call_expr.name) != null,
+        else => false,
+    };
 }
 
 fn emitAllocateNamedItem(

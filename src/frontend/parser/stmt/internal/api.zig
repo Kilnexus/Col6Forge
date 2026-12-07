@@ -463,8 +463,15 @@ fn parseForallStatement(
                 index.* += 1;
                 break;
             }
+            const pending_before = do_ctx.pendingLen();
             const parsed = try parse_statement_fn(arena, lines, index, do_ctx, param_ints, param_strings, array_names, diag_bag, lex_diag_bag);
             try block_stmts.append(parsed);
+            // A nested block construct queues its remaining statements; fold
+            // them in here so the body keeps source order.
+            while (do_ctx.pendingLen() > pending_before) {
+                const pending = do_ctx.popPending() orelse break;
+                try block_stmts.append(pending);
+            }
         }
         if (!end_seen) return error.UnexpectedEOF;
         return finishForallStatement(arena, header_line, label, loops, block_stmts.items, do_ctx);

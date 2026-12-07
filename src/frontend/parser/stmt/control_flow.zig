@@ -291,6 +291,10 @@ pub const DoContext = struct {
         return self.pending.items.len != 0;
     }
 
+    pub fn pendingLen(self: *const DoContext) usize {
+        return self.pending.items.len;
+    }
+
     /// Number of open DO/BLOCK constructs. Callers snapshot this before a
     /// statement parse so an error recovery can restore the stack.
     pub fn scopeDepth(self: *const DoContext) usize {

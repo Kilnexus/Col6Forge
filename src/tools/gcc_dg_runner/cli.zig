@@ -12,6 +12,8 @@ pub const Options = struct {
     /// Also run `dg-do run/link` cases: link the translated program and check
     /// its exit status (and dg-output patterns) instead of compiling only.
     run_mode: bool = false,
+    /// Link the redzone heap guard into executed programs.
+    heap_guard: bool = false,
     verbose: bool,
     keep_work: bool,
     strict_level: StrictLevel,
@@ -46,6 +48,7 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
     var show_help = false;
     var verbose = false;
     var run_mode = false;
+    var heap_guard = false;
     var keep_work = false;
     var strict_level: StrictLevel = .off;
     var report_path: ?[]const u8 = null;
@@ -89,6 +92,10 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
         }
         if (std.mem.eql(u8, arg, "--dg-do-run")) {
             run_mode = true;
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "--heap-guard")) {
+            heap_guard = true;
             continue;
         }
         if (std.mem.eql(u8, arg, "--keep-work")) {
@@ -145,6 +152,7 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
         .tests_dir = tests_dir,
         .filter = filter,
         .run_mode = run_mode,
+        .heap_guard = heap_guard,
         .emit = emit,
         .timeout_ms = timeout_ms,
         .show_help = show_help,
@@ -174,6 +182,7 @@ pub fn printUsage(file: zig_api.File) !void {
         \\  --report-summary <path> Write a Markdown summary of the JSON ledger
         \\  --report-budget <path> Fail when a failure category grows beyond its budget
         \\  --dg-do-run        Execute dg-do run/link cases instead of only compiling them
+        \\  --heap-guard       Link a redzone allocator to diagnose heap corruption
         \\  --verbose          Print additional skip/selection context
         \\  -emit-llvm         Emit LLVM IR (default)
         \\  -h, --help         Show this help

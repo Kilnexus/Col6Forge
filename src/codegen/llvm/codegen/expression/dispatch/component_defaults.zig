@@ -54,17 +54,25 @@ pub fn emitDefaultComponentInitializers(
     const layout = ctx.findDerivedTypeLayout(type_name) orelse return error.UnknownSymbol;
     if (layout.is_parameterized) return;
     for (layout.components) |component| {
-        if (component.default_initializer == null and
-            !component.pointer and !component.allocatable and !component.procedure)
-        {
-            continue;
-        }
+        if (component.procedure) continue;
         var component_ptr = object_ptr;
         if (component.offset != 0) {
             const gep_name = try ctx.nextTemp();
             try builder.gep(gep_name, .i8, object_ptr, try ctx.constI64(@intCast(component.offset)));
             component_ptr = .{ .name = gep_name, .ty = .ptr, .is_ptr = true };
         }
-        try emitStructureConstructorMissingComponentInit(ctx, builder, component_ptr, component);
+        if (component.default_initializer != null or component.pointer or
+            component.allocatable or component.procedure)
+        {
+            try emitStructureConstructorMissingComponentInit(ctx, builder, component_ptr, component);
+            continue;
+        }
+        // A nested derived component carries its own component defaults; the
+        // enclosing object only gets them if they are applied recursively.
+        if (component.type_spec.lowered_kind == .derived and component.dims.len == 0) {
+            if (component.type_spec.derived_type_name) |nested| {
+                try emitDefaultComponentInitializers(ctx, builder, component_ptr, nested);
+            }
+        }
     }
 }

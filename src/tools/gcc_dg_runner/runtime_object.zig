@@ -87,6 +87,48 @@ pub fn prepare(allocator: std.mem.Allocator, root_path: []const u8, timeout_ms: 
     return .{ .path = object_path };
 }
 
+/// Build the heap guard for a run and report it, keeping the entry thin.
+pub fn prepareHeapGuardForRun(
+    allocator: std.mem.Allocator,
+    root_path: []const u8,
+    enabled: bool,
+    timeout_ms: u64,
+    log_state: *LogState,
+) !?[]const u8 {
+    if (!enabled) return null;
+    const path = try prepareHeapGuard(allocator, root_path, timeout_ms);
+    log_state.stdout("heap guard: {s}\n", .{path orelse "(none)"});
+    return path;
+}
+
+/// Compile the redzone heap guard used by `--heap-guard`; cached beside the
+/// runtime object.
+pub fn prepareHeapGuard(allocator: std.mem.Allocator, root_path: []const u8, timeout_ms: u64) !?[]const u8 {
+    const guard_dir = "zig-cache/gcc-dg/runtime";
+    try zig_api.cwd().makePath(guard_dir);
+    const object_path = try std.fs.path.join(allocator, &.{ guard_dir, "heap_guard.o" });
+    if (fileExists(object_path)) return object_path;
+
+    const source = try std.fs.path.join(allocator, &.{ root_path, "src", "tools", "gcc_dg_runner", "heap_guard.c" });
+    defer allocator.free(source);
+    const result = runProcessCapture(
+        allocator,
+        &.{ "zig", "cc", "-O0", "-c", "-o", object_path, source },
+        null,
+        timeout_ms,
+    ) catch |err| {
+        allocator.free(object_path);
+        return err;
+    };
+    defer result.deinit(allocator);
+    if (result.timed_out or !isZeroExit(result.term)) {
+        std.log.err("heap guard build failed:\n{s}\n", .{result.stderr});
+        allocator.free(object_path);
+        return error.HeapGuardBuildFailed;
+    }
+    return object_path;
+}
+
 fn buildObject(
     allocator: std.mem.Allocator,
     root_path: []const u8,

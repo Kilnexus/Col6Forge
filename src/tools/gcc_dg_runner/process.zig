@@ -380,6 +380,7 @@ pub fn processCase(
     case: TestCase,
     options: Options,
     runtime_object: ?[]const u8,
+    heap_guard: ?[]const u8,
     log_state: *LogState,
     recorder: ?*report.Recorder,
 ) !bool {
@@ -584,7 +585,7 @@ pub fn processCase(
         // link line; without it every such case fails with `undefined symbol`.
         var link_args: std.ArrayList([]const u8) = .empty;
         defer link_args.deinit(allocator);
-        try appendLinkArgs(allocator, &link_args, exe_path, obj_path, runtime_object);
+        try appendLinkArgs(allocator, &link_args, exe_path, obj_path, runtime_object, heap_guard);
         const link = runProcessCapture(
             allocator,
             link_args.items,
@@ -668,15 +669,17 @@ fn appendLinkArgs(
     exe_path: []const u8,
     obj_path: []const u8,
     runtime_object: ?[]const u8,
+    heap_guard: ?[]const u8,
 ) !void {
     try args.appendSlice(allocator, &.{ "zig", "cc", "-O0", "-o", exe_path, obj_path });
     if (runtime_object) |runtime_path| try args.append(allocator, runtime_path);
+    if (heap_guard) |guard_path| try args.append(allocator, guard_path);
 }
 
 test "link arguments include the runtime object" {
     var args: std.ArrayList([]const u8) = .empty;
     defer args.deinit(std.testing.allocator);
-    try appendLinkArgs(std.testing.allocator, &args, "translated.exe", "translated.o", "runtime.o");
+    try appendLinkArgs(std.testing.allocator, &args, "translated.exe", "translated.o", "runtime.o", null);
     try std.testing.expectEqual(@as(usize, 7), args.items.len);
     try std.testing.expectEqualStrings("runtime.o", args.items[6]);
 }
@@ -684,7 +687,7 @@ test "link arguments include the runtime object" {
 test "link arguments omit an unavailable runtime object" {
     var args: std.ArrayList([]const u8) = .empty;
     defer args.deinit(std.testing.allocator);
-    try appendLinkArgs(std.testing.allocator, &args, "translated.exe", "translated.o", null);
+    try appendLinkArgs(std.testing.allocator, &args, "translated.exe", "translated.o", null, null);
     try std.testing.expectEqual(@as(usize, 6), args.items.len);
 }
 
@@ -743,6 +746,7 @@ test "processCase accepts repository c_ptr_tests_16 case" {
             .keep_work = false,
             .strict_level = .off,
         },
+        null,
         null,
         &log_state,
         null,

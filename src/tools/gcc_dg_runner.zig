@@ -29,6 +29,7 @@ const process_mod = @import("gcc_dg_runner/process.zig");
 const processCase = process_mod.processCase;
 const runtime_object_mod = @import("gcc_dg_runner/runtime_object.zig");
 const prepareRuntimeObject = runtime_object_mod.prepareForRun;
+const prepareHeapGuardForRun = runtime_object_mod.prepareHeapGuardForRun;
 const progress_mod = @import("gcc_dg_runner/progress.zig");
 const LogState = progress_mod.LogState;
 const Progress = progress_mod.Progress;
@@ -61,6 +62,9 @@ pub fn main(init: std.process.Init) !void {
     var log_state: LogState = .{};
     var runtime_object = try prepareRuntimeObject(allocator, root_path, options.run_mode, options.timeout_ms, &log_state);
     defer runtime_object.deinit(allocator);
+    const heap_guard = try prepareHeapGuardForRun(allocator, root_path, options.run_mode and options.heap_guard, options.timeout_ms, &log_state);
+
+    defer if (heap_guard) |path| allocator.free(path);
 
     var skips = RequirementCounts{};
     const cases = collectRunnableCases(
@@ -106,7 +110,7 @@ pub fn main(init: std.process.Init) !void {
     for (cases) |case| {
         logProgress(&log_state, &progress, case.rel_path);
         const records_before = if (recorder) |ledger| ledger.records.items.len else 0;
-        const ok = processCase(allocator, root_path, case, options, runtime_object.path, &log_state, recorder) catch |err| {
+        const ok = processCase(allocator, root_path, case, options, runtime_object.path, heap_guard, &log_state, recorder) catch |err| {
             if (case.requirement == .none) failures += 1;
             if (recorder) |ledger| {
                 // processCase records its own outcome unless it errored out

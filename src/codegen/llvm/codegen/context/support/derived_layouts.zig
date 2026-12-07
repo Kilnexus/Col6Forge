@@ -18,16 +18,43 @@ pub fn buildDerivedTypeLayouts(self: anytype) !void {
         var progressed = false;
         for (self.unit.decls, 0..) |decl, idx| {
             if (!pending[idx]) continue;
-            const layout = buildSingleDerivedTypeLayout(self, decl.derived_type_def) catch |err| switch (err) {
+            var layout = buildSingleDerivedTypeLayout(self, decl.derived_type_def) catch |err| switch (err) {
                 error.UnknownSymbol => continue,
                 else => return err,
             };
+            attachFinalizerOwner(self, idx, &layout);
             try self.derived_type_layouts.put(decl.derived_type_def.name, layout);
             pending[idx] = false;
             remaining -= 1;
             progressed = true;
         }
         if (!progressed) return error.UnknownSymbol;
+    }
+}
+
+fn finalProcedures(self: anytype, derived: input.DerivedTypeDef) ![]const types.FinalProcedure {
+    if (derived.final_subroutines.len == 0) return &.{};
+    const owner = derived.source.owner_name orelse if (self.unit.kind == .module) self.unit.name else null;
+    const owner_kind: ?input.LexicalOwnerKind = if (owner != null) .module else null;
+    const out = try self.allocator.alloc(types.FinalProcedure, derived.final_subroutines.len);
+    for (derived.final_subroutines, 0..) |name, idx| {
+        out[idx] = .{ .name = name, .owner_name = owner, .owner_kind = owner_kind };
+    }
+    return out;
+}
+
+/// A prelude copy of another module's TYPE definition loses the defining module
+/// on its header source, but the surrounding declaration keeps it; the FINAL
+/// procedures must be named after that module.
+fn attachFinalizerOwner(self: anytype, decl_idx: usize, layout: *types.DerivedTypeLayout) void {
+    if (layout.final_subroutines.len == 0) return;
+    if (decl_idx >= self.unit.decl_sources.len) return;
+    const owner = self.unit.decl_sources[decl_idx].owner_name orelse return;
+    const finals = @constCast(layout.final_subroutines);
+    for (finals) |*final_proc| {
+        if (final_proc.owner_name != null) continue;
+        final_proc.owner_name = owner;
+        final_proc.owner_kind = .module;
     }
 }
 
@@ -97,6 +124,7 @@ pub fn buildSingleDerivedTypeLayout(self: anytype, derived: input.DerivedTypeDef
         .name = derived.name,
         .parent_name = derived.parent_name,
         .components = try components.toOwnedSlice(),
+        .final_subroutines = try finalProcedures(self, derived),
         .size = size,
         .alignment = alignment,
         .is_parameterized = derived.parameters.len != 0,

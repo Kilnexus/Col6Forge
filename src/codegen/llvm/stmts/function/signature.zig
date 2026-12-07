@@ -6,6 +6,7 @@ const expression = @import("../../codegen/expression/mod.zig");
 const execution = @import("../execution/mod.zig");
 const utils = @import("../../codegen/utils.zig");
 const locals_mod = @import("locals.zig");
+const finalization = @import("finalization.zig");
 const managed_slots = @import("../../codegen/context/support/managed_slots.zig");
 
 const Context = context.Context;
@@ -236,6 +237,8 @@ pub fn emit(ctx: *Context, builder: anytype, info: SignatureInfo) EmitError!void
         const arg_name = ptr_arg_names.items[idx + ptr_arg_offset];
         try ctx.locals.put(arg, .{ .name = arg_name, .ty = .ptr, .is_ptr = true });
     }
+
+    try finalization.emitIntentOutDummyFinalizations(ctx, builder);
 
     for (descriptor_dummy_names.items, 0..) |formal_name, idx| {
         const sym = ctx.findSymbol(formal_name) orelse return error.UnknownSymbol;

@@ -39,6 +39,7 @@ pub const RuntimeArrayDescriptor = types.RuntimeArrayDescriptor;
 pub const HiddenResultArrayAbi = types.HiddenResultArrayAbi;
 pub const DerivedComponentLayout = types.DerivedComponentLayout;
 pub const DerivedTypeLayout = types.DerivedTypeLayout;
+pub const FinalProcedure = types.FinalProcedure;
 pub const DerivedBindingInfo = types.DerivedBindingInfo;
 pub const IntrinsicWrapperKind = types.IntrinsicWrapperKind;
 pub const StringPool = types.StringPool;

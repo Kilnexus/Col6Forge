@@ -117,10 +117,19 @@ pub const DerivedComponentLayout = struct {
     alignment: usize,
 };
 
+/// A FINAL subroutine reachable from a derived type definition. The owner is
+/// needed because the finalizer is usually a module procedure.
+pub const FinalProcedure = struct {
+    name: []const u8,
+    owner_name: ?[]const u8 = null,
+    owner_kind: ?input.LexicalOwnerKind = null,
+};
+
 pub const DerivedTypeLayout = struct {
     name: []const u8,
     parent_name: ?[]const u8 = null,
     components: []const DerivedComponentLayout,
+    final_subroutines: []const FinalProcedure = &.{},
     size: usize,
     alignment: usize,
     /// Parameterized derived types need parameter substitution before

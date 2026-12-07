@@ -323,3 +323,50 @@ test "emitModuleToWriter selects the type-bound generic specific by argument cou
     try testing.expect(std.mem.indexOf(u8, output, "call void @mod_m__one_(") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call void @mod_m__two_(") == null);
 }
+
+test "emitModuleToWriter finalizes a finalizable INTENT(OUT) dummy on entry" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "module m\n" ++
+        "  type :: t\n" ++
+        "    integer :: i\n" ++
+        "  contains\n" ++
+        "    final :: final_t\n" ++
+        "  end type\n" ++
+        "  integer :: finals = 0\n" ++
+        "contains\n" ++
+        "  subroutine take(arg)\n" ++
+        "    class(t), intent(out) :: arg\n" ++
+        "    arg%i = 1\n" ++
+        "  end subroutine\n" ++
+        "  subroutine keep(arg)\n" ++
+        "    type(t), intent(in) :: arg\n" ++
+        "    finals = finals + arg%i\n" ++
+        "  end subroutine\n" ++
+        "  impure elemental subroutine final_t(arg)\n" ++
+        "    type(t), intent(in) :: arg\n" ++
+        "    finals = finals + arg%i\n" ++
+        "  end subroutine\n" ++
+        "end module\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
+
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
+    defer buffer.deinit();
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "final_intent_out.f90", .{});
+
+    const output = buffer.written();
+    try testing.expect(std.mem.indexOf(u8, output, "call void @mod_m__final_t_(ptr %arg0)") != null);
+    // The INTENT(IN) dummy must not be finalized.
+    const keep_start = std.mem.indexOf(u8, output, "define void @mod_m__keep_(") orelse return error.TestUnexpectedResult;
+    const keep_end = std.mem.indexOfPos(u8, output, keep_start, "\n}") orelse return error.TestUnexpectedResult;
+    try testing.expect(std.mem.indexOf(u8, output[keep_start..keep_end], "final_t_(ptr") == null);
+}

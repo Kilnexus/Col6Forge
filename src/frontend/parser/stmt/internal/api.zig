@@ -477,12 +477,14 @@ fn parseForallStatement(
         return finishForallStatement(arena, header_line, label, forall_header, block_stmts.items, do_ctx);
     }
 
-    // Single-line FORALL is parsed as one action statement body.
+    // Single-line FORALL is parsed as one action statement body. The slice must
+    // live in the arena: a masked FORALL stores it in the generated if block.
     const body = action_stmt.parseActionStmtNode(arena, lines[index.*], lp, do_ctx, .top_level, actionCallbacks()) catch return error.UnexpectedToken;
     if (lp.peek() != null) return error.UnexpectedToken;
+    const single = try arena.alloc(Stmt, 1);
+    single[0] = makeStmtWithSource(lines[index.*], label, body);
     index.* += 1;
-    const single = [_]Stmt{makeStmtWithSource(lines[index.* - 1], label, body)};
-    return finishForallStatement(arena, lines[index.* - 1], label, forall_header, &single, do_ctx);
+    return finishForallStatement(arena, lines[index.* - 1], label, forall_header, single, do_ctx);
 }
 
 /// Parse `i = lower:upper[:stride][, ...][, mask]` into one DO loop per

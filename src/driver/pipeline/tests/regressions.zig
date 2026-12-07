@@ -973,3 +973,36 @@ test "runPipeline stores through a scalar allocatable derived object address" {
     try testing.expect(std.mem.indexOf(u8, result.output, load_pattern) == null);
     try testing.expect(diag_bag.take() == null);
 }
+
+test "runPipeline default-initializes an INTENT(OUT) derived dummy" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  implicit none\n" ++
+        "  type :: t\n" ++
+        "    integer :: n = 7\n" ++
+        "  end type t\n" ++
+        "  type(t) :: x\n" ++
+        "  call s(x)\n" ++
+        "contains\n" ++
+        "  subroutine s(self)\n" ++
+        "    type(t), intent(out) :: self\n" ++
+        "  end subroutine s\n" ++
+        "end program p\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "intent_out_default_init.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+
+    // F2018 8.5.10: the INTENT(OUT) dummy starts with its default components.
+    try testing.expect(std.mem.indexOf(u8, result.output, "store i32 7, ptr") != null);
+    try testing.expect(diag_bag.take() == null);
+}

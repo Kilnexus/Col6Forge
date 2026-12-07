@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_unix_ms": 1796042399513,
+  "updated_unix_ms": 1796646431436,
   "entries": [
     {
       "label": "2026-03-13",
@@ -208,6 +208,25 @@
           "name": "lapack:xlintstds",
           "median_ms": 3532,
           "mean_ms": 3531.6666666666665
+        }
+      ]
+    },
+    {
+      "label": "2026-12-07",
+      "commit_sha": "020994a047bdb1f4a46944cd73c40e81cf876f74",
+      "generated_unix_ms": 1796646429497,
+      "iterations": 3,
+      "warmup": 1,
+      "cases": [
+        {
+          "name": "blas:xblat3d",
+          "median_ms": 767,
+          "mean_ms": 767.3333333333334
+        },
+        {
+          "name": "lapack:xlintstds",
+          "median_ms": 3221,
+          "mean_ms": 3220.3333333333335
         }
       ]
     }

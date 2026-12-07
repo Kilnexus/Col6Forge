@@ -205,6 +205,11 @@ pub fn emitStructureConstructorComponentStore(
         return;
     }
 
+    if (component.allocatable and component.dims.len == 1 and component.type_spec.lowered_kind == .derived) {
+        try emitStructureConstructorDerivedArrayComponentStore(ctx, builder, component_ptr, component, value_expr);
+        return;
+    }
+
     if (component.type_spec.lowered_kind == .character) {
         if (component.allocatable and component.dims.len != 0 and component.type_spec.char_len != null) {
             try emitStructureConstructorCharacterArrayComponentStore(ctx, builder, component_ptr, component, value_expr);
@@ -259,6 +264,51 @@ fn isKnownScalarExpr(ctx: *Context, expr: *Expr) bool {
 fn argsAreScalarSubscripts(args: []*Expr) bool {
     for (args) |arg| if (arg.* == .dim_range) return false;
     return true;
+}
+
+/// `class/type(T), allocatable :: c(:)` initialized from an array constructor:
+/// allocate one element per item and copy the constructed object into it.
+fn emitStructureConstructorDerivedArrayComponentStore(
+    ctx: *Context,
+    builder: anytype,
+    component_ptr: ValueRef,
+    component: context.DerivedComponentLayout,
+    value_expr: *Expr,
+) EmitError!void {
+    const items = try flattenStructureConstructorArrayItems(ctx, value_expr) orelse return error.UnsupportedArrayConstructor;
+    const elem_size = component.elem_size;
+    const count = constI64(ctx, @intCast(items.len));
+    const alloc_count = if (items.len == 0) constI64(ctx, 1) else count;
+    const total_bytes = try binary.emitMul(ctx, builder, alloc_count, constI64(ctx, @intCast(elem_size)));
+
+    const malloc_name = try ctx.ensureDeclRaw("malloc", .ptr, &.{.i64}, false);
+    const data_ptr_name = try ctx.nextTemp();
+    try builder.callTyped(data_ptr_name, .ptr, malloc_name, &.{total_bytes});
+    const data_ptr = ValueRef{ .name = data_ptr_name, .ty = .ptr, .is_ptr = true };
+    try builder.store(data_ptr, component_ptr);
+
+    try storeStructureConstructorDescriptorSlot(ctx, builder, component_ptr, component, .lower, 0, constI64(ctx, 1));
+    try storeStructureConstructorDescriptorSlot(ctx, builder, component_ptr, component, .extent, 0, count);
+    try storeStructureConstructorDescriptorSlot(ctx, builder, component_ptr, component, .multiplier, 0, constI64(ctx, 1));
+
+    const memcpy_name = try ctx.ensureDeclRaw(
+        "llvm.memcpy.p0.p0.i64",
+        .void,
+        &[_]ir.IRType{ .ptr, .ptr, .i64, .i1 },
+        false,
+    );
+    for (items, 0..) |item, idx| {
+        const value = try emitExpr(ctx, builder, item);
+        if (value.ty != .ptr) return error.UnsupportedArrayConstructor;
+        const elem_ptr_name = try ctx.nextTemp();
+        try builder.gep(elem_ptr_name, .i8, data_ptr, try ctx.constI64(@intCast(idx * elem_size)));
+        try builder.callTyped(null, .void, memcpy_name, &.{
+            .{ .name = elem_ptr_name, .ty = .ptr, .is_ptr = true },
+            value,
+            try ctx.constI64(@intCast(elem_size)),
+            .{ .name = "false", .ty = .i1, .is_ptr = false },
+        });
+    }
 }
 
 fn emitStructureConstructorAllocatableArrayComponentStore(
@@ -360,7 +410,7 @@ pub fn constI64(ctx: *Context, value: i64) ValueRef {
     return .{ .name = ctx.intLiteral(value) catch unreachable, .ty = .i64, .is_ptr = false };
 }
 
-fn flattenStructureConstructorArrayItems(ctx: *Context, expr_node: *Expr) EmitError!?[]const *Expr {
+pub fn flattenStructureConstructorArrayItems(ctx: *Context, expr_node: *Expr) EmitError!?[]const *Expr {
     var items = std.array_list.Managed(*Expr).init(ctx.allocator);
     if (!(try appendFlattenedStructureConstructorArrayExpr(ctx, &items, expr_node))) return null;
     return try items.toOwnedSlice();

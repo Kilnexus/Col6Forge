@@ -13,6 +13,7 @@ const llvm_types = @import("../../../types.zig");
 const character_mod = @import("character.zig");
 const character_actuals_mod = @import("whole_array/character_actuals.zig");
 const constructors_mod = @import("whole_array/constructors.zig");
+const structure_constructor = @import("../../../codegen/expression/dispatch/core_structure_constructor.zig");
 const loop_utils = @import("whole_array/loop_utils.zig");
 const Context = context.Context;
 const ValueRef = context.ValueRef;
@@ -608,6 +609,52 @@ pub fn emitWholeArrayCopyAssignment(ctx: *Context, builder: anytype, assign: ast
     const dst_ptr = try expr_memory.emitComponentStoragePtr(ctx, builder, target);
     const src_ptr = try expr_memory.emitComponentStoragePtr(ctx, builder, value);
     try emitMemMove(ctx, builder, dst_ptr, src_ptr, character_mod.constI64(ctx, @intCast(target_component.size)));
+    return true;
+}
+
+/// `TYPE(T) :: a(n)` assigned from an array constructor of T objects: copy each
+/// constructed object into its element slot. The generic constructor paths
+/// store the pointer to the temporary object, which is not the element value.
+pub fn emitDerivedArrayConstructorAssignment(
+    ctx: *Context,
+    builder: anytype,
+    assign: ast.Assignment,
+) EmitError!bool {
+    if (assign.value.* != .array_constructor) return false;
+    const name = switch (assign.target.*) {
+        .identifier => |target_name| target_name,
+        else => return false,
+    };
+    const sym = ctx.findSymbol(name) orelse return false;
+    if (sym.loweredKind() != .derived or sym.dims.len != 1) return false;
+    const type_name = sym.type_spec.derived_type_name orelse return false;
+    const layout = ctx.findDerivedTypeLayout(type_name) orelse return false;
+    const items = (try structure_constructor.flattenStructureConstructorArrayItems(ctx, assign.value)) orelse return false;
+    // A deferred-shape allocatable has no static extent: the constructor items
+    // define the assignment length (the allocation already matches it).
+    if (ctx.arrayElemCountForSymbol(sym) catch null) |declared_count| {
+        if (items.len != declared_count) return false;
+    }
+
+    const base_ptr = try ctx.getPointer(name);
+    const memcpy_name = try ctx.ensureDeclRaw(
+        "llvm.memcpy.p0.p0.i64",
+        .void,
+        &[_]ir.IRType{ .ptr, .ptr, .i64, .i1 },
+        false,
+    );
+    for (items, 0..) |item, idx| {
+        const value = try expr.emitExpr(ctx, builder, item);
+        if (value.ty != .ptr) return error.UnsupportedArrayConstructor;
+        const elem_ptr_name = try ctx.nextTemp();
+        try builder.gep(elem_ptr_name, .i8, base_ptr, character_mod.constI64(ctx, @intCast(idx * layout.size)));
+        try builder.callTyped(null, .void, memcpy_name, &.{
+            .{ .name = elem_ptr_name, .ty = .ptr, .is_ptr = true },
+            value,
+            character_mod.constI64(ctx, @intCast(layout.size)),
+            .{ .name = "false", .ty = .i1, .is_ptr = false },
+        });
+    }
     return true;
 }
 

@@ -8,6 +8,7 @@ const expr_dispatch = @import("../../codegen/expression/dispatch/mod.zig");
 const expr_memory = @import("../../codegen/expression/memory.zig");
 const llvm_types = @import("../../types.zig");
 const utils = @import("../../codegen/utils.zig");
+const assignment_mod = @import("assignment/mod.zig");
 
 const Context = context.Context;
 const ValueRef = context.ValueRef;
@@ -222,11 +223,42 @@ fn emitAllocateItem(
     options: []const ast.AllocationOption,
     item: ast.AllocateItem,
 ) EmitError!void {
-    return switch (item.target.*) {
-        .identifier => |name| emitAllocateNamedItem(ctx, builder, type_spec, options, name, item.dims),
-        .component => |comp| emitAllocateComponentItem(ctx, builder, type_spec, options, comp, item.dims),
-        else => error.UnsupportedAllocateSyntax,
-    };
+    switch (item.target.*) {
+        .identifier => |name| try emitAllocateNamedItem(ctx, builder, type_spec, options, name, item.dims),
+        .component => |comp| try emitAllocateComponentItem(ctx, builder, type_spec, options, comp, item.dims),
+        else => return error.UnsupportedAllocateSyntax,
+    }
+    // ALLOCATE(..., SOURCE=expr) also copies the value; MOLD= only supplies
+    // shape/type, so it never reaches this assignment. Unlimited polymorphic
+    // targets have no typed assignment path yet, so they keep the historical
+    // allocate-only behaviour.
+    if (allocationOption(options, .source)) |source_expr| {
+        if (allocationSourceCopySupported(ctx, item.target)) {
+            try assignment_mod.emitAssignment(ctx, builder, .{ .target = item.target, .value = source_expr });
+        }
+    }
+}
+
+/// `class(*)` (and `type(*)`) have no typed assignment path yet, so an
+/// ALLOCATE(SOURCE=) copy into them would fail in the cast machinery.
+fn isUnlimitedPolymorphic(spec: ast.TypeSpec) bool {
+    if (spec.assumed_type) return true;
+    return spec.polymorphic and spec.derived_type_name == null;
+}
+
+fn allocationSourceCopySupported(ctx: *Context, target: *ast.Expr) bool {
+    switch (target.*) {
+        .identifier => |name| {
+            const sym = ctx.findSymbol(name) orelse return false;
+            return !isUnlimitedPolymorphic(sym.type_spec);
+        },
+        .component => |comp| {
+            const base_name = ctx.derivedTypeNameForExpr(comp.base) orelse return false;
+            const component = ctx.lookupDerivedComponentLayout(base_name, comp.name) orelse return false;
+            return !isUnlimitedPolymorphic(component.type_spec);
+        },
+        else => return false,
+    }
 }
 
 fn emitAllocateNamedItem(

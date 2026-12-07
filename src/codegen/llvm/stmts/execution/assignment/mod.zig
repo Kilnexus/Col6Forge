@@ -46,6 +46,7 @@ pub fn emitAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) E
         character_mod.trackCharAssignment(ctx, assign.target, null);
         return;
     }
+    if (try whole_array.emitDerivedArrayConstructorAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitWholeCharacterArrayActualAssignment(ctx, builder, assign)) {
         character_mod.trackCharAssignment(ctx, assign.target, null);
         return;

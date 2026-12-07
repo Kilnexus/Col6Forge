@@ -234,16 +234,7 @@ pub fn emit(ctx: *Context, builder: anytype, info: SignatureInfo) EmitError!void
     const ptr_arg_offset: usize = if (has_hidden_result_arg) 1 else 0;
     for (ctx.unit.args, 0..) |arg, idx| {
         const arg_name = ptr_arg_names.items[idx + ptr_arg_offset];
-        const arg_ptr = ValueRef{ .name = arg_name, .ty = .ptr, .is_ptr = true };
-        try ctx.locals.put(arg, arg_ptr);
-        // F2018 8.5.10: an INTENT(OUT) derived dummy with default-initialized
-        // components starts with those components default initialized.
-        if (!dummyIsIntentOut(ctx.unit, arg)) continue;
-        const sym = ctx.findSymbol(arg) orelse continue;
-        if (sym.loweredKind() != .derived) continue;
-        if (sym.is_allocatable or sym.is_pointer) continue;
-        const type_name = sym.type_spec.derived_type_name orelse continue;
-        try expression.emitDefaultComponentInitializers(ctx, builder, arg_ptr, type_name);
+        try ctx.locals.put(arg, .{ .name = arg_name, .ty = .ptr, .is_ptr = true });
     }
 
     for (descriptor_dummy_names.items, 0..) |formal_name, idx| {
@@ -256,27 +247,6 @@ pub fn emit(ctx: *Context, builder: anytype, info: SignatureInfo) EmitError!void
             .{ .name = descriptor_multiplier_args.items[idx], .ty = .ptr, .is_ptr = true },
         );
     }
-}
-
-fn dummyIsIntentOut(unit: ast.ProgramUnit, name: []const u8) bool {
-    for (unit.decls) |decl| {
-        switch (decl) {
-            .type_decl => |type_decl| {
-                for (type_decl.items) |item| {
-                    if (!std.ascii.eqlIgnoreCase(item.name, name)) continue;
-                    if (type_decl.intent) |kind| return kind == .out;
-                }
-            },
-            .intent => |intent_decl| {
-                if (intent_decl.kind != .out) continue;
-                for (intent_decl.names) |intent_name| {
-                    if (std.ascii.eqlIgnoreCase(intent_name, name)) return true;
-                }
-            },
-            else => {},
-        }
-    }
-    return false;
 }
 
 fn functionReturnSymbolName(unit: ast.ProgramUnit) []const u8 {

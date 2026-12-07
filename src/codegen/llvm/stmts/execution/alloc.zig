@@ -132,6 +132,89 @@ fn derivedLayoutNeedsZeroing(ctx: *Context, type_name: []const u8, depth: usize)
     return false;
 }
 
+fn allocationOption(options: []const ast.AllocationOption, kind: @TypeOf(options[0].kind)) ?*ast.Expr {
+    for (options) |option| {
+        if (option.kind == kind) return option.value;
+    }
+    return null;
+}
+
+/// Publish the ALLOCATE status: 0 on success, 1 when the target was already
+/// allocated (which is the only runtime failure this path reports).
+fn emitStatReport(
+    ctx: *Context,
+    builder: anytype,
+    stat_expr: *ast.Expr,
+    status: i64,
+) EmitError!void {
+    const target_ptr = try expr.emitLValue(ctx, builder, stat_expr);
+    const value = ValueRef{ .name = try ctx.intLiteral(status), .ty = .i32, .is_ptr = false };
+    const ir_ty = statIRType(ctx, stat_expr);
+    const stored = if (ir_ty == .i32) value else try expr.coerce(ctx, builder, value, ir_ty);
+    try builder.store(stored, target_ptr);
+}
+
+fn statIRType(ctx: *Context, stat_expr: *ast.Expr) llvm_types.IRType {
+    if (stat_expr.* == .identifier) {
+        if (ctx.findSymbol(stat_expr.identifier)) |sym| {
+            return common.symbolStorageIRType(sym, ctx.options.target_layout);
+        }
+    }
+    return .i32;
+}
+
+fn emitComponentAllocationBody(
+    ctx: *Context,
+    builder: anytype,
+    comp: ast.ComponentExpr,
+    component: context.DerivedComponentLayout,
+    type_spec: ?ast.AllocateTypeSpec,
+    options: []const ast.AllocationOption,
+    dim_specs: []const AllocateDimSpec,
+    total_bytes: ValueRef,
+    storage_ptr: ValueRef,
+    current_ptr: ValueRef,
+) EmitError!void {
+    const free_name = try ctx.ensureDeclRaw("free", .void, &[_]llvm_types.IRType{.ptr}, false);
+    try builder.callTyped(null, .void, free_name, &.{current_ptr});
+
+    const malloc_name = try ctx.ensureDeclRaw("malloc", .ptr, &.{.i64}, false);
+    const ptr_tmp = try ctx.nextTemp();
+    try builder.callTyped(ptr_tmp, .ptr, malloc_name, &.{total_bytes});
+    const base_ptr = ValueRef{ .name = ptr_tmp, .ty = .ptr, .is_ptr = true };
+    try zeroDerivedAllocation(ctx, builder, base_ptr, total_bytes, componentDerivedTypeName(component));
+    try builder.store(base_ptr, storage_ptr);
+    try updateAllocatedComponentCharacterLen(ctx, builder, comp, component, type_spec, options);
+
+    var running_multiplier = constI64(ctx, 1);
+    for (dim_specs, 0..) |dim_spec, dim_idx| {
+        const lower_slot = try expr_memory.emitComponentDescriptorSlotPtr(ctx, builder, comp, .lower, dim_idx);
+        const extent_slot = try expr_memory.emitComponentDescriptorSlotPtr(ctx, builder, comp, .extent, dim_idx);
+        const multiplier_slot = try expr_memory.emitComponentDescriptorSlotPtr(ctx, builder, comp, .multiplier, dim_idx);
+        try builder.store(dim_spec.lower, lower_slot);
+        try builder.store(dim_spec.extent, extent_slot);
+        try builder.store(running_multiplier, multiplier_slot);
+        running_multiplier = try expr.emitMul(ctx, builder, running_multiplier, dim_spec.extent);
+    }
+}
+
+fn isAllocatedCheck(
+    ctx: *Context,
+    builder: anytype,
+    current_ptr: ValueRef,
+) EmitError!ValueRef {
+    const cmp = try ctx.nextTemp();
+    try builder.compare(
+        cmp,
+        "icmp",
+        "ne",
+        .ptr,
+        current_ptr,
+        .{ .name = "null", .ty = .ptr, .is_ptr = false },
+    );
+    return .{ .name = cmp, .ty = .i1, .is_ptr = false };
+}
+
 fn emitAllocateItem(
     ctx: *Context,
     builder: anytype,
@@ -171,6 +254,49 @@ fn emitAllocateNamedItem(
         if (desc.rank != dim_specs.len) return error.InvalidSubscript;
     }
 
+    // ALLOCATE with STAT reports an already-allocated allocatable as a runtime
+    // failure and leaves it untouched; capture the state before allocating.
+    const stat_expr = allocationOption(options, .stat);
+    var already_allocated: ?ValueRef = null;
+    if (stat_expr != null and !sym.is_pointer) {
+        const current = if (managed_slots.get(ctx, name)) |slot| blk: {
+            const loaded = try ctx.nextTemp();
+            try builder.load(loaded, .ptr, slot);
+            break :blk ValueRef{ .name = loaded, .ty = .ptr, .is_ptr = true };
+        } else try ctx.getPointer(name);
+        already_allocated = try isAllocatedCheck(ctx, builder, current);
+    }
+    if (stat_expr != null and already_allocated != null) {
+        const fail_label = try ctx.nextLabel("alloc_stat_fail");
+        const ok_label = try ctx.nextLabel("alloc_stat_ok");
+        const end_label = try ctx.nextLabel("alloc_stat_end");
+        try builder.brCond(already_allocated.?, fail_label, ok_label);
+        try builder.label(fail_label);
+        try emitStatReport(ctx, builder, stat_expr.?, 1);
+        try builder.br(end_label);
+        try builder.label(ok_label);
+        try emitNamedAllocationBody(ctx, builder, sym, name, type_spec, options, dim_specs, total_bytes, runtime_desc);
+        try emitStatReport(ctx, builder, stat_expr.?, 0);
+        try builder.br(end_label);
+        try builder.label(end_label);
+        return;
+    }
+
+    try emitNamedAllocationBody(ctx, builder, sym, name, type_spec, options, dim_specs, total_bytes, runtime_desc);
+    if (stat_expr) |st| try emitStatReport(ctx, builder, st, 0);
+}
+
+fn emitNamedAllocationBody(
+    ctx: *Context,
+    builder: anytype,
+    sym: ast.sema.Symbol,
+    name: []const u8,
+    type_spec: ?ast.AllocateTypeSpec,
+    options: []const ast.AllocationOption,
+    dim_specs: []const AllocateDimSpec,
+    total_bytes: ValueRef,
+    runtime_desc: ?context.RuntimeArrayDescriptor,
+) EmitError!void {
     try freeManagedArrayPointerIfAllocated(ctx, builder, sym, name);
     const malloc_name = try ctx.ensureDeclRaw("malloc", .ptr, &.{.i64}, false);
     const ptr_tmp = try ctx.nextTemp();
@@ -221,27 +347,28 @@ fn emitAllocateComponentItem(
 
     const storage_ptr = try expr_memory.emitComponentStoragePtr(ctx, builder, comp);
     const current_ptr = try expr_memory.emitLoadedComponentDataPtr(ctx, builder, comp);
-    const free_name = try ctx.ensureDeclRaw("free", .void, &[_]llvm_types.IRType{.ptr}, false);
-    try builder.callTyped(null, .void, free_name, &.{current_ptr});
-
-    const malloc_name = try ctx.ensureDeclRaw("malloc", .ptr, &.{.i64}, false);
-    const ptr_tmp = try ctx.nextTemp();
-    try builder.callTyped(ptr_tmp, .ptr, malloc_name, &.{total_bytes});
-    const base_ptr = ValueRef{ .name = ptr_tmp, .ty = .ptr, .is_ptr = true };
-    try zeroDerivedAllocation(ctx, builder, base_ptr, total_bytes, componentDerivedTypeName(component));
-    try builder.store(base_ptr, storage_ptr);
-    try updateAllocatedComponentCharacterLen(ctx, builder, comp, component, type_spec, options);
-
-    var running_multiplier = constI64(ctx, 1);
-    for (dim_specs, 0..) |dim_spec, dim_idx| {
-        const lower_slot = try expr_memory.emitComponentDescriptorSlotPtr(ctx, builder, comp, .lower, dim_idx);
-        const extent_slot = try expr_memory.emitComponentDescriptorSlotPtr(ctx, builder, comp, .extent, dim_idx);
-        const multiplier_slot = try expr_memory.emitComponentDescriptorSlotPtr(ctx, builder, comp, .multiplier, dim_idx);
-        try builder.store(dim_spec.lower, lower_slot);
-        try builder.store(dim_spec.extent, extent_slot);
-        try builder.store(running_multiplier, multiplier_slot);
-        running_multiplier = try expr.emitMul(ctx, builder, running_multiplier, dim_spec.extent);
+    const stat_expr = allocationOption(options, .stat);
+    var already_allocated: ?ValueRef = null;
+    if (stat_expr != null and component.allocatable) {
+        already_allocated = try isAllocatedCheck(ctx, builder, current_ptr);
     }
+    if (stat_expr != null and already_allocated != null) {
+        const fail_label = try ctx.nextLabel("alloc_stat_fail");
+        const ok_label = try ctx.nextLabel("alloc_stat_ok");
+        const end_label = try ctx.nextLabel("alloc_stat_end");
+        try builder.brCond(already_allocated.?, fail_label, ok_label);
+        try builder.label(fail_label);
+        try emitStatReport(ctx, builder, stat_expr.?, 1);
+        try builder.br(end_label);
+        try builder.label(ok_label);
+        try emitComponentAllocationBody(ctx, builder, comp, component, type_spec, options, dim_specs, total_bytes, storage_ptr, current_ptr);
+        try emitStatReport(ctx, builder, stat_expr.?, 0);
+        try builder.br(end_label);
+        try builder.label(end_label);
+        return;
+    }
+    try emitComponentAllocationBody(ctx, builder, comp, component, type_spec, options, dim_specs, total_bytes, storage_ptr, current_ptr);
+    if (stat_expr) |st| try emitStatReport(ctx, builder, st, 0);
 }
 
 pub fn emitDeallocate(ctx: *Context, builder: anytype, deallocate: ast.DeallocateStmt) EmitError!void {
@@ -586,7 +713,7 @@ fn emitAllocateExtentExpr(ctx: *Context, builder: anytype, expr_node: *ast.Expr)
     return value;
 }
 
-fn elementByteSize(sym: ast.sema.Symbol) EmitError!usize {
+fn elementByteSize(ctx: *Context, sym: ast.sema.Symbol) EmitError!usize {
     return switch (sym.loweredKind()) {
         .integer => 4,
         .real => 4,
@@ -595,7 +722,11 @@ fn elementByteSize(sym: ast.sema.Symbol) EmitError!usize {
         .complex_double => 16,
         .logical => 4,
         .character => try common.requireConstantCharacterLen(sym),
-        .derived => @sizeOf(usize),
+        .derived => blk: {
+            const type_name = sym.type_spec.derived_type_name orelse break :blk @sizeOf(usize);
+            const layout = ctx.findDerivedTypeLayout(type_name) orelse break :blk @sizeOf(usize);
+            break :blk layout.size;
+        },
     };
 }
 
@@ -607,7 +738,7 @@ fn emitAllocateElementSize(
     options: []const ast.AllocationOption,
 ) EmitError!ValueRef {
     if (!sym.isCharacter()) {
-        return constI64(ctx, @intCast(try elementByteSize(sym)));
+        return constI64(ctx, @intCast(try elementByteSize(ctx, sym)));
     }
 
     if (type_spec) |spec| {

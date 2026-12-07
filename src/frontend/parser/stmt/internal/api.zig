@@ -445,7 +445,7 @@ fn parseForallStatement(
 
     // A FORALL triplets lower to nested DO loops; masks and anything else keep
     // the historical "run the body once" fallback.
-    const loops = parseForallLoopClauses(arena, lines[index.*], lp.tokens[header_start..header_end], do_ctx) catch null;
+    const forall_header = parseForallLoopClauses(arena, lines[index.*], lp.tokens[header_start..header_end], do_ctx) catch null;
 
     // Block FORALL: FORALL (...) <newline> ... END FORALL
     if (lp.peek() == null) {
@@ -474,7 +474,7 @@ fn parseForallStatement(
             }
         }
         if (!end_seen) return error.UnexpectedEOF;
-        return finishForallStatement(arena, header_line, label, loops, block_stmts.items, do_ctx);
+        return finishForallStatement(arena, header_line, label, forall_header, block_stmts.items, do_ctx);
     }
 
     // Single-line FORALL is parsed as one action statement body.
@@ -482,73 +482,111 @@ fn parseForallStatement(
     if (lp.peek() != null) return error.UnexpectedToken;
     index.* += 1;
     const single = [_]Stmt{makeStmtWithSource(lines[index.* - 1], label, body)};
-    return finishForallStatement(arena, lines[index.* - 1], label, loops, &single, do_ctx);
+    return finishForallStatement(arena, lines[index.* - 1], label, forall_header, &single, do_ctx);
 }
 
-/// Parse `i = lower:upper[:stride][, ...]` into one DO loop per triplet, outer
-/// clause first. Returns null for masks or syntax the lowering does not cover.
+/// Parse `i = lower:upper[:stride][, ...][, mask]` into one DO loop per
+/// triplet (outer clause first) plus an optional mask. Returns null for syntax
+/// the lowering does not cover.
+const ForallHeader = struct {
+    loops: []Stmt,
+    mask: ?*ast.Expr = null,
+};
+
 fn parseForallLoopClauses(
     arena: std.mem.Allocator,
     line: logical_line.LogicalLine,
     tokens: []lexer.Token,
     do_ctx: *DoContext,
-) !?[]Stmt {
+) !?ForallHeader {
     if (tokens.len == 0) return null;
     var lp = LineParser.init(line, tokens);
     var loops = std.array_list.Managed(Stmt).init(arena);
+    var mask: ?*ast.Expr = null;
     while (true) {
-        const tok = lp.peek() orelse return null;
-        if (tok.kind != .identifier) return null;
-        const name = lp.readName(arena) orelse return null;
-        if (!lp.consume(.equals)) return null;
-        const lower = expr.parseExpr(&lp, arena, 0) catch return null;
-        if (!lp.consume(.colon)) return null;
-        const upper = expr.parseExpr(&lp, arena, 0) catch return null;
-        var step: ?*ast.Expr = null;
-        if (lp.consume(.colon)) {
-            step = expr.parseExpr(&lp, arena, 0) catch return null;
+        const clause_start = lp.index;
+        var parsed_triplet = false;
+        if (lp.peek()) |tok| {
+            if (tok.kind == .identifier) {
+                if (lp.readName(arena)) |name| {
+                    if (lp.consume(.equals)) {
+                        const lower = expr.parseExpr(&lp, arena, 0) catch return null;
+                        if (!lp.consume(.colon)) return null;
+                        const upper = expr.parseExpr(&lp, arena, 0) catch return null;
+                        var step: ?*ast.Expr = null;
+                        if (lp.consume(.colon)) {
+                            step = expr.parseExpr(&lp, arena, 0) catch return null;
+                        }
+                        const end_label = try do_ctx.nextLabel(arena);
+                        try loops.append(.{
+                            .label = null,
+                            .node = .{ .do_loop = .{
+                                .end_label = end_label,
+                                .var_name = name,
+                                .start = lower,
+                                .end = upper,
+                                .step = step,
+                            } },
+                            .source_line = line.span.start_line,
+                            .source_column = defaultSourceColumn(line),
+                            .source_text = line.text,
+                        });
+                        parsed_triplet = true;
+                    } else {
+                        lp.index = clause_start;
+                    }
+                }
+            }
         }
-        const end_label = try do_ctx.nextLabel(arena);
-        try loops.append(.{
-            .label = null,
-            .node = .{ .do_loop = .{
-                .end_label = end_label,
-                .var_name = name,
-                .start = lower,
-                .end = upper,
-                .step = step,
-            } },
-            .source_line = line.span.start_line,
-            .source_column = defaultSourceColumn(line),
-            .source_text = line.text,
-        });
+        if (!parsed_triplet) {
+            // The mask is the trailing clause and may not be followed by more.
+            if (mask != null) return null;
+            mask = expr.parseExpr(&lp, arena, 0) catch return null;
+            if (lp.consume(.comma)) return null;
+            break;
+        }
         if (!lp.consume(.comma)) break;
     }
     if (lp.peek() != null) return null;
     if (loops.items.len == 0) return null;
-    return loops.items;
+    return .{ .loops = loops.items, .mask = mask };
 }
 
-/// Emit `loop1, loop2, ..., body, end(loopN), ..., end(loop1)` as the linear
-/// statement stream the block emitter expects, and return the first loop.
+/// Emit `loop1, ..., [mask-if,] body, end(loopN), ..., end(loop1)` as the
+/// linear statement stream the block emitter expects, and return the first loop.
 fn finishForallStatement(
     arena: std.mem.Allocator,
     line: logical_line.LogicalLine,
     label: ?[]const u8,
-    loops: ?[]const Stmt,
+    header: ?ForallHeader,
     body: []const Stmt,
     do_ctx: *DoContext,
 ) !Stmt {
-    if (loops) |items| {
+    if (header) |parsed| {
+        const items = parsed.loops;
         if (items.len != 0 and body.len != 0) {
             // Pending statements pop LIFO, so push the reverse execution order.
             for (items) |loop| {
                 try do_ctx.pushPending(try makeForallEndStmt(arena, line, loop.node.do_loop.end_label));
             }
-            var body_idx = body.len;
-            while (body_idx > 0) {
-                body_idx -= 1;
-                try do_ctx.pushPending(body[body_idx]);
+            if (parsed.mask) |mask| {
+                try do_ctx.pushPending(.{
+                    .label = null,
+                    .node = .{ .if_block = .{
+                        .condition = mask,
+                        .then_stmts = @constCast(body),
+                        .else_stmts = &.{},
+                    } },
+                    .source_line = line.span.start_line,
+                    .source_column = defaultSourceColumn(line),
+                    .source_text = line.text,
+                });
+            } else {
+                var body_idx = body.len;
+                while (body_idx > 0) {
+                    body_idx -= 1;
+                    try do_ctx.pushPending(body[body_idx]);
+                }
             }
             var loop_idx = items.len;
             while (loop_idx > 1) {

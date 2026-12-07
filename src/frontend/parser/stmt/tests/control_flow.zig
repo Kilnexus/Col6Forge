@@ -959,3 +959,33 @@ test "parseStatement lowers a FORALL triplet to a counted DO loop" {
     try testing.expect(end_stmt.node == .cont);
     try testing.expectEqualStrings(stmt.node.do_loop.end_label, end_stmt.label.?);
 }
+
+test "parseStatement lowers a FORALL mask to a guarded loop body" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source = "  forall (i = 1:3, i /= 2) a(i) = i\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var idx: usize = 0;
+    var do_ctx = DoContext.init(arena.allocator());
+    var param_ints = std.StringHashMap(i64).init(arena.allocator());
+    var param_strings = std.StringHashMap(ast.Literal).init(arena.allocator());
+    var array_names = std.StringHashMap(array_info.ArrayInfo).init(arena.allocator());
+
+    const stmt = try parseStatement(arena.allocator(), lines, &idx, &do_ctx, &param_ints, &param_strings, &array_names);
+    try testing.expect(stmt.node == .do_loop);
+    try testing.expectEqualStrings("i", stmt.node.do_loop.var_name);
+
+    // The mask wraps the body, so the loop body is one guarded if block and the
+    // loop terminator follows it.
+    const guard = do_ctx.popPending() orelse return error.TestUnexpectedResult;
+    try testing.expect(guard.node == .if_block);
+    try testing.expectEqual(@as(usize, 1), guard.node.if_block.then_stmts.len);
+    const end_stmt = do_ctx.popPending() orelse return error.TestUnexpectedResult;
+    try testing.expect(end_stmt.node == .cont);
+    try testing.expectEqualStrings(stmt.node.do_loop.end_label, end_stmt.label.?);
+}

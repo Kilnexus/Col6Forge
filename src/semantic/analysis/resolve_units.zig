@@ -285,11 +285,15 @@ pub const Resolver = struct {
 /// installed by the regular declaration pass. They stay associated with the
 /// defining module rather than becoming local entities of the procedure.
 fn markUseImportedDeclSymbols(ctx: *context.Context, decl: ast.Decl, decl_idx: usize) void {
-    const host_owner = ctx.unit.owner_name orelse return;
     if (decl_idx >= ctx.unit.prelude_decl_count) return;
     if (decl_idx >= ctx.unit.decl_sources.len) return;
     const owner = ctx.unit.decl_sources[decl_idx].owner_name orelse return;
-    if (std.ascii.eqlIgnoreCase(owner, host_owner)) return;
+    // A program has no owner name, yet a prelude declaration owned by a used
+    // module is just as much a USE import there: it must resolve to the
+    // module's storage instead of becoming a program-local copy.
+    if (ctx.unit.owner_name) |host_owner| {
+        if (std.ascii.eqlIgnoreCase(owner, host_owner)) return;
+    }
     switch (decl) {
         .type_decl => |type_decl| {
             for (type_decl.items) |item| markSymbolUseImported(ctx, item.name, owner);

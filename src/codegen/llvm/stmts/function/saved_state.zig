@@ -76,6 +76,11 @@ pub fn emitDeclaratorInitializers(ctx: *Context, builder: anytype, save_info: *c
         for (decl.type_decl.items) |item| {
             if (item.init == null) continue;
             if (!ctx.locals.contains(item.name)) continue;
+            // Storage imported from a used module belongs to that module: its
+            // own declarator initializer runs there, not in this unit.
+            if (ctx.findSymbol(item.name)) |sym| {
+                if (sym.is_host_associated) continue;
+            }
             if (isSaved(save_info, item.name)) {
                 has_saved_init = true;
             } else {

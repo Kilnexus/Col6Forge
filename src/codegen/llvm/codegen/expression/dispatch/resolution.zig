@@ -144,7 +144,7 @@ pub fn resolveGenericCallTarget(
     if (resolveSingleTargetGenericProcedure(ctx, generic_name)) |resolved| return resolved;
     if (!isDefinedOperatorGenericName(generic_name)) return null;
     if (args.len == 0) return null;
-    return resolveTypeBoundGenericProcedure(ctx, generic_name, args[0]);
+    return resolveTypeBoundGenericProcedureWithArity(ctx, generic_name, args[0], args.len - 1);
 }
 
 /// Resolve a type-bound generic binding on the declared type of `object` to its
@@ -154,8 +154,17 @@ pub fn resolveTypeBoundGenericProcedure(
     generic_name: []const u8,
     object: *Expr,
 ) ?ResolvedGenericProcedure {
+    return resolveTypeBoundGenericProcedureWithArity(ctx, generic_name, object, 0);
+}
+
+pub fn resolveTypeBoundGenericProcedureWithArity(
+    ctx: *Context,
+    generic_name: []const u8,
+    object: *Expr,
+    extra_actuals: usize,
+) ?ResolvedGenericProcedure {
     const type_name = ctx.derivedTypeNameForExpr(object) orelse return null;
-    const generic_binding = ctx.lookupDerivedBinding(type_name, generic_name) orelse return null;
+    const generic_binding = ctx.lookupDerivedBindingForCall(type_name, generic_name, extra_actuals) orelse return null;
     const specific_name = generic_binding.implementation_name orelse return null;
     const specific_binding = ctx.lookupDerivedBinding(type_name, specific_name) orelse return null;
     const proc_name = specific_binding.implementation_name orelse specific_binding.interface_name orelse specific_binding.name;

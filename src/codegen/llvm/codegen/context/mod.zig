@@ -54,6 +54,7 @@ const buildSingleDerivedTypeLayoutImpl = derived_layouts.buildSingleDerivedTypeL
 const componentIRTypeImpl = derived_queries.componentIRType;
 const derivedTypeNameForExprImpl = derived_queries.derivedTypeNameForExpr;
 const lookupDerivedBindingImpl = derived_queries.lookupDerivedBinding;
+const lookupDerivedBindingForCallImpl = derived_queries.lookupDerivedBindingForCall;
 const alignForward = pure_helpers.alignForward;
 const arrayValuedExprElemCount = pure_helpers.arrayValuedExprElemCount;
 const builtinDerivedTypeLayout = pure_helpers.builtinDerivedTypeLayout;
@@ -442,6 +443,16 @@ pub const Context = struct {
 
     pub fn lookupDerivedBinding(self: *const Context, type_name: []const u8, binding_name: []const u8) ?DerivedBindingInfo {
         return lookupDerivedBindingImpl(self, type_name, binding_name);
+    }
+
+    /// Pick the generic binding entry that accepts `extra_actuals` arguments.
+    pub fn lookupDerivedBindingForCall(
+        self: *const Context,
+        type_name: []const u8,
+        binding_name: []const u8,
+        extra_actuals: usize,
+    ) ?DerivedBindingInfo {
+        return lookupDerivedBindingForCallImpl(self, type_name, binding_name, extra_actuals);
     }
 
     pub fn derivedTypeNameForExpr(self: *const Context, expr: *const input.Expr) ?[]const u8 {

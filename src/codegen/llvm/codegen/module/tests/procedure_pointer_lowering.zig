@@ -275,3 +275,51 @@ test "emitModuleToWriter lowers procedure pointer function calls with scalar ret
     try testing.expect(std.mem.indexOf(u8, output, "call i32 %t") != null);
     try testing.expect(std.mem.indexOf(u8, output, "call ptr %t") == null);
 }
+
+test "emitModuleToWriter selects the type-bound generic specific by argument count" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    const source =
+        "module m\n" ++
+        "  type :: t\n" ++
+        "    integer :: i\n" ++
+        "  contains\n" ++
+        "    procedure :: two\n" ++
+        "    procedure :: one\n" ++
+        "    generic :: new => two, one\n" ++
+        "  end type\n" ++
+        "contains\n" ++
+        "  subroutine two(arg1, arg2)\n" ++
+        "    class(t), intent(out) :: arg1\n" ++
+        "    type(t), intent(in) :: arg2\n" ++
+        "    arg1%i = arg2%i\n" ++
+        "  end subroutine\n" ++
+        "  subroutine one(arg)\n" ++
+        "    class(t), intent(out) :: arg\n" ++
+        "    arg%i = 0\n" ++
+        "  end subroutine\n" ++
+        "end module\n" ++
+        "program p\n" ++
+        "  use m\n" ++
+        "  class(t), allocatable :: x\n" ++
+        "  allocate(x)\n" ++
+        "  call x%new()\n" ++
+        "end program\n";
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    const sem_prog = try split_api.analyzeProgram(arena.allocator(), program);
+
+    var buffer: std.Io.Writer.Allocating = .init(allocator);
+    defer buffer.deinit();
+    const writer = &buffer.writer;
+    try emitModuleToWriter(writer, allocator, program, sem_prog, "tb_generic_arity.f90", .{});
+
+    const output = buffer.written();
+    try testing.expect(std.mem.indexOf(u8, output, "call void @mod_m__one_(") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "call void @mod_m__two_(") == null);
+}

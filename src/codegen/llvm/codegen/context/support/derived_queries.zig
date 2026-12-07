@@ -28,6 +28,60 @@ pub fn lookupDerivedBinding(self: anytype, type_name: []const u8, binding_name: 
     return null;
 }
 
+/// A type-bound generic is recorded as one entry per specific binding, so a
+/// plain name lookup returns whichever specific was declared first. A call has
+/// to pick the specific whose signature accepts the actual argument count
+/// (the passed object counts as one argument unless the binding is NOPASS).
+pub fn lookupDerivedBindingForCall(
+    self: anytype,
+    type_name: []const u8,
+    binding_name: []const u8,
+    extra_actuals: usize,
+) ?types.DerivedBindingInfo {
+    var current_name: ?[]const u8 = type_name;
+    var first_match: ?types.DerivedBindingInfo = null;
+    while (current_name) |name| {
+        const derived = findDerivedTypeDef(self, name) orelse return first_match;
+        for (derived.bindings) |binding| {
+            if (!std.ascii.eqlIgnoreCase(binding.name, binding_name)) continue;
+            const info = types.DerivedBindingInfo{
+                .name = binding.name,
+                .owner_name = binding.owner_name,
+                .owner_kind = binding.owner_kind,
+                .interface_name = binding.interface_name,
+                .implementation_name = binding.implementation_name,
+                .deferred = binding.deferred,
+                .nopass = binding.nopass,
+                .pass_name = binding.pass_name,
+                .non_overridable = binding.non_overridable,
+            };
+            if (first_match == null) first_match = info;
+            if (boundCallArityMatches(self, info, extra_actuals)) return info;
+        }
+        current_name = derived.parent_name;
+    }
+    return first_match;
+}
+
+fn boundCallArityMatches(self: anytype, binding: types.DerivedBindingInfo, extra_actuals: usize) bool {
+    const proc_name = binding.implementation_name orelse binding.interface_name orelse binding.name;
+    const lookup_name = if (binding.owner_name) |owner_name|
+        std.fmt.allocPrint(self.allocator, "{s}::{s}", .{ owner_name, proc_name }) catch proc_name
+    else
+        proc_name;
+    const sig = self.lookupKnownProcedureSig(lookup_name) orelse
+        self.lookupKnownProcedureSig(proc_name) orelse return false;
+    const passed: usize = if (binding.nopass) 0 else 1;
+    const total = extra_actuals + passed;
+    if (total > sig.arg_count) return false;
+    if (sig.args.len == 0) return total == sig.arg_count;
+    var required: usize = 0;
+    for (sig.args) |arg| {
+        if (!arg.optional) required += 1;
+    }
+    return total >= required;
+}
+
 pub fn derivedTypeNameForExpr(self: anytype, expr: *const input.Expr) ?[]const u8 {
     return switch (expr.*) {
         .identifier => |name| blk: {

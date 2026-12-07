@@ -383,7 +383,7 @@ fn pseudoComponentKindValue(
 
 fn emitTypeBoundProcedureCall(ctx: *Context, builder: anytype, comp: ast.ComponentExpr) !ValueRef {
     const base_type_name = ctx.derivedTypeNameForExpr(comp.base) orelse return error.UnknownSymbol;
-    const binding = ctx.lookupDerivedBinding(base_type_name, comp.name) orelse return error.UnknownSymbol;
+    const binding = ctx.lookupDerivedBindingForCall(base_type_name, comp.name, comp.args.len) orelse return error.UnknownSymbol;
     const proc_name = binding.implementation_name orelse binding.interface_name orelse binding.name;
     const lookup_name = try resolution.boundProcedureLookupName(ctx, binding, proc_name);
     const ir_name = try resolution.boundProcedureIRName(ctx, binding, proc_name);

@@ -44,12 +44,13 @@ pub fn emitCall(ctx: *Context, builder: anytype, call: ast.CallStmt) EmitError!v
             _ = try expr.emitIndirectCall(ctx, builder, fn_ptr, .void, actuals, true);
             return;
         }
-        const binding = ctx.lookupDerivedBinding(base_name, call.name) orelse return error.UnknownSymbol;
+        const base_actuals = try collectCallExprArgs(ctx.allocator, call);
+        defer ctx.allocator.free(base_actuals);
+        const binding = ctx.lookupDerivedBindingForCall(base_name, call.name, base_actuals.len) orelse
+            return error.UnknownSymbol;
         const proc_name = binding.implementation_name orelse binding.interface_name orelse binding.name;
         const lookup_name = try boundProcedureLookupName(ctx, binding, proc_name);
         const ir_name = try boundProcedureIRName(ctx, binding, proc_name);
-        const base_actuals = try collectCallExprArgs(ctx.allocator, call);
-        defer ctx.allocator.free(base_actuals);
 
         const extra: usize = if (binding.nopass) 0 else 1;
         const actuals = try ctx.allocator.alloc(*ast.Expr, base_actuals.len + extra);

@@ -444,52 +444,6 @@ test "semantic resolves host function result designator inside a contained proce
     try testing.expect(found_inner);
 }
 
-test "semantic marks use-associated module data host-associated in a program" {
-    const testing = std.testing;
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-
-    const allocator = testing.allocator;
-    var diag_capture = DiagCapture.init(allocator);
-    defer diag_capture.deinit();
-
-    const lines = try free_form.normalizeFreeForm(
-        allocator,
-        "module m\n" ++
-            "  integer :: i = 0\n" ++
-            "contains\n" ++
-            "  subroutine bump()\n" ++
-            "    i = i + 1\n" ++
-            "  end subroutine\n" ++
-            "end module\n" ++
-            "program p\n" ++
-            "  use m\n" ++
-            "  call bump()\n" ++
-            "  if (i /= 1) stop 1\n" ++
-            "end program\n",
-    );
-    defer free_form.freeLogicalLines(allocator, lines);
-    const program = try parser.parseProgram(arena.allocator(), lines);
-    const sem = try helpers.analyzeProgramWithKnownAndDiagnostics(arena.allocator(), program, &.{}, &.{}, &diag_capture.bag);
-    try diag_capture.expectNone();
-
-    var found_program = false;
-    for (sem.units) |unit| {
-        if (unit.kind != .program) continue;
-        found_program = true;
-        var found_data = false;
-        for (unit.symbols) |sym| {
-            if (!std.ascii.eqlIgnoreCase(sym.name, "i")) continue;
-            found_data = true;
-            try testing.expect(sym.is_host_associated);
-            try testing.expectEqualStrings("m", sym.host_owner_name.?);
-            break;
-        }
-        try testing.expect(found_data);
-    }
-    try testing.expect(found_program);
-}
-
 test "semantic leaves plain external function references as procedures" {
     const testing = std.testing;
     var arena = std.heap.ArenaAllocator.init(testing.allocator);

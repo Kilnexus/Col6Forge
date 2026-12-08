@@ -137,3 +137,9 @@ fn impliedDimExtent(ctx: *Context, builder: anytype, dim: *ast.Expr) !ValueRef {
         },
     };
 }
+
+/// A state written back after an implied-DO leaves its range.
+pub const ImpliedDoFinalState = struct {
+    var_name: []const u8,
+    value: i64,
+};

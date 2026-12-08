@@ -60,34 +60,11 @@ pub const ExpandedReadTargets = struct {
         if (self.owns_implied_finals) self.ptrs.allocator.free(self.implied_finals);
     }
 };
-pub const ExpandedWriteValues = struct {
-    values: std.array_list.Managed(ValueRef),
-    char_lens: std.array_list.Managed(usize),
-    source_ptrs: std.array_list.Managed(?ValueRef),
-    implied_finals: []const ImpliedDoFinalState = &.{},
-    owns_implied_finals: bool = false,
-
-    pub fn init(allocator: std.mem.Allocator) ExpandedWriteValues {
-        return .{
-            .values = std.array_list.Managed(ValueRef).init(allocator),
-            .char_lens = std.array_list.Managed(usize).init(allocator),
-            .source_ptrs = std.array_list.Managed(?ValueRef).init(allocator),
-        };
-    }
-
-    pub fn deinit(self: *ExpandedWriteValues) void {
-        self.values.deinit();
-        self.char_lens.deinit();
-        self.source_ptrs.deinit();
-        if (self.owns_implied_finals) self.values.allocator.free(self.implied_finals);
-    }
-};
-
-fn appendWriteValue(expanded: *ExpandedWriteValues, value: ValueRef, char_len: usize, source_ptr: ?ValueRef) !void {
-    try expanded.values.append(value);
-    try expanded.char_lens.append(char_len);
-    try expanded.source_ptrs.append(source_ptr);
-}
+const write_values = @import("expansion/write_values.zig");
+pub const ExpandedWriteValues = write_values.ExpandedWriteValues;
+const appendWriteValue = write_values.appendWriteValue;
+const appendWriteValueWithLenRef = write_values.appendWriteValueWithLenRef;
+const deferredCharacterLenRef = write_values.deferredCharacterLenRef;
 
 fn appendResolvedArrayWriteValues(
     ctx: *Context,
@@ -197,10 +174,7 @@ pub const ExpandedIoArgs = struct {
     }
 };
 
-pub const ImpliedDoFinalState = struct {
-    var_name: []const u8,
-    value: i64,
-};
+pub const ImpliedDoFinalState = implied_helpers.ImpliedDoFinalState;
 
 pub fn expandReadTargets(ctx: *Context, builder: anytype, args: []*ast.Expr) EmitError!ExpandedReadTargets {
     var expanded = ExpandedReadTargets.init(ctx.allocator);
@@ -963,6 +937,10 @@ pub fn expandWriteArgsList(ctx: *Context, builder: anytype, args: []*ast.Expr) E
         const source_ptr = expr.emitLValue(ctx, builder, arg) catch null;
         const value = try expr.emitExpr(ctx, builder, arg);
         const len = if (value.ty == .ptr) charLenForExpr(ctx, arg) orelse 1 else 0;
+        if (try deferredCharacterLenRef(ctx, builder, arg)) |len_ref| {
+            try appendWriteValueWithLenRef(&expanded, value, len, source_ptr, len_ref);
+            continue;
+        }
         try appendWriteValue(&expanded, value, len, source_ptr);
     }
     return expanded;

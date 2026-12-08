@@ -72,6 +72,32 @@ const PackedReadArgs = struct {
     }
 };
 
+/// The item-length array mixes compile-time lengths with runtime ones
+/// (deferred-length CHARACTER), so it is filled slot by slot.
+fn emitWriteLensArray(
+    ctx: *Context,
+    builder: anytype,
+    lens: []const i32,
+    len_refs: []const ?ValueRef,
+) EmitError!ValueRef {
+    if (lens.len == 0) return emitStackI32Array(ctx, builder, &.{});
+    const array_name = try ctx.nextTemp();
+    try builder.allocaArray(array_name, .i32, lens.len);
+    const base = ValueRef{ .name = array_name, .ty = .ptr, .is_ptr = true };
+    for (lens, 0..) |len, idx| {
+        const slot_name = try ctx.nextTemp();
+        try builder.gep(slot_name, .i32, base, try ctx.constI32(@intCast(idx)));
+        const slot = ValueRef{ .name = slot_name, .ty = .ptr, .is_ptr = true };
+        const len_ref: ?ValueRef = if (idx < len_refs.len) len_refs[idx] else null;
+        if (len_ref) |value| {
+            try builder.store(try coerceRuntimeI32(ctx, builder, value), slot);
+        } else {
+            try builder.store(try ctx.constI32(len), slot);
+        }
+    }
+    return base;
+}
+
 fn packWriteArgs(ctx: *Context, builder: anytype, expanded_values: *const expansion.ExpandedWriteValues) EmitError!PackedWriteArgs {
     var ptr_args = std.array_list.Managed(ValueRef).init(ctx.allocator);
     defer ptr_args.deinit();
@@ -107,7 +133,7 @@ fn packWriteArgs(ctx: *Context, builder: anytype, expanded_values: *const expans
 
     const ptr_array = try emitStackPointerArrayFromValues(ctx, builder, ptr_args.items);
     const kinds_ptr = try emitKindArray(ctx, builder, arg_kinds.items);
-    const lens_array = try emitStackI32Array(ctx, builder, arg_lens.items);
+    const lens_array = try emitWriteLensArray(ctx, builder, arg_lens.items, expanded_values.char_len_refs.items);
     return .{
         .ptr_array = ptr_array,
         .kinds_ptr = kinds_ptr,

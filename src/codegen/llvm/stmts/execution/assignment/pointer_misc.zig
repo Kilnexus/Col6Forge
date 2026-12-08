@@ -59,8 +59,53 @@ pub fn emitPointerAssignment(ctx: *Context, builder: anytype, assign: ast.Pointe
             }
         }
     }
+    if (try emitDeferredCharacterPointerAssignment(ctx, builder, assign, target_ptr)) return;
     const value = try emitPointerValue(ctx, builder, assign.value);
     try builder.store(value, target_ptr);
+}
+
+/// A deferred-length CHARACTER pointer has to carry its length beside the
+/// address: the data pointer alone would make `LEN` fall back to one, and every
+/// later read of the pointer would see a single character.
+fn emitDeferredCharacterPointerAssignment(
+    ctx: *Context,
+    builder: anytype,
+    assign: ast.PointerAssignment,
+    target_ptr: ValueRef,
+) EmitError!bool {
+    var managed_name: ?[]const u8 = null;
+    var len_slot: ?ValueRef = null;
+    switch (assign.target.*) {
+        .identifier => |name| {
+            const sym = ctx.findSymbol(name) orelse return false;
+            if (!sym.isCharacter() or sym.effectiveCharLenKind() != .deferred) return false;
+            managed_name = name;
+        },
+        .component => |comp| {
+            if (comp.has_parens or comp.args.len != 0) return false;
+            const base_name = ctx.derivedTypeNameForExpr(comp.base) orelse return false;
+            const component = ctx.lookupDerivedComponentLayout(base_name, comp.name) orelse return false;
+            if (component.pointer or component.allocatable) {
+                if (component.type_spec.lowered_kind != .character) return false;
+                if (component.type_spec.char_len != null) return false;
+            } else return false;
+            const slot_name = try ctx.nextTemp();
+            try builder.gep(slot_name, .i8, target_ptr, character_mod.constI64(ctx, @sizeOf(usize)));
+            len_slot = .{ .name = slot_name, .ty = .ptr, .is_ptr = true };
+        },
+        else => return false,
+    }
+
+    const value = try emitPointerValue(ctx, builder, assign.value);
+    try builder.store(value, target_ptr);
+
+    var len = (try expr.emitCharacterLenValue(ctx, builder, assign.value)) orelse try ctx.constI32(1);
+    if (len.ty != .i32) len = try expr.coerce(ctx, builder, len, .i32);
+    if (len_slot) |slot| {
+        try builder.store(try expr.coerce(ctx, builder, len, .i64), slot);
+    }
+    if (managed_name) |name| try ctx.char_arg_lens.put(name, len);
+    return true;
 }
 
 fn isNullPointerExpr(expr_node: *ast.Expr) bool {

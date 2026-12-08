@@ -394,6 +394,8 @@ pub const AssignedGotoStmt = struct {
 
 pub const StopStmt = struct {
     code: ?*Expr = null,
+    /// `ERROR STOP` (as opposed to plain `STOP`).
+    is_error: bool = false,
 };
 
 pub const DoLoopStmt = struct {

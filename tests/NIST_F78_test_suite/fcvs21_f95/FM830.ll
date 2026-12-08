@@ -1944,7 +1944,9 @@ L90026:
 L90028:
   br label %bb185
 bb185:
-  ret void
+  call void @col6forge_stop_report(i32 0, i32 -2147483648, ptr null, i32 0)
+  call void @exit(i32 0)
+  unreachable
 exit:
   ret void
 }
@@ -1983,6 +1985,7 @@ entry:
   call void @fm830_()
   ret i32 0
 }
+declare void @col6forge_stop_report(i32, i32, ptr, i32)
 declare double @llvm.trunc.f64(double)
 declare double @log10(double)
 declare float @llvm.sqrt.f32(float)
@@ -1995,6 +1998,7 @@ declare void @col6forge_clog_ptr(ptr, ptr)
 declare i32 @col6forge_write_v(i32, ptr, ptr, ptr, i32, i32)
 declare double @log(double)
 declare float @llvm.trunc.f32(float)
+declare void @exit(i32)
 declare ptr @col6forge_fmt_f(i32, i32, i32, double)
 declare double @llvm.sqrt.f64(double)
 declare double @llvm.round.f64(double)

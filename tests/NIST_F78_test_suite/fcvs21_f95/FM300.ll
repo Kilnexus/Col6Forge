@@ -2499,7 +2499,9 @@ bb381:
   call i32 @col6forge_write_v(i32 %t1240, ptr %t1242, ptr %t1245, ptr %t1247, i32 1, i32 0)
   br label %bb382
 bb382:
-  ret void
+  call void @col6forge_stop_report(i32 0, i32 -2147483648, ptr null, i32 0)
+  call void @exit(i32 0)
+  unreachable
 L90001:
   br label %L90000
 L90000:
@@ -2567,5 +2569,7 @@ entry:
   ret i32 0
 }
 declare i32 @col6forge_write_v(i32, ptr, ptr, ptr, i32, i32)
+declare void @exit(i32)
 declare i32 @col6forge_char_compare(ptr, i32, ptr, i32)
 declare ptr @col6forge_fmt_e(i32, i32, i32, i32, i32, double)
+declare void @col6forge_stop_report(i32, i32, ptr, i32)

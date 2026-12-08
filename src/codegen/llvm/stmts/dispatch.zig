@@ -392,8 +392,8 @@ fn emitStmtInner(
             try brIfNeeded(builder, next_block);
             return true;
         },
-        .stop => {
-            try execution.emitDefaultReturn(ctx, builder);
+        .stop => |stop| {
+            try execution.emitStop(ctx, builder, stop);
             return true;
         },
         .goto => |gt| {

@@ -1,3 +1,4 @@
+const stop_mod = @import("stop.zig");
 const std = @import("std");
 const ast = @import("../../../input.zig");
 const context = @import("../../codegen/context/mod.zig");
@@ -26,6 +27,10 @@ pub fn emitAllocate(ctx: *Context, builder: anytype, allocate: ast.AllocateStmt)
 
 pub fn emitDeallocate(ctx: *Context, builder: anytype, deallocate: ast.DeallocateStmt) EmitError!void {
     return alloc_mod.emitDeallocate(ctx, builder, deallocate);
+}
+
+pub fn emitStop(ctx: *Context, builder: anytype, stop: ast.StopStmt) EmitError!void {
+    return stop_mod.emitStop(ctx, builder, stop);
 }
 
 pub fn emitAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!void {

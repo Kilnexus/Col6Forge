@@ -2097,7 +2097,9 @@ L16303:
 L16305:
   br label %bb254
 bb254:
-  ret void
+  call void @col6forge_stop_report(i32 0, i32 -2147483648, ptr null, i32 0)
+  call void @exit(i32 0)
+  unreachable
 exit:
   ret void
 }
@@ -2137,4 +2139,6 @@ entry:
   ret i32 0
 }
 declare i32 @col6forge_write_v(i32, ptr, ptr, ptr, i32, i32)
+declare void @exit(i32)
 declare ptr @col6forge_fmt_e(i32, i32, i32, i32, i32, double)
+declare void @col6forge_stop_report(i32, i32, ptr, i32)

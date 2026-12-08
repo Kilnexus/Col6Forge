@@ -2167,7 +2167,9 @@ L90026:
 L90028:
   br label %bb223
 bb223:
-  ret void
+  call void @col6forge_stop_report(i32 0, i32 -2147483648, ptr null, i32 0)
+  call void @exit(i32 0)
+  unreachable
 exit:
   ret void
 }
@@ -2215,7 +2217,9 @@ declare ptr @col6forge_fmt_d(i32, i32, i32, i32, i32, double)
 declare void @col6forge_csqrt_ptr(ptr, ptr)
 declare void @col6forge_clog_ptr(ptr, ptr)
 declare i32 @col6forge_write_v(i32, ptr, ptr, ptr, i32, i32)
+declare void @exit(i32)
 declare double @asin(double)
 declare void @col6forge_csin_ptr(ptr, ptr)
 declare ptr @col6forge_fmt_f(i32, i32, i32, double)
+declare void @col6forge_stop_report(i32, i32, ptr, i32)
 declare double @llvm.round.f64(double)

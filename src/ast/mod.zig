@@ -103,6 +103,7 @@ pub const IfBlock = nodes.IfBlock;
 pub const WhereStmt = nodes.WhereStmt;
 pub const ArithIfStmt = nodes.ArithIfStmt;
 pub const PauseStmt = nodes.PauseStmt;
+pub const StopStmt = nodes.StopStmt;
 pub const GotoStmt = nodes.GotoStmt;
 pub const ComputedGotoStmt = nodes.ComputedGotoStmt;
 pub const AssignedGotoStmt = nodes.AssignedGotoStmt;

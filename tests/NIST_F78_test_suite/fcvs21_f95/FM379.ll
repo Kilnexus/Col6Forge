@@ -1841,7 +1841,9 @@ L90026:
 L90028:
   br label %bb200
 bb200:
-  ret void
+  call void @col6forge_stop_report(i32 0, i32 -2147483648, ptr null, i32 0)
+  call void @exit(i32 0)
+  unreachable
 exit:
   ret void
 }
@@ -1891,5 +1893,7 @@ declare float @logf(float)
 declare float @coshf(float)
 declare i32 @col6forge_write_v(i32, ptr, ptr, ptr, i32, i32)
 declare float @atan2f(float, float)
+declare void @exit(i32)
 declare float @tanf(float)
 declare float @asinf(float)
+declare void @col6forge_stop_report(i32, i32, ptr, i32)

@@ -78,6 +78,7 @@ pub const IfBlock = ast.IfBlock;
 pub const WhereStmt = ast.WhereStmt;
 pub const ArithIfStmt = ast.ArithIfStmt;
 pub const PauseStmt = ast.PauseStmt;
+pub const StopStmt = ast.StopStmt;
 pub const GotoStmt = ast.GotoStmt;
 pub const ComputedGotoStmt = ast.ComputedGotoStmt;
 pub const AssignedGotoStmt = ast.AssignedGotoStmt;

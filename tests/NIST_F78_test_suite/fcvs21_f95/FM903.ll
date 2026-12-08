@@ -5124,7 +5124,9 @@ L90026:
 L90028:
   br label %bb252
 bb252:
-  ret void
+  call void @col6forge_stop_report(i32 0, i32 -2147483648, ptr null, i32 0)
+  call void @exit(i32 0)
+  unreachable
 exit:
   ret void
 }
@@ -5605,6 +5607,7 @@ entry:
 declare i32 @col6forge_formatted_read_stream_finish(ptr)
 declare ptr @col6forge_fmt_i(i32, i32, i32, i32)
 declare ptr @col6forge_fmt_f(i32, i32, i32, double)
+declare void @col6forge_stop_report(i32, i32, ptr, i32)
 declare i32 @col6forge_formatted_read_core(i32, ptr, ptr, ptr, i32, i32)
 declare void @llvm.trap()
 declare double @llvm.powi.f64(double, i32)
@@ -5612,6 +5615,7 @@ declare ptr @col6forge_formatted_write_stream_begin_dynamic(i32, ptr, i32, i32)
 declare ptr @col6forge_fmt_e(i32, i32, i32, i32, i32, double)
 declare ptr @col6forge_formatted_read_stream_begin_dynamic(i32, ptr, i32, i32)
 declare i32 @llvm.abs.i32(i32, i1)
+declare void @exit(i32)
 declare i32 @col6forge_write_v(i32, ptr, ptr, ptr, i32, i32)
 declare i32 @col6forge_formatted_write_stream_next(ptr, ptr, i32, i32)
 declare void @col6forge_set_runtime_source_context(ptr, i32, i32)

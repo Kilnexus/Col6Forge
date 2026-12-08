@@ -1010,7 +1010,9 @@ bb109:
   call i32 @col6forge_write_v(i32 %t478, ptr %t480, ptr %t483, ptr %t485, i32 1, i32 0)
   br label %bb110
 bb110:
-  ret void
+  call void @col6forge_stop_report(i32 0, i32 -2147483648, ptr null, i32 0)
+  call void @exit(i32 0)
+  unreachable
 L90000:
   br label %L90002
 L90002:
@@ -1079,9 +1081,11 @@ entry:
 declare i32 @col6forge_write_v(i32, ptr, ptr, ptr, i32, i32)
 declare i32 @col6forge_formatted_write_stream_next(ptr, ptr, i32, i32)
 declare void @col6forge_set_runtime_source_context(ptr, i32, i32)
+declare void @col6forge_stop_report(i32, i32, ptr, i32)
 declare ptr @col6forge_formatted_write_stream_begin(i32, ptr, i32)
 declare i32 @col6forge_formatted_read_core(i32, ptr, ptr, ptr, i32, i32)
 declare void @llvm.trap()
+declare void @exit(i32)
 declare void @col6forge_clear_runtime_source_context()
 declare void @col6forge_report_runtime_check_failure(ptr)
 declare i32 @col6forge_formatted_write_stream_finish(ptr)

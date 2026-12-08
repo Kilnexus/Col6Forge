@@ -2018,7 +2018,9 @@ L90026:
 L90028:
   br label %bb232
 bb232:
-  ret void
+  call void @col6forge_stop_report(i32 0, i32 -2147483648, ptr null, i32 0)
+  call void @exit(i32 0)
+  unreachable
 exit:
   ret void
 }
@@ -2062,3 +2064,5 @@ declare float @llvm.sqrt.f32(float)
 declare float @acosf(float)
 declare float @asinf(float)
 declare float @atanf(float)
+declare void @col6forge_stop_report(i32, i32, ptr, i32)
+declare void @exit(i32)

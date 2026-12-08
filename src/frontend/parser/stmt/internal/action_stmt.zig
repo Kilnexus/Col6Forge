@@ -344,8 +344,10 @@ pub fn parsePauseStatement(arena: std.mem.Allocator, lp: *LineParser) anyerror!S
 }
 
 fn parseStopStatement(arena: std.mem.Allocator, lp: *LineParser) anyerror!StmtNode {
-    if (!lp.consumeKeyword("ERRORSTOP")) {
-        if (!lp.consumeKeyword("ERROR")) {
+    var is_error = lp.consumeKeyword("ERRORSTOP");
+    if (!is_error) {
+        if (lp.consumeKeyword("ERROR")) {
+            is_error = true;
             _ = lp.consumeKeyword("STOP");
         } else {
             _ = lp.consumeKeyword("STOP");
@@ -355,7 +357,7 @@ fn parseStopStatement(arena: std.mem.Allocator, lp: *LineParser) anyerror!StmtNo
     if (lp.peek() != null) {
         code = try expr.parseExpr(lp, arena, 0);
     }
-    return .{ .stop = .{ .code = code } };
+    return .{ .stop = .{ .code = code, .is_error = is_error } };
 }
 
 fn lineHasPointerAssignmentArrow(lp: LineParser) bool {

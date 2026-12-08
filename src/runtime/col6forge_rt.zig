@@ -101,6 +101,7 @@ const runtime_io_stdio = @import("col6forge_rt/io_stdio.zig");
 const runtime_io_failure_policy = @import("col6forge_rt/io_failure_policy.zig");
 const runtime_io_dynamic_format = @import("col6forge_rt/io_dynamic_format.zig");
 const runtime_pause = @import("col6forge_rt/pause.zig");
+const runtime_stop_report = @import("col6forge_rt/stop_report.zig");
 
 comptime {
     _ = runtime_formatting;
@@ -123,4 +124,5 @@ comptime {
     _ = runtime_io_failure_policy;
     _ = runtime_io_dynamic_format;
     _ = runtime_pause;
+    _ = runtime_stop_report;
 }

@@ -295,7 +295,7 @@ fn isDerivedConstructorItem(ctx: *Context, item: *ast.Expr) bool {
     };
 }
 
-fn emitAllocateNamedItem(
+pub fn emitAllocateNamedItem(
     ctx: *Context,
     builder: anytype,
     type_spec: ?ast.AllocateTypeSpec,

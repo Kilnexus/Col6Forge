@@ -34,7 +34,26 @@ pub fn emitStop(ctx: *Context, builder: anytype, stop: ast.StopStmt) EmitError!v
 }
 
 pub fn emitAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!void {
+    try allocateAssignmentTarget(ctx, builder, assign);
     return assignment_mod.emitAssignment(ctx, builder, assign);
+}
+
+/// F2008 7.2.1.3: assigning an array to an unallocated allocatable allocates it
+/// with the value's shape. The element-wise store path assumes allocated
+/// storage, so the allocation happens here, before the assignment is emitted.
+fn allocateAssignmentTarget(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!void {
+    if (assign.target.* != .identifier) return;
+    if (assign.value.* != .array_constructor) return;
+    const name = assign.target.identifier;
+    const sym = ctx.findSymbol(name) orelse return;
+    if (!sym.is_allocatable or sym.dims.len != 1) return;
+    const item_count = assign.value.array_constructor.items.len;
+    if (item_count == 0) return;
+    ctx.setCurrentSource(ctx.sourceForExpr(assign.target));
+    const count_text = try std.fmt.allocPrint(ctx.allocator, "{d}", .{item_count});
+    var extent_expr = ast.Expr{ .literal = .{ .kind = .integer, .text = count_text } };
+    var dims = [_]*ast.Expr{&extent_expr};
+    try alloc_mod.emitAllocateNamedItem(ctx, builder, null, &.{}, name, dims[0..]);
 }
 
 pub fn flattenArrayValuedExprItems(ctx: *Context, expr_node: *ast.Expr) EmitError!?[]const *ast.Expr {

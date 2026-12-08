@@ -47,6 +47,9 @@ fn allocateAssignmentTarget(ctx: *Context, builder: anytype, assign: ast.Assignm
     const name = assign.target.identifier;
     const sym = ctx.findSymbol(name) orelse return;
     if (!sym.is_allocatable or sym.dims.len != 1) return;
+    // An allocatable dummy is not this unit's storage: allocating it here would
+    // rebind the dummy without reallocating the actual argument.
+    if (sym.storage == .dummy) return;
     const item_count = assign.value.array_constructor.items.len;
     if (item_count == 0) return;
     ctx.setCurrentSource(ctx.sourceForExpr(assign.target));

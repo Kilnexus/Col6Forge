@@ -99,6 +99,7 @@ const emitIntrinsicRank = arrays.emitIntrinsicRank;
 const emitIntrinsicSize = arrays.emitIntrinsicSize;
 const emitIntrinsicUbound = arrays.emitIntrinsicUbound;
 const emitIntrinsicAllocated = arrays.emitIntrinsicAllocated;
+const emitIntrinsicAllocatedValue = arrays.emitIntrinsicAllocatedValue;
 const emitIntrinsicAssociated = arrays.emitIntrinsicAssociated;
 const emitIntrinsicIsContiguous = arrays.emitIntrinsicIsContiguous;
 const emitIntrinsicInternalLiteralSubstring = arrays.emitIntrinsicInternalLiteralSubstring;
@@ -586,7 +587,7 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .minloc => return arrays.emitIntrinsicMinMaxLoc(ctx, builder, args, false),
         .maxloc => return arrays.emitIntrinsicMinMaxLoc(ctx, builder, args, true),
         .internal_literal_substring => return emitIntrinsicInternalLiteralSubstring(ctx, builder, args),
-        .allocated => return emitIntrinsicAllocated(args),
+        .allocated => return emitIntrinsicAllocatedValue(ctx, builder, args),
         .associated => return emitIntrinsicAssociated(ctx, builder, args),
         .extends_type_of => return emitDeclaredLogicalIntrinsicCall(ctx, builder, name, args),
         .present => return emitIntrinsicAllocated(args),

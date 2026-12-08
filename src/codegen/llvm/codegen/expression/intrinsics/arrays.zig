@@ -14,6 +14,7 @@ const bounds_support = @import("../array_bounds_support.zig");
 const reductions = @import("arrays/reductions.zig");
 const minmax_reductions = @import("arrays/minmax.zig");
 const association = @import("arrays/association.zig");
+const allocated_status = @import("arrays/allocated_status.zig");
 const Expr = shared.Expr;
 const IRType = shared.IRType;
 const Context = shared.Context;
@@ -959,6 +960,8 @@ pub fn emitIntrinsicAllocated(args: []*Expr) EmitError!ValueRef {
     if (args.len != 1) return error.InvalidIntrinsicCall;
     return .{ .name = "1", .ty = .i1, .is_ptr = false };
 }
+
+pub const emitIntrinsicAllocatedValue = allocated_status.emitIntrinsicAllocatedValue;
 
 pub const emitIntrinsicAssociated = association.emitIntrinsicAssociated;
 

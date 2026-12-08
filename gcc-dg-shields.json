@@ -1,6 +1,6 @@
 {
   "color": "orange",
   "label": "gcc-dg pass rate",
-  "message": "66.77% (4531/6786)",
+  "message": "59.43% (4033/6786)",
   "schemaVersion": 1
 }

@@ -165,7 +165,7 @@ fn statIRType(ctx: *Context, stat_expr: *ast.Expr) llvm_types.IRType {
     return .i32;
 }
 
-fn emitComponentAllocationBody(
+pub fn emitComponentAllocationBody(
     ctx: *Context,
     builder: anytype,
     comp: ast.ComponentExpr,
@@ -352,7 +352,7 @@ pub fn emitAllocateNamedItem(
     if (stat_expr) |st| try emitStatReport(ctx, builder, st, 0);
 }
 
-fn emitNamedAllocationBody(
+pub fn emitNamedAllocationBody(
     ctx: *Context,
     builder: anytype,
     sym: ast.sema.Symbol,
@@ -546,7 +546,7 @@ fn freeManagedArrayPointerIfAllocated(
     ctx.clearManagedAllocation(name);
 }
 
-const AllocateDimSpec = struct {
+pub const AllocateDimSpec = struct {
     lower: ValueRef,
     extent: ValueRef,
 };
@@ -796,7 +796,7 @@ fn elementByteSize(ctx: *Context, sym: ast.sema.Symbol) EmitError!usize {
     };
 }
 
-fn emitAllocateElementSize(
+pub fn emitAllocateElementSize(
     ctx: *Context,
     builder: anytype,
     sym: ast.sema.Symbol,
@@ -817,7 +817,7 @@ fn emitAllocateElementSize(
     return try expr_dispatch.emitCharacterSymbolLenValueI64(ctx, builder, sym.name, sym);
 }
 
-fn emitAllocateLayoutElementSize(
+pub fn emitAllocateLayoutElementSize(
     ctx: *Context,
     builder: anytype,
     component: context.DerivedComponentLayout,
@@ -930,7 +930,7 @@ fn clearComponentCharacterLen(
     try builder.store(constI64(ctx, 0), len_slot);
 }
 
-fn constI64(ctx: *Context, value: i64) ValueRef {
+pub fn constI64(ctx: *Context, value: i64) ValueRef {
     return .{ .name = ctx.intLiteral(value) catch unreachable, .ty = .i64, .is_ptr = false };
 }
 

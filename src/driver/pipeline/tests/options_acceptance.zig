@@ -727,3 +727,34 @@ fn lineContaining(output: []const u8, needle: []const u8) ![]const u8 {
     }
     return error.TestExpectedEqual;
 }
+
+test "runPipelineWithOptionsAndDiagnostics allocates an allocatable array target from the value shape" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  integer, allocatable :: a(:)\n" ++
+        "  integer :: b(3)\n" ++
+        "  b = [1, 2, 3]\n" ++
+        "  a = b\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "allocatable_assignment_shape.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(!diag_bag.has());
+
+    // The assignment (re)allocates the target from the value's runtime extents:
+    // the guarded allocation must exist, or the element-wise store writes into
+    // storage that was never sized for it.
+    try testing.expect(std.mem.indexOf(u8, result.output, "alloc_assign_needed") != null);
+    try testing.expect(std.mem.indexOf(u8, result.output, "@malloc") != null);
+}

@@ -602,7 +602,7 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .associated => return emitIntrinsicAssociated(ctx, builder, args),
         .extends_type_of => return emitDeclaredLogicalIntrinsicCall(ctx, builder, name, args),
         .present => return emitIntrinsicPresentValue(ctx, builder, args),
-        .same_type_as => return emitDeclaredLogicalIntrinsicCall(ctx, builder, name, args),
+        .same_type_as => return emitIntrinsicSameTypeAs(ctx, builder, args),
         .transfer => return emitIntrinsicTransfer(ctx, builder, args),
         .pack, .cshift, .eoshift => return emitIntrinsicArraySourcePtr(ctx, builder, args),
         .ubound => return emitIntrinsicUbound(ctx, builder, args),
@@ -691,6 +691,23 @@ fn emitIntrinsicArraySourcePtr(ctx: *Context, builder: anytype, args: []*Expr) E
     return actual.base_ptr;
 }
 
+/// SAME_TYPE_AS compares dynamic types. Without runtime type tags the answer is
+/// static whenever both arguments have the same declared type, so it folds.
+fn emitIntrinsicSameTypeAs(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    _ = builder;
+    if (args.len != 2) return error.InvalidIntrinsicCall;
+    const lhs_ty = try casting.exprType(ctx, args[0]);
+    const rhs_ty = try casting.exprType(ctx, args[1]);
+    var same = lhs_ty == rhs_ty;
+    if (same and lhs_ty == .ptr) {
+        const lhs_name = ctx.derivedTypeNameForExpr(args[0]);
+        const rhs_name = ctx.derivedTypeNameForExpr(args[1]);
+        if (lhs_name != null and rhs_name != null) {
+            same = std.ascii.eqlIgnoreCase(lhs_name.?, rhs_name.?);
+        }
+    }
+    return .{ .name = if (same) "true" else "false", .ty = .i1, .is_ptr = false };
+}
 fn emitDeclaredLogicalIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args: []*Expr) EmitError!ValueRef {
     const fn_name = try resolution.ensureExternalDeclForCall(ctx, name, .i1, args, false);
     return call.emitCall(ctx, builder, fn_name, .i1, args, false);

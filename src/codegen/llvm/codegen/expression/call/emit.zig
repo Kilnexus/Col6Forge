@@ -579,6 +579,77 @@ fn emptyDescriptor(ctx: *Context, builder: anytype) !shared.MaterializedDescript
     return .{ .extent_ptr = base, .multiplier_ptr = base };
 }
 
+fn nullPointerArg() ValueRef {
+    return .{ .name = "null", .ty = .ptr, .is_ptr = false };
+}
+
+/// An absent trailing OPTIONAL actual is passed as a null placeholder so the
+/// callee's parameter list keeps its declared shape; the callee answers
+/// PRESENT from it. Only leading-run absences are padded: positional actuals
+/// cannot skip a formal, so anything after a missing required formal is still
+/// a malformed call and is left to the existing diagnostics.
+fn absentOptionalFormalCount(sig: ast.sema.KnownProcedureSig, actual_count: usize) usize {
+    if (actual_count >= sig.args.len) return 0;
+    var count: usize = 0;
+    var idx = actual_count;
+    while (idx < sig.args.len) : (idx += 1) {
+        if (!sig.args[idx].optional) break;
+        count += 1;
+    }
+    return count;
+}
+
+/// The value an actual contributes to its formal slot. Pointer and allocatable
+/// objects are reached indirectly, and a non-pointer dummy designates the
+/// target rather than the handle: a disassociated pointer or an unallocated
+/// allocatable then contributes null, which is also what makes PRESENT false.
+/// A pointer dummy keeps the handle, so a null pointer literal needs a slot of
+/// its own there — the dummy is present while it is disassociated.
+fn adjustActualForFormal(
+    ctx: *Context,
+    builder: anytype,
+    arg: *Expr,
+    formal: ast.sema.KnownProcedureSig.ArgSig,
+    ptr: ValueRef,
+) anyerror!ValueRef {
+    if (ptr.ty != .ptr) return ptr;
+    if (formal.pointer) {
+        if (std.mem.eql(u8, ptr.name, "null")) {
+            const slot_name = try ctx.nextTemp();
+            try builder.alloca(slot_name, .ptr);
+            const slot = ValueRef{ .name = slot_name, .ty = .ptr, .is_ptr = true };
+            try builder.store(.{ .name = "null", .ty = .ptr, .is_ptr = false }, slot);
+            return slot;
+        }
+        return ptr;
+    }
+    const name = switch (arg.*) {
+        .identifier => |ident| ident,
+        else => return ptr,
+    };
+    const sym = ctx.findSymbol(name) orelse return ptr;
+    if (sym.dims.len != 0 or sym.isCharacter()) return ptr;
+    if (sym.kind == .function or sym.kind == .subroutine) return ptr;
+    // An allocatable dummy already received the data pointer from its caller;
+    // a pointer dummy received the handle, so its target is one load away.
+    if (sym.storage == .dummy) {
+        if (!sym.is_pointer) return ptr;
+        return loadPointerSlot(ctx, builder, ptr);
+    }
+    if (managed_slots.get(ctx, name)) |slot| return loadPointerSlot(ctx, builder, slot);
+    if (!sym.is_pointer and !sym.is_allocatable) return ptr;
+    // Host-associated objects live behind a module-level global that holds the
+    // data pointer; an unallocated one is recorded as the null literal.
+    if (std.mem.eql(u8, ptr.name, "null")) return ptr;
+    return loadPointerSlot(ctx, builder, ptr);
+}
+
+fn loadPointerSlot(ctx: *Context, builder: anytype, slot: ValueRef) !ValueRef {
+    const loaded_name = try ctx.nextTemp();
+    try builder.load(loaded_name, .ptr, slot);
+    return .{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
+}
+
 fn appendAbiActualArgs(
     ctx: *Context,
     builder: anytype,
@@ -590,13 +661,22 @@ fn appendAbiActualArgs(
 ) anyerror!void {
     var resolved_args = std.array_list.Managed(ArgPointerResult).init(ctx.allocator);
     defer resolved_args.deinit();
-    for (args) |arg| {
-        const resolved = try emitArgPointerDetailed(ctx, builder, arg);
+    for (args, 0..) |arg, idx| {
+        var resolved = try emitArgPointerDetailed(ctx, builder, arg);
+        if (proc_sig) |sig| {
+            if (idx < sig.args.len) {
+                resolved.ptr = try adjustActualForFormal(ctx, builder, arg, sig.args[idx], resolved.ptr);
+            }
+        }
         try resolved_args.append(resolved);
         try abi_args.append(resolved.ptr);
         if (resolved.owned_heap_ptr) |heap_ptr| {
             try owned_heap_args.append(heap_ptr);
         }
+    }
+    const absent_formals = if (proc_sig) |sig| absentOptionalFormalCount(sig, args.len) else 0;
+    for (0..absent_formals) |_| {
+        try abi_args.append(nullPointerArg());
     }
     if (proc_sig) |sig| {
         for (args, 0..) |arg, idx| {
@@ -609,6 +689,12 @@ fn appendAbiActualArgs(
             try abi_args.append(desc.extent_ptr);
             try abi_args.append(desc.multiplier_ptr);
         }
+        for (0..absent_formals) |k| {
+            const idx = args.len + k;
+            if (!sig.args[idx].requires_descriptor) continue;
+            try abi_args.append(nullPointerArg());
+            try abi_args.append(nullPointerArg());
+        }
     }
     if (result_len) |len_val| {
         try abi_args.append(len_val);
@@ -616,6 +702,13 @@ fn appendAbiActualArgs(
     for (args) |arg| {
         if (try emitCharacterLengthArg(ctx, builder, arg)) |len_val| {
             try abi_args.append(len_val);
+        }
+    }
+    if (proc_sig) |sig| {
+        for (0..absent_formals) |k| {
+            const formal = sig.args[args.len + k];
+            if (formal.type_spec.lowered_kind != .character) continue;
+            try abi_args.append(try ctx.abiCharacterLenConst(0));
         }
     }
 }

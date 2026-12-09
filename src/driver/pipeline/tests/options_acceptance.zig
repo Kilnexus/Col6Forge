@@ -683,3 +683,47 @@ test "runPipelineWithOptionsAndDiagnostics accepts repository interface_assignme
     try runPipelineAndFreeOutput(allocator, "tests/gcc-tests/gfortran.dg/interface_assignment_4.f90", &diag_bag);
     try testing.expect(diag_bag.take() == null);
 }
+
+test "runPipelineWithOptionsAndDiagnostics passes an absent OPTIONAL actual as null" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  call s(1)\n" ++
+        "contains\n" ++
+        "  subroutine s(a, b)\n" ++
+        "    integer :: a\n" ++
+        "    integer, optional :: b\n" ++
+        "    if (present(b)) print *, b\n" ++
+        "  end subroutine\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "absent_optional_actual.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(!diag_bag.has());
+
+    // The omitted OPTIONAL dummy must still occupy its parameter slot, as a
+    // placeholder the callee can recognize.
+    const call_line = try lineContaining(result.output, "call void @proc_p__s_(");
+    try testing.expect(std.mem.indexOf(u8, call_line, "ptr null)") != null);
+
+    // PRESENT reads that placeholder instead of answering a constant.
+    try testing.expect(std.mem.indexOf(u8, result.output, "icmp ne ptr %arg1, null") != null);
+}
+
+fn lineContaining(output: []const u8, needle: []const u8) ![]const u8 {
+    var lines = std.mem.splitScalar(u8, output, '\n');
+    while (lines.next()) |line| {
+        if (std.mem.indexOf(u8, line, needle) != null) return line;
+    }
+    return error.TestExpectedEqual;
+}

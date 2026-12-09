@@ -24,6 +24,19 @@ pub fn isIntegerType(ty: IRType) bool {
     return ty == .i32 or ty == .i64;
 }
 
+/// Answers whether `name` is an OPTIONAL dummy of the unit being emitted:
+/// `true`/`false` when the unit's own signature knows the name, `null` when the
+/// signature is unavailable and the name is not a formal. Codegen symbols carry
+/// no OPTIONAL attribute, so operand lowering consults the signature to keep
+/// present-only code paths free of absence guards.
+pub fn optionalFormalOfUnit(ctx: *Context, name: []const u8) ?bool {
+    const sig = ctx.lookupKnownProcedureSig(ctx.unit.name) orelse return null;
+    for (sig.args) |arg| {
+        if (std.ascii.eqlIgnoreCase(arg.name, name)) return arg.optional;
+    }
+    return null;
+}
+
 pub fn isRealType(ty: IRType) bool {
     return ty == .f32 or ty == .f64;
 }

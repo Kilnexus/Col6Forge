@@ -9,7 +9,7 @@ const ValueRef = shared.ValueRef;
 
 /// ALLOCATED reports the allocation status of its argument; an allocatable that
 /// never got allocated holds a null data pointer. Arguments this cannot be
-/// decided for (and PRESENT, which shares the lowering) keep the old answer.
+/// decided for keep the old answer.
 pub fn emitIntrinsicAllocatedValue(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     const data_ptr = (try allocatedDataPointer(ctx, builder, args)) orelse
         return .{ .name = "1", .ty = .i1, .is_ptr = false };

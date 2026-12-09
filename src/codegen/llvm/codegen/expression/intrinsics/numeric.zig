@@ -98,13 +98,87 @@ pub fn emitIntrinsicAbs(ctx: *Context, builder: anytype, args: []*Expr) EmitErro
 
 pub fn emitIntrinsicMinMax(ctx: *Context, builder: anytype, args: []*Expr, is_max: bool) EmitError!ValueRef {
     if (args.len < 2) return error.InvalidIntrinsicCall;
-    var acc = try dispatch.emitExpr(ctx, builder, args[0]);
+    const operand_ty = casting.exprType(ctx, args[0]) catch null;
+    var acc = try emitMinMaxOperand(ctx, builder, args[0], operand_ty, is_max);
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
-        const next = try dispatch.emitExpr(ctx, builder, args[i]);
+        const next = try emitMinMaxOperand(ctx, builder, args[i], operand_ty, is_max);
         acc = try emitMinMaxValue(ctx, builder, acc, next, is_max);
     }
     return acc;
+}
+
+fn emitMinMaxOperand(
+    ctx: *Context,
+    builder: anytype,
+    arg: *Expr,
+    operand_ty: ?IRType,
+    is_max: bool,
+) EmitError!ValueRef {
+    if (operand_ty) |ty| {
+        if (minMaxIdentity(ctx, ty, is_max)) |identity| {
+            if (try emitAbsentOptionalValue(ctx, builder, arg, ty, identity)) |value| return value;
+        }
+    }
+    return dispatch.emitExpr(ctx, builder, arg);
+}
+
+/// The value that leaves a MIN/MAX result unchanged when the argument it
+/// replaces is absent: the smallest representable value for MAX, the largest
+/// for MIN. The backend writes infinities as the finite extremes, so those are
+/// the identities here as well.
+fn minMaxIdentity(ctx: *Context, ty: IRType, is_max: bool) ?ValueRef {
+    return switch (ty) {
+        .i32 => .{ .name = ctx.intLiteral(if (is_max) std.math.minInt(i32) else std.math.maxInt(i32)) catch return null, .ty = .i32, .is_ptr = false },
+        .i64 => .{ .name = ctx.intLiteral(if (is_max) std.math.minInt(i64) else std.math.maxInt(i64)) catch return null, .ty = .i64, .is_ptr = false },
+        .f32 => .{
+            .name = utils.formatFloatValue(ctx.allocator, if (is_max) -@as(f64, std.math.floatMax(f32)) else @as(f64, std.math.floatMax(f32)), .f32),
+            .ty = .f32,
+            .is_ptr = false,
+        },
+        .f64 => .{
+            .name = utils.formatFloatValue(ctx.allocator, if (is_max) -std.math.floatMax(f64) else std.math.floatMax(f64), .f64),
+            .ty = .f64,
+            .is_ptr = false,
+        },
+        else => null,
+    };
+}
+
+/// Read a scalar actual that may be an absent OPTIONAL dummy. Absent arguments
+/// arrive as a null placeholder, so the load address is selected instead of
+/// dereferencing null: an absent argument yields `identity`. Only OPTIONAL
+/// formals are guarded, which keeps every other operand's lowering unchanged.
+fn emitAbsentOptionalValue(
+    ctx: *Context,
+    builder: anytype,
+    expr: *Expr,
+    ty: IRType,
+    identity: ValueRef,
+) EmitError!?ValueRef {
+    const name = switch (expr.*) {
+        .identifier => |ident| ident,
+        else => return null,
+    };
+    const sym = ctx.findSymbol(name) orelse return null;
+    if (sym.storage != .dummy) return null;
+    if (shared.optionalFormalOfUnit(ctx, name) != true) return null;
+    const slot = ctx.locals.get(name) orelse return null;
+    if (slot.ty != .ptr) return null;
+
+    const identity_value = if (identity.ty == ty) identity else try casting.coerce(ctx, builder, identity, ty);
+    const identity_slot = try ctx.nextTemp();
+    try builder.alloca(identity_slot, ty);
+    const identity_ptr = ValueRef{ .name = identity_slot, .ty = .ptr, .is_ptr = true };
+    try builder.store(identity_value, identity_ptr);
+
+    const present = try ctx.nextTemp();
+    try builder.compare(present, "icmp", "ne", .ptr, slot, .{ .name = "null", .ty = .ptr, .is_ptr = false });
+    const source = try ctx.nextTemp();
+    try builder.select(source, .ptr, .{ .name = present, .ty = .i1, .is_ptr = false }, slot, identity_ptr);
+    const value = try ctx.nextTemp();
+    try builder.load(value, ty, .{ .name = source, .ty = .ptr, .is_ptr = true });
+    return .{ .name = value, .ty = ty, .is_ptr = false };
 }
 
 pub fn emitIntrinsicConjg(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
@@ -119,6 +193,16 @@ pub fn emitIntrinsicDconjg(ctx: *Context, builder: anytype, args: []*Expr) EmitE
     var value = try dispatch.emitExpr(ctx, builder, args[0]);
     value = try complex.coerceToComplex(ctx, builder, value, .complex_f64);
     return complex.emitComplexConjg(ctx, builder, value);
+}
+
+/// CMPLX(x, absent) has a zero imaginary part, so an absent OPTIONAL second
+/// argument contributes 0 instead of the null placeholder's contents.
+fn emitCmplxPart(ctx: *Context, builder: anytype, expr: *Expr) EmitError!ValueRef {
+    const part_ty = casting.exprType(ctx, expr) catch .f32;
+    if (part_ty == .f32 or part_ty == .f64) {
+        if (try emitAbsentOptionalValue(ctx, builder, expr, part_ty, utils.zeroValue(part_ty))) |value| return value;
+    }
+    return dispatch.emitExpr(ctx, builder, expr);
 }
 
 pub fn emitIntrinsicCmplx(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
@@ -141,7 +225,7 @@ pub fn emitIntrinsicCmplx(ctx: *Context, builder: anytype, args: []*Expr) EmitEr
     var imag: ?ValueRef = null;
     if (args.len >= 2) {
         if (!isBozLiteral(args[1])) {
-            imag = try dispatch.emitExpr(ctx, builder, args[1]);
+            imag = try emitCmplxPart(ctx, builder, args[1]);
             if (complex.isComplexType(imag.?.ty)) return error.UnsupportedIntrinsicType;
         }
     }

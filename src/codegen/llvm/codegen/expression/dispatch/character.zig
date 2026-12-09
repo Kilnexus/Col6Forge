@@ -13,6 +13,7 @@ const intrinsics = @import("../intrinsics/mod.zig");
 const memory = @import("../memory.zig");
 
 const int_eval = @import("int_eval.zig");
+const managed_slots = @import("../../context/support/managed_slots.zig");
 const derived_queries = @import("../../context/support/derived_queries.zig");
 const helpers = @import("character/helpers.zig");
 const lengths = @import("character/lengths.zig");
@@ -239,6 +240,31 @@ pub fn emitCharacterSymbolLenValueI64(ctx: *Context, builder: anytype, name: []c
     return casting.coerce(ctx, builder, len_val, .i64);
 }
 
+/// The bytes a character designator refers to. A pointer or allocatable keeps
+/// its data pointer in a slot (or the managed slot for a deferred allocatable),
+/// so the value is one load away; a dummy that already received the data pointer
+/// must not be loaded again.
+fn characterSymbolDataPointer(
+    ctx: *Context,
+    builder: anytype,
+    name: []const u8,
+    sym: ast.sema.Symbol,
+) EmitError!ValueRef {
+    if (managed_slots.get(ctx, name)) |slot| {
+        const loaded = try ctx.nextTemp();
+        try builder.load(loaded, .ptr, slot);
+        return .{ .name = loaded, .ty = .ptr, .is_ptr = true };
+    }
+    const ptr = try ctx.getPointer(name);
+    if (sym.storage == .dummy and !sym.is_pointer) return ptr;
+    if (!sym.is_pointer and !sym.is_allocatable) return ptr;
+    // An unallocated/unassociated object is recorded as the null literal.
+    if (std.mem.eql(u8, ptr.name, "null")) return ptr;
+    const loaded = try ctx.nextTemp();
+    try builder.load(loaded, .ptr, ptr);
+    return .{ .name = loaded, .ty = .ptr, .is_ptr = true };
+}
+
 pub fn emitCharacterValuePlanImpl(
     ctx: *Context,
     builder: anytype,
@@ -280,7 +306,7 @@ pub fn emitCharacterValuePlanImpl(
             if (try emitCharacterParameterPlan(ctx, builder, sym)) |plan| return plan;
             const len_val = try emitCharacterSymbolLenValue(ctx, name, sym);
             return try shared.validatedCharacterValuePlan(.{
-                .ptr = try ctx.getPointer(name),
+                .ptr = try characterSymbolDataPointer(ctx, builder, name, sym),
                 .logical_len = len_val,
                 .storage_len = len_val,
                 .logical_len_const = common.constantCharacterLen(sym),

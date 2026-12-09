@@ -758,3 +758,50 @@ test "runPipelineWithOptionsAndDiagnostics allocates an allocatable array target
     try testing.expect(std.mem.indexOf(u8, result.output, "alloc_assign_needed") != null);
     try testing.expect(std.mem.indexOf(u8, result.output, "@malloc") != null);
 }
+
+test "runPipelineWithOptionsAndDiagnostics compares a deferred-length pointer CHARACTER through its data pointer" {
+    const testing = std.testing;
+    const allocator = testing.allocator;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const source =
+        "program p\n" ++
+        "  character(:), pointer :: q\n" ++
+        "  character(:), allocatable, target :: s\n" ++
+        "  s = 'foo'\n" ++
+        "  q => s\n" ++
+        "  if (q /= 'foo') stop 1\n" ++
+        "end program\n";
+    const file_path = try writeTempSourceFile(&tmp, allocator, "deferred_pointer_compare.f90", source);
+    defer allocator.free(file_path);
+
+    var diag_bag = diag.Bag.init(allocator);
+    defer diag_bag.deinit();
+
+    const result = try runPipelineWithOptionsAndDiagnostics(allocator, file_path, .llvm, .{}, &diag_bag);
+    defer allocator.free(result.output);
+    try testing.expect(!diag_bag.has());
+
+    // The comparison must read the pointer's target, not the slot that holds it.
+    const operand = try firstCallArgument(result.output, "call i32 @col6forge_char_compare(ptr ");
+    try testing.expect(isLoadedPointer(result.output, operand));
+}
+
+fn firstCallArgument(output: []const u8, needle: []const u8) ![]const u8 {
+    const start = std.mem.indexOf(u8, output, needle) orelse return error.TestExpectedEqual;
+    const rest = output[start + needle.len ..];
+    const end = std.mem.indexOfAny(u8, rest, ",)") orelse return error.TestExpectedEqual;
+    return std.mem.trim(u8, rest[0..end], " \t");
+}
+
+fn isLoadedPointer(output: []const u8, operand: []const u8) bool {
+    var lines = std.mem.splitScalar(u8, output, '\n');
+    while (lines.next()) |line| {
+        const trimmed = std.mem.trim(u8, line, " \t");
+        if (!std.mem.startsWith(u8, trimmed, operand)) continue;
+        if (std.mem.indexOf(u8, trimmed, " = load ptr, ptr ") != null) return true;
+    }
+    return false;
+}

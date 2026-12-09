@@ -612,7 +612,7 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .loc_ => return emitIntrinsicLoc(ctx, builder, args),
         .c_associated => return emitIntrinsicCAssociated(ctx, builder, args),
         .tiny_ => return emitIntrinsicTiny(ctx, builder, args),
-        .c_funloc => return emitIntrinsicCFunloc(ctx, args),
+        .c_funloc => return emitIntrinsicCFunloc(ctx, builder, args),
         .csin => return emitComplexCsin(ctx, builder, args),
         .ccos => return emitComplexCcos(ctx, builder, args),
         .cexp => return emitComplexCexp(ctx, builder, args),
@@ -757,11 +757,21 @@ fn emitIntrinsicTiny(ctx: *Context, builder: anytype, args: []*Expr) EmitError!V
     };
 }
 
-fn emitIntrinsicCFunloc(ctx: *Context, args: []*Expr) EmitError!ValueRef {
+/// `C_FUNLOC` is the address of the procedure its argument designates: either a
+/// procedure name or the value held by a procedure pointer.
+fn emitIntrinsicCFunloc(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     if (args.len != 1) return error.InvalidIntrinsicCall;
     const arg = args[0];
     if (arg.* != .identifier) return error.UnsupportedIntrinsicType;
-    const ptr = try call.procedureDesignatorPointer(ctx, arg.identifier) orelse return error.UnknownSymbol;
+    const name = arg.identifier;
+    if (ctx.findSymbol(name)) |sym| {
+        if (sym.is_pointer and ctx.locals.contains(name)) {
+            const loaded = try ctx.nextTemp();
+            try builder.load(loaded, .ptr, try ctx.getPointer(name));
+            return .{ .name = loaded, .ty = .ptr, .is_ptr = false };
+        }
+    }
+    const ptr = try call.procedureDesignatorPointer(ctx, name) orelse return error.UnknownSymbol;
     return .{ .name = ptr.name, .ty = .ptr, .is_ptr = false };
 }
 

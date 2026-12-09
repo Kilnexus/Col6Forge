@@ -1,5 +1,6 @@
 const std = @import("std");
 const internal_expr_names = @import("../../../../../common/internal_expr_names.zig");
+const common = @import("../../common.zig");
 const casting = @import("../casting.zig");
 const call = @import("../call/mod.zig");
 const array_actuals = @import("../call/array_actuals.zig");
@@ -85,6 +86,7 @@ const emitIntrinsicCeiling = numeric.emitIntrinsicCeiling;
 const emitIntrinsicFloor = numeric.emitIntrinsicFloor;
 const emitIntrinsicNint = numeric.emitIntrinsicNint;
 const emitIntrinsicRemainder = numeric.emitIntrinsicRemainder;
+const emitIntrinsicModulo = numeric.emitIntrinsicModulo;
 const emitIntrinsicBitBinary = numeric.emitIntrinsicBitBinary;
 const emitIntrinsicMerge = numeric.emitIntrinsicMerge;
 const emitIntrinsicIshft = numeric.emitIntrinsicIshft;
@@ -124,6 +126,7 @@ const IntrinsicTag = enum {
     idnint,
     amod,
     mod_,
+    modulo_,
     dmod,
     min,
     max,
@@ -170,6 +173,7 @@ const IntrinsicTag = enum {
     rand_,
     dpmpar,
     epsilon,
+    tiny_,
     huge,
     count,
     index,
@@ -251,6 +255,8 @@ const IntrinsicTag = enum {
     verify,
     repeat,
     c_loc,
+    loc_,
+    c_associated,
     c_funloc,
     csin,
     ccos,
@@ -279,6 +285,7 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "idnint", .idnint },
     .{ "amod", .amod },
     .{ "mod", .mod_ },
+    .{ "modulo", .modulo_ },
     .{ "dmod", .dmod },
     .{ "min", .min },
     .{ "max", .max },
@@ -329,6 +336,7 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "rand", .rand_ },
     .{ "dpmpar", .dpmpar },
     .{ "epsilon", .epsilon },
+    .{ "tiny", .tiny_ },
     .{ "huge", .huge },
     .{ "count", .count },
     .{ "index", .index },
@@ -410,6 +418,8 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "verify", .verify },
     .{ "repeat", .repeat },
     .{ "c_loc", .c_loc },
+    .{ "loc", .loc_ },
+    .{ "c_associated", .c_associated },
     .{ "c_funloc", .c_funloc },
     .{ "csin", .csin },
     .{ "ccos", .ccos },
@@ -460,6 +470,7 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .idnint => return emitIntrinsicIdnint(ctx, builder, args),
         .amod => return emitIntrinsicRemainder(ctx, builder, args, false, true),
         .mod_ => return emitIntrinsicRemainder(ctx, builder, args, true, true),
+        .modulo_ => return emitIntrinsicModulo(ctx, builder, args),
         .dmod => return emitDoubleRemainder(ctx, builder, args),
         .min => return emitIntrinsicMinMax(ctx, builder, args, false),
         .max => return emitIntrinsicMinMax(ctx, builder, args, true),
@@ -598,6 +609,9 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .verify => return emitIntrinsicIndex(ctx, builder, args, .verify),
         .repeat => return emitIntrinsicRepeat(ctx, builder, args),
         .c_loc => return emitIntrinsicCLoc(ctx, builder, args),
+        .loc_ => return emitIntrinsicLoc(ctx, builder, args),
+        .c_associated => return emitIntrinsicCAssociated(ctx, builder, args),
+        .tiny_ => return emitIntrinsicTiny(ctx, builder, args),
         .c_funloc => return emitIntrinsicCFunloc(ctx, args),
         .csin => return emitComplexCsin(ctx, builder, args),
         .ccos => return emitComplexCcos(ctx, builder, args),
@@ -686,6 +700,61 @@ fn emitIntrinsicCLoc(ctx: *Context, builder: anytype, args: []*Expr) EmitError!V
     if (args.len != 1) return error.InvalidIntrinsicCall;
     const ptr = try call.emitArgPointer(ctx, builder, args[0]);
     return .{ .name = ptr.name, .ty = .ptr, .is_ptr = false };
+}
+
+/// `LOC` is `C_LOC` with an integer result: the address of the argument.
+fn emitIntrinsicLoc(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 1) return error.InvalidIntrinsicCall;
+    const ptr = try call.emitArgPointer(ctx, builder, args[0]);
+    const int_ty = ctx.defaultIntegerIRType();
+    const tmp = try ctx.nextTemp();
+    try builder.cast(tmp, "ptrtoint", .ptr, ptr, int_ty);
+    return .{ .name = tmp, .ty = int_ty, .is_ptr = false };
+}
+
+/// `C_ASSOCIATED` compares a C pointer with a null pointer (or with a second C
+/// pointer).
+fn emitIntrinsicCAssociated(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len == 0 or args.len > 2) return error.InvalidIntrinsicCall;
+    const lhs = try emitCInteropPointerValue(ctx, builder, args[0]);
+    const tmp = try ctx.nextTemp();
+    if (args.len == 1) {
+        try builder.compare(tmp, "icmp", "ne", .ptr, .{ .name = lhs.name, .ty = .ptr, .is_ptr = false }, .{ .name = "null", .ty = .ptr, .is_ptr = false });
+    } else {
+        const rhs = try emitCInteropPointerValue(ctx, builder, args[1]);
+        try builder.compare(tmp, "icmp", "eq", .ptr, .{ .name = lhs.name, .ty = .ptr, .is_ptr = false }, .{ .name = rhs.name, .ty = .ptr, .is_ptr = false });
+    }
+    return .{ .name = tmp, .ty = .i1, .is_ptr = false };
+}
+
+/// A C pointer actual. The two null constants are ordinary identifiers whose
+/// lowering yields a slot holding null, so they are resolved to the null pointer
+/// itself here.
+fn emitCInteropPointerValue(ctx: *Context, builder: anytype, expr_node: *Expr) EmitError!ValueRef {
+    switch (expr_node.*) {
+        .identifier => |name| {
+            if (common.isIsoCNullPointerName(name) or common.isIsoCNullFunPointerName(name)) {
+                return .{ .name = "null", .ty = .ptr, .is_ptr = false };
+            }
+        },
+        else => {},
+    }
+    const value = try dispatch.emitExpr(ctx, builder, expr_node);
+    if (value.ty != .ptr) return error.UnsupportedIntrinsicType;
+    return .{ .name = value.name, .ty = .ptr, .is_ptr = false };
+}
+
+/// `TINY(x)` is the smallest positive model number of x's type, independent of
+/// the value, so it folds to a constant.
+fn emitIntrinsicTiny(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    _ = builder;
+    if (args.len != 1) return error.InvalidIntrinsicCall;
+    const arg_ty = try casting.exprType(ctx, args[0]);
+    return switch (arg_ty) {
+        .f32 => shared.constFloat(ctx, .f32, @as(f64, std.math.floatMin(f32))),
+        .f64 => shared.constFloat(ctx, .f64, std.math.floatMin(f64)),
+        else => error.UnsupportedIntrinsicType,
+    };
 }
 
 fn emitIntrinsicCFunloc(ctx: *Context, args: []*Expr) EmitError!ValueRef {

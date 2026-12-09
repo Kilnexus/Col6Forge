@@ -81,6 +81,30 @@ pub fn emitExpr(ctx: *Context, builder: anytype, expr: *Expr) EmitError!ValueRef
     };
 }
 
+/// The ISO_C_BINDING functions whose names resolve to a module interface but
+/// still have a direct lowering.
+fn isModuleBoundInteropIntrinsic(name: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(name, "c_loc") or
+        std.ascii.eqlIgnoreCase(name, "c_funloc") or
+        std.ascii.eqlIgnoreCase(name, "c_associated") or
+        std.ascii.eqlIgnoreCase(name, "c_sizeof");
+}
+/// True when a procedure with this Fortran name is defined in the unit being
+/// emitted (contained, host, or module-owned), which shadows an intrinsic of the
+/// same name.
+fn isLocalProcedureDefinition(ctx: *Context, name: []const u8) bool {
+    if (ctx.defined.contains(name)) return true;
+    var it = ctx.defined.iterator();
+    while (it.next()) |entry| {
+        const key = entry.key_ptr.*;
+        if (key.len <= name.len) continue;
+        const suffix = key[key.len - name.len ..];
+        if (!std.ascii.eqlIgnoreCase(suffix, name)) continue;
+        const prefix = key[0 .. key.len - name.len];
+        if (std.mem.endsWith(u8, prefix, "__") or std.mem.endsWith(u8, prefix, "_")) return true;
+    }
+    return false;
+}
 fn canFallbackToIntrinsicCall(sym: ast.sema.Symbol) bool {
     return sym.dims.len == 0 and
         !sym.is_external and
@@ -291,6 +315,19 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
             }
             if (sym.is_intrinsic) {
                 return intrinsics.emitIntrinsicCall(ctx, builder, call_or_sub.name, call_or_sub.args);
+            }
+            // An intrinsic that USE association bound to a module interface
+            // (iso_c_binding's C_LOC and friends) is still the intrinsic: there is
+            // no Fortran body here to call.
+            if (!sym.is_intrinsic and kind == .call and isModuleBoundInteropIntrinsic(call_or_sub.name) and
+                !isLocalProcedureDefinition(ctx, call_or_sub.name))
+            {
+                if (intrinsics.emitIntrinsicCall(ctx, builder, call_or_sub.name, call_or_sub.args)) |value| {
+                    return value;
+                } else |err| switch (err) {
+                    error.UnknownIntrinsic => {},
+                    else => return err,
+                }
             }
             const ret_ty: ir.IRType = if (known_proc_sig) |proc_sig|
                 switch (proc_sig.kind) {

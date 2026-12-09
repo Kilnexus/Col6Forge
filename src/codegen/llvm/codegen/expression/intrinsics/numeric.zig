@@ -797,6 +797,41 @@ pub fn emitIntrinsicDim(ctx: *Context, builder: anytype, args: []*Expr) EmitErro
     return .{ .name = tmp, .ty = common_ty, .is_ptr = false };
 }
 
+/// `MODULO(a, p)` is the remainder adjusted so the result carries the sign of
+/// `p`: a non-zero truncated remainder whose sign differs from `p` gains `p`.
+pub fn emitIntrinsicModulo(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 2) return error.InvalidIntrinsicCall;
+    var left = try dispatch.emitExpr(ctx, builder, args[0]);
+    var right = try dispatch.emitExpr(ctx, builder, args[1]);
+    if (complex.isComplexType(left.ty) or complex.isComplexType(right.ty)) return error.UnsupportedIntrinsicType;
+    const ty = ir.commonType(left.ty, right.ty);
+    if (!isIntegerType(ty) and !isRealType(ty)) return error.UnsupportedIntrinsicType;
+    const is_real = isRealType(ty);
+    left = try casting.coerce(ctx, builder, left, ty);
+    right = try casting.coerce(ctx, builder, right, ty);
+
+    const remainder = try ctx.nextTemp();
+    try builder.binary(remainder, if (is_real) "frem" else "srem", ty, left, right);
+    const zero = utils.zeroValue(ty);
+    const is_real_op = if (is_real) "fcmp" else "icmp";
+    const less_pred = if (is_real) "olt" else "slt";
+    const non_zero = try ctx.nextTemp();
+    try builder.compare(non_zero, is_real_op, if (is_real) "one" else "ne", ty, .{ .name = remainder, .ty = ty, .is_ptr = false }, zero);
+    const remainder_negative = try ctx.nextTemp();
+    try builder.compare(remainder_negative, is_real_op, less_pred, ty, .{ .name = remainder, .ty = ty, .is_ptr = false }, zero);
+    const divisor_negative = try ctx.nextTemp();
+    try builder.compare(divisor_negative, is_real_op, less_pred, ty, right, zero);
+    const signs_differ = try ctx.nextTemp();
+    try builder.binary(signs_differ, "xor", .i1, .{ .name = remainder_negative, .ty = .i1, .is_ptr = false }, .{ .name = divisor_negative, .ty = .i1, .is_ptr = false });
+    const adjust = try ctx.nextTemp();
+    try builder.binary(adjust, "and", .i1, .{ .name = non_zero, .ty = .i1, .is_ptr = false }, .{ .name = signs_differ, .ty = .i1, .is_ptr = false });
+    const bumped = try ctx.nextTemp();
+    try builder.binary(bumped, if (is_real) "fadd" else "add", ty, .{ .name = remainder, .ty = ty, .is_ptr = false }, right);
+    const result = try ctx.nextTemp();
+    try builder.select(result, ty, .{ .name = adjust, .ty = .i1, .is_ptr = false }, .{ .name = bumped, .ty = ty, .is_ptr = false }, .{ .name = remainder, .ty = ty, .is_ptr = false });
+    return .{ .name = result, .ty = ty, .is_ptr = false };
+}
+
 pub fn emitIntrinsicRemainder(ctx: *Context, builder: anytype, args: []*Expr, allow_int: bool, allow_float: bool) EmitError!ValueRef {
     if (args.len != 2) return error.InvalidIntrinsicCall;
     var left = try dispatch.emitExpr(ctx, builder, args[0]);

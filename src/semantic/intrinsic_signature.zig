@@ -27,6 +27,7 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "LOGICAL", .logical },
     .{ "PRESENT", .logical },
     .{ "SAME_TYPE_AS", .logical },
+    .{ "C_ASSOCIATED", .logical },
     .{ "KIND", .integer },
     .{ "CEILING", .integer },
     .{ "FLOOR", .integer },
@@ -48,6 +49,7 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "IDNINT", .integer },
     .{ "IABS", .integer },
     .{ "MOD", .integer },
+    .{ "LOC", .integer },
     .{ "ISIGN", .integer },
     .{ "IDIM", .integer },
     .{ "MIN0", .integer },
@@ -182,12 +184,14 @@ const IntrinsicSameArgMap = std.StaticStringMap(void).initComptime(.{
     .{ "ATANH", {} },
     .{ "AINT", {} },
     .{ "ANINT", {} },
+    .{ "TINY", {} },
 });
 
 const IntrinsicHomogeneousArgsMap = std.StaticStringMap(void).initComptime(.{
     .{ "MAX", {} },
     .{ "MIN", {} },
     .{ "MOD", {} },
+    .{ "MODULO", {} },
     .{ "SIGN", {} },
     .{ "DIM", {} },
 });

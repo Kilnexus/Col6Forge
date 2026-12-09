@@ -4,6 +4,7 @@ const context = @import("../../codegen/context/mod.zig");
 const casting = @import("../../codegen/expression/casting.zig");
 const expr_call = @import("../../codegen/expression/call/mod.zig");
 const expr_dispatch = @import("../../codegen/expression/dispatch/mod.zig");
+const managed_slots = @import("../../codegen/context/support/managed_slots.zig");
 const ir = @import("../../../ir.zig");
 
 const Context = context.Context;
@@ -25,7 +26,65 @@ pub fn emitIntrinsicSubroutineCall(
 ) EmitError!bool {
     if (nameIs(name, "abort")) return emitAbort(ctx, builder, args);
     if (nameIs(name, "mvbits")) return emitMvbits(ctx, builder, args);
+    if (nameIs(name, "move_alloc")) return emitMoveAlloc(ctx, builder, args);
     return false;
+}
+
+/// `MOVE_ALLOC(FROM, TO)` transfers FROM's allocation to TO and leaves FROM
+/// unallocated. Only named allocatables this unit owns can be rebound; an
+/// allocatable dummy holds the caller's data pointer rather than a handle, so
+/// such a call keeps the previous path.
+fn emitMoveAlloc(ctx: *Context, builder: anytype, args: []*Expr) EmitError!bool {
+    if (args.len != 2) return false;
+    const from_name = switch (args[0].*) {
+        .identifier => |name| name,
+        else => return false,
+    };
+    const to_name = switch (args[1].*) {
+        .identifier => |name| name,
+        else => return false,
+    };
+    const from_sym = ctx.findSymbol(from_name) orelse return false;
+    const to_sym = ctx.findSymbol(to_name) orelse return false;
+    if (!from_sym.is_allocatable or !to_sym.is_allocatable) return false;
+    if (from_sym.isCharacter() or to_sym.isCharacter()) return false;
+    if (from_sym.storage == .dummy or to_sym.storage == .dummy) return false;
+    if (from_sym.dims.len != to_sym.dims.len) return false;
+    const from_slot = managed_slots.get(ctx, from_name) orelse return false;
+    const to_slot = managed_slots.get(ctx, to_name) orelse return false;
+
+    const free_name = try ctx.ensureDeclRaw("free", .void, &.{.ptr}, false);
+    const previous = try ctx.nextTemp();
+    try builder.load(previous, .ptr, to_slot);
+    try builder.callTyped(null, .void, free_name, &.{.{ .name = previous, .ty = .ptr, .is_ptr = false }});
+    const transferred = try ctx.nextTemp();
+    try builder.load(transferred, .ptr, from_slot);
+    try builder.store(.{ .name = transferred, .ty = .ptr, .is_ptr = false }, to_slot);
+    try builder.store(.{ .name = "null", .ty = .ptr, .is_ptr = false }, from_slot);
+
+    // Move the shape with the storage, and leave FROM with no extent.
+    if (ctx.runtimeArrayDescriptor(from_name)) |from_desc| {
+        if (ctx.runtimeArrayDescriptor(to_name)) |to_desc| {
+            if (from_desc.rank == to_desc.rank and from_desc.rank == from_sym.dims.len) {
+                const zero = ValueRef{ .name = "0", .ty = .i64, .is_ptr = false };
+                for (0..from_desc.rank) |idx| {
+                    const lower = try ctx.nextTemp();
+                    try builder.load(lower, .i64, from_desc.lower_slots[idx]);
+                    try builder.store(.{ .name = lower, .ty = .i64, .is_ptr = false }, to_desc.lower_slots[idx]);
+                    const extent = try ctx.nextTemp();
+                    try builder.load(extent, .i64, from_desc.extent_slots[idx]);
+                    try builder.store(.{ .name = extent, .ty = .i64, .is_ptr = false }, to_desc.extent_slots[idx]);
+                    const multiplier = try ctx.nextTemp();
+                    try builder.load(multiplier, .i64, from_desc.multiplier_slots[idx]);
+                    try builder.store(.{ .name = multiplier, .ty = .i64, .is_ptr = false }, to_desc.multiplier_slots[idx]);
+                    try builder.store(zero, from_desc.extent_slots[idx]);
+                }
+            }
+        }
+    }
+    try ctx.locals.put(to_name, .{ .name = transferred, .ty = .ptr, .is_ptr = true });
+    try ctx.locals.put(from_name, .{ .name = "null", .ty = .ptr, .is_ptr = true });
+    return true;
 }
 
 /// `ABORT()` terminates the process through the C library.

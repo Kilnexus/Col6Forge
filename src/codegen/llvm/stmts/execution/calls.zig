@@ -6,6 +6,7 @@ const expr_call = @import("../../codegen/expression/call/mod.zig");
 const array_actuals = @import("../../codegen/expression/call/array_actuals.zig");
 const call_shared = @import("../../codegen/expression/call/shared.zig");
 const expr_memory = @import("../../codegen/expression/memory.zig");
+const intrinsic_calls = @import("intrinsic_calls.zig");
 const array_shape_checks = @import("../../shared/array_shape_checks.zig");
 const utils = @import("../../codegen/utils.zig");
 const cfg = @import("../cfg.zig");
@@ -79,6 +80,7 @@ pub fn emitCall(ctx: *Context, builder: anytype, call: ast.CallStmt) EmitError!v
             return;
         }
     }
+    if (try intrinsic_calls.emitIntrinsicSubroutineCall(ctx, builder, call.name, args)) return;
     const fn_name = try ensureTypedExternalDeclForCall(ctx, call.name, .void, args);
     _ = try expr.emitCall(ctx, builder, fn_name, .void, args, true);
 }

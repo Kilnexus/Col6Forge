@@ -6,6 +6,30 @@ pub export fn col6forge_runtime_abi_version() callconv(.c) u32 {
     return version.runtime_abi;
 }
 
+/// State of the intrinsic `RANDOM_NUMBER` generator. One generator per program
+/// run, so successive calls keep advancing.
+var random_number_state: u64 = 0x9E3779B97F4A7C15;
+
+/// One value in [0,1) for `RANDOM_NUMBER`. The state advances with a
+/// multiplicative congruential step; the top 53 bits scale to a double.
+pub export fn col6forge_random_unit() callconv(.c) f64 {
+    random_number_state = random_number_state *% 6364136223846793005 +% 1442695040888963407;
+    const bits = random_number_state >> 11;
+    return @as(f64, @floatFromInt(bits)) * (1.0 / 9007199254740992.0);
+}
+
+test "col6forge_random_unit stays inside the unit interval and advances" {
+    const std = @import("std");
+    var previous: f64 = -1.0;
+    var index: usize = 0;
+    while (index < 8) : (index += 1) {
+        const value = col6forge_random_unit();
+        try std.testing.expect(value >= 0.0 and value < 1.0);
+        try std.testing.expect(value != previous);
+        previous = value;
+    }
+}
+
 test "runtime ABI export matches the public contract" {
     const std = @import("std");
     try std.testing.expectEqual(version.runtime_abi, col6forge_runtime_abi_version());

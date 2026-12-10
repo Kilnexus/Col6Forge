@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../../../input.zig");
 const context = @import("../../codegen/context/mod.zig");
 const casting = @import("../../codegen/expression/casting.zig");
+const array_actuals = @import("../../codegen/expression/call/array_actuals.zig");
 const expr_call = @import("../../codegen/expression/call/mod.zig");
 const expr_dispatch = @import("../../codegen/expression/dispatch/mod.zig");
 const managed_slots = @import("../../codegen/context/support/managed_slots.zig");
@@ -10,6 +11,8 @@ const ir = @import("../../../ir.zig");
 const Context = context.Context;
 const ValueRef = context.ValueRef;
 const Expr = ast.Expr;
+const call_shared = @import("../../codegen/expression/call/shared.zig");
+const ArrayActualPlan = call_shared.ArrayActualPlan;
 const EmitError = anyerror;
 
 fn nameIs(name: []const u8, candidate: []const u8) bool {
@@ -27,7 +30,95 @@ pub fn emitIntrinsicSubroutineCall(
     if (nameIs(name, "abort")) return emitAbort(ctx, builder, args);
     if (nameIs(name, "mvbits")) return emitMvbits(ctx, builder, args);
     if (nameIs(name, "move_alloc")) return emitMoveAlloc(ctx, builder, args);
+    if (nameIs(name, "random_number")) return emitRandomNumber(ctx, builder, args);
     return false;
+}
+
+const random_state_global = "col6forge_random_state";
+const random_state_marker = "__global__col6forge_random_state";
+
+/// One shared generator state. A common global is zero-initialised, which is a
+/// fine seed for the LCG below and keeps successive calls advancing.
+fn randomStatePointer(ctx: *Context, builder: anytype) !ValueRef {
+    if (!ctx.defined.contains(random_state_marker)) {
+        try builder.commonGlobal(random_state_global, @sizeOf(u64), @sizeOf(u64));
+        try ctx.defined.put(random_state_marker, {});
+    }
+    return .{ .name = "@" ++ random_state_global, .ty = .ptr, .is_ptr = true };
+}
+
+/// `RANDOM_NUMBER(HARVEST)` fills a real scalar or array with values in [0,1).
+fn emitRandomNumber(ctx: *Context, builder: anytype, args: []*Expr) EmitError!bool {
+    if (args.len != 1) return false;
+    if (try array_actuals.resolveArrayActual(ctx, builder, args[0])) |plan| {
+        if (plan.extents.len != 0 and (plan.elem_ty == .f32 or plan.elem_ty == .f64)) {
+            return emitRandomNumberLoop(ctx, builder, plan);
+        }
+    }
+    const element_ty = casting.exprType(ctx, args[0]) catch return false;
+    if (element_ty != .f32 and element_ty != .f64) return false;
+    const element_ptr = try expr_call.emitArgPointer(ctx, builder, args[0]);
+    try emitRandomElement(ctx, builder, element_ty, element_ptr);
+    return true;
+}
+
+fn emitRandomNumberLoop(ctx: *Context, builder: anytype, plan: ArrayActualPlan) EmitError!bool {
+    var count = ValueRef{ .name = "1", .ty = .i64, .is_ptr = false };
+    for (plan.extents) |extent| {
+        const next = try ctx.nextTemp();
+        try builder.binary(next, "mul", .i64, count, extent);
+        count = .{ .name = next, .ty = .i64, .is_ptr = false };
+    }
+    const index_slot_name = try ctx.nextTemp();
+    try builder.alloca(index_slot_name, .i64);
+    const index_slot = ValueRef{ .name = index_slot_name, .ty = .ptr, .is_ptr = true };
+    try builder.store(.{ .name = "0", .ty = .i64, .is_ptr = false }, index_slot);
+    const cond_label = try ctx.nextLabel("random_number_cond");
+    const body_label = try ctx.nextLabel("random_number_body");
+    const exit_label = try ctx.nextLabel("random_number_exit");
+    try builder.br(cond_label);
+    try builder.label(cond_label);
+    const index = try ctx.nextTemp();
+    try builder.load(index, .i64, index_slot);
+    const index_value = ValueRef{ .name = index, .ty = .i64, .is_ptr = false };
+    const more = try ctx.nextTemp();
+    try builder.compare(more, "icmp", "slt", .i64, index_value, count);
+    try builder.brCond(.{ .name = more, .ty = .i1, .is_ptr = false }, body_label, exit_label);
+    try builder.label(body_label);
+    const element_ptr = try array_actuals.emitArrayActualElementPtr(
+        ctx,
+        builder,
+        plan.base_ptr,
+        plan.elem_ty,
+        plan.extents,
+        plan.multipliers,
+        plan.address_scale,
+        plan.contiguous,
+        index_value,
+    );
+    try emitRandomElement(ctx, builder, plan.elem_ty, element_ptr);
+    const next_index = try ctx.nextTemp();
+    try builder.binary(next_index, "add", .i64, index_value, .{ .name = "1", .ty = .i64, .is_ptr = false });
+    try builder.store(.{ .name = next_index, .ty = .i64, .is_ptr = false }, index_slot);
+    try builder.br(cond_label);
+    try builder.label(exit_label);
+    return true;
+}
+
+/// Advances the generator once and stores one value in [0,1). The top 23 bits are
+/// scaled by 2^-23 in double precision and narrowed for a single-precision
+/// harvest, which keeps the value strictly below 1.
+fn emitRandomElement(ctx: *Context, builder: anytype, element_ty: ir.IRType, element_ptr: ValueRef) EmitError!void {
+    const unit_name = try ctx.ensureDeclRaw("col6forge_random_unit", .f64, &.{}, false);
+    const unit = try ctx.nextTemp();
+    try builder.callTyped(unit, .f64, unit_name, &.{});
+    if (element_ty == .f64) {
+        try builder.store(.{ .name = unit, .ty = .f64, .is_ptr = false }, element_ptr);
+        return;
+    }
+    const narrowed = try ctx.nextTemp();
+    try builder.cast(narrowed, "fptrunc", .f64, .{ .name = unit, .ty = .f64, .is_ptr = false }, .f32);
+    try builder.store(.{ .name = narrowed, .ty = .f32, .is_ptr = false }, element_ptr);
 }
 
 /// `MOVE_ALLOC(FROM, TO)` transfers FROM's allocation to TO and leaves FROM

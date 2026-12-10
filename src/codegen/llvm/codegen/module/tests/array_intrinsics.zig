@@ -364,7 +364,7 @@ test "emitModuleToWriter lowers SUM over implied-do array constructor" {
     try testing.expect(std.mem.indexOf(u8, output, "sum_implied_head") != null);
 }
 
-test "emitModuleToWriter lowers SAME_TYPE_AS and EXTENDS_TYPE_OF through external logical declarations" {
+test "emitModuleToWriter folds SAME_TYPE_AS of one declared type and keeps EXTENDS_TYPE_OF external" {
     const testing = std.testing;
     const allocator = testing.allocator;
 
@@ -397,7 +397,9 @@ test "emitModuleToWriter lowers SAME_TYPE_AS and EXTENDS_TYPE_OF through externa
     try emitModuleToWriter(writer, allocator, program, sem_prog, "type_inquiry_intrinsics.f90", .{});
 
     const output = buffer.written();
-    try testing.expect(std.mem.indexOf(u8, output, "declare i32 @same_type_as_") != null);
+    // SAME_TYPE_AS of two designators with the same declared type is static.
+    try testing.expect(std.mem.indexOf(u8, output, "same_type_as_") == null);
+    // EXTENDS_TYPE_OF still answers through the external logical declaration.
     try testing.expect(std.mem.indexOf(u8, output, "declare i32 @extends_type_of_") != null);
 }
 

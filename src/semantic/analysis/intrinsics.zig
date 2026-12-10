@@ -176,6 +176,8 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "MATMUL", Arity{ .min = 2, .max = 2 } },
     .{ "MOVE_ALLOC", Arity{ .min = 2, .max = 4 } },
     .{ "MVBITS", Arity{ .min = 5, .max = 5 } },
+    .{ "RANDOM_NUMBER", Arity{ .min = 1, .max = 1 } },
+    .{ "RANDOM_SEED", Arity{ .min = 0, .max = 3 } },
     .{ "MAX", Arity{ .min = 2, .max = null } },
     .{ "MAXLOC", Arity{ .min = 1, .max = 5 } },
     .{ "MAXVAL", Arity{ .min = 1, .max = 3 } },

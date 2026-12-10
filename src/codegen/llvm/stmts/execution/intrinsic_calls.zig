@@ -31,7 +31,82 @@ pub fn emitIntrinsicSubroutineCall(
     if (nameIs(name, "mvbits")) return emitMvbits(ctx, builder, args);
     if (nameIs(name, "move_alloc")) return emitMoveAlloc(ctx, builder, args);
     if (nameIs(name, "random_number")) return emitRandomNumber(ctx, builder, args);
+    if (nameIs(name, "c_f_pointer")) return emitCFPointer(ctx, builder, args);
     return false;
+}
+
+/// `C_F_POINTER(CPTR, FPTR [, SHAPE])` associates a Fortran pointer with a C
+/// address. The pointer variable keeps its target in the slot that
+/// `memory.emitSymbolDataPtr` loads for subscript access, so storing the address
+/// there is what makes the pointer usable; an array pointer also takes its
+/// extents from the shape actual (lower bounds are 1).
+fn emitCFPointer(ctx: *Context, builder: anytype, args: []*Expr) EmitError!bool {
+    if (args.len < 2 or args.len > 3) return false;
+    const fptr_name = switch (args[1].*) {
+        .identifier => |name| name,
+        else => return false,
+    };
+    const sym = ctx.findSymbol(fptr_name) orelse return false;
+    if (!sym.is_pointer) return false;
+    // A dummy pointer already holds the caller's handle and a CHARACTER pointer
+    // carries a separate length, so neither is written through this slot.
+    if (sym.storage == .dummy or sym.isCharacter()) return false;
+    // A C_PTR variable evaluates to the address of its storage, so the value has
+    // to be loaded; an expression such as C_LOC(x) already yields the address.
+    const raw = try expr_dispatch.emitExpr(ctx, builder, args[0]);
+    if (raw.ty != .ptr) return false;
+    const address = if (raw.is_ptr) loaded: {
+        const target = try ctx.nextTemp();
+        try builder.load(target, .ptr, raw);
+        break :loaded ValueRef{ .name = target, .ty = .ptr, .is_ptr = false };
+    } else raw;
+    const slot = ctx.getPointer(fptr_name) catch return false;
+    try builder.store(.{ .name = address.name, .ty = .ptr, .is_ptr = false }, slot);
+    if (sym.dims.len == 0) return true;
+    if (args.len != 3) return false;
+    const descriptor = ctx.runtimeArrayDescriptor(fptr_name) orelse return false;
+    if (descriptor.rank != sym.dims.len) return false;
+    const plan = (try array_actuals.resolveArrayActual(ctx, builder, args[2])) orelse return false;
+    if (plan.elem_ty != .i32 and plan.elem_ty != .i64) return false;
+
+    const one = try ctx.constI64(1);
+    for (0..descriptor.rank) |idx| {
+        const index = try ctx.constI64(@intCast(idx));
+        const element_ptr = try array_actuals.emitArrayActualElementPtr(
+            ctx,
+            builder,
+            plan.base_ptr,
+            plan.elem_ty,
+            plan.extents,
+            plan.multipliers,
+            plan.address_scale,
+            plan.contiguous,
+            index,
+        );
+        const loaded_extent = try ctx.nextTemp();
+        try builder.load(loaded_extent, plan.elem_ty, element_ptr);
+        const extent_value = if (plan.elem_ty == .i64)
+            ValueRef{ .name = loaded_extent, .ty = .i64, .is_ptr = false }
+        else widened: {
+            const widened = try ctx.nextTemp();
+            try builder.cast(widened, "sext", .i32, .{ .name = loaded_extent, .ty = .i32, .is_ptr = false }, .i64);
+            break :widened ValueRef{ .name = widened, .ty = .i64, .is_ptr = false };
+        };
+        try builder.store(extent_value, descriptor.extent_slots[idx]);
+        try builder.store(one, descriptor.lower_slots[idx]);
+    }
+    try builder.store(one, descriptor.multiplier_slots[descriptor.rank - 1]);
+    var dim = descriptor.rank - 1;
+    while (dim > 0) : (dim -= 1) {
+        const inner_extent = try ctx.nextTemp();
+        try builder.load(inner_extent, .i64, descriptor.extent_slots[dim]);
+        const inner_multiplier = try ctx.nextTemp();
+        try builder.load(inner_multiplier, .i64, descriptor.multiplier_slots[dim]);
+        const product = try ctx.nextTemp();
+        try builder.binary(product, "mul", .i64, .{ .name = inner_extent, .ty = .i64, .is_ptr = false }, .{ .name = inner_multiplier, .ty = .i64, .is_ptr = false });
+        try builder.store(.{ .name = product, .ty = .i64, .is_ptr = false }, descriptor.multiplier_slots[dim - 1]);
+    }
+    return true;
 }
 
 const random_state_global = "col6forge_random_state";

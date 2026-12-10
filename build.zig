@@ -55,15 +55,21 @@ pub fn build(b: *std.Build) void {
     // means any target is allowed, and the default is native. Other options
     // for restricting supported target set are available.
     const target = b.standardTargetOptions(.{});
-    // Standard optimization options allow the person running `zig build` to select
-    // between Debug, ReleaseSafe, ReleaseFast, and ReleaseSmall. Here we do not
-    // set a preferred release mode, allowing the user to decide how to optimize.
-    const optimize = b.standardOptimizeOption(.{});
+    // The compiler binaries run the whole gfortran ledger, so they default to
+    // ReleaseSafe: Debug was measured 2.8-4x slower with byte-identical IR.
+    // Tests stay in Debug so their safety checks are not weakened; pass
+    // -Doptimize=... to override the compiler binaries.
+    const optimize = b.option(
+        std.lang.Optimize,
+        "optimize",
+        "Optimization mode for the compiler binaries and runtime library (default: ReleaseSafe)",
+    ) orelse .safe;
+    const test_optimize = std.lang.Optimize.debug;
     const tools_optimize = b.option(
         std.lang.Optimize,
         "tools_optimize",
         "Optimization mode for build tools (golden/verify/gcc-dg/blas/lapack/test-harness/perf tools)",
-    ) orelse .debug;
+    ) orelse .safe;
     const run_from_install = b.option(
         bool,
         "run_from_install",
@@ -402,7 +408,7 @@ pub fn build(b: *std.Build) void {
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/core_tests.zig"),
             .target = target,
-            .optimize = optimize,
+            .optimize = test_optimize,
         }),
     });
     const run_core_tests = b.addRunArtifact(core_tests);
@@ -417,7 +423,7 @@ pub fn build(b: *std.Build) void {
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/driver/cc_tests.zig"),
             .target = target,
-            .optimize = optimize,
+            .optimize = test_optimize,
             .imports = &.{
                 .{ .name = "Col6Forge", .module = mod },
             },
@@ -430,7 +436,7 @@ pub fn build(b: *std.Build) void {
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/runtime/col6forge_rt.zig"),
             .target = target,
-            .optimize = optimize,
+            .optimize = test_optimize,
             .link_libc = true,
         }),
     });
@@ -613,10 +619,14 @@ pub fn build(b: *std.Build) void {
     const gcc_dg_verify_step = b.step("gcc-dg-verify", "Run the whole GCC gfortran.dg suite (compile, link and execute; no skips)");
     const gcc_dg_strict = b.option(bool, "gcc_dg_strict", "Fail gcc-dg verification on dg-warning mismatches (same as passing --strict-diagnostics)") orelse false;
     const gcc_dg_budget = b.option([]const u8, "gcc_dg_budget", "Fail gcc-dg verification when a failure category grows beyond this budget JSON") orelse "devtools/gcc-dg-budget.json";
+    const gcc_dg_jobs = b.option(usize, "gcc_dg_jobs", "Cases executed concurrently by the gcc-dg ledger (default: 1, serial)") orelse 1;
     const run_gcc_dg_verify = b.addRunArtifact(gcc_dg_runner);
     propagateZigExe(run_gcc_dg_verify);
     gcc_dg_verify_step.dependOn(&run_gcc_dg_verify.step);
     run_gcc_dg_verify.addArg("--dg-do-run");
+    if (gcc_dg_jobs > 1) {
+        run_gcc_dg_verify.addArgs(&.{ "--jobs", b.fmt("{d}", .{gcc_dg_jobs}) });
+    }
     if (gcc_dg_strict) {
         run_gcc_dg_verify.addArg("--strict-diagnostics");
     }

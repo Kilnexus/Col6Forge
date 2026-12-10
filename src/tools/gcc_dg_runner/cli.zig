@@ -17,6 +17,8 @@ pub const Options = struct {
     verbose: bool,
     keep_work: bool,
     strict_level: StrictLevel,
+    /// Cases executed concurrently. 1 keeps the historical serial order.
+    jobs: usize = 1,
     report_path: ?[]const u8 = null,
     report_summary_path: ?[]const u8 = null,
     report_budget_path: ?[]const u8 = null,
@@ -47,6 +49,7 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
     var timeout_ms: u64 = 120_000;
     var show_help = false;
     var verbose = false;
+    var jobs: usize = 1;
     var run_mode = false;
     var heap_guard = false;
     var keep_work = false;
@@ -84,6 +87,13 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
         }
         if (std.mem.eql(u8, arg, "-emit-llvm")) {
             emit = .llvm;
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "--jobs")) {
+            if (i + 1 >= args.len) return .{ .failure = .{ .missing_value = arg } };
+            i += 1;
+            jobs = std.fmt.parseInt(usize, args[i], 10) catch return .{ .failure = .{ .invalid_timeout = args[i] } };
+            if (jobs == 0) jobs = 1;
             continue;
         }
         if (std.mem.eql(u8, arg, "--verbose")) {
@@ -158,6 +168,7 @@ pub fn parseArgs(args: []const []const u8) ParseArgsOutcome {
         .show_help = show_help,
         .verbose = verbose,
         .keep_work = keep_work,
+        .jobs = jobs,
         .strict_level = strict_level,
         .report_path = report_path,
         .report_summary_path = report_summary_path,
@@ -210,14 +221,19 @@ pub fn strictLevelLabel(level: StrictLevel) []const u8 {
     };
 }
 
-test "gcc-dg runner no longer accepts the unimplemented --jobs flag" {
+test "gcc-dg runner parses the --jobs concurrency level" {
     const args = [_][]const u8{ "gcc_dg_runner", "--jobs", "4" };
     switch (parseArgs(&args)) {
-        .success => return error.UnexpectedParseSuccess,
-        .failure => |parse_err| switch (parse_err) {
-            .unknown_flag => |flag| try std.testing.expectEqualStrings("--jobs", flag),
-            else => return error.UnexpectedParseFailure,
-        },
+        .success => |options| try std.testing.expectEqual(@as(usize, 4), options.jobs),
+        .failure => return error.UnexpectedParseFailure,
+    }
+}
+
+test "gcc-dg runner defaults to serial execution" {
+    const args = [_][]const u8{"gcc_dg_runner"};
+    switch (parseArgs(&args)) {
+        .success => |options| try std.testing.expectEqual(@as(usize, 1), options.jobs),
+        .failure => return error.UnexpectedParseFailure,
     }
 }
 

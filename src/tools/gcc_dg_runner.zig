@@ -25,6 +25,7 @@ const countExpectedShouldFailCases = directives.countExpectedShouldFailCases;
 const countExpectedWarningCases = directives.countExpectedWarningCases;
 const countExpectedAuxCases = directives.countExpectedAuxCases;
 const countExpectedOutputCases = directives.countExpectedOutputCases;
+const worker = @import("gcc_dg_runner/worker.zig");
 const process_mod = @import("gcc_dg_runner/process.zig");
 const processCase = process_mod.processCase;
 const runtime_object_mod = @import("gcc_dg_runner/runtime_object.zig");
@@ -106,29 +107,11 @@ pub fn main(init: std.process.Init) !void {
     defer if (wants_report) recorder_storage.deinit();
     const recorder: ?*report_mod.Recorder = if (wants_report) &recorder_storage else null;
 
-    var failures: usize = 0;
-    for (cases) |case| {
-        logProgress(&log_state, &progress, case.rel_path);
-        const records_before = if (recorder) |ledger| ledger.records.items.len else 0;
-        const ok = processCase(allocator, root_path, case, options, runtime_object.path, heap_guard, &log_state, recorder) catch |err| {
-            if (case.requirement == .none) failures += 1;
-            if (recorder) |ledger| {
-                // processCase records its own outcome unless it errored out
-                // before reaching its deferred recording.
-                if (ledger.records.items.len == records_before) {
-                    ledger.recordRunnerError(case, @errorName(err)) catch {};
-                }
-            }
-            _ = progress.completed.fetchAdd(1, .seq_cst);
-            continue;
-        };
-        if (!ok and case.requirement == .none) failures += 1;
-        _ = progress.completed.fetchAdd(1, .seq_cst);
-    }
+    const failure_count = try worker.runAll(cases, root_path, options, runtime_object.path, heap_guard, &log_state, recorder, &progress, options.jobs);
     const not_supported = skips.notSupported();
     const runnable = cases.len - not_supported;
-    const passed = runnable - failures;
-    printSummary(&log_state, runnable, passed, failures, expected_error_cases, expected_should_fail_cases, expected_warning_cases, expected_aux_cases, expected_output_cases, options, skips);
+    const passed = runnable - failure_count;
+    printSummary(&log_state, runnable, passed, failure_count, expected_error_cases, expected_should_fail_cases, expected_warning_cases, expected_aux_cases, expected_output_cases, options, skips);
     var budget_satisfied = false;
     if (wants_report) {
         var report_arena = std.heap.ArenaAllocator.init(allocator);
@@ -141,7 +124,7 @@ pub fn main(init: std.process.Init) !void {
             .runnable = runnable,
             .not_supported = not_supported,
             .passed = passed,
-            .failed = failures,
+            .failed = failure_count,
             .skipped = 0,
             .expected_error_cases = expected_error_cases,
             .expected_should_fail_cases = expected_should_fail_cases,
@@ -153,5 +136,5 @@ pub fn main(init: std.process.Init) !void {
     }
     // A budget explicitly accepts the recorded failure counts; only growth is
     // an error. Without a budget, any failure keeps the historical behavior.
-    if (failures > 0 and !budget_satisfied) return error.GccDgVerificationFailed;
+    if (failure_count > 0 and !budget_satisfied) return error.GccDgVerificationFailed;
 }

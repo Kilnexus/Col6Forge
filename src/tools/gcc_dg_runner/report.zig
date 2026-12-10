@@ -284,6 +284,8 @@ fn makeExpectedPatterns(allocator: std.mem.Allocator, case: TestCase) ![]Expecte
 pub const Recorder = struct {
     allocator: std.mem.Allocator,
     records: std.ArrayList(CaseRecord) = .empty,
+    /// Guards `records` and the allocator while several cases run at once.
+    mutex: std.Io.Mutex = .init,
 
     pub fn init(allocator: std.mem.Allocator) Recorder {
         return .{ .allocator = allocator };
@@ -307,6 +309,8 @@ pub const Recorder = struct {
     /// Appends one owned record. Called from `processCase`'s deferred cleanup,
     /// while the per-case arena still owns every borrowed slice.
     pub fn record(self: *Recorder, case: TestCase, outcome: Outcome) !void {
+        self.mutex.lockUncancelable(zig_api.defaultIo());
+        defer self.mutex.unlock(zig_api.defaultIo());
         const allocator = self.allocator;
         const case_record = try self.dupeRecord(case, outcome);
         errdefer freeRecord(allocator, case_record);

@@ -2,6 +2,7 @@ const std = @import("std");
 const internal_expr_names = @import("../../../../../common/internal_expr_names.zig");
 const common = @import("../../common.zig");
 const casting = @import("../casting.zig");
+const utils = @import("../../utils.zig");
 const call = @import("../call/mod.zig");
 const array_actuals = @import("../call/array_actuals.zig");
 const dispatch = @import("../dispatch/mod.zig");
@@ -161,6 +162,9 @@ const IntrinsicTag = enum {
     cabs,
     anint,
     nint,
+    nearest_,
+    this_image_,
+    num_images_,
     ichar,
     achar,
     iand,
@@ -322,6 +326,9 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "cabs", .cabs },
     .{ "anint", .anint },
     .{ "nint", .nint },
+    .{ "nearest", .nearest_ },
+    .{ "this_image", .this_image_ },
+    .{ "num_images", .num_images_ },
     .{ "ichar", .ichar },
     .{ "iachar", .ichar },
     .{ "achar", .achar },
@@ -523,6 +530,9 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .cabs => return emitIntrinsicCabs(ctx, builder, args),
         .anint => return emitIntrinsicAnint(ctx, builder, args),
         .nint => return emitIntrinsicNint(ctx, builder, args),
+        .nearest_ => return emitIntrinsicNearest(ctx, builder, args),
+        .this_image_ => return emitImageIndex(ctx, builder),
+        .num_images_ => return emitImageIndex(ctx, builder),
         .ichar => return emitIntrinsicIchar(ctx, builder, args),
         .achar => return emitIntrinsicAchar(ctx, builder, args),
         .iand => return emitIntrinsicBitBinary(ctx, builder, args, "and"),
@@ -621,6 +631,43 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
     }
 }
 
+/// `NEAREST(X, S)` is the closest representable number to X in the direction
+/// given by the sign of S, which is libm's `nextafter` toward the largest or
+/// smallest finite value.
+fn emitIntrinsicNearest(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 2) return error.InvalidIntrinsicCall;
+    const start_ty = try casting.exprType(ctx, args[0]);
+    if (start_ty != .f32 and start_ty != .f64) return error.UnsupportedIntrinsicType;
+    var x = try dispatch.emitExpr(ctx, builder, args[0]);
+    if (x.ty != start_ty) x = try casting.coerce(ctx, builder, x, start_ty);
+    const direction = try dispatch.emitExpr(ctx, builder, args[1]);
+    const positive = try ctx.nextTemp();
+    if (shared.isRealType(direction.ty)) {
+        const zero = utils.zeroValue(direction.ty);
+        try builder.compare(positive, "fcmp", "ogt", direction.ty, direction, zero);
+    } else {
+        try builder.compare(positive, "icmp", "sgt", direction.ty, direction, utils.zeroValue(direction.ty));
+    }
+    const limit = utils.formatFloatValue(ctx.allocator, std.math.floatMax(f64), start_ty);
+    const towards = try ctx.nextTemp();
+    try builder.select(towards, start_ty, .{ .name = positive, .ty = .i1, .is_ptr = false }, .{ .name = limit, .ty = start_ty, .is_ptr = false }, .{ .name = try negativeFloat(ctx, start_ty, limit), .ty = start_ty, .is_ptr = false });
+    const fn_name = try ctx.ensureDeclRaw(if (start_ty == .f64) "nextafter" else "nextafterf", start_ty, &.{ start_ty, start_ty }, false);
+    const result = try ctx.nextTemp();
+    try builder.callTyped(result, start_ty, fn_name, &.{ x, .{ .name = towards, .ty = start_ty, .is_ptr = false } });
+    return .{ .name = result, .ty = start_ty, .is_ptr = false };
+}
+
+fn negativeFloat(ctx: *Context, ty: IRType, positive_text: []const u8) ![]const u8 {
+    _ = ty;
+    return std.fmt.allocPrint(ctx.allocator, "-{s}", .{positive_text});
+}
+/// `THIS_IMAGE()` and `NUM_IMAGES()` in a single-image program: there is one
+/// image and it is the first.
+fn emitImageIndex(ctx: *Context, builder: anytype) EmitError!ValueRef {
+    _ = builder;
+    _ = ctx;
+    return .{ .name = "1", .ty = .i32, .is_ptr = false };
+}
 fn emitIntrinsicKind(ctx: *Context, args: []*Expr) EmitError!ValueRef {
     if (args.len != 1) return error.InvalidIntrinsicCall;
     if (dispatch.isCharacterExpr(ctx, args[0])) return ctx.constDefaultInteger(1);

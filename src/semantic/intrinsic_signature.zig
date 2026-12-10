@@ -157,6 +157,8 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "ZABS", .real },
     .{ "EPSILON", .real },
     .{ "HUGE", .real },
+    .{ "THIS_IMAGE", .integer },
+    .{ "NUM_IMAGES", .integer },
     .{ "EXP", .real },
     .{ "ALOG", .real },
     .{ "ALOG10", .real },
@@ -185,6 +187,7 @@ const IntrinsicSameArgMap = std.StaticStringMap(void).initComptime(.{
     .{ "AINT", {} },
     .{ "ANINT", {} },
     .{ "TINY", {} },
+    .{ "NEAREST", {} },
 });
 
 const IntrinsicHomogeneousArgsMap = std.StaticStringMap(void).initComptime(.{

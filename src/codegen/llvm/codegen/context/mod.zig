@@ -68,7 +68,8 @@ const sizeAlignForIRType = pure_helpers.sizeAlignForIRType;
 const stmtCanFallthroughInBlock = pure_helpers.stmtCanFallthroughInBlock;
 const writeUnsignedDecimal = pure_helpers.writeUnsignedDecimal;
 const inferConstantCharLen = const_eval.inferConstantCharLen;
-const makeCodegenConstResolver = const_eval.makeCodegenConstResolver;
+const initCodegenConstResolver = const_eval.initCodegenConstResolver;
+const CodegenConstResolver = const_eval.CodegenConstResolver;
 
 pub const Context = struct {
     allocator: std.mem.Allocator,
@@ -957,7 +958,8 @@ pub const Context = struct {
     }
 
     fn codegenEvalConstInt(self: *Context, expr: *input.Expr) !?i64 {
-        const resolver = makeCodegenConstResolver(self);
+        var resolver: CodegenConstResolver = undefined;
+        initCodegenConstResolver(&resolver, self);
         const value = try evaluator.evalConst(expr, resolver.resolver);
         return switch (value orelse return null) {
             .integer => |v| v,

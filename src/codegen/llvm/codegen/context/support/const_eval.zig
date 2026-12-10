@@ -19,11 +19,14 @@ pub const CodegenConstResolver = struct {
     resolver: evaluator.ConstResolver,
 };
 
-pub fn makeCodegenConstResolver(ctx: *Context) CodegenConstResolver {
-    var out: CodegenConstResolver = undefined;
-    out.bridge = .{ .ctx = ctx };
-    out.resolver = .{
-        .ctx = @ptrCast(&out.bridge),
+/// Fills `self` in place. The resolver stores a pointer into `self.bridge`, so the
+/// storage must not be a temporary that dies when this function returns: a
+/// `const resolver = makeCodegenConstResolver(ctx)` copy leaves a dangling
+/// pointer, and an optimising build then trips the magic assertion.
+pub fn initCodegenConstResolver(self: *CodegenConstResolver, ctx: *Context) void {
+    self.bridge = .{ .ctx = ctx };
+    self.resolver = .{
+        .ctx = @ptrCast(&self.bridge),
         .resolveFn = resolveCodegenConstValue,
         .arrayExtentFn = resolveCodegenArrayExtent,
         .arrayInitializerFn = resolveCodegenArrayInitializer,
@@ -31,7 +34,6 @@ pub fn makeCodegenConstResolver(ctx: *Context) CodegenConstResolver {
         .componentConstFn = resolveCodegenComponentConstValue,
         .exprTypeSpecFn = resolveCodegenExprTypeSpec,
     };
-    return out;
 }
 
 fn unwrapResolverContext(raw_ctx: *anyopaque) *Context {
@@ -42,7 +44,8 @@ fn unwrapResolverContext(raw_ctx: *anyopaque) *Context {
 
 pub fn inferConstantCharLen(ctx: *const Context, expr: ?*input.Expr) ?usize {
     const node = expr orelse return 1;
-    const resolver = makeCodegenConstResolver(@constCast(ctx));
+    var resolver: CodegenConstResolver = undefined;
+    initCodegenConstResolver(&resolver, @constCast(ctx));
     const value = evaluator.evalConst(node, resolver.resolver) catch return null;
     return switch (value orelse return null) {
         .integer => |int_val| if (int_val < 0) null else std.math.cast(usize, int_val),
@@ -51,7 +54,8 @@ pub fn inferConstantCharLen(ctx: *const Context, expr: ?*input.Expr) ?usize {
 }
 
 pub fn evalConstInt(ctx: *Context, expr: *input.Expr) ?i64 {
-    const resolver = makeCodegenConstResolver(ctx);
+    var resolver: CodegenConstResolver = undefined;
+    initCodegenConstResolver(&resolver, ctx);
     const value = evaluator.evalConst(expr, resolver.resolver) catch return null;
     return switch (value orelse return null) {
         .integer => |integer| integer,

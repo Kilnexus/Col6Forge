@@ -4,6 +4,7 @@ const context = @import("../codegen/context/mod.zig");
 const cfg = @import("cfg.zig");
 const control = @import("../codegen/control_flow/mod.zig");
 const execution = @import("execution/mod.zig");
+const managed_slots = @import("../codegen/context/support/managed_slots.zig");
 const io = @import("io.zig");
 
 const Stmt = ast.Stmt;
@@ -437,6 +438,21 @@ fn emitStmtInner(
     return true;
 }
 
+/// Reloads allocatable locals whose storage lives in a managed slot. Called when
+/// emission crosses a basic-block boundary, where a pointer value produced in the
+/// previous block no longer dominates every use.
+fn reloadManagedAllocatableLocals(ctx: *Context, builder: anytype) EmitError!void {
+    var it = ctx.locals.iterator();
+    while (it.next()) |entry| {
+        const name = entry.key_ptr.*;
+        const sym = ctx.findSymbol(name) orelse continue;
+        if (!sym.is_allocatable or sym.storage == .dummy) continue;
+        const slot = managed_slots.get(ctx, name) orelse continue;
+        const reloaded = try ctx.nextTemp();
+        try builder.load(reloaded, .ptr, slot);
+        entry.value_ptr.* = .{ .name = reloaded, .ty = .ptr, .is_ptr = true };
+    }
+}
 pub fn emitSequence(ctx: *Context, builder: anytype, block_names: [][]const u8, start_idx: usize, end_idx: usize) EmitError!void {
     var i = start_idx;
     while (i <= end_idx) {
@@ -444,6 +460,10 @@ pub fn emitSequence(ctx: *Context, builder: anytype, block_names: [][]const u8, 
         const block_name = block_names[i];
         if (i == start_idx or !std.mem.eql(u8, block_names[i - 1], block_name)) {
             try builder.label(block_name);
+            // A managed slot is the allocation's truth across a block boundary: a
+            // pointer published inside the previous block cannot be used after the
+            // merge, so reload it here.
+            try reloadManagedAllocatableLocals(ctx, builder);
         }
         if (try tryEmitLoopForUnit(ctx, builder, stmt, block_names, i, end_idx, .unit_tail_exit, "exit")) |next_i| {
             i = next_i;
@@ -470,6 +490,10 @@ pub fn emitSequenceWithEnd(
         const block_name = block_names[i];
         if (i == start_idx or !std.mem.eql(u8, block_names[i - 1], block_name)) {
             try builder.label(block_name);
+            // A managed slot is the allocation's truth across a block boundary: a
+            // pointer published inside the previous block cannot be used after the
+            // merge, so reload it here.
+            try reloadManagedAllocatableLocals(ctx, builder);
         }
         if (try tryEmitLoopForUnit(ctx, builder, stmt, block_names, i, end_idx, .range_end_next, end_next)) |next_i| {
             i = next_i;
@@ -499,6 +523,10 @@ pub fn emitStmtListRange(
         const block_name = block_names[i];
         if (i == start_idx or !std.mem.eql(u8, block_names[i - 1], block_name)) {
             try builder.label(block_name);
+            // A managed slot is the allocation's truth across a block boundary: a
+            // pointer published inside the previous block cannot be used after the
+            // merge, so reload it here.
+            try reloadManagedAllocatableLocals(ctx, builder);
         }
         if (try tryEmitLoopForList(ctx, builder, stmt, stmts, block_names, label_map, label_index, i, end_idx, end_next)) |next_i| {
             i = next_i;

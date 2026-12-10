@@ -188,53 +188,167 @@ fn emitAbort(ctx: *Context, builder: anytype, args: []*Expr) EmitError!bool {
 
 /// `MVBITS(FROM, FROMPOS, LEN, TO, TOPOS)` copies a bit field into TO. The value
 /// is computed in i64 so a LEN equal to the element width stays well defined,
-/// then truncated back to TO's type.
+/// then truncated back to TO's type. The intrinsic is elemental, so an array TO
+/// walks its elements and a scalar FROM is reused for each of them.
 fn emitMvbits(ctx: *Context, builder: anytype, args: []*Expr) EmitError!bool {
     if (args.len != 5) return false;
-    // Anything this lowering cannot express keeps the previous behaviour of
-    // calling the library routine.
     const to_ty = casting.exprType(ctx, args[3]) catch return false;
     const from_ty = casting.exprType(ctx, args[0]) catch return false;
     if (!isIntegerIR(to_ty) or !isIntegerIR(from_ty)) return false;
-    // MVBITS is elemental: an array or section actual needs an element-wise
-    // loop, which this lowering does not provide.
+    // Only a plain array variable is walked; a component or section referent keeps
+    // the previous call path because its element base is resolved elsewhere.
+    const to_array = switch (args[3].*) {
+        .identifier => |n| blk: {
+            const s = ctx.findSymbol(n) orelse break :blk false;
+            break :blk s.dims.len != 0;
+        },
+        // A section is walked element-wise as well; a derived-type component keeps
+        // the previous call path because its base is resolved elsewhere.
+        .call_or_subscript => true,
+        else => false,
+    };
+    if (to_array) if (try array_actuals.resolveArrayActual(ctx, builder, args[3])) |to_plan| {
+        if (to_plan.extents.len != 0 and isIntegerIR(to_plan.elem_ty)) {
+            return emitMvbitsArray(ctx, builder, args, to_plan);
+        }
+    };
     if (!isPlainScalarDesignator(ctx, args[3])) return false;
     const to_ptr = try expr_call.emitArgPointer(ctx, builder, args[3]);
     const to_value = try expr_dispatch.emitExpr(ctx, builder, args[3]);
     if (!isIntegerIR(to_value.ty)) return false;
     const from_value = try expr_dispatch.emitExpr(ctx, builder, args[0]);
     if (!isIntegerIR(from_value.ty)) return false;
-    const from_pos = try coerceToI64(ctx, builder, try expr_dispatch.emitExpr(ctx, builder, args[1]));
-    const len_value = try coerceToI64(ctx, builder, try expr_dispatch.emitExpr(ctx, builder, args[2]));
-    const to_pos = try coerceToI64(ctx, builder, try expr_dispatch.emitExpr(ctx, builder, args[4]));
+    const positions = try mvbitsPositions(ctx, builder, args);
+    const merged = try mvbitsMergedValue(ctx, builder, from_value, positions, to_value);
+    const narrowed = try ctx.nextTemp();
+    try builder.cast(narrowed, "trunc", .i64, merged, to_value.ty);
+    try builder.store(.{ .name = narrowed, .ty = to_value.ty, .is_ptr = false }, to_ptr);
+    return true;
+}
+
+const MvbitsPositions = struct {
+    from_pos: ValueRef,
+    len_value: ValueRef,
+    to_pos: ValueRef,
+};
+
+fn mvbitsPositions(ctx: *Context, builder: anytype, args: []*Expr) EmitError!MvbitsPositions {
+    return .{
+        .from_pos = try coerceToI64(ctx, builder, try expr_dispatch.emitExpr(ctx, builder, args[1])),
+        .len_value = try coerceToI64(ctx, builder, try expr_dispatch.emitExpr(ctx, builder, args[2])),
+        .to_pos = try coerceToI64(ctx, builder, try expr_dispatch.emitExpr(ctx, builder, args[4])),
+    };
+}
+
+/// Answers the merged 64-bit TO value with the field written in place.
+fn mvbitsMergedValue(
+    ctx: *Context,
+    builder: anytype,
+    from_value: ValueRef,
+    positions: MvbitsPositions,
+    to_value: ValueRef,
+) EmitError!ValueRef {
     const wide_from = try coerceToI64(ctx, builder, from_value);
     const wide_to = try coerceToI64(ctx, builder, to_value);
-
     const one = ValueRef{ .name = "1", .ty = .i64, .is_ptr = false };
     const shifted_len = try ctx.nextTemp();
-    try builder.binary(shifted_len, "shl", .i64, one, len_value);
+    try builder.binary(shifted_len, "shl", .i64, one, positions.len_value);
     const mask = try ctx.nextTemp();
     try builder.binary(mask, "sub", .i64, .{ .name = shifted_len, .ty = .i64, .is_ptr = false }, one);
     const source_shifted = try ctx.nextTemp();
-    try builder.binary(source_shifted, "lshr", .i64, wide_from, from_pos);
+    try builder.binary(source_shifted, "lshr", .i64, wide_from, positions.from_pos);
     const field = try ctx.nextTemp();
     try builder.binary(field, "and", .i64, .{ .name = source_shifted, .ty = .i64, .is_ptr = false }, .{ .name = mask, .ty = .i64, .is_ptr = false });
     const field_shifted = try ctx.nextTemp();
-    try builder.binary(field_shifted, "shl", .i64, .{ .name = field, .ty = .i64, .is_ptr = false }, to_pos);
+    try builder.binary(field_shifted, "shl", .i64, .{ .name = field, .ty = .i64, .is_ptr = false }, positions.to_pos);
     const target_mask_shifted = try ctx.nextTemp();
-    try builder.binary(target_mask_shifted, "shl", .i64, .{ .name = mask, .ty = .i64, .is_ptr = false }, to_pos);
+    try builder.binary(target_mask_shifted, "shl", .i64, .{ .name = mask, .ty = .i64, .is_ptr = false }, positions.to_pos);
     const target_mask = try ctx.nextTemp();
     try builder.binary(target_mask, "xor", .i64, .{ .name = target_mask_shifted, .ty = .i64, .is_ptr = false }, .{ .name = "-1", .ty = .i64, .is_ptr = false });
     const kept = try ctx.nextTemp();
     try builder.binary(kept, "and", .i64, wide_to, .{ .name = target_mask, .ty = .i64, .is_ptr = false });
     const merged = try ctx.nextTemp();
     try builder.binary(merged, "or", .i64, .{ .name = kept, .ty = .i64, .is_ptr = false }, .{ .name = field_shifted, .ty = .i64, .is_ptr = false });
-    const narrowed = try ctx.nextTemp();
-    try builder.cast(narrowed, "trunc", .i64, .{ .name = merged, .ty = .i64, .is_ptr = false }, to_value.ty);
-    try builder.store(.{ .name = narrowed, .ty = to_value.ty, .is_ptr = false }, to_ptr);
-    return true;
+    return .{ .name = merged, .ty = .i64, .is_ptr = false };
 }
 
+fn emitMvbitsArray(ctx: *Context, builder: anytype, args: []*Expr, to_plan: ArrayActualPlan) EmitError!bool {
+    const from_plan = try array_actuals.resolveArrayActual(ctx, builder, args[0]);
+    const scalar_from = if (from_plan) |plan| blk: {
+        if (plan.extents.len != 0) break :blk null;
+        const value = try expr_dispatch.emitExpr(ctx, builder, args[0]);
+        if (!isIntegerIR(value.ty)) return false;
+        break :blk value;
+    } else from_value: {
+        const value = try expr_dispatch.emitExpr(ctx, builder, args[0]);
+        if (!isIntegerIR(value.ty)) return false;
+        break :from_value value;
+    };
+    const positions = try mvbitsPositions(ctx, builder, args);
+
+    var count = ValueRef{ .name = "1", .ty = .i64, .is_ptr = false };
+    for (to_plan.extents) |extent| {
+        const next = try ctx.nextTemp();
+        try builder.binary(next, "mul", .i64, count, extent);
+        count = .{ .name = next, .ty = .i64, .is_ptr = false };
+    }
+    const index_slot_name = try ctx.nextTemp();
+    try builder.alloca(index_slot_name, .i64);
+    const index_slot = ValueRef{ .name = index_slot_name, .ty = .ptr, .is_ptr = true };
+    try builder.store(.{ .name = "0", .ty = .i64, .is_ptr = false }, index_slot);
+    const cond_label = try ctx.nextLabel("mvbits_cond");
+    const body_label = try ctx.nextLabel("mvbits_body");
+    const exit_label = try ctx.nextLabel("mvbits_exit");
+    try builder.br(cond_label);
+    try builder.label(cond_label);
+    const index = try ctx.nextTemp();
+    try builder.load(index, .i64, index_slot);
+    const index_value = ValueRef{ .name = index, .ty = .i64, .is_ptr = false };
+    const more = try ctx.nextTemp();
+    try builder.compare(more, "icmp", "slt", .i64, index_value, count);
+    try builder.brCond(.{ .name = more, .ty = .i1, .is_ptr = false }, body_label, exit_label);
+    try builder.label(body_label);
+    const to_element_ptr = try array_actuals.emitArrayActualElementPtr(
+        ctx,
+        builder,
+        to_plan.base_ptr,
+        to_plan.elem_ty,
+        to_plan.extents,
+        to_plan.multipliers,
+        to_plan.address_scale,
+        to_plan.contiguous,
+        index_value,
+    );
+    const current = try ctx.nextTemp();
+    try builder.load(current, to_plan.elem_ty, to_element_ptr);
+    const current_value = ValueRef{ .name = current, .ty = to_plan.elem_ty, .is_ptr = false };
+    const from_value = if (from_plan) |plan| from_element: {
+        const from_ptr = try array_actuals.emitArrayActualElementPtr(
+            ctx,
+            builder,
+            plan.base_ptr,
+            plan.elem_ty,
+            plan.extents,
+            plan.multipliers,
+            plan.address_scale,
+            plan.contiguous,
+            index_value,
+        );
+        const loaded = try ctx.nextTemp();
+        try builder.load(loaded, plan.elem_ty, from_ptr);
+        break :from_element ValueRef{ .name = loaded, .ty = plan.elem_ty, .is_ptr = false };
+    } else if (scalar_from) |value| value else return false;
+    const merged = try mvbitsMergedValue(ctx, builder, from_value, positions, current_value);
+    const narrowed = try ctx.nextTemp();
+    try builder.cast(narrowed, "trunc", .i64, merged, to_plan.elem_ty);
+    try builder.store(.{ .name = narrowed, .ty = to_plan.elem_ty, .is_ptr = false }, to_element_ptr);
+    const next_index = try ctx.nextTemp();
+    try builder.binary(next_index, "add", .i64, index_value, .{ .name = "1", .ty = .i64, .is_ptr = false });
+    try builder.store(.{ .name = next_index, .ty = .i64, .is_ptr = false }, index_slot);
+    try builder.br(cond_label);
+    try builder.label(exit_label);
+    return true;
+}
 /// Only a plain scalar variable can be written in place by this lowering; an
 /// array, a section or a component referent keeps the previous call path.
 fn isPlainScalarDesignator(ctx: *Context, expr_node: *Expr) bool {

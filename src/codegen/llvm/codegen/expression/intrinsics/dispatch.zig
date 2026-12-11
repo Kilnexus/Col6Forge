@@ -342,6 +342,7 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "char", .achar },
     .{ "iand", .iand },
     .{ "and", .iand },
+    .{ "xor", .ieor },
     .{ "or", .ior },
     .{ "ibset", .ibset },
     .{ "ibclr", .ibclr },

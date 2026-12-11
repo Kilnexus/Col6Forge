@@ -100,6 +100,14 @@ pub fn Builder(comptime WriterType: type) type {
             try self.writer.print("define {s} @{s}(", .{ llvm_types.irTypeText(ret_type), name });
         }
 
+        /// A weak definition may coexist with the same symbol in another object
+        /// file, which is what a library-only source needs for its placeholder
+        /// entry point.
+        pub fn defineWeakStartWithRet(self: *@This(), ret_type: IRType, name: []const u8) !void {
+            try self.bump();
+            try self.writer.print("define weak {s} @{s}(", .{ llvm_types.irTypeText(ret_type), name });
+        }
+
         pub fn defineArg(self: *@This(), ty: IRType, name: []const u8, is_first: bool) !void {
             try self.bump();
             if (!is_first) {

@@ -205,6 +205,16 @@ pub fn emitModuleToWriterWithDiagnostics(
         try builder.callTyped(null, .void, entry_name, &.{});
         try builder.retValue(.i32, "0");
         try builder.functionEnd();
+    } else {
+        // A source file without a main program (a module or subroutine library
+        // built on its own) still has to link as an executable, which is what the
+        // `dg-do link` tests expect and what gfortran's driver provides. The
+        // definition is weak so that several such objects can be linked together.
+        try builder.defineWeakStartWithRet(.i32, "main");
+        try builder.defineEnd();
+        try builder.entryLabel();
+        try builder.retValue(.i32, "0");
+        try builder.functionEnd();
     }
     timings.entry_main_ns = breakdown_mod.elapsedNs(main_start);
 

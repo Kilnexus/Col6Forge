@@ -32,6 +32,7 @@ pub fn emitIntrinsicSubroutineCall(
     if (nameIs(name, "move_alloc")) return emitMoveAlloc(ctx, builder, args);
     if (nameIs(name, "random_number")) return emitRandomNumber(ctx, builder, args);
     if (nameIs(name, "random_seed")) return emitRandomSeed(ctx, builder, args);
+    if (nameIs(name, "date_and_time")) return emitDateAndTime(ctx, builder, args);
     if (nameIs(name, "c_f_pointer")) return emitCFPointer(ctx, builder, args);
     return false;
 }
@@ -123,6 +124,54 @@ fn randomStatePointer(ctx: *Context, builder: anytype) !ValueRef {
     return .{ .name = "@" ++ random_state_global, .ty = .ptr, .is_ptr = true };
 }
 
+/// `DATE_AND_TIME([DATE, TIME, ZONE, VALUES])`. Character actuals are filled in
+/// the order DATE, TIME, ZONE and an integer array takes VALUES; the runtime
+/// formats them (see col6forge_date_and_time_*).
+fn emitDateAndTime(ctx: *Context, builder: anytype, args: []*Expr) EmitError!bool {
+    var character_index: usize = 0;
+    for (args) |arg| {
+        const arg_ty = casting.exprType(ctx, arg) catch return false;
+        if (isIntegerIR(arg_ty)) {
+            const plan = (try array_actuals.resolveArrayActual(ctx, builder, arg)) orelse return false;
+            if (plan.extents.len == 0) return false;
+            var count = ValueRef{ .name = "1", .ty = .i64, .is_ptr = false };
+            for (plan.extents) |extent| {
+                const next = try ctx.nextTemp();
+                try builder.binary(next, "mul", .i64, count, extent);
+                count = .{ .name = next, .ty = .i64, .is_ptr = false };
+            }
+            const values_name = try ctx.ensureDeclRaw("col6forge_date_and_time_values", .void, &.{ .ptr, .i64 }, false);
+            try builder.callTyped(null, .void, values_name, &.{ plan.base_ptr, count });
+            continue;
+        }
+        if (arg_ty != .ptr) return false;
+        const symbol_name = switch (arg.*) {
+            .identifier => |name| name,
+            else => return false,
+        };
+        const sym = ctx.findSymbol(symbol_name) orelse return false;
+        if (!sym.isCharacter()) return false;
+        const data_ptr = try expr_call.emitArgPointer(ctx, builder, arg);
+        const len = try expr_dispatch.emitCharacterSymbolLenValueI64(ctx, builder, symbol_name, sym);
+        // The keyword is not preserved, so the argument length selects the field:
+        // DATE is eight characters, TIME ten and ZONE five, as the standard says.
+        const runtime_name = if (std.mem.eql(u8, len.name, "8"))
+            "col6forge_date_and_time_date"
+        else if (std.mem.eql(u8, len.name, "10"))
+            "col6forge_date_and_time_time"
+        else if (std.mem.eql(u8, len.name, "5"))
+            "col6forge_date_and_time_zone"
+        else switch (character_index) {
+            0 => "col6forge_date_and_time_date",
+            1 => "col6forge_date_and_time_time",
+            else => "col6forge_date_and_time_zone",
+        };
+        const fn_name = try ctx.ensureDeclRaw(runtime_name, .void, &.{ .ptr, .i64 }, false);
+        try builder.callTyped(null, .void, fn_name, &.{ data_ptr, len });
+        character_index += 1;
+    }
+    return true;
+}
 /// `RANDOM_SEED` configures the generator that `RANDOM_NUMBER` draws from. That
 /// generator lives in the runtime and exposes no state, so the call is accepted
 /// and otherwise ignored; the alternative is an undefined library symbol.

@@ -177,6 +177,7 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "MOVE_ALLOC", Arity{ .min = 2, .max = 4 } },
     .{ "MVBITS", Arity{ .min = 5, .max = 5 } },
     .{ "RANDOM_NUMBER", Arity{ .min = 1, .max = 1 } },
+    .{ "DATE_AND_TIME", Arity{ .min = 0, .max = 4 } },
     .{ "RANDOM_SEED", Arity{ .min = 0, .max = 3 } },
     .{ "MAX", Arity{ .min = 2, .max = null } },
     .{ "MAXLOC", Arity{ .min = 1, .max = 5 } },

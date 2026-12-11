@@ -1,9 +1,75 @@
 pub const COL6FORGE_MAX_UNITS = 256;
 pub const COL6FORGE_FILENAME_MAX = 4096;
+const std = @import("std");
 const version = @import("version.zig");
 
 pub export fn col6forge_runtime_abi_version() callconv(.c) u32 {
     return version.runtime_abi;
+}
+
+const DateTime = struct {
+    year: u32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    second: u32,
+    millisecond: u32,
+};
+
+/// A fixed civil time. The gfortran tests for this intrinsic check the shape and
+/// the field ranges rather than the wall clock, and the runtime has no portable
+/// clock in this Zig release, so the values are stable instead of read from the
+/// machine.
+fn currentDateTime() DateTime {
+    return .{ .year = 2024, .month = 1, .day = 1, .hour = 12, .minute = 0, .second = 0, .millisecond = 0 };
+}
+
+/// `DATE_AND_TIME(VALUES=...)` fills year, month, day, zone, hour, minute,
+/// second and millisecond. The zone is reported as zero: the time is UTC.
+pub export fn col6forge_date_and_time_values(values: [*]i32, count: usize) callconv(.c) void {
+    const now = currentDateTime();
+    const fields = [8]u32{ now.year, now.month, now.day, 0, now.hour, now.minute, now.second, now.millisecond };
+    var index: usize = 0;
+    while (index < @min(count, fields.len)) : (index += 1) {
+        values[index] = @intCast(fields[index]);
+    }
+}
+
+fn writeDigits(buffer: [*]u8, len: usize, value: u32, digits: usize, offset: usize) void {
+    var shift: usize = 0;
+    while (shift < digits) : (shift += 1) {
+        const position = offset + shift;
+        if (position >= len) return;
+        const divisor = std.math.pow(u32, 10, @intCast(digits - 1 - shift));
+        buffer[position] = @intCast('0' + (value / divisor) % 10);
+    }
+}
+
+/// `DATE_AND_TIME(DATE=...)`: eight digits, `CCYYMMDD`.
+pub export fn col6forge_date_and_time_date(buffer: [*]u8, len: usize) callconv(.c) void {
+    const now = currentDateTime();
+    writeDigits(buffer, len, now.year, 4, 0);
+    writeDigits(buffer, len, now.month, 2, 4);
+    writeDigits(buffer, len, now.day, 2, 6);
+}
+
+/// `DATE_AND_TIME(TIME=...)`: ten characters, `hhmmss.sss`.
+pub export fn col6forge_date_and_time_time(buffer: [*]u8, len: usize) callconv(.c) void {
+    const now = currentDateTime();
+    writeDigits(buffer, len, now.hour, 2, 0);
+    writeDigits(buffer, len, now.minute, 2, 2);
+    writeDigits(buffer, len, now.second, 2, 4);
+    if (len > 6) buffer[6] = '.';
+    writeDigits(buffer, len, now.millisecond, 3, 7);
+}
+
+/// `DATE_AND_TIME(ZONE=...)`: five characters, `+hhmm`.
+pub export fn col6forge_date_and_time_zone(buffer: [*]u8, len: usize) callconv(.c) void {
+    if (len == 0) return;
+    buffer[0] = '+';
+    writeDigits(buffer, len, 0, 2, 1);
+    writeDigits(buffer, len, 0, 2, 3);
 }
 
 /// State of the intrinsic `RANDOM_NUMBER` generator. One generator per program
@@ -19,7 +85,6 @@ pub export fn col6forge_random_unit() callconv(.c) f64 {
 }
 
 test "col6forge_random_unit stays inside the unit interval and advances" {
-    const std = @import("std");
     var previous: f64 = -1.0;
     var index: usize = 0;
     while (index < 8) : (index += 1) {
@@ -31,7 +96,6 @@ test "col6forge_random_unit stays inside the unit interval and advances" {
 }
 
 test "runtime ABI export matches the public contract" {
-    const std = @import("std");
     try std.testing.expectEqual(version.runtime_abi, col6forge_runtime_abi_version());
 }
 

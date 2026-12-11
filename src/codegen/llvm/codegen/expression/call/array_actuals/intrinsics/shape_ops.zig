@@ -150,7 +150,7 @@ pub fn analyzeIntrinsicReshapeActual(
     hooks: anytype,
 ) !?ArrayActualPlan {
     if (!std.ascii.eqlIgnoreCase(call.name, "reshape")) return null;
-    if (call.args.len != 2) return null;
+    if (call.args.len < 2 or call.args.len > 4) return null;
 
     const extents = try reshapeResultExtents(ctx, builder, call.args[1], hooks) orelse return null;
     if (flatten_metadata.reshapeShapeProduct(ctx, call.args[1])) |expected_count| {

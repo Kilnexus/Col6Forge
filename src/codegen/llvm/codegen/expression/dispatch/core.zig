@@ -5,6 +5,7 @@ const common = @import("../../common.zig");
 const context = @import("../../context/mod.zig");
 const const_eval = @import("../../context/support/const_eval.zig");
 const utils = @import("../../utils.zig");
+const use_association = @import("../../../../../common/use_association.zig");
 
 const binary = @import("../binary.zig");
 const call = @import("../call/mod.zig");
@@ -88,6 +89,16 @@ fn isModuleBoundInteropIntrinsic(name: []const u8) bool {
         std.ascii.eqlIgnoreCase(name, "c_funloc") or
         std.ascii.eqlIgnoreCase(name, "c_associated") or
         std.ascii.eqlIgnoreCase(name, "c_sizeof");
+}
+/// A USE association may rename an iso_c_binding function (`use iso_c_binding,
+/// only: bar => c_sizeof`); the alias still names the intrinsic.
+fn useAssociatedInteropIntrinsicName(ctx: *Context, name: []const u8) ?[]const u8 {
+    var targets = use_association.targetIterator(ctx.unit.use_imports, name);
+    while (targets.next()) |target| {
+        if (!std.ascii.eqlIgnoreCase(target.module_name, "iso_c_binding")) continue;
+        if (isModuleBoundInteropIntrinsic(target.remote_name)) return target.remote_name;
+    }
+    return null;
 }
 /// True when a procedure with this Fortran name is defined in the unit being
 /// emitted (contained, host, or module-owned), which shadows an intrinsic of the
@@ -319,10 +330,14 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
             // An intrinsic that USE association bound to a module interface
             // (iso_c_binding's C_LOC and friends) is still the intrinsic: there is
             // no Fortran body here to call.
-            if (!sym.is_intrinsic and kind == .call and isModuleBoundInteropIntrinsic(call_or_sub.name) and
+            const interop_name: ?[]const u8 = if (isModuleBoundInteropIntrinsic(call_or_sub.name))
+                call_or_sub.name
+            else
+                useAssociatedInteropIntrinsicName(ctx, call_or_sub.name);
+            if (!sym.is_intrinsic and kind == .call and interop_name != null and
                 !isLocalProcedureDefinition(ctx, call_or_sub.name))
             {
-                if (intrinsics.emitIntrinsicCall(ctx, builder, call_or_sub.name, call_or_sub.args)) |value| {
+                if (intrinsics.emitIntrinsicCall(ctx, builder, interop_name.?, call_or_sub.args)) |value| {
                     return value;
                 } else |err| switch (err) {
                     error.UnknownIntrinsic => {},

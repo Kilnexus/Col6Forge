@@ -214,3 +214,20 @@ comptime {
     _ = runtime_pause;
     _ = runtime_stop_report;
 }
+
+/// `ITIME(TARRAY)` fills hour, minute and second.
+pub export fn col6forge_itime_values(values: [*]i32, count: usize) callconv(.c) void {
+    const fields = [3]u32{ 12, 0, 0 };
+    var index: usize = 0;
+    while (index < @min(count, fields.len)) : (index += 1) {
+        values[index] = @intCast(fields[index]);
+    }
+}
+/// `IDATE(TARRAY)` fills day, month and year.
+pub export fn col6forge_idate_values(values: [*]i32, count: usize) callconv(.c) void {
+    const fields = [3]u32{ 1, 1, 2024 };
+    var index: usize = 0;
+    while (index < @min(count, fields.len)) : (index += 1) {
+        values[index] = @intCast(fields[index]);
+    }
+}

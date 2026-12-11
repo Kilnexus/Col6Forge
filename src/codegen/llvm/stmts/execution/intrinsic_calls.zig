@@ -33,6 +33,8 @@ pub fn emitIntrinsicSubroutineCall(
     if (nameIs(name, "random_number")) return emitRandomNumber(ctx, builder, args);
     if (nameIs(name, "random_seed")) return emitRandomSeed(ctx, builder, args);
     if (nameIs(name, "date_and_time")) return emitDateAndTime(ctx, builder, args);
+    if (nameIs(name, "itime")) return emitTimeVector(ctx, builder, args, "col6forge_itime_values");
+    if (nameIs(name, "idate")) return emitTimeVector(ctx, builder, args, "col6forge_idate_values");
     if (nameIs(name, "c_f_pointer")) return emitCFPointer(ctx, builder, args);
     return false;
 }
@@ -124,6 +126,21 @@ fn randomStatePointer(ctx: *Context, builder: anytype) !ValueRef {
     return .{ .name = "@" ++ random_state_global, .ty = .ptr, .is_ptr = true };
 }
 
+/// ITIME / IDATE store three calendar fields in their array argument.
+fn emitTimeVector(ctx: *Context, builder: anytype, args: []*Expr, runtime_name: []const u8) EmitError!bool {
+    if (args.len != 1) return false;
+    const plan = (try array_actuals.resolveArrayActual(ctx, builder, args[0])) orelse return false;
+    if (plan.extents.len == 0 or !isIntegerIR(plan.elem_ty)) return false;
+    var count = ValueRef{ .name = "1", .ty = .i64, .is_ptr = false };
+    for (plan.extents) |extent| {
+        const next = try ctx.nextTemp();
+        try builder.binary(next, "mul", .i64, count, extent);
+        count = .{ .name = next, .ty = .i64, .is_ptr = false };
+    }
+    const fn_name = try ctx.ensureDeclRaw(runtime_name, .void, &.{ .ptr, .i64 }, false);
+    try builder.callTyped(null, .void, fn_name, &.{ plan.base_ptr, count });
+    return true;
+}
 /// `DATE_AND_TIME([DATE, TIME, ZONE, VALUES])`. Character actuals are filled in
 /// the order DATE, TIME, ZONE and an integer array takes VALUES; the runtime
 /// formats them (see col6forge_date_and_time_*).

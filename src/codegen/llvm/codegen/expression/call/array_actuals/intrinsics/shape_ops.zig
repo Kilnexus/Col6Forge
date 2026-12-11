@@ -9,6 +9,7 @@ const flatten_metadata = @import("../../../../../stmts/execution/assignment/flat
 const shared = @import("../../shared.zig");
 const support = @import("../../array_actuals_support.zig");
 const bounds_support = @import("../../../array_bounds_support.zig");
+const array_actuals = @import("../../array_actuals.zig");
 
 const Context = shared.Context;
 const Expr = shared.Expr;
@@ -294,6 +295,49 @@ fn arrayBoundsSubject(ctx: *Context, expr: *Expr) ?BoundsSubject {
     };
 }
 
+/// Extents taken from an integer array variable whose size is known at compile
+/// time (the common `INTEGER :: s(2)` shape argument).
+fn shapeArrayExtents(
+    ctx: *Context,
+    builder: anytype,
+    expr: *Expr,
+    sym: ast.sema.Symbol,
+    hooks: anytype,
+) !?[]ValueRef {
+    var count: usize = 1;
+    for (sym.dims) |dim_expr| {
+        const value = hooks.evalConstIntArg(ctx, dim_expr) orelse hooks.staticIntExprValue(dim_expr) orelse return null;
+        if (value < 0) return null;
+        count *= @intCast(value);
+    }
+    if (count == 0) return null;
+    const plan = (try hooks.resolveArrayActual(ctx, builder, expr)) orelse return null;
+    if (plan.elem_ty != .i32 and plan.elem_ty != .i64) return null;
+    const extents = try ctx.allocator.alloc(ValueRef, count);
+    for (0..count) |index| {
+        const element_ptr = try array_actuals.emitArrayActualElementPtr(
+            ctx,
+            builder,
+            plan.base_ptr,
+            plan.elem_ty,
+            plan.extents,
+            plan.multipliers,
+            plan.address_scale,
+            plan.contiguous,
+            support.i64Const(ctx, @intCast(index)),
+        );
+        const loaded = try ctx.nextTemp();
+        try builder.load(loaded, plan.elem_ty, element_ptr);
+        if (plan.elem_ty == .i64) {
+            extents[index] = .{ .name = loaded, .ty = .i64, .is_ptr = false };
+        } else {
+            const widened = try ctx.nextTemp();
+            try builder.cast(widened, "sext", .i32, .{ .name = loaded, .ty = .i32, .is_ptr = false }, .i64);
+            extents[index] = .{ .name = widened, .ty = .i64, .is_ptr = false };
+        }
+    }
+    return extents;
+}
 fn reshapeResultExtents(
     ctx: *Context,
     builder: anytype,
@@ -304,6 +348,14 @@ fn reshapeResultExtents(
         return shapeSubjectExtents(ctx, builder, expr.call_or_subscript.args[0], hooks);
     }
     if (expr.* == .identifier) {
+        // A plain integer array variable used as SHAPE: its element count is the
+        // result rank, and each element is read as one extent.
+        const name = expr.identifier;
+        if (ctx.findSymbol(name)) |sym| {
+            if (sym.dims.len != 0) {
+                if (try shapeArrayExtents(ctx, builder, expr, sym, hooks)) |extents| return extents;
+            }
+        }
         // A named constant array used as the SHAPE argument.
         const items = try flatten_core.flattenArrayValuedExprItems(ctx, expr) orelse return null;
         const extents = try ctx.allocator.alloc(ValueRef, items.len);

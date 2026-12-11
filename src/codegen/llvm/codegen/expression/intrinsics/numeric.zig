@@ -972,3 +972,4 @@ pub fn emitIntrinsicDoubleShift(ctx: *Context, builder: anytype, args: []*Expr, 
     }
     return .{ .name = result, .ty = common_ty, .is_ptr = false };
 }
+

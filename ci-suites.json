@@ -2,7 +2,7 @@
   "commit": "01b63056ab93",
   "pass_rate_pct": 83.33,
   "passed": 5,
-  "run_url": "https://github.com/Kilnexus/Col6Forge/actions/runs/48788199729",
+  "run_url": "https://github.com/Kilnexus/Col6Forge/actions/runs/48856580104",
   "schema": 1,
   "suites": {
     "architecture-audit": "failure",

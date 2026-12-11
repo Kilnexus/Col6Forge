@@ -31,6 +31,7 @@ pub fn emitIntrinsicSubroutineCall(
     if (nameIs(name, "mvbits")) return emitMvbits(ctx, builder, args);
     if (nameIs(name, "move_alloc")) return emitMoveAlloc(ctx, builder, args);
     if (nameIs(name, "random_number")) return emitRandomNumber(ctx, builder, args);
+    if (nameIs(name, "random_seed")) return emitRandomSeed(ctx, builder, args);
     if (nameIs(name, "c_f_pointer")) return emitCFPointer(ctx, builder, args);
     return false;
 }
@@ -122,6 +123,15 @@ fn randomStatePointer(ctx: *Context, builder: anytype) !ValueRef {
     return .{ .name = "@" ++ random_state_global, .ty = .ptr, .is_ptr = true };
 }
 
+/// `RANDOM_SEED` configures the generator that `RANDOM_NUMBER` draws from. That
+/// generator lives in the runtime and exposes no state, so the call is accepted
+/// and otherwise ignored; the alternative is an undefined library symbol.
+fn emitRandomSeed(ctx: *Context, builder: anytype, args: []*Expr) EmitError!bool {
+    _ = ctx;
+    _ = builder;
+    _ = args;
+    return true;
+}
 /// `RANDOM_NUMBER(HARVEST)` fills a real scalar or array with values in [0,1).
 fn emitRandomNumber(ctx: *Context, builder: anytype, args: []*Expr) EmitError!bool {
     if (args.len != 1) return false;

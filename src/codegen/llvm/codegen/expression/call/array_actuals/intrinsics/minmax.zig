@@ -5,6 +5,7 @@ const casting = @import("../../../casting.zig");
 const utils = @import("../../../../utils.zig");
 const shared = @import("../../shared.zig");
 const support = @import("../../array_actuals_support.zig");
+const source_keywords = @import("../../../../context/support/source_keywords.zig");
 
 const Context = shared.Context;
 const Expr = shared.Expr;
@@ -67,13 +68,13 @@ fn analyzeLocCallArgs(
 ) !LocCallArgs {
     var result = LocCallArgs{ .result_ty = ctx.defaultIntegerIRType() };
     for (call.args[1..], 1..) |arg, positional_index| {
-        if (exprHasKeyword(ctx, arg, "dim")) {
+        if (source_keywords.exprHasOwnKeyword(ctx, arg, "dim")) {
             result.dim = try dimIndex(ctx, arg, rank, hooks);
-        } else if (exprHasKeyword(ctx, arg, "mask")) {
+        } else if (source_keywords.exprHasOwnKeyword(ctx, arg, "mask")) {
             result.mask = arg;
-        } else if (exprHasKeyword(ctx, arg, "kind")) {
+        } else if (source_keywords.exprHasOwnKeyword(ctx, arg, "kind")) {
             result.result_ty = try integerKindIRType(ctx, arg, hooks);
-        } else if (exprHasKeyword(ctx, arg, "back")) {
+        } else if (source_keywords.exprHasOwnKeyword(ctx, arg, "back")) {
             result.back = arg;
         } else switch (positional_index) {
             1 => {
@@ -508,20 +509,6 @@ fn emitAnd(ctx: *Context, builder: anytype, left: ValueRef, right: ValueRef) !Va
 
 fn emitOr(ctx: *Context, builder: anytype, left: ValueRef, right: ValueRef) !ValueRef {
     return emitBinary(ctx, builder, "or", left, right);
-}
-
-fn exprHasKeyword(ctx: *Context, expr: *Expr, keyword: []const u8) bool {
-    const source = ctx.sourceForExpr(expr) orelse return false;
-    if (source.column == 0 or source.column > source.text.len) return false;
-    const prefix = source.text[0 .. source.column - 1];
-    var end = prefix.len;
-    while (end > 0 and (prefix[end - 1] == ' ' or prefix[end - 1] == '\t')) : (end -= 1) {}
-    if (end == 0 or prefix[end - 1] != '=') return false;
-    end -= 1;
-    while (end > 0 and (prefix[end - 1] == ' ' or prefix[end - 1] == '\t')) : (end -= 1) {}
-    const keyword_end = end;
-    while (end > 0 and (std.ascii.isAlphanumeric(prefix[end - 1]) or prefix[end - 1] == '_')) : (end -= 1) {}
-    return keyword_end != end and std.ascii.eqlIgnoreCase(prefix[end..keyword_end], keyword);
 }
 
 fn isSupportedType(ty: IRType) bool {

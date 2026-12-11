@@ -6,6 +6,7 @@ const dispatch = @import("../../../dispatch/mod.zig");
 const casting = @import("../../../casting.zig");
 const flatten_core = @import("../../../../../stmts/execution/assignment/flatten/core.zig");
 const flatten_metadata = @import("../../../../../stmts/execution/assignment/flatten/metadata.zig");
+const reshape_order = @import("reshape_order.zig");
 const shared = @import("../../shared.zig");
 const support = @import("../../array_actuals_support.zig");
 const bounds_support = @import("../../../array_bounds_support.zig");
@@ -151,12 +152,20 @@ pub fn analyzeIntrinsicReshapeActual(
 ) !?ArrayActualPlan {
     if (!std.ascii.eqlIgnoreCase(call.name, "reshape")) return null;
     if (call.args.len < 2 or call.args.len > 4) return null;
-    // A non-default ORDER permutes the result, and the copy below only implements
-    // the identity order; refuse the call rather than silently writing a
-    // differently-ordered array.
-    if (!try reshapeOrderIsIdentity(ctx, call, hooks)) return null;
 
     const extents = try reshapeResultExtents(ctx, builder, call.args[1], hooks) orelse return null;
+    // A non-default ORDER permutes the result, so it needs its own scatter copy:
+    // the flatten and linear paths below only implement the identity order.
+    switch (try reshape_order.resolve(ctx, call, extents.len, hooks)) {
+        .unknown => return null,
+        .none, .identity => {},
+        .permute => |dims| {
+            const source_actual = (try hooks.resolveArrayActual(ctx, builder, call.args[0])) orelse return null;
+            try source_actual.validate();
+            if (!support.isMaterializableArrayElementType(source_actual.elem_ty)) return null;
+            return try reshape_order.emitPermutedActual(ctx, builder, source_actual, extents, dims);
+        },
+    }
     if (flatten_metadata.reshapeShapeProduct(ctx, call.args[1])) |expected_count| {
         if (try flatten_core.flattenArrayValuedExprItems(ctx, call.args[0])) |flat_items| {
             if (expected_count == 0 and flat_items.len != 0) {
@@ -532,19 +541,4 @@ fn emitExtentBoundsVectorLoop(
         try builder.gep(elem_ptr_name, result_ty, dst_ptr, support.i64Const(ctx, @intCast(idx)));
         try builder.store(bound, .{ .name = elem_ptr_name, .ty = .ptr, .is_ptr = true });
     }
-}
-
-/// A non-default ORDER permutes the result; only the identity order is copied
-/// correctly today, so any other permutation is refused instead of ignored.
-fn reshapeOrderIsIdentity(ctx: *Context, call: ast.CallOrSubscript, hooks: anytype) !bool {
-    if (call.args.len < 3) return true;
-    const candidate = call.args[call.args.len - 1];
-    const items = (try flatten_core.flattenArrayValuedExprItems(ctx, candidate)) orelse return true;
-    if (items.len == 0) return true;
-    var is_identity = true;
-    for (items, 0..) |item, index| {
-        const value = hooks.evalConstIntArg(ctx, item) orelse hooks.staticIntExprValue(item) orelse return true;
-        if (value != @as(i64, @intCast(index)) + 1) is_identity = false;
-    }
-    return is_identity;
 }

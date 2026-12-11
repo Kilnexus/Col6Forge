@@ -503,7 +503,10 @@ const VisibleProcedureCallTarget = struct {
 
 fn resolveVisibleProcedureCallTarget(ctx: *Context, name: []const u8) ?VisibleProcedureCallTarget {
     const sym = ctx.findSymbol(name) orelse return null;
-    const owner_name = sym.host_owner_name orelse return null;
+    // A module member's symbol does not always carry the host module name, but
+    // the calling unit knows its own owner; only a matching qualified signature
+    // makes this fallback take effect, so a genuinely external call is unaffected.
+    const owner_name = sym.host_owner_name orelse ctx.unit.owner_name orelse return null;
 
     const qualified = std.fmt.allocPrint(ctx.allocator, "{s}::{s}", .{ owner_name, name }) catch return null;
     if (ctx.lookupKnownProcedureSig(qualified) == null) return null;

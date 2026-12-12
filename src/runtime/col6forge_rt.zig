@@ -190,6 +190,7 @@ const runtime_io_failure_policy = @import("col6forge_rt/io_failure_policy.zig");
 const runtime_io_dynamic_format = @import("col6forge_rt/io_dynamic_format.zig");
 const runtime_pause = @import("col6forge_rt/pause.zig");
 const runtime_stop_report = @import("col6forge_rt/stop_report.zig");
+const runtime_kind_queries = @import("col6forge_rt/kind_queries.zig");
 
 comptime {
     _ = runtime_formatting;
@@ -213,6 +214,7 @@ comptime {
     _ = runtime_io_dynamic_format;
     _ = runtime_pause;
     _ = runtime_stop_report;
+    _ = runtime_kind_queries;
 }
 
 fn fillFixedFields(values: [*]i32, count: usize, fields: []const i32) void {

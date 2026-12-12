@@ -16,6 +16,50 @@ fn isTrimIntrinsicName(name: []const u8) bool {
     return std.ascii.eqlIgnoreCase(name, "trim");
 }
 
+// The kind inquiries answer from the runtime so the values live in exactly one
+// place (col6forge_rt/kind_queries.zig): a constant argument becomes a constant
+// operand and a character name is passed by pointer and length. Parameter
+// declarations still fold through the semantic evaluator, not through here.
+
+pub fn emitSelectedIntKind(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 1) return error.InvalidIntrinsicCall;
+    const arg = try coerceToI32(ctx, builder, try dispatch.emitExpr(ctx, builder, args[0]));
+    return try emitKindQuery(ctx, builder, "col6forge_selected_int_kind", &.{.i32}, &.{arg});
+}
+
+pub fn emitSelectedRealKind(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len == 0 or args.len > 3) return error.InvalidIntrinsicCall;
+    var operands: [3]ValueRef = .{
+        try constI32(ctx, 0),
+        try constI32(ctx, 0),
+        try constI32(ctx, 0),
+    };
+    for (args, 0..) |arg, index| {
+        operands[index] = try coerceToI32(ctx, builder, try dispatch.emitExpr(ctx, builder, arg));
+    }
+    return try emitKindQuery(ctx, builder, "col6forge_selected_real_kind", &.{ .i32, .i32, .i32 }, operands[0..]);
+}
+
+pub fn emitSelectedCharKind(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len != 1) return error.InvalidIntrinsicCall;
+    const plan = (try dispatch.emitCharacterValuePlan(ctx, builder, args[0])) orelse return error.UnsupportedIntrinsicType;
+    const length = try coerceToI32(ctx, builder, plan.logical_len);
+    return try emitKindQuery(ctx, builder, "col6forge_selected_char_kind", &.{ .ptr, .i32 }, &.{ plan.ptr, length });
+}
+
+fn emitKindQuery(
+    ctx: *Context,
+    builder: anytype,
+    name: []const u8,
+    param_types: []const IRType,
+    args: []const ValueRef,
+) EmitError!ValueRef {
+    const fn_name = try ctx.ensureDeclRaw(name, .i32, param_types, false);
+    const tmp = try ctx.nextTemp();
+    try builder.callTyped(tmp, .i32, fn_name, args);
+    return .{ .name = tmp, .ty = .i32, .is_ptr = false };
+}
+
 fn isInternalLiteralSubstringName(name: []const u8) bool {
     return internal_expr_names.isLiteralSubstring(name);
 }

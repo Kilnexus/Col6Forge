@@ -34,6 +34,20 @@ const FormattedArg = struct {
     name: []const u8,
 };
 
+/// Flush pending X-edit spaces: an internal record only advances the column (a
+/// relative tab marker keeps whatever earlier output wrote there), while an
+/// external record simply gains blanks.
+fn flushPendingSpacesFor(fmt_buf: *std.array_list.Managed(u8), pending: *usize, is_internal: bool) !void {
+    if (is_internal and pending.* > 0) {
+        try fmt_buf.append(0x01);
+        try fmt_buf.append('R');
+        try fmt_buf.print("{d}", .{pending.*});
+        try fmt_buf.append(0x02);
+        pending.* = 0;
+        return;
+    }
+    try flushPendingSpaces(fmt_buf, pending);
+}
 fn appendTabMarker(fmt_buf: *std.array_list.Managed(u8), tab: ast.TabFormat) !void {
     try fmt_buf.append(0x01);
     const kind: u8 = switch (tab.kind) {
@@ -81,7 +95,7 @@ pub fn emitWriteFormattedLowered(
                         pending_spaces = 0;
                         column = 1;
                     } else {
-                        try flushPendingSpaces(&fmt_buf, &pending_spaces);
+                        try flushPendingSpacesFor(&fmt_buf, &pending_spaces, is_internal);
                         column += text.len;
                     }
                     try fmt_buf.appendSlice(text);
@@ -94,7 +108,7 @@ pub fn emitWriteFormattedLowered(
                     switch (tab.kind) {
                         .absolute => {
                             if (is_internal) {
-                                try flushPendingSpaces(&fmt_buf, &pending_spaces);
+                                try flushPendingSpacesFor(&fmt_buf, &pending_spaces, is_internal);
                                 try appendTabMarker(&fmt_buf, tab);
                                 column = tab.count;
                             } else {
@@ -112,7 +126,7 @@ pub fn emitWriteFormattedLowered(
                         },
                         .relative_right => {
                             if (is_internal) {
-                                try flushPendingSpaces(&fmt_buf, &pending_spaces);
+                                try flushPendingSpacesFor(&fmt_buf, &pending_spaces, is_internal);
                                 try appendTabMarker(&fmt_buf, tab);
                                 column += tab.count;
                             } else {
@@ -122,7 +136,7 @@ pub fn emitWriteFormattedLowered(
                         },
                         .relative_left => {
                             if (is_internal) {
-                                try flushPendingSpaces(&fmt_buf, &pending_spaces);
+                                try flushPendingSpacesFor(&fmt_buf, &pending_spaces, is_internal);
                                 try appendTabMarker(&fmt_buf, tab);
                                 const move_left = if (column > 1) @min(tab.count, column - 1) else 0;
                                 column -= move_left;
@@ -150,7 +164,7 @@ pub fn emitWriteFormattedLowered(
                         pending_spaces = 0;
                         column = 1;
                     } else {
-                        try flushPendingSpaces(&fmt_buf, &pending_spaces);
+                        try flushPendingSpacesFor(&fmt_buf, &pending_spaces, is_internal);
                         column += text.len;
                     }
                     try fmt_buf.appendSlice(text);
@@ -163,7 +177,7 @@ pub fn emitWriteFormattedLowered(
                     switch (tab.kind) {
                         .absolute => {
                             if (is_internal) {
-                                try flushPendingSpaces(&fmt_buf, &pending_spaces);
+                                try flushPendingSpacesFor(&fmt_buf, &pending_spaces, is_internal);
                                 try appendTabMarker(&fmt_buf, tab);
                                 column = tab.count;
                             } else {
@@ -181,7 +195,7 @@ pub fn emitWriteFormattedLowered(
                         },
                         .relative_right => {
                             if (is_internal) {
-                                try flushPendingSpaces(&fmt_buf, &pending_spaces);
+                                try flushPendingSpacesFor(&fmt_buf, &pending_spaces, is_internal);
                                 try appendTabMarker(&fmt_buf, tab);
                                 column += tab.count;
                             } else {
@@ -191,7 +205,7 @@ pub fn emitWriteFormattedLowered(
                         },
                         .relative_left => {
                             if (is_internal) {
-                                try flushPendingSpaces(&fmt_buf, &pending_spaces);
+                                try flushPendingSpacesFor(&fmt_buf, &pending_spaces, is_internal);
                                 try appendTabMarker(&fmt_buf, tab);
                                 const move_left = if (column > 1) @min(tab.count, column - 1) else 0;
                                 column -= move_left;
@@ -325,6 +339,23 @@ fn emitWriteDescriptorPasses(
             return self.arg_index < self.expanded_values.values.items.len;
         }
 
+        /// X-edit descriptors only move the column; the record keeps whatever
+        /// earlier output left there (gfortran's TRANSFER-less rule). Internal
+        /// records encode that as a relative tab marker instead of real spaces,
+        /// while a literal space in the format is written as a space and does
+        /// overwrite.
+        pub fn flushSpaces(self: *@This()) EmitError!void {
+            if (self.pending_spaces == 0) return;
+            if (self.is_internal) {
+                try self.fmt_buf.append(0x01);
+                try self.fmt_buf.append('R');
+                try self.fmt_buf.print("{d}", .{self.pending_spaces});
+                try self.fmt_buf.append(0x02);
+                self.pending_spaces = 0;
+                return;
+            }
+            try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);
+        }
         pub fn beginReversionPass(self: *@This(), _: *Context, _: anytype) EmitError!void {
             self.pending_spaces = 0;
             try self.fmt_buf.append('\n');
@@ -342,7 +373,7 @@ fn emitWriteDescriptorPasses(
                         self.pending_spaces = 0;
                         self.column = 1;
                     } else {
-                        try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);
+                        try self.flushSpaces();
                         self.column += text.len;
                     }
                     try self.fmt_buf.appendSlice(text);
@@ -355,7 +386,7 @@ fn emitWriteDescriptorPasses(
                     switch (tab.kind) {
                         .absolute => {
                             if (self.is_internal) {
-                                try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);
+                                try self.flushSpaces();
                                 try appendTabMarker(self.fmt_buf, tab);
                                 self.column = tab.count;
                             } else if (tab.count > self.column) {
@@ -371,7 +402,7 @@ fn emitWriteDescriptorPasses(
                         },
                         .relative_right => {
                             if (self.is_internal) {
-                                try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);
+                                try self.flushSpaces();
                                 try appendTabMarker(self.fmt_buf, tab);
                                 self.column += tab.count;
                             } else {
@@ -381,7 +412,7 @@ fn emitWriteDescriptorPasses(
                         },
                         .relative_left => {
                             if (self.is_internal) {
-                                try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);
+                                try self.flushSpaces();
                                 try appendTabMarker(self.fmt_buf, tab);
                                 const move_left = if (self.column > 1) @min(tab.count, self.column - 1) else 0;
                                 self.column -= move_left;
@@ -397,13 +428,13 @@ fn emitWriteDescriptorPasses(
                 .descriptor => |descriptor| switch (descriptor) {
                     .dt => |spec| {
                         if (!self.hasRemaining()) return true;
-                        try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);
+                        try self.flushSpaces();
                         self.arg_index += 1;
                         if (spec.width) |width| self.column += width;
                     },
                     .int => |spec| {
                         if (!self.hasRemaining()) return true;
-                        try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);
+                        try self.flushSpaces();
                         const value = self.expanded_values.values.items[self.arg_index];
                         const int_ty = ctx_inner.defaultIntegerIRType();
                         const coerced = try expr.coerce(ctx_inner, builder_inner, value, int_ty);
@@ -430,7 +461,7 @@ fn emitWriteDescriptorPasses(
                     },
                     .real, .real_fixed => |spec| {
                         if (!self.hasRemaining()) return true;
-                        try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);
+                        try self.flushSpaces();
                         const value = self.expanded_values.values.items[self.arg_index];
                         // G prints the argument as itself: a character or integer
                         // argument is not a real, and coercing one to a double
@@ -506,7 +537,7 @@ fn emitWriteDescriptorPasses(
                     },
                     .char => |spec| {
                         if (!self.hasRemaining()) return true;
-                        try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);
+                        try self.flushSpaces();
                         const value = self.expanded_values.values.items[self.arg_index];
                         const arg_len = self.expanded_values.char_lens.items[self.arg_index];
                         const field_width = if (spec.width > 0) spec.width else arg_len;
@@ -584,7 +615,7 @@ fn emitWriteDescriptorPasses(
                     },
                     .logical => |spec| {
                         if (!self.hasRemaining()) return true;
-                        try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);
+                        try self.flushSpaces();
                         const value = self.expanded_values.values.items[self.arg_index];
                         var cond = value;
                         if (cond.ty != .i1) cond = try expr.coerce(ctx_inner, builder_inner, value, .i1);

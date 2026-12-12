@@ -774,7 +774,7 @@ fn parseInternalTabMarker(src: []const u8, start: usize) ?InternalTabMarker {
     if (start + 3 > src.len) return null;
 
     const kind = src[start + 1];
-    if (kind != 'T' and kind != 'R' and kind != 'L') return null;
+    if (kind != 'T' and kind != 'R' and kind != 'L' and kind != 'S') return null;
 
     var i: usize = start + 2;
     var value: usize = 0;
@@ -815,6 +815,13 @@ fn writeInternalMarkedSlice(dst: [*]u8, len: usize, src: []const u8) void {
         if (ch == 0x01) {
             if (parseInternalTabMarker(src, i)) |marker| {
                 switch (marker.kind) {
+                    'S' => {
+                        var spaces = marker.value;
+                        while (spaces > 0) : (spaces -= 1) {
+                            if (col < len) dst[col] = ' ';
+                            col = checkedAdd(col, 1) orelse len;
+                        }
+                    },
                     'T' => col = if (marker.value > 0) marker.value - 1 else 0,
                     'R' => col = checkedAdd(col, marker.value) orelse len,
                     'L' => {
@@ -831,7 +838,13 @@ fn writeInternalMarkedSlice(dst: [*]u8, len: usize, src: []const u8) void {
             }
         }
         if (col < len) {
-            if (ch != ' ' or dst[col] == ' ') {
+            // A plain space is padding: it never overwrites earlier output. A
+            // space that the format itself carries (a quoted literal) arrives as
+            // the S marker and does overwrite, which is the difference gfortran
+            // makes between 1x and " ".
+            if (ch == ' ' and dst[col] != ' ') {
+                // keep what is there
+            } else {
                 dst[col] = ch;
             }
         }

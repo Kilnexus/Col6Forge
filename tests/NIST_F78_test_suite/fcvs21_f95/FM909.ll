@@ -928,7 +928,7 @@ str_loop_end71:
   store double 2.3456e4, ptr %t1
   %t405 = load double, ptr %t1
   %t406 = call ptr @col6forge_fmt_d(i32 10, i32 5, i32 0, i32 0, i32 0, double %t405)
-  %t407 = getelementptr [16 x i8], ptr @str14, i32 0, i32 0
+  %t407 = getelementptr [8 x i8], ptr @str14, i32 0, i32 0
   %t408 = alloca ptr, i32 1
   %t409 = getelementptr ptr, ptr %t408, i32 0
   store ptr %t406, ptr %t409
@@ -6202,7 +6202,7 @@ str_loop_end181:
   %t3997 = add i64 %t3995, %t3996
   %t3998 = load double, ptr %t1
   %t3999 = call ptr @col6forge_fmt_d(i32 14, i32 9, i32 0, i32 0, i32 0, double %t3998)
-  %t4000 = getelementptr [14 x i8], ptr @str31, i32 0, i32 0
+  %t4000 = getelementptr [8 x i8], ptr @str31, i32 0, i32 0
   %t4001 = alloca ptr, i32 1
   %t4002 = getelementptr ptr, ptr %t4001, i32 0
   store ptr %t3999, ptr %t4002
@@ -10951,7 +10951,7 @@ str_loop_inc232:
 str_loop_end233:
   %t7331 = load double, ptr %t3
   %t7332 = call ptr @col6forge_fmt_d(i32 19, i32 10, i32 0, i32 0, i32 0, double %t7331)
-  %t7333 = getelementptr [27 x i8], ptr @str32, i32 0, i32 0
+  %t7333 = getelementptr [8 x i8], ptr @str32, i32 0, i32 0
   %t7334 = alloca ptr, i32 1
   %t7335 = getelementptr ptr, ptr %t7334, i32 0
   store ptr %t7332, ptr %t7335
@@ -14757,7 +14757,7 @@ bb166:
   %t9695 = call ptr @col6forge_fmt_e(i32 9, i32 4, i32 2, i32 0, i32 0, double %t9670)
   %t9696 = call ptr @col6forge_fmt_e(i32 9, i32 4, i32 2, i32 0, i32 0, double %t9681)
   %t9697 = call ptr @col6forge_fmt_e(i32 7, i32 2, i32 2, i32 0, i32 0, double %t9692)
-  %t9698 = getelementptr [25 x i8], ptr @str37, i32 0, i32 0
+  %t9698 = getelementptr [31 x i8], ptr @str37, i32 0, i32 0
   %t9699 = alloca ptr, i32 5
   %t9700 = getelementptr ptr, ptr %t9699, i32 0
   store ptr %t9693, ptr %t9700
@@ -15643,7 +15643,7 @@ bb232:
   %t10156 = call ptr @col6forge_fmt_f(i32 10, i32 5, i32 0, double %t10152)
   %t10157 = call ptr @col6forge_fmt_d(i32 11, i32 5, i32 0, i32 0, i32 0, double %t10153)
   %t10158 = call ptr @col6forge_fmt_g(i32 11, i32 5, i32 0, i32 0, i32 0, double %t10154)
-  %t10159 = getelementptr [11 x i8], ptr @str40, i32 0, i32 0
+  %t10159 = getelementptr [17 x i8], ptr @str40, i32 0, i32 0
   %t10160 = alloca ptr, i32 4
   %t10161 = getelementptr ptr, ptr %t10160, i32 0
   store ptr %t10155, ptr %t10161
@@ -19918,7 +19918,7 @@ bb256:
   %t13256 = call ptr @col6forge_fmt_g(i32 12, i32 5, i32 0, i32 0, i32 0, double %t13253)
   %t13257 = call ptr @col6forge_fmt_g(i32 14, i32 5, i32 3, i32 0, i32 0, double %t13254)
   %t13258 = call ptr @col6forge_fmt_g(i32 10, i32 5, i32 2, i32 0, i32 0, double %t13255)
-  %t13259 = getelementptr [9 x i8], ptr @str42, i32 0, i32 0
+  %t13259 = getelementptr [15 x i8], ptr @str42, i32 0, i32 0
   %t13260 = alloca ptr, i32 3
   %t13261 = getelementptr ptr, ptr %t13260, i32 0
   store ptr %t13256, ptr %t13261
@@ -24812,7 +24812,7 @@ str_loop_end465:
   %t16660 = select i1 %t16655, i32 84, i32 70
   %t16661 = fpext float %t16656 to double
   %t16662 = call ptr @col6forge_fmt_f(i32 12, i32 5, i32 0, double %t16661)
-  %t16663 = getelementptr [23 x i8], ptr @str44, i32 0, i32 0
+  %t16663 = getelementptr [38 x i8], ptr @str44, i32 0, i32 0
   %t16664 = alloca i32, i32 4
   %t16665 = getelementptr i32, ptr %t16664, i32 0
   store i32 %t16651, ptr %t16665
@@ -33383,7 +33383,7 @@ str_loop_end505:
   %t22870 = fpext float %t22866 to double
   %t22871 = call ptr @col6forge_fmt_f(i32 7, i32 2, i32 0, double %t22870)
   %t22872 = call ptr @col6forge_fmt_d(i32 11, i32 5, i32 0, i32 0, i32 1, double %t22867)
-  %t22873 = getelementptr [22 x i8], ptr @str48, i32 0, i32 0
+  %t22873 = getelementptr [20 x i8], ptr @str48, i32 0, i32 0
   %t22874 = alloca i32, i32 4
   %t22875 = getelementptr i32, ptr %t22874, i32 0
   store i32 %t22869, ptr %t22875
@@ -38046,7 +38046,7 @@ bb368:
   %t26164 = call ptr @col6forge_fmt_f(i32 10, i32 5, i32 0, double %t26163)
   %t26165 = fpext float %t26162 to double
   %t26166 = call ptr @col6forge_fmt_f(i32 10, i32 5, i32 0, double %t26165)
-  %t26167 = getelementptr [6 x i8], ptr @str50, i32 0, i32 0
+  %t26167 = getelementptr [9 x i8], ptr @str50, i32 0, i32 0
   %t26168 = alloca ptr, i32 2
   %t26169 = getelementptr ptr, ptr %t26168, i32 0
   store ptr %t26164, ptr %t26169
@@ -42652,7 +42652,7 @@ bb396:
   %t29429 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t29428)
   %t29430 = fpext float %t29427 to double
   %t29431 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t29430)
-  %t29432 = getelementptr [6 x i8], ptr @str50, i32 0, i32 0
+  %t29432 = getelementptr [9 x i8], ptr @str50, i32 0, i32 0
   %t29433 = alloca ptr, i32 2
   %t29434 = getelementptr ptr, ptr %t29433, i32 0
   store ptr %t29429, ptr %t29434
@@ -46965,7 +46965,7 @@ bb417:
   %t32559 = call ptr @col6forge_fmt_g(i32 11, i32 5, i32 3, i32 0, i32 0, double %t32558)
   %t32560 = fpext float %t32549 to double
   %t32561 = call ptr @col6forge_fmt_g(i32 11, i32 5, i32 3, i32 0, i32 0, double %t32560)
-  %t32562 = getelementptr [18 x i8], ptr @str52, i32 0, i32 0
+  %t32562 = getelementptr [33 x i8], ptr @str52, i32 0, i32 0
   %t32563 = alloca ptr, i32 6
   %t32564 = getelementptr ptr, ptr %t32563, i32 0
   store ptr %t32551, ptr %t32564
@@ -51997,7 +51997,7 @@ bb447:
   %t36049 = call ptr @col6forge_fmt_e(i32 9, i32 2, i32 3, i32 0, i32 0, double %t36048)
   %t36050 = fpext float %t36039 to double
   %t36051 = call ptr @col6forge_fmt_e(i32 9, i32 2, i32 3, i32 0, i32 0, double %t36050)
-  %t36052 = getelementptr [20 x i8], ptr @str54, i32 0, i32 0
+  %t36052 = getelementptr [33 x i8], ptr @str54, i32 0, i32 0
   %t36053 = alloca ptr, i32 6
   %t36054 = getelementptr ptr, ptr %t36053, i32 0
   store ptr %t36041, ptr %t36054
@@ -57588,7 +57588,7 @@ bb482:
   %t39808 = fpext float %t39802 to double
   %t39809 = call ptr @col6forge_fmt_f(i32 10, i32 5, i32 0, double %t39808)
   %t39810 = call ptr @col6forge_fmt_e(i32 13, i32 5, i32 2, i32 0, i32 0, double %t39803)
-  %t39811 = getelementptr [12 x i8], ptr @str55, i32 0, i32 0
+  %t39811 = getelementptr [21 x i8], ptr @str55, i32 0, i32 0
   %t39812 = alloca ptr, i32 4
   %t39813 = getelementptr ptr, ptr %t39812, i32 0
   store ptr %t39805, ptr %t39813
@@ -62278,7 +62278,7 @@ str_loop_end786:
   %t43114 = call ptr @col6forge_fmt_d(i32 12, i32 5, i32 0, i32 0, i32 0, double %t43107)
   %t43115 = fpext float %t43108 to double
   %t43116 = call ptr @col6forge_fmt_g(i32 9, i32 4, i32 0, i32 0, i32 0, double %t43115)
-  %t43117 = getelementptr [21 x i8], ptr @str56, i32 0, i32 0
+  %t43117 = getelementptr [33 x i8], ptr @str56, i32 0, i32 0
   %t43118 = alloca i32, i32 3
   %t43119 = getelementptr i32, ptr %t43118, i32 0
   store i32 %t43113, ptr %t43119
@@ -66750,7 +66750,7 @@ str_loop_end812:
   %t46315 = call ptr @col6forge_fmt_e(i32 10, i32 3, i32 0, i32 0, i32 0, double %t46314)
   %t46316 = fpext float %t46311 to double
   %t46317 = call ptr @col6forge_fmt_e(i32 10, i32 3, i32 0, i32 0, i32 0, double %t46316)
-  %t46318 = getelementptr [25 x i8], ptr @str58, i32 0, i32 0
+  %t46318 = getelementptr [34 x i8], ptr @str58, i32 0, i32 0
   %t46319 = alloca i32, i32 4
   %t46320 = getelementptr i32, ptr %t46319, i32 0
   store i32 %t46305, ptr %t46320
@@ -68188,7 +68188,7 @@ str_loop_end902:
   %t47047 = select i1 %t47042, i32 84, i32 70
   %t47048 = fpext float %t47043 to double
   %t47049 = call ptr @col6forge_fmt_e(i32 10, i32 5, i32 0, i32 0, i32 0, double %t47048)
-  %t47050 = getelementptr [22 x i8], ptr @str61, i32 0, i32 0
+  %t47050 = getelementptr [34 x i8], ptr @str61, i32 0, i32 0
   %t47051 = alloca i32, i32 4
   %t47052 = getelementptr i32, ptr %t47051, i32 0
   store i32 %t47038, ptr %t47052
@@ -73535,7 +73535,7 @@ exit:
 @str11 = private unnamed_addr constant [78 x i8] c"                                                 THIS PROGRAM HAS %3d TESTS\0A\0A\00", align 1
 @str12 = private unnamed_addr constant [2 x i8] c"i\00", align 1
 @str13 = private unnamed_addr constant [812 x i8] c"                                                 NOTE 1: FOR NUMERIC VALUES,    \0A                                                    OPTIONAL LEADING ZERO MAY BE\0A                                                    BLANK FOR ABSOLUTE VALUE < 1\0A                                                 NOTE 2: LEADING PLUS SIGN IS   \0A                                                    OPTIONAL FOR NUMERIC VALUES \0A                                                 NOTE 3: E FORMAT EXPONENT MAY  \0A                                                    BE E+NN OR +0NN FOR REALS   \0A                                                 NOTE 4: D FORMAT EXPONENT MAY  \0A                                                    BE D+NN, E+NN, OR +0NN FOR  \0A                                                    DOUBLE PRECISION VALUES     \0A\0A\00", align 1
-@str14 = private unnamed_addr constant [16 x i8] c"             %s\00", align 1
+@str14 = private unnamed_addr constant [8 x i8] c"\01R13\02%s\00", align 1
 @str15 = private unnamed_addr constant [2 x i8] c"s\00", align 1
 @str16 = private unnamed_addr constant [45 x i8] c"tests/NIST_F78_test_suite/fcvs21_f95/FM909.f\00", align 1
 @str17 = private unnamed_addr constant [18 x i8] c"zero DO loop step\00", align 1
@@ -73552,37 +73552,37 @@ exit:
 @str28 = private unnamed_addr constant [3 x i8] c"%s\00", align 1
 @str29 = private unnamed_addr constant [34 x i8] c"                 COMPUTED= %*.*s\0A\00", align 1
 @str30 = private unnamed_addr constant [34 x i8] c"                 CORRECT=  %*.*s\0A\00", align 1
-@str31 = private unnamed_addr constant [14 x i8] c"           %s\00", align 1
-@str32 = private unnamed_addr constant [27 x i8] c"                        %s\00", align 1
+@str31 = private unnamed_addr constant [8 x i8] c"\01R11\02%s\00", align 1
+@str32 = private unnamed_addr constant [8 x i8] c"\01R24\02%s\00", align 1
 @str33 = private unnamed_addr constant [244 x i8] c"                 COMPUTED: %*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s\0A\00", align 1
 @str34 = private unnamed_addr constant [244 x i8] c"                 CORRECT:  %*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s%*.*s\0A\00", align 1
 @str35 = private unnamed_addr constant [85 x i8] c"   %3d     FAIL  \0A                 COMPUTED= %*.*s\0A                 CORRECT=  %*.*s\0A\00", align 1
 @str36 = private unnamed_addr constant [8 x i8] c"iiisiis\00", align 1
-@str37 = private unnamed_addr constant [25 x i8] c"%s\0A %s\0A  %s   %s\0A\0A    %s\00", align 1
+@str37 = private unnamed_addr constant [31 x i8] c"%s\0A\01R1\02%s\0A\01R2\02%s\01R3\02%s\0A\0A\01R4\02%s\00", align 1
 @str38 = private unnamed_addr constant [6 x i8] c"sssss\00", align 1
 @str39 = private unnamed_addr constant [85 x i8] c"   %3d     FAIL  \0A                 COMPUTED: %*.*s\0A                 CORRECT:  %*.*s\0A\00", align 1
-@str40 = private unnamed_addr constant [11 x i8] c"%s %s %s%s\00", align 1
+@str40 = private unnamed_addr constant [17 x i8] c"%s\01R1\02%s\01R1\02%s%s\00", align 1
 @str41 = private unnamed_addr constant [5 x i8] c"ssss\00", align 1
-@str42 = private unnamed_addr constant [9 x i8] c"%s %s %s\00", align 1
+@str42 = private unnamed_addr constant [15 x i8] c"%s\01R1\02%s\01R1\02%s\00", align 1
 @str43 = private unnamed_addr constant [4 x i8] c"sss\00", align 1
-@str44 = private unnamed_addr constant [23 x i8] c"%4d %s %s %4c %s %*.*s\00", align 1
+@str44 = private unnamed_addr constant [38 x i8] c"%4d\01R1\02%s\01R1\02%s\01R1\02%4c\01R1\02%s\01R1\02%*.*s\00", align 1
 @str45 = private unnamed_addr constant [9 x i8] c"issisiis\00", align 1
 @str46 = private unnamed_addr constant [68 x i8] c"\03%L1;\01T5\02%F5,2,0;%S8;\01R2\02%RE,10,4,2,0,0;\01L10\02%F6,4,0;      %I1,0,0;\00", align 1
 @str47 = private unnamed_addr constant [19 x i8] c"   %3d     FAIL  \0A\00", align 1
-@str48 = private unnamed_addr constant [22 x i8] c"%1c%s%*.*s%s      %2d\00", align 1
+@str48 = private unnamed_addr constant [20 x i8] c"%1c%s%*.*s%s\01R6\02%2d\00", align 1
 @str49 = private unnamed_addr constant [8 x i8] c"isiissi\00", align 1
-@str50 = private unnamed_addr constant [6 x i8] c"%s %s\00", align 1
+@str50 = private unnamed_addr constant [9 x i8] c"%s\01R1\02%s\00", align 1
 @str51 = private unnamed_addr constant [3 x i8] c"ss\00", align 1
-@str52 = private unnamed_addr constant [18 x i8] c"%s %s %s %s %s %s\00", align 1
+@str52 = private unnamed_addr constant [33 x i8] c"%s\01R1\02%s\01R1\02%s\01R1\02%s\01R1\02%s\01R1\02%s\00", align 1
 @str53 = private unnamed_addr constant [7 x i8] c"ssssss\00", align 1
-@str54 = private unnamed_addr constant [20 x i8] c"%s %s  %s %s  %s %s\00", align 1
-@str55 = private unnamed_addr constant [12 x i8] c"%s %s %s %s\00", align 1
-@str56 = private unnamed_addr constant [21 x i8] c"%s %s %1c %s %s%*.*s\00", align 1
+@str54 = private unnamed_addr constant [33 x i8] c"%s\01R1\02%s\01R2\02%s\01R1\02%s\01R2\02%s\01R1\02%s\00", align 1
+@str55 = private unnamed_addr constant [21 x i8] c"%s\01R1\02%s\01R1\02%s\01R1\02%s\00", align 1
+@str56 = private unnamed_addr constant [33 x i8] c"%s\01R1\02%s\01R1\02%1c\01R1\02%s\01R1\02%s%*.*s\00", align 1
 @str57 = private unnamed_addr constant [9 x i8] c"ssissiis\00", align 1
-@str58 = private unnamed_addr constant [25 x i8] c"%5d\0A%s\0A\0A %6c %s %s\0A%*.*s\00", align 1
+@str58 = private unnamed_addr constant [34 x i8] c"%5d\0A%s\0A\0A\01R1\02%6c\01R1\02%s\01R1\02%s\0A%*.*s\00", align 1
 @str59 = private unnamed_addr constant [9 x i8] c"isissiis\00", align 1
 @str60 = private unnamed_addr constant [67 x i8] c"                 COMPUTED: %*.*s\0A                 CORRECT:  %*.*s\0A\00", align 1
-@str61 = private unnamed_addr constant [22 x i8] c"%2d %s %s%2c %*.*s %s\00", align 1
+@str61 = private unnamed_addr constant [34 x i8] c"%2d\01R1\02%s\01R1\02%s%2c\01R1\02%*.*s\01R1\02%s\00", align 1
 @str62 = private unnamed_addr constant [9 x i8] c"issiiiss\00", align 1
 @str63 = private unnamed_addr constant [40 x i8] c"                      %5d TESTS PASSED\0A\00", align 1
 @str64 = private unnamed_addr constant [40 x i8] c"                      %5d TESTS FAILED\0A\00", align 1

@@ -396,6 +396,21 @@ fn appendEscapedLiteral(buf: *std.array_list.Managed(u8), text: []const u8) !voi
     }
 }
 
+/// A literal space that the format itself carries must reach the record even
+/// when a tab wrote something at that column, so internal templates carry it as
+/// an S marker; padding spaces stay plain and never overwrite.
+fn appendLiteralForInternal(out: *std.array_list.Managed(u8), text: []const u8, internal_mode: bool) !void {
+    if (!internal_mode) return appendEscapedLiteral(out, text);
+    for (text) |ch| {
+        if (ch == '%') {
+            try out.appendSlice("%%");
+        } else if (ch == ' ') {
+            try out.appendSlice("\x01S1\x02");
+        } else {
+            try out.append(ch);
+        }
+    }
+}
 fn kindAt(arg_kinds: ?[*]const u8, i: usize, n: usize) u8 {
     if (i >= n or arg_kinds == null) return 0;
     return arg_kinds.?[i];
@@ -439,8 +454,19 @@ fn lowerWrite(allocator: std.mem.Allocator, tokens: []const Token, arg_kinds: ?[
     var sign_plus = false;
     for (tokens) |t| {
         switch (t) {
-            .literal => |lit| try appendEscapedLiteral(&out, lit),
-            .spaces => |c| for (0..c) |_| try out.append(' '),
+            .literal => |lit| try appendLiteralForInternal(&out, lit, internal_mode),
+            .spaces => |c| {
+                // Internal records keep what was already written: an X edit
+                // descriptor only moves the column, like the tab markers below.
+                if (internal_mode) {
+                    try out.append(0x01);
+                    try out.append('R');
+                    try out.print("{d}", .{c});
+                    try out.append(0x02);
+                } else {
+                    for (0..c) |_| try out.append(' ');
+                }
+            },
             .tab => |tab| {
                 if (internal_mode) {
                     try appendInternalTabMarker(&out, tab);
@@ -549,7 +575,6 @@ fn lowerRead(allocator: std.mem.Allocator, tokens: []const Token, arg_kinds: ?[*
 }
 
 fn lowerWriteStream(allocator: std.mem.Allocator, seq: TokenSequence, internal_mode: bool) ![]u8 {
-    _ = internal_mode;
     var out = std.array_list.Managed(u8).init(allocator);
     errdefer out.deinit();
     var sign_plus = false;
@@ -558,8 +583,19 @@ fn lowerWriteStream(allocator: std.mem.Allocator, seq: TokenSequence, internal_m
         try appendReversionAnchorIfNeeded(&out, seq, idx);
         const sign_flag: u8 = if (sign_plus) 1 else 0;
         switch (t) {
-            .literal => |lit| try appendEscapedLiteral(&out, lit),
-            .spaces => |count| for (0..count) |_| try out.append(' '),
+            .literal => |lit| try appendLiteralForInternal(&out, lit, internal_mode),
+            .spaces => |count| {
+                // An X edit descriptor only moves the column in an internal
+                // record; the tab marker leaves whatever is already there.
+                if (internal_mode) {
+                    try out.append(0x01);
+                    try out.append('R');
+                    try out.print("{d}", .{count});
+                    try out.append(0x02);
+                } else {
+                    for (0..count) |_| try out.append(' ');
+                }
+            },
             .tab => |tab| {
                 try appendInternalTabMarker(&out, tab);
             },

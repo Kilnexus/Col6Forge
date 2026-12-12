@@ -2494,7 +2494,7 @@ str_loop_end203:
   %t1149 = load float, ptr %t31
   %t1150 = fpext float %t1149 to double
   %t1151 = call ptr @col6forge_fmt_e(i32 9, i32 4, i32 0, i32 0, i32 0, double %t1150)
-  %t1152 = getelementptr [4 x i8], ptr @str28, i32 0, i32 0
+  %t1152 = getelementptr [7 x i8], ptr @str28, i32 0, i32 0
   %t1153 = alloca ptr, i32 1
   %t1154 = getelementptr ptr, ptr %t1153, i32 0
   store ptr %t1151, ptr %t1154
@@ -3043,7 +3043,7 @@ str_loop_end249:
   %t1410 = load float, ptr %t31
   %t1411 = fpext float %t1410 to double
   %t1412 = call ptr @col6forge_fmt_e(i32 8, i32 4, i32 1, i32 0, i32 0, double %t1411)
-  %t1413 = getelementptr [4 x i8], ptr @str28, i32 0, i32 0
+  %t1413 = getelementptr [7 x i8], ptr @str28, i32 0, i32 0
   %t1414 = alloca ptr, i32 1
   %t1415 = getelementptr ptr, ptr %t1414, i32 0
   store ptr %t1412, ptr %t1415
@@ -4337,7 +4337,7 @@ str_loop_end349:
   %t2013 = fpext float %t2010 to double
   %t2014 = call ptr @col6forge_fmt_f(i32 8, i32 3, i32 0, double %t2013)
   %t2015 = select i1 %t2012, i32 84, i32 70
-  %t2016 = getelementptr [17 x i8], ptr @str32, i32 0, i32 0
+  %t2016 = getelementptr [26 x i8], ptr @str32, i32 0, i32 0
   %t2017 = alloca i32, i32 4
   %t2018 = getelementptr i32, ptr %t2017, i32 0
   store i32 %t2009, ptr %t2018
@@ -5389,7 +5389,7 @@ str_loop_end413:
   %t2524 = fpext float %t2520 to double
   %t2525 = call ptr @col6forge_fmt_f(i32 7, i32 3, i32 0, double %t2524)
   %t2526 = select i1 %t2522, i32 84, i32 70
-  %t2527 = getelementptr [30 x i8], ptr @str34, i32 0, i32 0
+  %t2527 = getelementptr [45 x i8], ptr @str34, i32 0, i32 0
   %t2528 = alloca i32, i32 4
   %t2529 = getelementptr i32, ptr %t2528, i32 0
   store i32 %t2526, ptr %t2529
@@ -6410,7 +6410,7 @@ str_loop_end471:
   %t3025 = fpext float %t3019 to double
   %t3026 = call ptr @col6forge_fmt_f(i32 9, i32 4, i32 0, double %t3025)
   %t3027 = select i1 %t3021, i32 84, i32 70
-  %t3028 = getelementptr [24 x i8], ptr @str37, i32 0, i32 0
+  %t3028 = getelementptr [39 x i8], ptr @str37, i32 0, i32 0
   %t3029 = alloca i32, i32 4
   %t3030 = getelementptr i32, ptr %t3029, i32 0
   store i32 5, ptr %t3030
@@ -8019,16 +8019,16 @@ exit:
 @str25 = private unnamed_addr constant [2 x i8] c"s\00", align 1
 @str26 = private unnamed_addr constant [85 x i8] c"   %3d     FAIL  \0A                 COMPUTED= %*.*s\0A                 CORRECT=  %*.*s\0A\00", align 1
 @str27 = private unnamed_addr constant [8 x i8] c"iiisiis\00", align 1
-@str28 = private unnamed_addr constant [4 x i8] c" %s\00", align 1
+@str28 = private unnamed_addr constant [7 x i8] c"\01R1\02%s\00", align 1
 @str29 = private unnamed_addr constant [4 x i8] c"%6c\00", align 1
 @str30 = private unnamed_addr constant [6 x i8] c"%*.*s\00", align 1
 @str31 = private unnamed_addr constant [1 x i8] c"\00", align 1
-@str32 = private unnamed_addr constant [17 x i8] c"%5d %s %5c %*.*s\00", align 1
+@str32 = private unnamed_addr constant [26 x i8] c"%5d\01R1\02%s\01R1\02%5c\01R1\02%*.*s\00", align 1
 @str33 = private unnamed_addr constant [7 x i8] c"isiiis\00", align 1
-@str34 = private unnamed_addr constant [30 x i8] c"%s %5c %5d %*.*s PROGRAMS ONE\00", align 1
+@str34 = private unnamed_addr constant [45 x i8] c"%s\01R1\02%5c\01R1\02%5d\01R1\02%*.*s\01R1\02PROGRAMS\01R1\02ONE\00", align 1
 @str35 = private unnamed_addr constant [7 x i8] c"siiiis\00", align 1
 @str36 = private unnamed_addr constant [4 x i8] c"TWO\00", align 1
-@str37 = private unnamed_addr constant [24 x i8] c"%s %4d BVS %s %1c %*.*s\00", align 1
+@str37 = private unnamed_addr constant [39 x i8] c"%s\01R1\02%4d\01R1\02BVS\01R1\02%s\01R1\02%1c\01R1\02%*.*s\00", align 1
 @str38 = private unnamed_addr constant [8 x i8] c"sisiiis\00", align 1
 @str39 = private unnamed_addr constant [40 x i8] c"                      %5d TESTS PASSED\0A\00", align 1
 @str40 = private unnamed_addr constant [40 x i8] c"                      %5d TESTS FAILED\0A\00", align 1

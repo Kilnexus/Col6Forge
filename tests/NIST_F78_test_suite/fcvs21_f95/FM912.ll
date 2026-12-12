@@ -1692,7 +1692,7 @@ str_loop_end121:
   %t801 = call ptr @col6forge_fmt_e(i32 14, i32 6, i32 0, i32 0, i32 0, double %t800)
   %t802 = call ptr @col6forge_fmt_d(i32 14, i32 8, i32 0, i32 0, i32 0, double %t795)
   %t803 = select i1 %t797, i32 84, i32 70
-  %t804 = getelementptr [66 x i8], ptr @str22, i32 0, i32 0
+  %t804 = getelementptr [36 x i8], ptr @str22, i32 0, i32 0
   %t805 = alloca i32, i32 4
   %t806 = getelementptr i32, ptr %t805, i32 0
   store i32 %t792, ptr %t806
@@ -1858,7 +1858,7 @@ str_loop_end127:
   %t905 = fpext float %t899 to double
   %t906 = call ptr @col6forge_fmt_f(i32 11, i32 5, i32 0, double %t905)
   %t907 = select i1 %t901, i32 84, i32 70
-  %t908 = getelementptr [61 x i8], ptr @str24, i32 0, i32 0
+  %t908 = getelementptr [36 x i8], ptr @str24, i32 0, i32 0
   %t909 = alloca i32, i32 4
   %t910 = getelementptr i32, ptr %t909, i32 0
   store i32 %t898, ptr %t910
@@ -2024,7 +2024,7 @@ str_loop_end133:
   %t1009 = call ptr @col6forge_fmt_e(i32 14, i32 6, i32 0, i32 0, i32 0, double %t1008)
   %t1010 = call ptr @col6forge_fmt_d(i32 14, i32 8, i32 0, i32 0, i32 0, double %t1003)
   %t1011 = select i1 %t1005, i32 84, i32 70
-  %t1012 = getelementptr [61 x i8], ptr @str26, i32 0, i32 0
+  %t1012 = getelementptr [36 x i8], ptr @str26, i32 0, i32 0
   %t1013 = alloca i32, i32 4
   %t1014 = getelementptr i32, ptr %t1013, i32 0
   store i32 %t1000, ptr %t1014
@@ -2202,7 +2202,7 @@ str_loop_end139:
   %t1125 = select i1 %t1113, i32 84, i32 70
   %t1126 = fpext float %t1115 to double
   %t1127 = call ptr @col6forge_fmt_f(i32 11, i32 5, i32 0, double %t1126)
-  %t1128 = getelementptr [121 x i8], ptr @str27, i32 0, i32 0
+  %t1128 = getelementptr [66 x i8], ptr @str27, i32 0, i32 0
   %t1129 = alloca i32, i32 8
   %t1130 = getelementptr i32, ptr %t1129, i32 0
   store i32 %t1104, ptr %t1130
@@ -2877,7 +2877,7 @@ str_loop_end158:
   %t1469 = call ptr @col6forge_fmt_e(i32 13, i32 6, i32 0, i32 0, i32 0, double %t1468)
   %t1470 = call ptr @col6forge_fmt_d(i32 14, i32 8, i32 0, i32 0, i32 0, double %t1463)
   %t1471 = select i1 %t1465, i32 84, i32 70
-  %t1472 = getelementptr [66 x i8], ptr @str39, i32 0, i32 0
+  %t1472 = getelementptr [36 x i8], ptr @str39, i32 0, i32 0
   %t1473 = alloca i32, i32 4
   %t1474 = getelementptr i32, ptr %t1473, i32 0
   store i32 %t1460, ptr %t1474
@@ -3041,7 +3041,7 @@ str_loop_end164:
   %t1571 = fpext float %t1565 to double
   %t1572 = call ptr @col6forge_fmt_e(i32 14, i32 6, i32 0, i32 0, i32 0, double %t1571)
   %t1573 = select i1 %t1567, i32 84, i32 70
-  %t1574 = getelementptr [66 x i8], ptr @str41, i32 0, i32 0
+  %t1574 = getelementptr [36 x i8], ptr @str41, i32 0, i32 0
   %t1575 = alloca i32, i32 4
   %t1576 = getelementptr i32, ptr %t1575, i32 0
   store i32 %t1563, ptr %t1576
@@ -4199,7 +4199,7 @@ str_loop_end197:
   %t2267 = call ptr @col6forge_fmt_g(i32 14, i32 8, i32 0, i32 0, i32 0, double %t2263)
   %t2268 = call ptr @col6forge_fmt_g(i32 20, i32 2, i32 4, i32 0, i32 0, double %t2264)
   %t2269 = select i1 %t2266, i32 84, i32 70
-  %t2270 = getelementptr [75 x i8], ptr @str50, i32 0, i32 0
+  %t2270 = getelementptr [70 x i8], ptr @str50, i32 0, i32 0
   %t2271 = alloca i32, i32 5
   %t2272 = getelementptr i32, ptr %t2271, i32 0
   store i32 %t2269, ptr %t2272
@@ -8589,12 +8589,12 @@ exit:
 @str19 = private unnamed_addr constant [50 x i8] c" \0A           COMPUTED:  RECL=%6d     NEXTREC=%6d\0A\00", align 1
 @str20 = private unnamed_addr constant [3 x i8] c"ii\00", align 1
 @str21 = private unnamed_addr constant [55 x i8] c"           CORRECT:   RECL=   120     NEXTREC=     1\0A\0A\00", align 1
-@str22 = private unnamed_addr constant [66 x i8] c"%5d%s%s%s%10c%*.*s                                    LAST RECORD\00", align 1
+@str22 = private unnamed_addr constant [36 x i8] c"%5d%s%s%s%10c%*.*s\01R35\02 LAST RECORD\00", align 1
 @str23 = private unnamed_addr constant [9 x i8] c"isssiiis\00", align 1
-@str24 = private unnamed_addr constant [61 x i8] c"%s%s%4d%s%2c%*.*s                               LASTS RECORD\00", align 1
+@str24 = private unnamed_addr constant [36 x i8] c"%s%s%4d%s%2c%*.*s\01R30\02 LASTS RECORD\00", align 1
 @str25 = private unnamed_addr constant [9 x i8] c"ssisiiis\00", align 1
-@str26 = private unnamed_addr constant [61 x i8] c"%5d%s%s%s%10c%*.*s                              THE LAST REC\00", align 1
-@str27 = private unnamed_addr constant [121 x i8] c"%5d%s%s%10c%*.*s%s                                   NEXT TO LAST\0A%s%s%2c%4d%s%*.*s                              THE END\00", align 1
+@str26 = private unnamed_addr constant [36 x i8] c"%5d%s%s%s%10c%*.*s\01R30\02THE LAST REC\00", align 1
+@str27 = private unnamed_addr constant [66 x i8] c"%5d%s%s%10c%*.*s%s\01R35\02NEXT TO LAST\0A%s%s%2c%4d%s%*.*s\01R30\02THE END\00", align 1
 @str28 = private unnamed_addr constant [17 x i8] c"issiiissssiisiis\00", align 1
 @str29 = private unnamed_addr constant [55 x i8] c"           CORRECT:   RECL=   120     NEXTREC=     6\0A\0A\00", align 1
 @str30 = private unnamed_addr constant [45 x i8] c"tests/NIST_F78_test_suite/fcvs21_f95/FM912.f\00", align 1
@@ -8606,9 +8606,9 @@ exit:
 @str36 = private unnamed_addr constant [8 x i8] c"dfDLcfc\00", align 1
 @str37 = private unnamed_addr constant [34 x i8] c"%12.6f%15.7lf%2L%4d%11.5f%25c%51c\00", align 1
 @str38 = private unnamed_addr constant [8 x i8] c"fDLdfcc\00", align 1
-@str39 = private unnamed_addr constant [66 x i8] c"%5d%s%s%s%*.*s%10c                                   NEW  RECORD \00", align 1
+@str39 = private unnamed_addr constant [36 x i8] c"%5d%s%s%s%*.*s%10c\01R35\02NEW  RECORD \00", align 1
 @str40 = private unnamed_addr constant [9 x i8] c"isssiisi\00", align 1
-@str41 = private unnamed_addr constant [66 x i8] c"%s%5d%*.*s%s%s%10c                                   STOP  RECORD\00", align 1
+@str41 = private unnamed_addr constant [36 x i8] c"%s%5d%*.*s%s%s%10c\01R35\02STOP  RECORD\00", align 1
 @str42 = private unnamed_addr constant [9 x i8] c"siiisssi\00", align 1
 @str43 = private unnamed_addr constant [4 x i8] c"OLD\00", align 1
 @str44 = private unnamed_addr constant [35 x i8] c"%10.5f%5d%20c%14.8lf%14.6f%10L%47c\00", align 1
@@ -8617,7 +8617,7 @@ exit:
 @str47 = private unnamed_addr constant [8 x i8] c"dffDcLc\00", align 1
 @str48 = private unnamed_addr constant [14 x i8] c"%5d%s%s%s%s%s\00", align 1
 @str49 = private unnamed_addr constant [7 x i8] c"isssss\00", align 1
-@str50 = private unnamed_addr constant [75 x i8] c"%s%s%2c%*.*s%*.*sTSAL DROCER\0A\0AHOLLERITH \01T15\02ONE          \01L5\02TWO\01R5\02THREE\00", align 1
+@str50 = private unnamed_addr constant [70 x i8] c"%s%s%2c%*.*s%*.*sTSAL DROCER\0A\0AHOLLERITH \01T15\02ONE\01R10\02\01L5\02TWO\01R5\02THREE\00", align 1
 @str51 = private unnamed_addr constant [10 x i8] c"ssiiisiis\00", align 1
 @str52 = private unnamed_addr constant [12 x i8] c"%+5d%s%5d%s\00", align 1
 @str53 = private unnamed_addr constant [5 x i8] c"isis\00", align 1

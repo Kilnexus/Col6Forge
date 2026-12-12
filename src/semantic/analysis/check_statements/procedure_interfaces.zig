@@ -114,7 +114,6 @@ pub fn matchedVisibleGenericSigForExprArgs(
         appendGenericInterfaceSpecifics(self, &specifics, decl.interface_block) catch return null;
         for (specifics.items) |specific| {
             if (!exprArgsMatchGenericSig(self, specific.sig, args)) continue;
-            if (std.ascii.eqlIgnoreCase(interface_name, "assignment(=)")) std.debug.print("DBG spec match={} a0k={s} a0n={?s} a1k={s}\n", .{ exprArgsMatchGenericSig(self, specific.sig, args), if (specific.sig.args.len > 0) @tagName(specific.sig.args[0].type_spec.lowered_kind) else "none", if (specific.sig.args.len > 0) specific.sig.args[0].type_spec.derived_type_name else null, if (specific.sig.args.len > 1) @tagName(specific.sig.args[1].type_spec.lowered_kind) else "none" });
             local_match_count += 1;
             if (local_match_count == 1) local_match = specific.sig;
         }

@@ -2,7 +2,7 @@
 
 This document is generated from the single Project Contract registry in `devtools/constraints/contracts/catalog.zig`.
 Contract metadata, static policies, behavior gates, CI activation, and documentation are defined together in that registry.
-The registry currently contains **42 contracts** and **193 executable policies**. The checker builds one project snapshot, reads every selected Zig file once, parses every selected Zig file once, and runs typed passes over the resulting facts and import graph.
+The registry currently contains **43 contracts** and **199 executable policies**. The checker builds one project snapshot, reads every selected Zig file once, parses every selected Zig file once, and runs typed passes over the resulting facts and import graph.
 
 ## Public Contracts
 
@@ -13,7 +13,7 @@ The registry currently contains **42 contracts** and **193 executable policies**
 - Primary Gates: project-contract check
 - Secondary Gates: review checklist
 - Direct Static Policies: 0
-- Child Enforcement Policies: 7
+- Child Enforcement Policies: 13
 - Rationale: Large files stop being reviewable and invite unrelated work to accumulate in the same hotspot. The limit must fail mechanically instead of relying on grandfather lists or reviewer memory.
 
 ### DC-A-002: New duplicate function-body clusters must not enter the mainline.
@@ -323,6 +323,25 @@ Policies:
 Policies:
 
 - `PC-DUP-001` (`duplicate_budget`): duplicate fingerprint budgets must not grow
+
+### PC-ROT-BUDGET: Quiet failures and debug leftovers may only shrink.
+
+- Class: Internal Architecture
+- Enforcement: blocking
+- Parent: DC-A-001
+- Primary Gates: project-contract check
+- Secondary Gates: review checklist
+- Direct Static Policies: 6
+- Rationale: A swallowed error or a debug print survives review because nothing counts it; a token-level ratchet makes the count reviewable and blocks the next one.
+
+Policies:
+
+- `ROT-QUIET-FAILURE` (`token_budget`): a catch arm that swallows its error must not grow
+- `ROT-HIDDEN-FAILURE` (`token_budget`): a catch arm may not assert a failure away
+- `ROT-DEBUG-PRINT-SEMANTIC` (`token_budget`): semantic analysis must not ship debug printing
+- `ROT-DEBUG-PRINT-CODEGEN` (`token_budget`): code generation must not ship debug printing
+- `ROT-PANIC` (`token_budget`): a panic is reserved for unrecoverable runtime contract violations
+- `ROT-TODO` (`comment_budget`): unfinished-work markers may only shrink
 
 ### PC-COMMON-DEFINITION-OWNERS: Common compiler helpers have exact definition owners.
 

@@ -1,6 +1,7 @@
 const std = @import("std");
 const arg_utils = @import("args.zig");
 const baseline = @import("commands/baseline.zig");
+const budgets = @import("commands/budgets.zig");
 const check = @import("commands/check.zig");
 const docs = @import("commands/docs.zig");
 const duplicates = @import("commands/duplicates.zig");
@@ -25,6 +26,7 @@ pub fn main(init: std.process.Init) !void {
     if (std.mem.eql(u8, command, "explain")) return explain.run(allocator, init.io, tail);
     if (std.mem.eql(u8, command, "duplicates")) return duplicates.run(allocator, init.io, tail);
     if (std.mem.eql(u8, command, "baseline")) return baseline.run(allocator, init.io, tail);
+    if (std.mem.eql(u8, command, "budgets")) return budgets.run(allocator, init.io, tail);
 
     std.log.err("unknown project contract command: {s}", .{command});
     try printHelp(init.io);
@@ -44,6 +46,7 @@ fn printHelp(io: std.Io) !void {
         \\  explain <contract|policy-id>  Explain one contract or mechanical policy
         \\  duplicates [filters]          Inspect cached lexical/AST function fingerprints
         \\  duplicates --check            Enforce lexical and AST duplicate budgets
+        \\  budgets [--policy <id>]       Show token-budget ratchets and the files owning them
         \\  baseline --write              Refresh only a reduced duplicate baseline
         \\
     );

@@ -9,8 +9,9 @@ pub const all = public.all ++ static.all ++ owners.all ++ routes.all;
 
 /// 184 migrated file policies + one project policy + four named
 /// specialized rules + duplicate/domain snapshot invariants + local import,
-/// Build-root, and context-aware named-module graph integrity.
-pub const expected_policy_count: usize = 193;
+/// Build-root, and context-aware named-module graph integrity + six rot
+/// ratchets.
+pub const expected_policy_count: usize = 199;
 
 pub const PolicyRef = struct {
     contract_spec: *const contract.Contract,
@@ -155,6 +156,18 @@ fn validatePolicy(spec: contract.PolicySpec) !void {
         },
         .bare_error_code => |policy| if (policy.catalog_owner.len == 0) return error.MissingErrorCatalogOwner,
         .file_budget => |policy| if (policy.max_lines == 0) return error.InvalidFileBudget,
+        .token_budget => |policy| {
+            if (policy.tokens.len == 0) return error.EmptyTokenBudgetPattern;
+            for (policy.tokens) |token_text| {
+                if (token_text.len == 0) return error.EmptyTokenBudgetPattern;
+            }
+        },
+        .comment_budget => |policy| {
+            if (policy.needles.len == 0) return error.EmptyCommentBudgetPattern;
+            for (policy.needles) |needle| {
+                if (needle.len == 0) return error.EmptyCommentBudgetPattern;
+            }
+        },
         .module_shape => |policy| switch (policy) {
             .no_definitions => |paths| try validateExactPaths(paths),
             .test_aggregator => |paths| try validateExactPaths(paths),

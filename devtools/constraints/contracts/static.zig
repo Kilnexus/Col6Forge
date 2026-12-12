@@ -176,6 +176,48 @@ const duplicate_policies = [_]contract.PolicySpec{
     } } },
 };
 
+/// Rot ratchets: the pattern may stay in the tree only up to the recorded
+/// ceiling, so a new silent failure or debug leftover has to be paid for. The
+/// ceilings are measured with `constraints budgets` and may only go down.
+const rot_policies = [_]contract.PolicySpec{
+    .{ .id = "ROT-QUIET-FAILURE", .title = "a catch arm that swallows its error must not grow", .policy = .{ .token_budget = .{
+        .scope = .source_tree,
+        .region = .production,
+        .tokens = &.{ "catch", "{", "}" },
+        .max_occurrences = 108,
+    } } },
+    .{ .id = "ROT-HIDDEN-FAILURE", .title = "a catch arm may not assert a failure away", .policy = .{ .token_budget = .{
+        .scope = .source_tree,
+        .region = .production,
+        .tokens = &.{ "catch", "unreachable" },
+        .max_occurrences = 13,
+    } } },
+    .{ .id = "ROT-DEBUG-PRINT-SEMANTIC", .title = "semantic analysis must not ship debug printing", .policy = .{ .token_budget = .{
+        .scope = .{ .prefix = "src/semantic/" },
+        .region = .production,
+        .tokens = &.{ "std", ".", "debug", ".", "print" },
+        .max_occurrences = 0,
+    } } },
+    .{ .id = "ROT-DEBUG-PRINT-CODEGEN", .title = "code generation must not ship debug printing", .policy = .{ .token_budget = .{
+        .scope = .{ .prefix = "src/codegen/" },
+        .region = .production,
+        .tokens = &.{ "std", ".", "debug", ".", "print" },
+        .max_occurrences = 0,
+    } } },
+    .{ .id = "ROT-PANIC", .title = "a panic is reserved for unrecoverable runtime contract violations", .policy = .{ .token_budget = .{
+        .scope = .source_tree,
+        .region = .production,
+        .tokens = &.{"@panic"},
+        .max_occurrences = 1,
+    } } },
+    .{ .id = "ROT-TODO", .title = "unfinished-work markers may only shrink", .policy = .{ .comment_budget = .{
+        .scope = .source_tree,
+        .region = .production,
+        .needles = &.{ "TODO", "FIXME", "HACK", "XXX" },
+        .max_occurrences = 0,
+    } } },
+};
+
 pub const all = [_]contract.Contract{
     .{
         .id = "PC-SOURCE-ARCHITECTURE",
@@ -254,5 +296,18 @@ pub const all = [_]contract.Contract{
         .secondary_gates = &.{.review_checklist},
         .activation = .always,
         .policies = duplicate_policies[0..],
+    },
+    .{
+        .id = "PC-ROT-BUDGET",
+        .summary = "Quiet failures and debug leftovers may only shrink.",
+        .rationale = "A swallowed error or a debug print survives review because nothing counts it; a token-level ratchet makes the count reviewable and blocks the next one.",
+        .class = .internal_architecture,
+        .visibility = .internal,
+        .enforcement = .blocking,
+        .parent = .{ .contract = "DC-A-001" },
+        .primary_gates = &.{.project_contracts},
+        .secondary_gates = &.{.review_checklist},
+        .activation = .always,
+        .policies = rot_policies[0..],
     },
 };

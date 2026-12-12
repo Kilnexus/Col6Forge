@@ -164,6 +164,25 @@ pub const FileBudgetPolicy = struct {
     max_lines: usize,
 };
 
+/// A ratchet over token sequences: the pattern may occur at most
+/// `max_occurrences` times in the selected region. Patterns are Zig token texts,
+/// so formatting never changes the count and comments and strings never match.
+pub const TokenBudgetPolicy = struct {
+    scope: Scope,
+    region: Region,
+    tokens: []const []const u8,
+    max_occurrences: usize,
+};
+
+/// A ratchet over comment words: the words may occur at most `max_occurrences`
+/// times in comments of the selected region, never in code or strings.
+pub const CommentBudgetPolicy = struct {
+    scope: Scope,
+    region: Region,
+    needles: []const []const u8,
+    max_occurrences: usize,
+};
+
 pub const AllowedFunction = struct {
     name: []const u8,
     max_lines: usize,
@@ -203,6 +222,8 @@ pub const Policy = union(enum) {
     bare_error_code: BareErrorCodePolicy,
     catalog_integrity,
     file_budget: FileBudgetPolicy,
+    token_budget: TokenBudgetPolicy,
+    comment_budget: CommentBudgetPolicy,
     module_shape: ModuleShapePolicy,
     duplicate_budget: DuplicateBudgetPolicy,
     domain_coverage,

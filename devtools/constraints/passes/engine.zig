@@ -6,12 +6,14 @@ const facts = @import("../facts.zig");
 const finding = @import("../finding.zig");
 const graph_mod = @import("../graph.zig");
 const project = @import("../project.zig");
+const budget_scan = @import("../budget_scan.zig");
 const indexed_symbols = @import("indexed_symbols.zig");
 
 pub const Stats = struct {
     policies_run: usize = 0,
     text_file_checks: usize = 0,
     fact_checks: usize = 0,
+    token_checks: usize = 0,
 };
 
 pub fn run(
@@ -89,6 +91,18 @@ fn applyPolicy(
         .bare_error_code => |policy| try checkBareErrorCodes(snapshot, findings, stats, contract_spec, policy_spec, policy),
         .catalog_integrity => try checkCatalog(findings, contract_spec, policy_spec, error_docs),
         .file_budget => |policy| try checkFileBudget(snapshot, findings, stats, contract_spec, policy_spec, policy),
+        .token_budget => |policy| try checkCountBudget(allocator, snapshot, findings, stats, contract_spec, policy_spec, .{
+            .scope = policy.scope,
+            .region = policy.region,
+            .measure = .{ .tokens = policy.tokens },
+            .max_occurrences = policy.max_occurrences,
+        }),
+        .comment_budget => |policy| try checkCountBudget(allocator, snapshot, findings, stats, contract_spec, policy_spec, .{
+            .scope = policy.scope,
+            .region = policy.region,
+            .measure = .{ .comments = policy.needles },
+            .max_occurrences = policy.max_occurrences,
+        }),
         .module_shape => |policy| try checkModuleShape(snapshot, findings, stats, contract_spec, policy_spec, policy),
         .duplicate_budget => |policy| try checkDuplicateBudget(
             allocator,
@@ -442,6 +456,43 @@ fn checkFileBudget(
             .evidence = .{ .limit = .{ .actual = lines, .maximum = policy.max_lines } },
         });
     }
+}
+
+/// One ratchet: a scope, a region, what to count, and the ceiling allowed now.
+const CountBudget = struct {
+    scope: contract.Scope,
+    region: contract.Region,
+    measure: budget_scan.Measure,
+    max_occurrences: usize,
+};
+
+/// A count ratchet compares the whole selected region against one ceiling, so
+/// the finding has no primary source: the offender is the sum, and
+/// `constraints budgets` names the files that own it.
+fn checkCountBudget(
+    allocator: std.mem.Allocator,
+    snapshot: *const project.ProjectSnapshot,
+    findings: *finding.List,
+    stats: *Stats,
+    contract_spec: *const contract.Contract,
+    policy_spec: *const contract.PolicySpec,
+    budget: CountBudget,
+) !void {
+    var total: usize = 0;
+    for (snapshot.files.items) |*file| {
+        if (!budget_scan.appliesTo(budget.scope, budget.region, file)) continue;
+        stats.token_checks += 1;
+        var counted = try budget_scan.scanFile(allocator, file, budget.measure, budget.region);
+        defer counted.deinit(allocator);
+        total += counted.total;
+    }
+    if (total <= budget.max_occurrences) return;
+    try findings.append(.{
+        .contract_id = contract_spec.id,
+        .policy_id = policy_spec.id,
+        .enforcement = contract_spec.enforcement,
+        .evidence = .{ .count = .{ .actual = total, .expected = budget.max_occurrences } },
+    });
 }
 
 fn checkModuleShape(
@@ -838,4 +889,67 @@ test "build graph integrity requires the repository named module seed" {
     );
     try std.testing.expectEqual(@as(usize, 1), findings.items.items.len);
     try std.testing.expectEqual(snapshot.findFile("build.zig").?, findings.items.items[0].primary.?.file);
+}
+
+test "token budgets count production occurrences and ignore test blocks" {
+    var tmp = std.testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(std.testing.io, "src");
+    try tmp.dir.writeFile(std.testing.io, .{
+        .sub_path = "src/main.zig",
+        .data =
+        \\pub fn run() void {
+        \\    _ = work() catch {};
+        \\}
+        \\test "quiet in tests" {
+        \\    _ = work() catch {};
+        \\    _ = other() catch { };
+        \\}
+        ,
+    });
+
+    var snapshot = try project.ProjectSnapshot.load(std.testing.allocator, std.testing.io, tmp.dir, .{});
+    defer snapshot.deinit();
+    var findings = finding.List.init(std.testing.allocator);
+    defer findings.deinit();
+    var stats: Stats = .{};
+
+    const contract_spec: contract.Contract = .{
+        .id = "TEST-ROT",
+        .summary = "test",
+        .rationale = "test",
+        .class = .internal_architecture,
+        .visibility = .internal,
+        .enforcement = .blocking,
+        .parent = .none,
+        .primary_gates = &.{},
+        .secondary_gates = &.{},
+        .activation = .always,
+        .policies = &.{},
+    };
+    const policy_spec: contract.PolicySpec = .{
+        .id = "TEST-ROT-001",
+        .title = "test",
+        .policy = .{ .token_budget = .{
+            .scope = .source_tree,
+            .region = .production,
+            .tokens = &.{ "catch", "{", "}" },
+            .max_occurrences = 0,
+        } },
+    };
+
+    try checkCountBudget(std.testing.allocator, &snapshot, &findings, &stats, &contract_spec, &policy_spec, .{
+        .scope = .source_tree,
+        .region = .production,
+        .measure = .{ .tokens = &.{ "catch", "{", "}" } },
+        .max_occurrences = 0,
+    });
+    try std.testing.expectEqual(@as(usize, 1), findings.items.items.len);
+    switch (findings.items.items[0].evidence) {
+        .count => |count| {
+            try std.testing.expectEqual(@as(usize, 1), count.actual);
+            try std.testing.expectEqual(@as(usize, 0), count.expected);
+        },
+        else => return error.ExpectedCountEvidence,
+    }
 }

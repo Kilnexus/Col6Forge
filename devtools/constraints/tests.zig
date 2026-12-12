@@ -15,6 +15,7 @@ const _indexed_symbols = @import("passes/indexed_symbols.zig");
 const _main = @import("main.zig");
 const _project = @import("project.zig");
 const _project_tests = @import("project_tests.zig");
+const _budget_scan = @import("budget_scan.zig");
 
 test "loads the complete project contract engine" {
     _ = _args;
@@ -34,4 +35,5 @@ test "loads the complete project contract engine" {
     _ = _main;
     _ = _project;
     _ = _project_tests;
+    _ = _budget_scan;
 }

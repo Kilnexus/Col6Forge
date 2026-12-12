@@ -6,6 +6,7 @@ const _build_model_tests = @import("build_model_tests.zig");
 const _catalog = @import("contracts/catalog.zig");
 const _contract = @import("contract.zig");
 const _duplicate_pass = @import("passes/duplicates.zig");
+const _reachability_pass = @import("passes/reachability.zig");
 const _facts = @import("facts.zig");
 const _facts_tests = @import("facts_tests.zig");
 const _finding = @import("finding.zig");
@@ -26,6 +27,7 @@ test "loads the complete project contract engine" {
     _ = _catalog;
     _ = _contract;
     _ = _duplicate_pass;
+    _ = _reachability_pass;
     _ = _facts;
     _ = _facts_tests;
     _ = _finding;

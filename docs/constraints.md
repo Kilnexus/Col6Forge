@@ -2,7 +2,7 @@
 
 This document is generated from the single Project Contract registry in `devtools/constraints/contracts/catalog.zig`.
 Contract metadata, static policies, behavior gates, CI activation, and documentation are defined together in that registry.
-The registry currently contains **43 contracts** and **199 executable policies**. The checker builds one project snapshot, reads every selected Zig file once, parses every selected Zig file once, and runs typed passes over the resulting facts and import graph.
+The registry currently contains **44 contracts** and **204 executable policies**. The checker builds one project snapshot, reads every selected Zig file once, parses every selected Zig file once, and runs typed passes over the resulting facts and import graph.
 
 ## Public Contracts
 
@@ -13,7 +13,7 @@ The registry currently contains **43 contracts** and **199 executable policies**
 - Primary Gates: project-contract check
 - Secondary Gates: review checklist
 - Direct Static Policies: 0
-- Child Enforcement Policies: 13
+- Child Enforcement Policies: 17
 - Rationale: Large files stop being reviewable and invite unrelated work to accumulate in the same hotspot. The limit must fail mechanically instead of relying on grandfather lists or reviewer memory.
 
 ### DC-A-002: New duplicate function-body clusters must not enter the mainline.
@@ -43,7 +43,7 @@ The registry currently contains **43 contracts** and **199 executable policies**
 - Primary Gates: review checklist
 - Secondary Gates: project-contract check
 - Direct Static Policies: 0
-- Child Enforcement Policies: 111
+- Child Enforcement Policies: 112
 - Rationale: A new shared path is not enough if the old path remains writable or decision-making. True convergence requires reducing the number of behavior sources in the tree.
 
 ### DC-E-001: External baseline failures must be fed back into first-class compiler constraints and regressions.
@@ -331,7 +331,7 @@ Policies:
 - Parent: DC-A-001
 - Primary Gates: project-contract check
 - Secondary Gates: review checklist
-- Direct Static Policies: 6
+- Direct Static Policies: 10
 - Rationale: A swallowed error or a debug print survives review because nothing counts it; a token-level ratchet makes the count reviewable and blocks the next one.
 
 Policies:
@@ -342,6 +342,24 @@ Policies:
 - `ROT-DEBUG-PRINT-CODEGEN` (`token_budget`): code generation must not ship debug printing
 - `ROT-PANIC` (`token_budget`): a panic is reserved for unrecoverable runtime contract violations
 - `ROT-TODO` (`comment_budget`): unfinished-work markers may only shrink
+- `ROT-ORELSE-SEMANTIC` (`token_budget`): a silent null fallback in semantic analysis must not grow
+- `ROT-ORELSE-CODEGEN` (`token_budget`): a silent null fallback in code generation must not grow
+- `ROT-ORELSE-DRIVER` (`token_budget`): a silent null fallback in the driver must not grow
+- `ROT-ORELSE-RUNTIME` (`token_budget`): a silent null fallback in the runtime must not grow
+
+### PC-DEAD-CODE: Every scanned source file must be reachable from a build root.
+
+- Class: Internal Architecture
+- Enforcement: blocking
+- Parent: DC-F-001
+- Primary Gates: project-contract check
+- Secondary Gates: review checklist
+- Direct Static Policies: 1
+- Rationale: A file nothing imports keeps compiling against stale APIs and hides real ownership; freezing today's orphans makes the next one a gate failure while the debt is paid down.
+
+Policies:
+
+- `DEAD-ORPHAN` (`reachability`): every source file must be reachable from a build root
 
 ### PC-COMMON-DEFINITION-OWNERS: Common compiler helpers have exact definition owners.
 

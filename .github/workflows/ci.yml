@@ -106,6 +106,11 @@ jobs:
       - name: Architecture audit
         run: zig build architecture-audit -j1
 
+      - name: Contract budget summary
+        run: |
+          zig build tools -j1
+          ./zig-out/bin/constraints budgets --format markdown >> "$GITHUB_STEP_SUMMARY"
+
   golden:
     name: Golden
     runs-on: ubuntu-latest

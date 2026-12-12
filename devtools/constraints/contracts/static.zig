@@ -176,6 +176,15 @@ const duplicate_policies = [_]contract.PolicySpec{
     } } },
 };
 
+/// Dead code is invisible rot: nothing imports it, nothing fails, and it keeps
+/// compiling against APIs that no longer matter. The allowance is the debt that
+/// exists today; a stale entry is reported as advice.
+const reachability_policies = [_]contract.PolicySpec{
+    .{ .id = "DEAD-ORPHAN", .title = "every source file must be reachable from a build root", .policy = .{ .reachability = .{
+        .scope = .source_tree,
+        .allowed_orphans = &.{},
+    } } },
+};
 /// Rot ratchets: the pattern may stay in the tree only up to the recorded
 /// ceiling, so a new silent failure or debug leftover has to be paid for. The
 /// ceilings are measured with `constraints budgets` and may only go down.
@@ -215,6 +224,30 @@ const rot_policies = [_]contract.PolicySpec{
         .region = .production,
         .needles = &.{ "TODO", "FIXME", "HACK", "XXX" },
         .max_occurrences = 0,
+    } } },
+    .{ .id = "ROT-ORELSE-SEMANTIC", .title = "a silent null fallback in semantic analysis must not grow", .policy = .{ .token_budget = .{
+        .scope = .{ .prefix = "src/semantic/" },
+        .region = .production,
+        .tokens = &.{ "orelse", "return", "null" },
+        .max_occurrences = 454,
+    } } },
+    .{ .id = "ROT-ORELSE-CODEGEN", .title = "a silent null fallback in code generation must not grow", .policy = .{ .token_budget = .{
+        .scope = .{ .prefix = "src/codegen/" },
+        .region = .production,
+        .tokens = &.{ "orelse", "return", "null" },
+        .max_occurrences = 442,
+    } } },
+    .{ .id = "ROT-ORELSE-DRIVER", .title = "a silent null fallback in the driver must not grow", .policy = .{ .token_budget = .{
+        .scope = .{ .prefix = "src/driver/" },
+        .region = .production,
+        .tokens = &.{ "orelse", "return", "null" },
+        .max_occurrences = 16,
+    } } },
+    .{ .id = "ROT-ORELSE-RUNTIME", .title = "a silent null fallback in the runtime must not grow", .policy = .{ .token_budget = .{
+        .scope = .{ .prefix = "src/runtime/" },
+        .region = .production,
+        .tokens = &.{ "orelse", "return", "null" },
+        .max_occurrences = 51,
     } } },
 };
 
@@ -309,5 +342,18 @@ pub const all = [_]contract.Contract{
         .secondary_gates = &.{.review_checklist},
         .activation = .always,
         .policies = rot_policies[0..],
+    },
+    .{
+        .id = "PC-DEAD-CODE",
+        .summary = "Every scanned source file must be reachable from a build root.",
+        .rationale = "A file nothing imports keeps compiling against stale APIs and hides real ownership; freezing today's orphans makes the next one a gate failure while the debt is paid down.",
+        .class = .internal_architecture,
+        .visibility = .internal,
+        .enforcement = .blocking,
+        .parent = .{ .contract = "DC-F-001" },
+        .primary_gates = &.{.project_contracts},
+        .secondary_gates = &.{.review_checklist},
+        .activation = .always,
+        .policies = reachability_policies[0..],
     },
 };

@@ -9,9 +9,9 @@ pub const all = public.all ++ static.all ++ owners.all ++ routes.all;
 
 /// 184 migrated file policies + one project policy + four named
 /// specialized rules + duplicate/domain snapshot invariants + local import,
-/// Build-root, and context-aware named-module graph integrity + six rot
-/// ratchets.
-pub const expected_policy_count: usize = 199;
+/// Build-root, and context-aware named-module graph integrity + ten rot
+/// ratchets + one dead-code reachability rule.
+pub const expected_policy_count: usize = 204;
 
 pub const PolicyRef = struct {
     contract_spec: *const contract.Contract,
@@ -168,6 +168,7 @@ fn validatePolicy(spec: contract.PolicySpec) !void {
                 if (needle.len == 0) return error.EmptyCommentBudgetPattern;
             }
         },
+        .reachability => |policy| try validateExactPaths(policy.allowed_orphans),
         .module_shape => |policy| switch (policy) {
             .no_definitions => |paths| try validateExactPaths(paths),
             .test_aggregator => |paths| try validateExactPaths(paths),

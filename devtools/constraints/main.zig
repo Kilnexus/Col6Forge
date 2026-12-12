@@ -46,7 +46,8 @@ fn printHelp(io: std.Io) !void {
         \\  explain <contract|policy-id>  Explain one contract or mechanical policy
         \\  duplicates [filters]          Inspect cached lexical/AST function fingerprints
         \\  duplicates --check            Enforce lexical and AST duplicate budgets
-        \\  budgets [--policy <id>]       Show token-budget ratchets and the files owning them
+        \\  budgets [--policy <id>] [--format text|markdown]
+        \\                                Show count ratchets and the files owning them
         \\  baseline --write              Refresh only a reduced duplicate baseline
         \\
     );

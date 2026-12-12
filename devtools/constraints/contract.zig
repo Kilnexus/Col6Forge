@@ -183,6 +183,15 @@ pub const CommentBudgetPolicy = struct {
     max_occurrences: usize,
 };
 
+/// A structural reachability rule: every selected file must be reachable from a
+/// build-root source file through local imports. `allowed_orphans` freezes the
+/// debt that exists today; a stale entry is reported as advice, never silently
+/// kept.
+pub const ReachabilityPolicy = struct {
+    scope: Scope,
+    allowed_orphans: []const []const u8,
+};
+
 pub const AllowedFunction = struct {
     name: []const u8,
     max_lines: usize,
@@ -224,6 +233,7 @@ pub const Policy = union(enum) {
     file_budget: FileBudgetPolicy,
     token_budget: TokenBudgetPolicy,
     comment_budget: CommentBudgetPolicy,
+    reachability: ReachabilityPolicy,
     module_shape: ModuleShapePolicy,
     duplicate_budget: DuplicateBudgetPolicy,
     domain_coverage,

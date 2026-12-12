@@ -7,6 +7,7 @@ const finding = @import("../finding.zig");
 const graph_mod = @import("../graph.zig");
 const project = @import("../project.zig");
 const budget_scan = @import("../budget_scan.zig");
+const reachability_pass = @import("reachability.zig");
 const indexed_symbols = @import("indexed_symbols.zig");
 
 pub const Stats = struct {
@@ -103,6 +104,7 @@ fn applyPolicy(
             .measure = .{ .comments = policy.needles },
             .max_occurrences = policy.max_occurrences,
         }),
+        .reachability => |policy| try reachability_pass.run(allocator, snapshot, graph, findings, &stats.fact_checks, contract_spec, policy_spec, policy),
         .module_shape => |policy| try checkModuleShape(snapshot, findings, stats, contract_spec, policy_spec, policy),
         .duplicate_budget => |policy| try checkDuplicateBudget(
             allocator,

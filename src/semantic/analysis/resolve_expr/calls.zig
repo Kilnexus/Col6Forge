@@ -554,18 +554,35 @@ pub fn exprTypeSpecForCallOrSubscript(
     if (self.ref_symbol_index.get(@intFromPtr(expr_node))) |idx| {
         const sym = self.symbols.items[idx];
         const kind = deps.refKindIndex(self, @intFromPtr(expr_node)) orelse if (sym.dims.len > 0) ResolvedRefKind.subscript else ResolvedRefKind.call;
-        if (kind == .call and sym.is_intrinsic) {
-            return intrinsicReturnType(self, call.name, sym.type_spec, call.args, deps);
+        if (kind == .call) {
+            if (try intrinsicReturnTypeForUndeclaredIntrinsic(self, call, sym, deps)) |spec| return spec;
         }
         return sym.type_spec;
     }
     const idx = try symbols_mod.ensureSymbol(self, call.name);
     const sym = self.symbols.items[idx];
-    if (sym.is_intrinsic) return intrinsicReturnType(self, call.name, sym.type_spec, call.args, deps);
+    if (try intrinsicReturnTypeForUndeclaredIntrinsic(self, call, sym, deps)) |spec| return spec;
     if (visibleSingleTargetGenericSig(self, call.name)) |sig| {
         if (sig.result_type_spec) |spec| return spec;
     }
     return sym.type_spec;
+}
+
+/// A nested call such as `precision(0.0)` inside another intrinsic's argument
+/// list reaches type resolution before the call resolver has classified the
+/// symbol, so the fresh symbol would answer with its implicit type. A name that
+/// the intrinsic table owns and that the user did not declare is an intrinsic
+/// here too.
+fn intrinsicReturnTypeForUndeclaredIntrinsic(
+    self: *context.Context,
+    call: ast.CallOrSubscript,
+    sym: symbols.Symbol,
+    comptime deps: anytype,
+) ResolveError!?symbols.TypeSpec {
+    if (sym.is_intrinsic) return try intrinsicReturnType(self, call.name, sym.type_spec, call.args, deps);
+    if (sym.type_explicit or sym.dims.len != 0) return null;
+    if (!symbols_mod.isIntrinsicName(call.name)) return null;
+    return try intrinsicReturnType(self, call.name, sym.type_spec, call.args, deps);
 }
 
 pub fn exprTypeSpecForSubstring(

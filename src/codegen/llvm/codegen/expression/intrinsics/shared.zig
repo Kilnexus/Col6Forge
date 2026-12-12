@@ -6,6 +6,7 @@ const context = @import("../../context/mod.zig");
 const utils = @import("../../utils.zig");
 const casting = @import("../casting.zig");
 const dispatch = @import("../dispatch/mod.zig");
+const source_keywords = @import("../../context/support/source_keywords.zig");
 pub const Expr = ast.Expr;
 pub const IRType = ir.IRType;
 pub const Context = context.Context;
@@ -28,14 +29,26 @@ pub fn emitSelectedIntKind(ctx: *Context, builder: anytype, args: []*Expr) EmitE
 }
 
 pub fn emitSelectedRealKind(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    if (args.len == 0 or args.len > 3) return error.InvalidIntrinsicCall;
+    if (args.len > 3) return error.InvalidIntrinsicCall;
     var operands: [3]ValueRef = .{
         try constI32(ctx, 0),
         try constI32(ctx, 0),
         try constI32(ctx, 0),
     };
-    for (args, 0..) |arg, index| {
-        operands[index] = try coerceToI32(ctx, builder, try dispatch.emitExpr(ctx, builder, arg));
+    var next_positional: usize = 0;
+    for (args) |arg| {
+        const slot: usize = if (source_keywords.exprHasOwnKeyword(ctx, arg, "radix"))
+            2
+        else if (source_keywords.exprHasOwnKeyword(ctx, arg, "r"))
+            1
+        else if (source_keywords.exprHasOwnKeyword(ctx, arg, "p"))
+            0
+        else blk: {
+            const index = next_positional;
+            next_positional += 1;
+            break :blk index;
+        };
+        operands[slot] = try coerceToI32(ctx, builder, try dispatch.emitExpr(ctx, builder, arg));
     }
     return try emitKindQuery(ctx, builder, "col6forge_selected_real_kind", &.{ .i32, .i32, .i32 }, operands[0..]);
 }

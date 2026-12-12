@@ -205,6 +205,12 @@ const IntrinsicTag = enum {
     is_contiguous,
     len_,
     kind_,
+    precision_,
+    range_,
+    radix_,
+    digits_,
+    maxexponent_,
+    minexponent_,
     selected_int_kind_,
     selected_real_kind_,
     selected_char_kind_,
@@ -384,6 +390,12 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "is_contiguous", .is_contiguous },
     .{ "len", .len_ },
     .{ "kind", .kind_ },
+    .{ "precision", .precision_ },
+    .{ "range", .range_ },
+    .{ "radix", .radix_ },
+    .{ "digits", .digits_ },
+    .{ "maxexponent", .maxexponent_ },
+    .{ "minexponent", .minexponent_ },
     .{ "selected_int_kind", .selected_int_kind_ },
     .{ "selected_real_kind", .selected_real_kind_ },
     .{ "selected_char_kind", .selected_char_kind_ },
@@ -590,6 +602,12 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .is_contiguous => return emitIntrinsicIsContiguous(ctx, builder, args),
         .len_ => return emitIntrinsicLen(ctx, builder, args),
         .kind_ => return emitIntrinsicKind(ctx, args),
+        .precision_ => return emitModelInquiry(ctx, args, .precision),
+        .range_ => return emitModelInquiry(ctx, args, .range),
+        .radix_ => return emitModelInquiry(ctx, args, .radix),
+        .digits_ => return emitModelInquiry(ctx, args, .digits),
+        .maxexponent_ => return emitModelInquiry(ctx, args, .maxexponent),
+        .minexponent_ => return emitModelInquiry(ctx, args, .minexponent),
         .selected_int_kind_ => return shared.emitSelectedIntKind(ctx, builder, args),
         .selected_real_kind_ => return shared.emitSelectedRealKind(ctx, builder, args),
         .selected_char_kind_ => return shared.emitSelectedCharKind(ctx, builder, args),
@@ -722,6 +740,49 @@ fn emitIntrinsicKind(ctx: *Context, args: []*Expr) EmitError!ValueRef {
     return ctx.constDefaultInteger(kind_value);
 }
 
+const ModelInquiry = enum { precision, range, radix, digits, maxexponent, minexponent };
+
+/// The model inquiries depend only on the argument's type, so they fold to a
+/// constant integer here; the KIND= argument is accepted but stays default.
+fn emitModelInquiry(ctx: *Context, args: []*Expr, inquiry: ModelInquiry) EmitError!ValueRef {
+    if (args.len < 1 or args.len > 2) return error.InvalidIntrinsicCall;
+    const ty = try casting.exprType(ctx, args[0]);
+    const value: i64 = switch (inquiry) {
+        .precision => switch (ty) {
+            .f32, .complex_f32 => 6,
+            .f64, .complex_f64 => 15,
+            .i1, .i8, .i32 => 9,
+            .i64 => 18,
+            else => return error.UnsupportedIntrinsicType,
+        },
+        .range => switch (ty) {
+            .f32, .complex_f32 => 37,
+            .f64, .complex_f64 => 307,
+            .i1, .i8, .i32 => 9,
+            .i64 => 18,
+            else => return error.UnsupportedIntrinsicType,
+        },
+        .radix => 2,
+        .digits => switch (ty) {
+            .f32, .complex_f32 => 24,
+            .f64, .complex_f64 => 53,
+            .i1, .i8, .i32 => 31,
+            .i64 => 63,
+            else => return error.UnsupportedIntrinsicType,
+        },
+        .maxexponent => switch (ty) {
+            .f32 => 128,
+            .f64 => 1024,
+            else => 0,
+        },
+        .minexponent => switch (ty) {
+            .f32 => -125,
+            .f64 => -1021,
+            else => 0,
+        },
+    };
+    return ctx.constDefaultInteger(value);
+}
 fn emitIntrinsicSizeof(ctx: *Context, args: []*Expr) EmitError!ValueRef {
     if (args.len != 1) return error.InvalidIntrinsicCall;
     return ctx.constDefaultInteger(0);

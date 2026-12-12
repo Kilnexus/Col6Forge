@@ -134,6 +134,47 @@ fn appendPaddedBytes(out: *RenderBuffer, text: []const u8, width_in: c_int) bool
     return out.appendSlice(text);
 }
 
+/// G with no width (`G0`) takes its precision from the argument: nine
+/// significant digits for a single, seventeen for a double, the value itself for
+/// a character, integer or logical. With a width the descriptor behaves like the
+/// matching F/E/I/A edit descriptor, which is what gfortran does.
+fn appendGeneralArg(
+    out: *RenderBuffer,
+    arg: *anyopaque,
+    kind: u8,
+    arg_len: c_int,
+    width: c_int,
+    precision: c_int,
+    float_value: f64,
+    exp_width: c_int,
+    scale: c_int,
+    sign_plus: c_int,
+) bool {
+    switch (kind) {
+        's' => {
+            const len: usize = @intCast(@max(arg_len, 0));
+            const text: [*]const u8 = @ptrCast(arg);
+            var end = len;
+            while (end > 0 and text[end - 1] == ' ') end -= 1;
+            const view = text[0..end];
+            const copy = if (width > 0 and @as(usize, @intCast(width)) < view.len) view[0..@intCast(width)] else view;
+            return appendPaddedBytes(out, copy, width);
+        },
+        'i', 'j' => {
+            const min_digits: c_int = if (precision > 0) precision else 1;
+            if (kind == 'j') return appendCString(out, col6forge_fmt_i64(width, min_digits, sign_plus, runtimeIntegerValue(arg, kind)));
+            return appendCString(out, col6forge_fmt_i(width, min_digits, sign_plus, @intCast(runtimeIntegerValue(arg, kind))));
+        },
+        'l' => return appendLogicalArg(out, arg, kind, width),
+        'f', 'd', 'F', 'D' => {
+            const single = kind == 'f' or kind == 'F';
+            const digits: c_int = if (width <= 0) (if (single) 9 else 17) else precision;
+            return appendCString(out, col6forge_fmt_g(width, digits, exp_width, scale, sign_plus, float_value));
+        },
+        else => return false,
+    }
+}
+
 fn appendCharacterArg(out: *RenderBuffer, arg: *anyopaque, kind: u8, arg_len: c_int, width: c_int) bool {
     if (kind == 's') {
         const len: usize = @intCast(@max(arg_len, 0));
@@ -342,7 +383,7 @@ fn appendDescriptor(state: *FormattedWriteStreamState, conv: u8, arg: *anyopaque
             const ok = switch (real_kind) {
                 'E' => appendCString(&state.out, col6forge_fmt_e(width, precision, exp_width, scale, sign_plus, value)),
                 'D' => appendCString(&state.out, col6forge_fmt_d(width, precision, exp_width, scale, sign_plus, value)),
-                'G' => appendCString(&state.out, col6forge_fmt_g(width, precision, exp_width, scale, sign_plus, value)),
+                'G' => appendGeneralArg(&state.out, arg, kind, arg_len, width, precision, value, exp_width, scale, sign_plus),
                 else => false,
             };
             if (!ok) return failStream(state, 1);

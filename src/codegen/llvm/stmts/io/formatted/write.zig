@@ -432,6 +432,27 @@ fn emitWriteDescriptorPasses(
                         if (!self.hasRemaining()) return true;
                         try flushPendingSpaces(self.fmt_buf, &self.pending_spaces);
                         const value = self.expanded_values.values.items[self.arg_index];
+                        // G prints the argument as itself: a character or integer
+                        // argument is not a real, and coercing one to a double
+                        // prints its bits. Route those to the matching descriptor.
+                        if (spec.kind == .g and value.ty == .ptr) {
+                            const arg_len = self.expanded_values.char_lens.items[self.arg_index];
+                            const field_width = if (spec.width > 0) spec.width else arg_len;
+                            try self.fmt_buf.print("%{d}s", .{field_width});
+                            try self.args.append(.{ .ty = .ptr, .name = value.name });
+                            self.arg_index += 1;
+                            if (spec.width > 0) self.column += spec.width;
+                            return true;
+                        }
+                        if (spec.kind == .g and (value.ty == .i32 or value.ty == .i64)) {
+                            const int_ty = ctx_inner.defaultIntegerIRType();
+                            const coerced_int = try expr.coerce(ctx_inner, builder_inner, value, int_ty);
+                            try appendIntFormat(self.fmt_buf, spec.width, self.sign_plus);
+                            try self.args.append(.{ .ty = int_ty, .name = coerced_int.name });
+                            self.arg_index += 1;
+                            if (spec.width > 0) self.column += spec.width;
+                            return true;
+                        }
                         var coerced = try expr.coerce(ctx_inner, builder_inner, value, .f64);
                         if (descriptor == .real_fixed and self.scale_factor != 0) {
                             const scale = std.math.pow(f64, 10.0, @as(f64, @floatFromInt(self.scale_factor)));
@@ -461,7 +482,13 @@ fn emitWriteDescriptorPasses(
                         } else {
                             const fmt_tmp = try ctx_inner.nextTemp();
                             const width_val = try ctx_inner.constI32(@intCast(spec.width));
-                            const prec_val = try ctx_inner.constI32(@intCast(spec.precision));
+                            // G with no width prints the value with the digits a
+                            // single or double needs, not one fractional digit.
+                            const precision = if (spec.kind == .g and spec.width <= 0)
+                                (if (value.ty == .f32) @as(usize, 9) else @as(usize, 17))
+                            else
+                                spec.precision;
+                            const prec_val = try ctx_inner.constI32(@intCast(precision));
                             const exp_val = try ctx_inner.constI32(@intCast(spec.exp_width));
                             const scale_val = try ctx_inner.constI32(@intCast(self.scale_factor));
                             const sign_val = ValueRef{ .name = if (self.sign_plus) "1" else "0", .ty = .i32, .is_ptr = false };

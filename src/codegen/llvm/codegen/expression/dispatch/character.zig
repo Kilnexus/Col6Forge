@@ -423,7 +423,9 @@ pub fn emitCharacterValuePlanImpl(
             else if (parameter_plan) |plan|
                 plan.ptr
             else
-                try ctx.getPointer(sub.name);
+                // A pointer or allocatable keeps its data pointer in a slot, so
+                // the substring bytes start one load away from that slot.
+                try characterSymbolDataPointer(ctx, builder, sub.name, sym);
             var start_val = utils.oneValue();
             if (sub.start) |start_expr| {
                 start_val = try memory.emitIndex(ctx, builder, start_expr);

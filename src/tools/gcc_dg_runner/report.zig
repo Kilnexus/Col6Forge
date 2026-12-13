@@ -183,11 +183,19 @@ pub fn deriveFamily(allocator: std.mem.Allocator, rel_path: []const u8) ![]const
 /// First primary error diagnostic in the per-case bag (never parsed from logs).
 pub fn captureFirstDiagnostic(outcome: *Outcome, allocator: std.mem.Allocator, bag: *const Col6Forge.diag.Bag) void {
     if (!bag.has()) return;
+    // The pipeline does not guarantee that diagnostics arrive in source order,
+    // so pick the earliest error by position. Taking the first one in insertion
+    // order made a case's reported code flip between runs and moved whole
+    // categories (bessel_4 alternated between CF3107 and CF4199).
     var chosen: ?Col6Forge.diag.Diagnostic = null;
     for (bag.items.items) |item| {
-        if (item.severity == .@"error") {
+        if (item.severity != .@"error") continue;
+        const current = chosen orelse {
             chosen = item;
-            break;
+            continue;
+        };
+        if (item.line < current.line or (item.line == current.line and item.column < current.column)) {
+            chosen = item;
         }
     }
     const first = chosen orelse bag.items.items[0];

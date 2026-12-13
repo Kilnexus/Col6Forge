@@ -38,6 +38,11 @@ pub fn intrinsicResultRank(
         const array_rank = deps.exprRank(self, args[0]);
         return if (minMaxDimArgPresent(self, args, deps)) array_rank -| 1 else 1;
     }
+    if (std.mem.eql(u8, upper, "FINDLOC")) {
+        if (args.len == 0) return 0;
+        const array_rank = deps.exprRank(self, args[0]);
+        return if (findlocDimArgPresent(self, args, deps)) array_rank -| 1 else 0;
+    }
     if (std.mem.eql(u8, upper, "MINVAL") or std.mem.eql(u8, upper, "MAXVAL")) {
         if (args.len == 0) return 0;
         const array_rank = deps.exprRank(self, args[0]);
@@ -232,13 +237,29 @@ pub fn elementalActualRank(
     return rank;
 }
 
+/// FINDLOC carries VALUE in the slot MINLOC uses for DIM, so its DIM is the third
+/// positional argument (index 2) or a `dim=` keyword.
+fn findlocDimArgPresent(self: *context.Context, args: []*ast.Expr, comptime deps: anytype) bool {
+    return positionalDimArgPresent(self, args, 2, deps);
+}
 fn minMaxDimArgPresent(self: *context.Context, args: []*ast.Expr, comptime deps: anytype) bool {
-    for (args[1..], 1..) |arg, positional_index| {
+    return positionalDimArgPresent(self, args, 1, deps);
+}
+
+/// True when the DIM argument is present at `first_positional` or as a keyword.
+/// MINLOC/MAXLOC take DIM in the second slot and FINDLOC in the third.
+fn positionalDimArgPresent(
+    self: *context.Context,
+    args: []*ast.Expr,
+    first_positional: usize,
+    comptime deps: anytype,
+) bool {
+    for (args[first_positional..], first_positional..) |arg, positional_index| {
         if (actual_keywords.exprHasOwnKeyword(self, arg, "dim")) return true;
         if (actual_keywords.exprHasOwnKeyword(self, arg, "mask") or
             actual_keywords.exprHasOwnKeyword(self, arg, "kind") or
             actual_keywords.exprHasOwnKeyword(self, arg, "back")) continue;
-        if (positional_index != 1) return false;
+        if (positional_index != first_positional) return false;
         const spec = deps.exprTypeSpec(self, arg) catch return true;
         return spec.lowered_kind == .integer;
     }

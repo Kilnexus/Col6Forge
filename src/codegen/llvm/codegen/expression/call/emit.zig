@@ -28,7 +28,23 @@ const analyzeAddressableArrayActual = array_actuals.analyzeAddressableArrayActua
 const allocaCharBuffer = array_actuals.allocaCharBuffer;
 const unpackComplexF32Return = array_actuals.unpackComplexF32Return;
 
+/// One slot per actual for the call sites that have no dummy metadata.
+fn slotsFromArgs(ctx: *Context, args: []*Expr) ![]?*Expr {
+    const slots = try ctx.allocator.alloc(?*Expr, args.len);
+    for (args, 0..) |arg, idx| slots[idx] = arg;
+    return slots;
+}
+
 pub fn emitCall(ctx: *Context, builder: anytype, fn_name: []const u8, ret_ty: IRType, args: []*Expr, discard: bool) anyerror!ValueRef {
+    const slots = try slotsFromArgs(ctx, args);
+    defer ctx.allocator.free(slots);
+    return emitCallSlots(ctx, builder, fn_name, ret_ty, slots, discard);
+}
+
+/// Like `emitCall`, but the callee's dummy slots are already resolved: a `null`
+/// entry is an absent OPTIONAL dummy and keeps its position in the argument
+/// list instead of letting a later actual shift into it.
+pub fn emitCallSlots(ctx: *Context, builder: anytype, fn_name: []const u8, ret_ty: IRType, slots: []const ?*Expr, discard: bool) anyerror!ValueRef {
     const abi_ret_ty = ctx.abiFunctionReturnType(ret_ty);
     var complex_result_ptr: ?ValueRef = null;
 
@@ -45,7 +61,7 @@ pub fn emitCall(ctx: *Context, builder: anytype, fn_name: []const u8, ret_ty: IR
     if (complex_result_ptr) |result_ptr| {
         try abi_args.append(result_ptr);
     }
-    try appendAbiActualArgs(ctx, builder, &abi_args, &owned_heap_args, args, ctx.lookupKnownProcedureSig(fn_name), null);
+    try appendAbiActualArgs(ctx, builder, &abi_args, &owned_heap_args, slots, ctx.lookupKnownProcedureSig(fn_name), null);
 
     if (discard or ret_ty == .void) {
         try builder.callTyped(null, abi_ret_ty, fn_name, abi_args.items);
@@ -78,6 +94,15 @@ pub fn emitCall(ctx: *Context, builder: anytype, fn_name: []const u8, ret_ty: IR
 }
 
 pub fn emitIndirectCall(ctx: *Context, builder: anytype, fn_ptr: ValueRef, ret_ty: IRType, args: []*Expr, discard: bool) anyerror!ValueRef {
+    // A procedure pointer designator always reaches here as a pointer value;
+    // anything else cannot be called through the indirect ABI.
+    if (fn_ptr.ty != .ptr) return error.InvalidAbiState;
+    const slots = try slotsFromArgs(ctx, args);
+    defer ctx.allocator.free(slots);
+    return emitIndirectCallSlots(ctx, builder, fn_ptr, ret_ty, slots, discard);
+}
+
+pub fn emitIndirectCallSlots(ctx: *Context, builder: anytype, fn_ptr: ValueRef, ret_ty: IRType, slots: []const ?*Expr, discard: bool) anyerror!ValueRef {
     const abi_ret_ty = ctx.abiFunctionReturnType(ret_ty);
     var complex_result_ptr: ?ValueRef = null;
 
@@ -94,7 +119,7 @@ pub fn emitIndirectCall(ctx: *Context, builder: anytype, fn_ptr: ValueRef, ret_t
     if (complex_result_ptr) |result_ptr| {
         try abi_args.append(result_ptr);
     }
-    try appendAbiActualArgs(ctx, builder, &abi_args, &owned_heap_args, args, null, null);
+    try appendAbiActualArgs(ctx, builder, &abi_args, &owned_heap_args, slots, null, null);
 
     if (discard or ret_ty == .void) {
         try builder.callIndirectTyped(null, abi_ret_ty, fn_ptr.name, abi_args.items);
@@ -127,6 +152,8 @@ pub fn emitIndirectCall(ctx: *Context, builder: anytype, fn_ptr: ValueRef, ret_t
 }
 
 pub fn emitCharacterCall(ctx: *Context, builder: anytype, fn_name: []const u8, result_len: usize, args: []*Expr) !ValueRef {
+    const slots = try slotsFromArgs(ctx, args);
+    defer ctx.allocator.free(slots);
     const result_ptr = try allocaCharBuffer(ctx, builder, result_len);
     var abi_args = std.array_list.Managed(ValueRef).init(ctx.allocator);
     defer abi_args.deinit();
@@ -134,7 +161,7 @@ pub fn emitCharacterCall(ctx: *Context, builder: anytype, fn_name: []const u8, r
     defer owned_heap_args.deinit();
     try abi_args.append(result_ptr);
     const result_len_val = try ctx.abiCharacterLenConst(@intCast(result_len));
-    try appendAbiActualArgs(ctx, builder, &abi_args, &owned_heap_args, args, ctx.lookupKnownProcedureSig(fn_name), result_len_val);
+    try appendAbiActualArgs(ctx, builder, &abi_args, &owned_heap_args, slots, ctx.lookupKnownProcedureSig(fn_name), result_len_val);
 
     try builder.callTyped(null, .void, fn_name, abi_args.items);
     try emitOwnedHeapArgFrees(ctx, builder, owned_heap_args.items);
@@ -142,6 +169,8 @@ pub fn emitCharacterCall(ctx: *Context, builder: anytype, fn_name: []const u8, r
 }
 
 pub fn emitIndirectCharacterCall(ctx: *Context, builder: anytype, fn_ptr: ValueRef, result_len: usize, args: []*Expr) !ValueRef {
+    const slots = try slotsFromArgs(ctx, args);
+    defer ctx.allocator.free(slots);
     const result_ptr = try allocaCharBuffer(ctx, builder, result_len);
     var abi_args = std.array_list.Managed(ValueRef).init(ctx.allocator);
     defer abi_args.deinit();
@@ -149,7 +178,7 @@ pub fn emitIndirectCharacterCall(ctx: *Context, builder: anytype, fn_ptr: ValueR
     defer owned_heap_args.deinit();
     try abi_args.append(result_ptr);
     const result_len_val = try ctx.abiCharacterLenConst(@intCast(result_len));
-    try appendAbiActualArgs(ctx, builder, &abi_args, &owned_heap_args, args, null, result_len_val);
+    try appendAbiActualArgs(ctx, builder, &abi_args, &owned_heap_args, slots, null, result_len_val);
 
     try builder.callIndirectTyped(null, .void, fn_ptr.name, abi_args.items);
     try emitOwnedHeapArgFrees(ctx, builder, owned_heap_args.items);
@@ -583,28 +612,12 @@ fn nullPointerArg() ValueRef {
     return .{ .name = "null", .ty = .ptr, .is_ptr = false };
 }
 
-/// An absent trailing OPTIONAL actual is passed as a null placeholder so the
-/// callee's parameter list keeps its declared shape; the callee answers
-/// PRESENT from it. Only leading-run absences are padded: positional actuals
-/// cannot skip a formal, so anything after a missing required formal is still
-/// a malformed call and is left to the existing diagnostics.
-fn absentOptionalFormalCount(sig: ast.sema.KnownProcedureSig, actual_count: usize) usize {
-    if (actual_count >= sig.args.len) return 0;
-    var count: usize = 0;
-    var idx = actual_count;
-    while (idx < sig.args.len) : (idx += 1) {
-        if (!sig.args[idx].optional) break;
-        count += 1;
-    }
-    return count;
-}
-
 /// The value an actual contributes to its formal slot. Pointer and allocatable
 /// objects are reached indirectly, and a non-pointer dummy designates the
 /// target rather than the handle: a disassociated pointer or an unallocated
 /// allocatable then contributes null, which is also what makes PRESENT false.
 /// A pointer dummy keeps the handle, so a null pointer literal needs a slot of
-/// its own there — the dummy is present while it is disassociated.
+/// its own there 鈥?the dummy is present while it is disassociated.
 fn adjustActualForFormal(
     ctx: *Context,
     builder: anytype,
@@ -650,65 +663,116 @@ fn loadPointerSlot(ctx: *Context, builder: anytype, slot: ValueRef) !ValueRef {
     return .{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
 }
 
+/// An absent trailing OPTIONAL actual is passed as a null placeholder so the
+/// callee's parameter list keeps its declared shape; the callee answers
+/// PRESENT from it. Only a run of trailing OPTIONAL dummies is padded:
+/// positional actuals cannot skip a formal, so anything after a missing
+/// required formal is still a malformed call left to the existing diagnostics.
+fn absentOptionalFormalCount(sig: ast.sema.KnownProcedureSig, actual_count: usize) usize {
+    if (actual_count >= sig.args.len) return 0;
+    var count: usize = 0;
+    var idx = actual_count;
+    while (idx < sig.args.len) : (idx += 1) {
+        if (!sig.args[idx].optional) break;
+        count += 1;
+    }
+    return count;
+}
+
+/// Positional call sites (function references, character results) hand over one
+/// slot per actual. Pad the trailing OPTIONAL dummies so the callee's parameter
+/// list still has its declared shape.
+fn padAbsentOptionalSlots(
+    ctx: *Context,
+    slots: []const ?*Expr,
+    proc_sig: ?ast.sema.KnownProcedureSig,
+) ![]const ?*Expr {
+    const sig = proc_sig orelse return slots;
+    const padding = absentOptionalFormalCount(sig, slots.len);
+    if (padding == 0) return slots;
+    const padded = try ctx.allocator.alloc(?*Expr, slots.len + padding);
+    for (slots, 0..) |slot, idx| padded[idx] = slot;
+    for (slots.len..padded.len) |idx| padded[idx] = null;
+    return padded;
+}
+
+/// Assemble the callee's argument list. `slots` is already in dummy order; a
+/// `null` entry is an absent OPTIONAL dummy, which contributes a null pointer
+/// (and, for a character or descriptor dummy, the placeholder the callee's
+/// parameter list expects). Actuals are evaluated in dummy order, which the
+/// standard leaves unspecified.
 fn appendAbiActualArgs(
     ctx: *Context,
     builder: anytype,
     abi_args: *std.array_list.Managed(ValueRef),
     owned_heap_args: *std.array_list.Managed(ValueRef),
-    args: []*Expr,
+    slots_in: []const ?*Expr,
     proc_sig: ?ast.sema.KnownProcedureSig,
     result_len: ?ValueRef,
 ) anyerror!void {
-    var resolved_args = std.array_list.Managed(ArgPointerResult).init(ctx.allocator);
-    defer resolved_args.deinit();
-    for (args, 0..) |arg, idx| {
-        var resolved = try emitArgPointerDetailed(ctx, builder, arg);
+    const padded_slots = try padAbsentOptionalSlots(ctx, slots_in, proc_sig);
+    defer if (padded_slots.ptr != slots_in.ptr) ctx.allocator.free(padded_slots);
+    const slots = padded_slots;
+
+    const resolved = try ctx.allocator.alloc(?ArgPointerResult, slots.len);
+    defer ctx.allocator.free(resolved);
+    @memset(resolved, null);
+
+    for (slots, 0..) |maybe_arg, idx| {
+        const arg = maybe_arg orelse {
+            try abi_args.append(nullPointerArg());
+            continue;
+        };
+        var actual = try emitArgPointerDetailed(ctx, builder, arg);
         if (proc_sig) |sig| {
             if (idx < sig.args.len) {
-                resolved.ptr = try adjustActualForFormal(ctx, builder, arg, sig.args[idx], resolved.ptr);
+                actual.ptr = try adjustActualForFormal(ctx, builder, arg, sig.args[idx], actual.ptr);
             }
         }
-        try resolved_args.append(resolved);
-        try abi_args.append(resolved.ptr);
-        if (resolved.owned_heap_ptr) |heap_ptr| {
+        resolved[idx] = actual;
+        try abi_args.append(actual.ptr);
+        if (actual.owned_heap_ptr) |heap_ptr| {
             try owned_heap_args.append(heap_ptr);
         }
     }
-    const absent_formals = if (proc_sig) |sig| absentOptionalFormalCount(sig, args.len) else 0;
-    for (0..absent_formals) |_| {
-        try abi_args.append(nullPointerArg());
-    }
+
     if (proc_sig) |sig| {
-        for (args, 0..) |arg, idx| {
-            if (idx >= sig.args.len) break;
-            if (!sig.args[idx].requires_descriptor) continue;
-            const desc = if (resolved_args.items[idx].descriptor_actual) |actual|
-                materializeKnownActualDescriptor(ctx, builder, actual, sig.args[idx]) catch try emptyDescriptor(ctx, builder)
-            else
-                materializeActualDescriptor(ctx, builder, arg, sig.args[idx]) catch try emptyDescriptor(ctx, builder);
+        for (slots, 0..) |maybe_arg, idx| {
+            if (idx >= sig.args.len or !sig.args[idx].requires_descriptor) continue;
+            const desc = if (maybe_arg) |arg| blk: {
+                if (resolved[idx]) |actual| {
+                    if (actual.descriptor_actual) |descriptor| {
+                        break :blk materializeKnownActualDescriptor(ctx, builder, descriptor, sig.args[idx]) catch try emptyDescriptor(ctx, builder);
+                    }
+                }
+                break :blk materializeActualDescriptor(ctx, builder, arg, sig.args[idx]) catch try emptyDescriptor(ctx, builder);
+            } else try emptyDescriptor(ctx, builder);
             try abi_args.append(desc.extent_ptr);
             try abi_args.append(desc.multiplier_ptr);
         }
-        for (0..absent_formals) |k| {
-            const idx = args.len + k;
-            if (!sig.args[idx].requires_descriptor) continue;
-            try abi_args.append(nullPointerArg());
-            try abi_args.append(nullPointerArg());
+        if (result_len) |len_val| {
+            try abi_args.append(len_val);
         }
+        for (slots, 0..) |maybe_arg, idx| {
+            const formal_is_character = idx < sig.args.len and sig.args[idx].type_spec.lowered_kind == .character;
+            if (maybe_arg) |arg| {
+                if (try emitCharacterLengthArg(ctx, builder, arg)) |len_val| {
+                    try abi_args.append(len_val);
+                }
+            } else if (formal_is_character) {
+                try abi_args.append(try ctx.abiCharacterLenConst(0));
+            }
+        }
+        return;
     }
+
     if (result_len) |len_val| {
         try abi_args.append(len_val);
     }
-    for (args) |arg| {
+    for (slots) |maybe_arg| {
+        const arg = maybe_arg orelse continue;
         if (try emitCharacterLengthArg(ctx, builder, arg)) |len_val| {
             try abi_args.append(len_val);
-        }
-    }
-    if (proc_sig) |sig| {
-        for (0..absent_formals) |k| {
-            const formal = sig.args[args.len + k];
-            if (formal.type_spec.lowered_kind != .character) continue;
-            try abi_args.append(try ctx.abiCharacterLenConst(0));
         }
     }
 }

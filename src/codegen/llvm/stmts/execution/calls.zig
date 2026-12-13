@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../../../input.zig");
+const call_binding = @import("../../../../common/call_binding.zig");
 const context = @import("../../codegen/context/mod.zig");
 const expr = @import("../../codegen/expression/mod.zig");
 const expr_call = @import("../../codegen/expression/call/mod.zig");
@@ -81,8 +82,11 @@ pub fn emitCall(ctx: *Context, builder: anytype, call: ast.CallStmt) EmitError!v
         }
     }
     if (try intrinsic_calls.emitIntrinsicSubroutineCall(ctx, builder, call.name, args)) return;
-    const fn_name = try ensureTypedExternalDeclForCall(ctx, call.name, .void, args);
-    _ = try expr.emitCall(ctx, builder, fn_name, .void, args, true);
+    const proc_sig = ctx.lookupKnownProcedureSig(call.name);
+    const slots = try collectCallActualSlots(ctx, call, proc_sig);
+    defer ctx.allocator.free(slots);
+    const fn_name = try ensureTypedExternalDeclForSlots(ctx, call.name, .void, slots);
+    _ = try expr.emitCallSlots(ctx, builder, fn_name, .void, slots, true);
 }
 
 fn emitElementalSubroutineCall(
@@ -117,7 +121,10 @@ fn emitElementalSubroutineCall(
     }
 
     const basis_actual = basis orelse return false;
-    const fn_name = try ensureTypedExternalDeclForCall(ctx, name, .void, args);
+    const decl_slots = try ctx.allocator.alloc(?*ast.Expr, args.len);
+    defer ctx.allocator.free(decl_slots);
+    for (args, 0..) |arg, idx| decl_slots[idx] = arg;
+    const fn_name = try ensureTypedExternalDeclForSlots(ctx, name, .void, decl_slots);
     const elem_count = try emitExtentProductI64(ctx, builder, basis_actual.extents);
     const loop_preheader = try ctx.nextLabel("elemental_subroutine_preheader");
     const loop_body = try ctx.nextLabel("elemental_subroutine_body");
@@ -241,18 +248,44 @@ pub fn emitCallValue(ctx: *Context, builder: anytype, call: ast.CallStmt, ret_ty
             return expr.emitIndirectCall(ctx, builder, fn_ptr, ret_ty, args, false);
         }
     }
-    const fn_name = try ensureTypedExternalDeclForCall(ctx, call.name, ret_ty, args);
-    return expr.emitCall(ctx, builder, fn_name, ret_ty, args, false);
+    const proc_sig = ctx.lookupKnownProcedureSig(call.name);
+    const slots = try collectCallActualSlots(ctx, call, proc_sig);
+    defer ctx.allocator.free(slots);
+    const fn_name = try ensureTypedExternalDeclForSlots(ctx, call.name, ret_ty, slots);
+    return expr.emitCallSlots(ctx, builder, fn_name, ret_ty, slots, false);
 }
 
-fn ensureTypedExternalDeclForCall(
+/// Resolve `call.args` onto the callee's dummies. With a known explicit
+/// interface a keyword actual names its dummy and an omitted OPTIONAL stays a
+/// `null` slot; without one the actuals keep source order (an implicit
+/// interface has no dummy names to bind to).
+fn collectCallActualSlots(
+    ctx: *Context,
+    call: ast.CallStmt,
+    proc_sig: ?ast.sema.KnownProcedureSig,
+) EmitError![]?*ast.Expr {
+    const sig = proc_sig orelse {
+        const args = try collectCallExprArgs(ctx.allocator, call);
+        defer ctx.allocator.free(args);
+        const slots = try ctx.allocator.alloc(?*ast.Expr, args.len);
+        for (args, 0..) |arg, idx| slots[idx] = arg;
+        return slots;
+    };
+    const binding = try call_binding.bindSignature(ctx.allocator, sig.args, call.args);
+    const slots = try ctx.allocator.alloc(?*ast.Expr, sig.args.len);
+    for (binding.slots, 0..) |slot, idx| slots[idx] = if (slot) |actual| actual.value else null;
+    ctx.allocator.free(binding.slots);
+    return slots;
+}
+
+fn ensureTypedExternalDeclForSlots(
     ctx: *Context,
     name: []const u8,
     ret_ty: ir.IRType,
-    args: []*ast.Expr,
+    slots: []const ?*ast.Expr,
 ) EmitError![]const u8 {
     const mangled = try externalProcedureIRName(ctx, name);
-    return ensureTypedExternalDeclForResolvedCall(ctx, name, mangled, ret_ty, args);
+    return ensureTypedExternalDeclForResolvedSlots(ctx, name, mangled, ret_ty, slots);
 }
 
 fn externalProcedureIRName(ctx: *Context, name: []const u8) ![]const u8 {
@@ -316,11 +349,24 @@ fn ensureTypedExternalDeclForResolvedCall(
     ret_ty: ir.IRType,
     args: []*ast.Expr,
 ) EmitError![]const u8 {
+    const slots = try ctx.allocator.alloc(?*ast.Expr, args.len);
+    defer ctx.allocator.free(slots);
+    for (args, 0..) |arg, idx| slots[idx] = arg;
+    return ensureTypedExternalDeclForResolvedSlots(ctx, lookup_name, mangled, ret_ty, slots);
+}
+
+fn ensureTypedExternalDeclForResolvedSlots(
+    ctx: *Context,
+    lookup_name: []const u8,
+    mangled: []const u8,
+    ret_ty: ir.IRType,
+    slots: []const ?*ast.Expr,
+) EmitError![]const u8 {
     if (ctx.defined.contains(mangled)) return mangled;
 
     if (ctx.decls.get(mangled)) |existing| {
         if (!existing.varargs) return mangled;
-        const param_types = try buildSubroutineAbiParamTypes(ctx, lookup_name, args);
+        const param_types = try buildSubroutineAbiParamTypes(ctx, lookup_name, slots);
         try ctx.decls.put(mangled, .{
             .ret_type = ctx.abiFunctionReturnType(ret_ty),
             .sig = try formatParamSig(ctx, param_types),
@@ -329,7 +375,7 @@ fn ensureTypedExternalDeclForResolvedCall(
         return mangled;
     }
 
-    const param_types = try buildSubroutineAbiParamTypes(ctx, lookup_name, args);
+    const param_types = try buildSubroutineAbiParamTypes(ctx, lookup_name, slots);
     return ctx.ensureDeclRaw(
         mangled,
         ctx.abiFunctionReturnType(ret_ty),
@@ -372,13 +418,13 @@ fn boundProcedureIRName(
 fn buildSubroutineAbiParamTypes(
     ctx: *Context,
     name: []const u8,
-    args: []*ast.Expr,
+    slots: []const ?*ast.Expr,
 ) EmitError![]const llvm_types.IRType {
     var tys = std.array_list.Managed(llvm_types.IRType).init(ctx.allocator);
     defer tys.deinit();
 
     const proc_sig = ctx.lookupKnownProcedureSig(name);
-    for (args, 0..) |_, idx| {
+    for (slots, 0..) |_, idx| {
         try tys.append(.ptr);
         if (proc_sig) |sig| {
             if (idx < sig.args.len and sig.args[idx].requires_descriptor) {
@@ -387,7 +433,19 @@ fn buildSubroutineAbiParamTypes(
             }
         }
     }
-    for (args) |arg| {
+    if (proc_sig) |sig| {
+        for (slots, 0..) |maybe_arg, idx| {
+            const formal_is_character = idx < sig.args.len and sig.args[idx].type_spec.lowered_kind == .character;
+            if (maybe_arg) |arg| {
+                if (expr_call.isCharacterActualArg(ctx, arg)) try tys.append(ctx.abiCharacterLenType());
+            } else if (formal_is_character) {
+                try tys.append(ctx.abiCharacterLenType());
+            }
+        }
+        return tys.toOwnedSlice();
+    }
+    for (slots) |maybe_arg| {
+        const arg = maybe_arg orelse continue;
         if (expr_call.isCharacterActualArg(ctx, arg)) {
             try tys.append(ctx.abiCharacterLenType());
         }

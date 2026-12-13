@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../../../../../ast/nodes.zig");
+const call_binding = @import("../../../../../common/call_binding.zig");
 const common_diag = @import("../../../../../common/diagnostic.zig");
 const catalog = @import("../../../../../common/error_catalog.zig");
 const procedure_pass = @import("../../../../../common/procedure_pass.zig");
@@ -253,32 +254,8 @@ pub fn bindCallActualsToFormals(
     sig: context.Context.ProcedureSig,
     args: []const ast.CallArg,
 ) ![]?ast.ActualArgExpr {
-    const bound = try self.arena.alloc(?ast.ActualArgExpr, sig.args.len);
-    @memset(bound, null);
-
-    var next_formal: usize = 0;
-    for (args) |arg| {
-        if (arg != .expr) continue;
-        const actual = arg.expr;
-        if (actual.keyword != null) continue;
-        while (next_formal < sig.args.len and bound[next_formal] != null) : (next_formal += 1) {}
-        if (next_formal >= sig.args.len) break;
-        bound[next_formal] = actual;
-        next_formal += 1;
-    }
-
-    for (args) |arg| {
-        if (arg != .expr) continue;
-        const actual = arg.expr;
-        const keyword = actual.keyword orelse continue;
-        for (sig.args, 0..) |formal, idx| {
-            if (!std.ascii.eqlIgnoreCase(formal.name, keyword)) continue;
-            bound[idx] = actual;
-            break;
-        }
-    }
-
-    return bound;
+    const binding = try call_binding.bindSignature(self.arena, sig.args, args);
+    return binding.slots;
 }
 
 fn arrayElementCountForDims(self: *context.Context, dims: []const *ast.Expr) ?usize {

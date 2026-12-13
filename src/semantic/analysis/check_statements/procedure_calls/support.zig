@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../../../../ast/nodes.zig");
+const call_binding = @import("../../../../common/call_binding.zig");
 const catalog = @import("../../../../common/error_catalog.zig");
 const procedure_pass = @import("../../../../common/procedure_pass.zig");
 const symbols = @import("../../../symbol/mod.zig");
@@ -286,6 +287,7 @@ pub fn checkProcedureActualArgsForCall(
     }
     try rejectUnknownCallKeywords(self, sig, args);
     if (sig.args.len == 0) return;
+    try checkCallKeywordBinding(self, sig, args);
     const bound_actuals = try bindCallActualsToFormals(self, sig, args);
     for (sig.args, 0..) |formal, formal_idx| {
         const actual = bound_actuals[formal_idx] orelse continue;
@@ -372,6 +374,30 @@ fn rejectUnknownCallKeywords(
                 .{keyword},
             ) catch "is not in the procedure";
         return emitProcedureActualDiagnostic(self, actual.value, error.InvalidArgumentCount, message);
+    }
+}
+
+/// The keyword list itself is legal Fortran only when every keyword names a
+/// distinct dummy and no positional actual follows one. Both violations used to
+/// be silent (the later binding simply overwrote the earlier one) and made a
+/// call look bound to the wrong dummy.
+fn checkCallKeywordBinding(
+    self: *context.Context,
+    sig: context.Context.ProcedureSig,
+    args: []const ast.CallArg,
+) CheckError!void {
+    const binding = try call_binding.bindSignature(self.arena, sig.args, args);
+    if (binding.duplicate) |duplicate| {
+        const keyword = duplicate.keyword orelse "";
+        const message = std.fmt.allocPrint(
+            self.arena,
+            "Keyword '{s}' at (1) has already appeared in the current argument list",
+            .{keyword},
+        ) catch "keyword argument already specified";
+        return emitProcedureActualDiagnostic(self, duplicate.value, error.InvalidArgumentCount, message);
+    }
+    if (binding.positional_after_keyword) |positional| {
+        return emitProcedureActualDiagnostic(self, positional.value, error.InvalidArgumentCount, "Missing keyword name in actual argument list");
     }
 }
 

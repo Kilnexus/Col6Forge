@@ -754,7 +754,7 @@ test "integer format variable that was never ASSIGNed reports a missing format l
     try testing.expect(found);
 }
 
-fn eoshiftDiagnostics(allocator: std.mem.Allocator, source: []const u8, fragment: []const u8) !bool {
+fn semanticDiagnostics(allocator: std.mem.Allocator, source: []const u8, fragment: []const u8) !bool {
     const lines = try free_form.normalizeFreeForm(allocator, source);
     defer free_form.freeLogicalLines(allocator, lines);
 
@@ -781,7 +781,7 @@ test "EOSHIFT accepts DIM without a BOUNDARY argument" {
         "  s = 1\n" ++
         "  b = eoshift(a, s, dim=1)\n" ++
         "end\n";
-    try std.testing.expect(!try eoshiftDiagnostics(std.testing.allocator, source, "BOUNDARY argument of EOSHIFT"));
+    try std.testing.expect(!try semanticDiagnostics(std.testing.allocator, source, "BOUNDARY argument of EOSHIFT"));
 }
 
 test "EOSHIFT accepts a BOUNDARY shaped for the shifted DIM" {
@@ -792,7 +792,7 @@ test "EOSHIFT accepts a BOUNDARY shaped for the shifted DIM" {
         "  bnd = 0\n" ++
         "  d = eoshift(a, 1, bnd, dim=2)\n" ++
         "end\n";
-    try std.testing.expect(!try eoshiftDiagnostics(std.testing.allocator, source, "BOUNDARY argument of EOSHIFT"));
+    try std.testing.expect(!try semanticDiagnostics(std.testing.allocator, source, "BOUNDARY argument of EOSHIFT"));
 }
 
 test "EOSHIFT still rejects a BOUNDARY of the wrong shape" {
@@ -803,7 +803,7 @@ test "EOSHIFT still rejects a BOUNDARY of the wrong shape" {
         "  bnd = 0\n" ++
         "  b = eoshift(a, 1, bnd)\n" ++
         "end\n";
-    try std.testing.expect(try eoshiftDiagnostics(std.testing.allocator, source, "BOUNDARY argument of EOSHIFT"));
+    try std.testing.expect(try semanticDiagnostics(std.testing.allocator, source, "BOUNDARY argument of EOSHIFT"));
 }
 
 test "EOSHIFT rejects a SHIFT array of the wrong shape" {
@@ -813,5 +813,29 @@ test "EOSHIFT rejects a SHIFT array of the wrong shape" {
         "  real :: a(1,0), b(1,0), c(1,0)\n" ++
         "  b = eoshift(a, (/1/), boundary=c(1,:))\n" ++
         "end\n";
-    try std.testing.expect(try eoshiftDiagnostics(std.testing.allocator, source, "SHIFT argument of EOSHIFT"));
+    try std.testing.expect(try semanticDiagnostics(std.testing.allocator, source, "SHIFT argument of EOSHIFT"));
+}
+
+test "keyword actuals report a repeated dummy and a positional tail" {
+    const repeated =
+        "program p\n" ++
+        "  implicit none\n" ++
+        "  call s(1, a=2)\n" ++
+        "contains\n" ++
+        "  subroutine s(a, b)\n" ++
+        "    integer :: a, b\n" ++
+        "  end subroutine\n" ++
+        "end\n";
+    try std.testing.expect(try semanticDiagnostics(std.testing.allocator, repeated, "has already appeared in the current argument list"));
+
+    const positional_tail =
+        "program p\n" ++
+        "  implicit none\n" ++
+        "  call s(a=1, 2)\n" ++
+        "contains\n" ++
+        "  subroutine s(a, b)\n" ++
+        "    integer :: a, b\n" ++
+        "  end subroutine\n" ++
+        "end\n";
+    try std.testing.expect(try semanticDiagnostics(std.testing.allocator, positional_tail, "Missing keyword name in actual argument list"));
 }

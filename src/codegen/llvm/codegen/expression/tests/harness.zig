@@ -46,6 +46,7 @@ pub const emitIndex = expression.emitIndex;
 pub const loadValue = expression.loadValue;
 pub const loadI32 = expression.loadI32;
 pub const emitCall = expression.emitCall;
+pub const emitCallSlots = expression.emitCallSlots;
 pub const emitIndirectCall = expression.emitIndirectCall;
 pub const emitArgPointer = call.emitArgPointer;
 

@@ -2,6 +2,7 @@ const emit = @import("emit.zig");
 const array_actuals = @import("array_actuals.zig");
 
 pub const emitCall = emit.emitCall;
+pub const emitCallSlots = emit.emitCallSlots;
 pub const emitIndirectCall = emit.emitIndirectCall;
 pub const emitCharacterCall = emit.emitCharacterCall;
 pub const emitIndirectCharacterCall = emit.emitIndirectCharacterCall;

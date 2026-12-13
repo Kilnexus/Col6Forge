@@ -35,6 +35,7 @@ pub const loadValue = memory.loadValue;
 pub const loadI32 = memory.loadI32;
 
 pub const emitCall = call_mod.emitCall;
+pub const emitCallSlots = call_mod.emitCallSlots;
 pub const emitIndirectCall = call_mod.emitIndirectCall;
 test {
     _ = @import("tests/mod.zig");

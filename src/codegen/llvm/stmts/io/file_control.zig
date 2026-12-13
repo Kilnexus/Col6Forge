@@ -221,7 +221,7 @@ pub fn emitRewind(
     next_block: []const u8,
     local_label_map: ?*const std.StringHashMap([]const u8),
 ) EmitError!bool {
-    return emitSingleUnitStatusOp(ctx, builder, rewind.unit, rewind.iostat, rewind.err_label, next_block, local_label_map, "col6forge_rewind");
+    return emitSingleUnitStatusOp(ctx, builder, rewind.unit, rewind.iostat, rewind.iomsg, rewind.err_label, next_block, local_label_map, "col6forge_rewind");
 }
 const InquireSpec = struct {
     unit_expr: ?*ast.Expr = null,
@@ -449,7 +449,7 @@ pub fn emitBackspace(
     next_block: []const u8,
     local_label_map: ?*const std.StringHashMap([]const u8),
 ) EmitError!bool {
-    return emitSingleUnitStatusOp(ctx, builder, backspace.unit, backspace.iostat, backspace.err_label, next_block, local_label_map, "col6forge_backspace");
+    return emitSingleUnitStatusOp(ctx, builder, backspace.unit, backspace.iostat, backspace.iomsg, backspace.err_label, next_block, local_label_map, "col6forge_backspace");
 }
 pub fn emitEndfile(
     ctx: *Context,
@@ -458,7 +458,7 @@ pub fn emitEndfile(
     next_block: []const u8,
     local_label_map: ?*const std.StringHashMap([]const u8),
 ) EmitError!bool {
-    return emitSingleUnitStatusOp(ctx, builder, endfile.unit, endfile.iostat, endfile.err_label, next_block, local_label_map, "col6forge_endfile");
+    return emitSingleUnitStatusOp(ctx, builder, endfile.unit, endfile.iostat, endfile.iomsg, endfile.err_label, next_block, local_label_map, "col6forge_endfile");
 }
 
 fn emitSingleUnitStatusOp(
@@ -466,6 +466,7 @@ fn emitSingleUnitStatusOp(
     builder: anytype,
     unit_expr: *ast.Expr,
     iostat_expr: ?*ast.Expr,
+    iomsg_expr: ?*ast.Expr,
     err_label: ?[]const u8,
     next_block: []const u8,
     local_label_map: ?*const std.StringHashMap([]const u8),
@@ -477,5 +478,22 @@ fn emitSingleUnitStatusOp(
     const status_tmp = try ctx.nextTemp();
     try builder.callTyped(status_tmp, .i32, fn_name, &.{unit_i32});
     const status = ValueRef{ .name = status_tmp, .ty = .i32, .is_ptr = false };
+    try emitIoMessageValue(ctx, builder, unit_i32, iomsg_expr);
     return emitIoStatusOutcome(ctx, builder, status, iostat_expr, err_label, next_block, local_label_map);
+}
+
+/// IOMSG receives the text of the failure the statement just recorded; the
+/// runtime blank-fills the rest of the variable.
+fn emitIoMessageValue(
+    ctx: *Context,
+    builder: anytype,
+    unit_i32: ValueRef,
+    iomsg_expr: ?*ast.Expr,
+) EmitError!void {
+    const target = iomsg_expr orelse return;
+    const data_ptr = try expr.emitLValue(ctx, builder, target);
+    const len_i32 = (try emitCharExprLen(ctx, builder, target)) orelse try constI32(ctx, 1);
+    const fn_name = try ctx.ensureDeclRaw("col6forge_unit_error_message", .i32, &.{ .i32, .ptr, .i32 }, false);
+    const copied = try ctx.nextTemp();
+    try builder.callTyped(copied, .i32, fn_name, &.{ unit_i32, data_ptr, len_i32 });
 }

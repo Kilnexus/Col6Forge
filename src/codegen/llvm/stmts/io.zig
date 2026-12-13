@@ -89,6 +89,35 @@ fn emitPositionSeek(
         return;
     }
 }
+/// REC= on a stream unit is an error the runtime reports with status 5001 and an
+/// IOMSG text; the direct record path cannot write there anyway.
+fn emitStreamRecGuard(
+    ctx: *Context,
+    builder: anytype,
+    unit_expr: *ast.Expr,
+    iostat_expr: ?*ast.Expr,
+    controls: []const ast.ControlItem,
+) EmitError!void {
+    const unit_value = try expr.emitExpr(ctx, builder, unit_expr);
+    const unit_i32 = try io_utils.coerceRuntimeI32(ctx, builder, unit_value);
+    const decl = try ctx.ensureDeclRaw("col6forge_stream_rec_guard", .i32, &.{.i32}, false);
+    const status_tmp = try ctx.nextTemp();
+    try builder.callTyped(status_tmp, .i32, decl, &.{unit_i32});
+    const status = ValueRef{ .name = status_tmp, .ty = .i32, .is_ptr = false };
+    if (iostat_expr) |iostat_node| {
+        try storeRuntimeI32Value(ctx, builder, iostat_node, status);
+    }
+    for (controls) |control| {
+        const name = control.name orelse continue;
+        if (!std.ascii.eqlIgnoreCase(name, "iomsg")) continue;
+        const data_ptr = try expr.emitLValue(ctx, builder, control.value);
+        const len_i32 = if (io_utils.charLenForExpr(ctx, control.value)) |known| try ctx.constI32(@intCast(known)) else try ctx.constI32(1);
+        const msg_decl = try ctx.ensureDeclRaw("col6forge_unit_error_message", .i32, &.{ .i32, .ptr, .i32 }, false);
+        const copied = try ctx.nextTemp();
+        try builder.callTyped(copied, .i32, msg_decl, &.{ unit_i32, data_ptr, len_i32 });
+        break;
+    }
+}
 fn classifyWrite(ctx: *Context, builder: anytype, write: ast.WriteStmt) EmitError!WriteDispatch {
     if (write.rec != null or (try direct.lookupDirectRecl(ctx, write.unit)) != null) return .direct;
     if (write.format == .list_directed) return .list_directed;
@@ -117,6 +146,7 @@ pub fn emitWrite(
         try storeRuntimeI32Value(ctx, builder, iostat_expr, .{ .name = "0", .ty = .i32, .is_ptr = false });
     }
     try emitPositionSeek(ctx, builder, write.controls, write.unit);
+    if (write.rec != null) try emitStreamRecGuard(ctx, builder, write.unit, write.iostat, write.controls);
     return switch (try classifyWrite(ctx, builder, write)) {
         .direct => blk: {
             try emitDirectWrite(ctx, builder, write);

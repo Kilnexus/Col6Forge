@@ -430,7 +430,25 @@ pub export fn col6forge_rewind(unit: c_int) callconv(.c) c_int {
     return 1;
 }
 
+/// A REC= specifier is meaningless on a stream unit; report the GNU Fortran
+/// status and message instead of letting the direct record path fail obscurely.
+pub export fn col6forge_stream_rec_guard(unit: c_int) callconv(.c) c_int {
+    if (io_unit_manager.openAccessCode(unit) != 2) return 0;
+    io_unit_manager.setErrorMessage(unit, "Record number not allowed for stream access data transfer");
+    return 5001;
+}
+
+pub export fn col6forge_unit_error_message(unit: c_int, out: ?[*]u8, len: c_int) callconv(.c) c_int {
+    if (out == null or len <= 0) return 0;
+    return @intCast(io_unit_manager.copyErrorMessage(unit, out.?, @intCast(len)));
+}
+
 pub export fn col6forge_backspace(unit: c_int) callconv(.c) c_int {
+    // An unformatted stream file has no records to step back over.
+    if (io_unit_manager.openAccessCode(unit) == 2 and io_unit_manager.openFormCode(unit) == 1) {
+        io_unit_manager.setErrorMessage(unit, "Cannot BACKSPACE an unformatted stream file");
+        return 1;
+    }
     // Unformatted backend returns non-zero when it handled backspace locally.
     if (col6forge_unformatted_backspace(unit) != 0) return 0;
     var raw: ?*anyopaque = null;

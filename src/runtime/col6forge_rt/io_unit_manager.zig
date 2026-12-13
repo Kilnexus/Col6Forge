@@ -47,6 +47,33 @@ var extra_open_units: std.AutoHashMapUnmanaged(c_int, OpenState) = .{};
 var open_filename_index: std.StringHashMapUnmanaged(c_int) = .{};
 var open_unit_filename_keys: std.AutoHashMapUnmanaged(c_int, []const u8) = .{};
 
+/// The text a failed I/O statement reports through IOMSG. Only the most recent
+/// failure is kept: IOMSG describes the statement that just ran.
+pub const error_message_max = 160;
+var error_message_unit: c_int = -1;
+var error_message_text: [error_message_max]u8 = @splat(0);
+var error_message_len: usize = 0;
+
+pub fn setErrorMessage(unit: c_int, text: []const u8) void {
+    manager_mutex.lock();
+    defer manager_mutex.unlock();
+    error_message_unit = unit;
+    error_message_len = @min(text.len, error_message_text.len);
+    @memcpy(error_message_text[0..error_message_len], text[0..error_message_len]);
+}
+
+/// Copies the recorded message for `unit`, blank-filling the rest of the
+/// caller's buffer the way a Fortran character assignment would.
+pub fn copyErrorMessage(unit: c_int, out: [*]u8, len: usize) usize {
+    manager_mutex.lock();
+    defer manager_mutex.unlock();
+    @memset(out[0..len], ' ');
+    if (unit != error_message_unit or error_message_len == 0) return 0;
+    const n = @min(len, error_message_len);
+    @memcpy(out[0..n], error_message_text[0..n]);
+    return n;
+}
+
 fn runtimeAllocator() std.mem.Allocator {
     return std.heap.page_allocator;
 }

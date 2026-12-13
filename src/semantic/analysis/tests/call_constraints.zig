@@ -753,3 +753,65 @@ test "integer format variable that was never ASSIGNed reports a missing format l
     }
     try testing.expect(found);
 }
+
+fn eoshiftDiagnostics(allocator: std.mem.Allocator, source: []const u8, fragment: []const u8) !bool {
+    const lines = try free_form.normalizeFreeForm(allocator, source);
+    defer free_form.freeLogicalLines(allocator, lines);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const program = try parser.parseProgram(arena.allocator(), lines);
+    var diag_bag = diag.Bag.init(arena.allocator());
+    defer diag_bag.deinit();
+
+    _ = analyzeProgramWithDiagnostics(arena.allocator(), program, &diag_bag) catch {};
+    var found = false;
+    while (diag_bag.take()) |diag_item| {
+        defer diag_bag.release(diag_item);
+        if (std.mem.indexOf(u8, diag_item.message, fragment) != null) found = true;
+    }
+    return found;
+}
+
+test "EOSHIFT accepts DIM without a BOUNDARY argument" {
+    const source =
+        "program p\n" ++
+        "  implicit none\n" ++
+        "  integer :: a(2,3), b(2,3), s\n" ++
+        "  s = 1\n" ++
+        "  b = eoshift(a, s, dim=1)\n" ++
+        "end\n";
+    try std.testing.expect(!try eoshiftDiagnostics(std.testing.allocator, source, "BOUNDARY argument of EOSHIFT"));
+}
+
+test "EOSHIFT accepts a BOUNDARY shaped for the shifted DIM" {
+    const source =
+        "program p\n" ++
+        "  implicit none\n" ++
+        "  integer :: a(2,3,4), d(2,3,4), bnd(2,4)\n" ++
+        "  bnd = 0\n" ++
+        "  d = eoshift(a, 1, bnd, dim=2)\n" ++
+        "end\n";
+    try std.testing.expect(!try eoshiftDiagnostics(std.testing.allocator, source, "BOUNDARY argument of EOSHIFT"));
+}
+
+test "EOSHIFT still rejects a BOUNDARY of the wrong shape" {
+    const source =
+        "program p\n" ++
+        "  implicit none\n" ++
+        "  integer :: a(2,3), b(2,3), bnd(2)\n" ++
+        "  bnd = 0\n" ++
+        "  b = eoshift(a, 1, bnd)\n" ++
+        "end\n";
+    try std.testing.expect(try eoshiftDiagnostics(std.testing.allocator, source, "BOUNDARY argument of EOSHIFT"));
+}
+
+test "EOSHIFT rejects a SHIFT array of the wrong shape" {
+    const source =
+        "program p\n" ++
+        "  implicit none\n" ++
+        "  real :: a(1,0), b(1,0), c(1,0)\n" ++
+        "  b = eoshift(a, (/1/), boundary=c(1,:))\n" ++
+        "end\n";
+    try std.testing.expect(try eoshiftDiagnostics(std.testing.allocator, source, "SHIFT argument of EOSHIFT"));
+}

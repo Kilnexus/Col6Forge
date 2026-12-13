@@ -237,7 +237,7 @@ fn isDimReduction(name: []const u8) bool {
         std.ascii.eqlIgnoreCase(name, "all");
 }
 
-fn staticShapeWithoutDim(self: *context.Context, source: *ast.Expr, dim: i64) ?[]const i64 {
+pub fn staticShapeWithoutDim(self: *context.Context, source: *ast.Expr, dim: i64) ?[]const i64 {
     const base_shape = staticShapeForExpr(self, source) orelse return null;
     if (dim <= 0) return null;
     const dim_index: usize = @intCast(dim - 1);

@@ -457,30 +457,82 @@ fn constructorElementCount(expr: *ast.Expr) ?usize {
     return expr.array_constructor.items.len;
 }
 
+/// Dummy-argument slots of an intrinsic call. The AST keeps actual arguments
+/// positionally and drops the keyword names, so the dummy an actual binds to is
+/// recovered from the source text: a `keyword=` actual fills the slot of that
+/// dummy, positional actuals fill the remaining slots in order.
+fn bindIntrinsicActuals(
+    self: *context.Context,
+    args: []*ast.Expr,
+    comptime dummy_names: []const []const u8,
+) [dummy_names.len]?*ast.Expr {
+    var slots: [dummy_names.len]?*ast.Expr = undefined;
+    inline for (0..dummy_names.len) |index| slots[index] = null;
+    var positional: usize = 0;
+    for (args) |arg| {
+        const keyword = ast.assignmentKeywordBefore(self.sourceForExpr(arg) orelse .{});
+        if (keyword) |name| {
+            inline for (dummy_names, 0..) |dummy, index| {
+                if (std.ascii.eqlIgnoreCase(name, dummy)) slots[index] = arg;
+            }
+            continue;
+        }
+        while (positional < slots.len and slots[positional] != null) positional += 1;
+        if (positional < slots.len) {
+            slots[positional] = arg;
+            positional += 1;
+        }
+    }
+    return slots;
+}
+
 pub fn checkEoshiftExprArgs(self: *context.Context, args: []*ast.Expr) CheckError!void {
-    if (args.len < 3) return;
-    const array_shape = static_shapes.staticShapeForExpr(self, args[0]) orelse return;
-    const array_spec = resolve_expr.exprTypeSpec(self, args[0]) catch return;
-    const boundary_rank = resolve_expr.exprRank(self, args[2]);
-    if (boundary_rank == 0) {
-        const boundary_spec = resolve_expr.exprTypeSpec(self, args[2]) catch return;
+    // BOUNDARY is optional, so reading `args[2]` positionally mistakes a
+    // DIM-only call (or a `dim=`/`boundary=` keyword) for the boundary value.
+    const slots = bindIntrinsicActuals(self, args, &.{ "array", "shift", "boundary", "dim" });
+    const array_arg = slots[0] orelse return;
+    const boundary = slots[2] orelse return;
+    const array_spec = resolve_expr.exprTypeSpec(self, array_arg) catch return;
+    if (resolve_expr.exprRank(self, boundary) == 0) {
+        const boundary_spec = resolve_expr.exprTypeSpec(self, boundary) catch return;
         if (boundary_spec.lowered_kind != array_spec.lowered_kind or
             (array_spec.lowered_kind == .character and boundary_spec.char_len != array_spec.char_len))
         {
-            return emitIntrinsicArgDiagnostic(self, args[2], "BOUNDARY argument of EOSHIFT at (1) must be of the same type and kind as ARRAY");
+            return emitIntrinsicArgDiagnostic(self, boundary, "BOUNDARY argument of EOSHIFT at (1) must be of the same type and kind as ARRAY");
         }
         return;
     }
-    const boundary_shape = static_shapes.staticShapeForExpr(self, args[2]) orelse return;
-    if (array_shape.len == 0) return;
-    const expected = array_shape[0 .. array_shape.len - 1];
-    if (boundary_shape.len != expected.len) {
-        return emitIntrinsicArgDiagnostic(self, args[2], "BOUNDARY argument of EOSHIFT at (1) has invalid shape");
+    // SHIFT and an array BOUNDARY both have rank n-1 and the shape of ARRAY with
+    // dimension DIM removed; DIM is 1 when it is absent (F2018 16.9.77).
+    const dim = if (slots[3]) |dim_arg| (static_shapes.staticIntValue(self, dim_arg) orelse return) else 1;
+    const expected = static_shapes.staticShapeWithoutDim(self, array_arg, dim) orelse return;
+    const boundary_shape = static_shapes.staticShapeForExpr(self, boundary) orelse return;
+    try requireEoshiftArgShape(self, boundary, "BOUNDARY", boundary_shape, expected);
+    const shift = slots[1] orelse return;
+    if (resolve_expr.exprRank(self, shift) == 0) return;
+    const shift_shape = static_shapes.staticShapeForExpr(self, shift) orelse return;
+    try requireEoshiftArgShape(self, shift, "SHIFT", shift_shape, expected);
+}
+
+fn requireEoshiftArgShape(
+    self: *context.Context,
+    arg: *ast.Expr,
+    name: []const u8,
+    actual_shape: []const i64,
+    expected_shape: []const i64,
+) CheckError!void {
+    if (actual_shape.len != expected_shape.len) {
+        const message = try std.fmt.allocPrint(self.arena, "{s} argument of EOSHIFT at (1) has invalid shape", .{name});
+        return emitIntrinsicArgDiagnostic(self, arg, message);
     }
-    for (boundary_shape, expected) |actual, wanted| {
-        if (actual != wanted) {
-            return emitIntrinsicArgDiagnostic(self, args[2], "BOUNDARY argument of EOSHIFT at (1) has invalid shape");
-        }
+    for (actual_shape, expected_shape, 0..) |actual, wanted, dim_index| {
+        if (actual == wanted) continue;
+        const message = try std.fmt.allocPrint(
+            self.arena,
+            "{s} argument of EOSHIFT at (1) has invalid shape in dimension {d} ({d}/{d})",
+            .{ name, dim_index + 1, wanted, actual },
+        );
+        return emitIntrinsicArgDiagnostic(self, arg, message);
     }
 }
 

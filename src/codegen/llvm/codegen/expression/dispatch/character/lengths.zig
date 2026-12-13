@@ -21,8 +21,14 @@ pub fn substringLen(ctx: *Context, sub: ast.SubstringExpr) ?usize {
     const sym = ctx.findSymbol(sub.name) orelse return null;
     if (!sym.isCharacter()) return null;
     if (sub.start != null and sub.end != null and ast.sameScalarExpression(sub.start.?, sub.end.?)) return 1;
-    const base_len_usize = common.constantCharacterLen(sym) orelse return null;
-    const base_len = std.math.cast(i64, base_len_usize) orelse return null;
+    const base_len: i64 = if (common.constantCharacterLen(sym)) |base_len_usize|
+        std.math.cast(i64, base_len_usize) orelse return null
+    else if (sub.end != null)
+        // A deferred-length base still has a known substring length when both
+        // bounds are constants; the base length only matters when END is omitted.
+        0
+    else
+        return null;
     const start_val = if (sub.start) |start_expr| int_eval.intLiteralValue(start_expr) orelse return null else 1;
     const end_val = if (sub.end) |end_expr| int_eval.intLiteralValue(end_expr) orelse return null else base_len;
     const span = int_eval.checkedSub(end_val, start_val) orelse return null;

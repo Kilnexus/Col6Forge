@@ -240,6 +240,25 @@ fn emitAllocateItem(
     }
 }
 
+/// A character target takes its value from any character expression: the
+/// assignment path copies into the storage the allocation just sized.
+fn characterSourceCopySupported(ctx: *Context, target: *ast.Expr, source_expr: *ast.Expr) bool {
+    const target_is_character = switch (target.*) {
+        .identifier => |name| if (ctx.findSymbol(name)) |sym| sym.isCharacter() else false,
+        .component => |comp| blk: {
+            const base_name = ctx.derivedTypeNameForExpr(comp.base) orelse break :blk false;
+            const component = ctx.lookupDerivedComponentLayout(base_name, comp.name) orelse break :blk false;
+            break :blk component.type_spec.lowered_kind == .character;
+        },
+        else => false,
+    };
+    if (!target_is_character) return false;
+    return switch (source_expr.*) {
+        .identifier, .substring, .call_or_subscript, .binary => true,
+        .literal => |lit| lit.kind == .string,
+        else => false,
+    };
+}
 /// `class(*)` (and `type(*)`) have no typed assignment path yet, so an
 /// ALLOCATE(SOURCE=) copy into them would fail in the cast machinery.
 fn isUnlimitedPolymorphic(spec: ast.TypeSpec) bool {
@@ -248,6 +267,7 @@ fn isUnlimitedPolymorphic(spec: ast.TypeSpec) bool {
 }
 
 fn allocationSourceCopySupported(ctx: *Context, target: *ast.Expr, source_expr: *ast.Expr) bool {
+    if (characterSourceCopySupported(ctx, target, source_expr)) return true;
     const target_type_name = switch (target.*) {
         .identifier => |name| blk: {
             const sym = ctx.findSymbol(name) orelse return false;

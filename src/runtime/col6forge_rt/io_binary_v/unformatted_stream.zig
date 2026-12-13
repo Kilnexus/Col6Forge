@@ -1,11 +1,19 @@
 const std = @import("std");
 const shared = @import("shared.zig");
 
+const RawStream = struct {
+    unit: c_int,
+    handle: *anyopaque,
+    start_pos: c_long,
+    is_write: bool,
+};
+
 const UnformattedStreamState = struct {
     record: ?[*]u8,
     len: usize,
     pos: usize,
     status: c_int,
+    raw: ?RawStream = null,
 };
 
 fn allocUnformattedStreamState(record: ?[*]u8, len: usize, status: c_int) ?*UnformattedStreamState {
@@ -17,6 +25,35 @@ fn allocUnformattedStreamState(record: ?[*]u8, len: usize, status: c_int) ?*Unfo
         .status = status,
     };
     return state;
+}
+
+extern fn fread(ptr: ?*anyopaque, size: usize, nitems: usize, stream: *anyopaque) usize;
+extern fn fwrite(ptr: ?*const anyopaque, size: usize, nitems: usize, stream: *anyopaque) usize;
+extern fn col6forge_open_unit_access_code(unit: c_int) c_int;
+extern fn col6forge_open_unit_form_code(unit: c_int) c_int;
+extern fn col6forge_unit_stream_acquire_read(unit: c_int, out_stream: ?*?*anyopaque, out_start_pos: ?*c_long) c_int;
+extern fn col6forge_unit_stream_release_read(unit: c_int, stream: ?*anyopaque, start_pos: c_long, commit_pos: c_int) void;
+extern fn col6forge_unit_stream_acquire_write(unit: c_int, out_stream: ?*?*anyopaque, out_start_pos: ?*c_long) c_int;
+extern fn col6forge_unit_stream_release_write(unit: c_int, stream: ?*anyopaque, start_pos: c_long, commit_pos: c_int) void;
+
+/// A stream unit transfers raw bytes: no record framing, and the file position
+/// (set by POS= or left by the previous transfer) is the only cursor.
+fn isRawStreamUnit(unit: c_int) bool {
+    return col6forge_open_unit_access_code(unit) == 2 and col6forge_open_unit_form_code(unit) == 1;
+}
+
+fn allocZeroedRecord(size: usize) ?[*]u8 {
+    const buf = std.heap.page_allocator.alloc(u8, size) catch return null;
+    @memset(buf, 0);
+    return buf.ptr;
+}
+
+fn freeRecordBuffer(state: *UnformattedStreamState) void {
+    if (state.record) |record| {
+        const slice: []u8 = record[0..state.len];
+        std.heap.page_allocator.free(slice);
+        state.record = null;
+    }
 }
 
 fn unformattedStreamStateFromOpaque(state_any: ?*anyopaque) ?*UnformattedStreamState {
@@ -33,6 +70,24 @@ fn destroyUnformattedStreamState(state: ?*UnformattedStreamState) void {
 fn beginUnformattedWriteStream(unit: c_int, record_size: c_int) ?*UnformattedStreamState {
     if (record_size < 0) return allocUnformattedStreamState(null, 0, 1);
 
+    if (isRawStreamUnit(unit)) {
+        var handle: ?*anyopaque = null;
+        var start_pos: c_long = 0;
+        if (col6forge_unit_stream_acquire_write(unit, &handle, &start_pos) == 0) {
+            return allocUnformattedStreamState(null, 0, 1);
+        }
+        const size: usize = @intCast(record_size);
+        const buffer = allocZeroedRecord(size) orelse {
+            col6forge_unit_stream_release_write(unit, handle.?, start_pos, 0);
+            return allocUnformattedStreamState(null, 0, 1);
+        };
+        const state = allocUnformattedStreamState(buffer, size, 0);
+        if (state) |ptr| {
+            ptr.raw = .{ .unit = unit, .handle = handle.?, .start_pos = start_pos, .is_write = true };
+        }
+        return state;
+    }
+
     var record: ?[*]u8 = null;
     var stored_size: usize = 0;
     const ok = shared.col6forge_unformatted_begin_write_len(unit, @intCast(record_size), &record, &stored_size);
@@ -44,6 +99,29 @@ fn beginUnformattedWriteStream(unit: c_int, record_size: c_int) ?*UnformattedStr
 
 fn beginUnformattedReadStream(unit: c_int, record_size_hint: c_int) ?*UnformattedStreamState {
     if (record_size_hint < 0) return allocUnformattedStreamState(null, 0, 1);
+
+    if (isRawStreamUnit(unit)) {
+        var handle: ?*anyopaque = null;
+        var start_pos: c_long = 0;
+        if (col6forge_unit_stream_acquire_read(unit, &handle, &start_pos) == 0) {
+            return allocUnformattedStreamState(null, 0, 1);
+        }
+        const size: usize = @intCast(record_size_hint);
+        const buffer = allocZeroedRecord(size) orelse {
+            col6forge_unit_stream_release_read(unit, handle.?, start_pos, 0);
+            return allocUnformattedStreamState(null, 0, 1);
+        };
+        const got = fread(buffer, 1, size, handle.?);
+        // The transfer is complete once the bytes are in the buffer, so the
+        // cursor moves by the bytes actually read.
+        col6forge_unit_stream_release_read(unit, handle.?, start_pos, if (got == size) 1 else 0);
+        if (got != size) {
+            std.heap.page_allocator.free(buffer[0..size]);
+            if (got == 0) return allocUnformattedStreamState(null, 0, -1);
+            return allocUnformattedStreamState(null, 0, 1);
+        }
+        return allocUnformattedStreamState(buffer, size, 0);
+    }
 
     var record: ?[*]u8 = null;
     var record_size: usize = 0;
@@ -250,7 +328,17 @@ pub export fn col6forge_unformatted_read_stream_n(
 
 pub export fn col6forge_unformatted_write_stream_finish(state_any: ?*anyopaque) callconv(.c) c_int {
     const state = unformattedStreamStateFromOpaque(state_any);
-    const status = if (state) |ptr| ptr.status else 1;
+    var status: c_int = if (state) |ptr| ptr.status else 1;
+    if (state) |ptr| {
+        if (ptr.raw) |raw| {
+            if (raw.is_write and status == 0 and ptr.record != null) {
+                const written = if (ptr.len == 0) ptr.len else fwrite(ptr.record.?, 1, ptr.len, raw.handle);
+                if (written != ptr.len) status = 1;
+                col6forge_unit_stream_release_write(raw.unit, raw.handle, raw.start_pos, if (written == ptr.len) 1 else 0);
+            }
+            freeRecordBuffer(ptr);
+        }
+    }
     destroyUnformattedStreamState(state);
     return status;
 }
@@ -258,6 +346,9 @@ pub export fn col6forge_unformatted_write_stream_finish(state_any: ?*anyopaque) 
 pub export fn col6forge_unformatted_read_stream_finish(state_any: ?*anyopaque) callconv(.c) c_int {
     const state = unformattedStreamStateFromOpaque(state_any);
     const status = if (state) |ptr| ptr.status else 1;
+    if (state) |ptr| {
+        if (ptr.raw != null) freeRecordBuffer(ptr);
+    }
     destroyUnformattedStreamState(state);
     return status;
 }

@@ -1458,7 +1458,7 @@ bb41:
 bb42:
   store i32 1, ptr %t58
   %t673 = load i32, ptr %t56
-  call void @col6forge_inquire_unit(i32 %t673, ptr null, ptr null, ptr null, ptr null, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr %t59, ptr %t60)
+  call void @col6forge_inquire_unit(i32 %t673, ptr null, ptr null, ptr null, ptr null, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr %t59, ptr %t60, ptr null)
   br label %bb44
 bb44:
   %t674 = load i32, ptr %t59
@@ -2310,7 +2310,7 @@ L33290:
   br label %bb114
 bb114:
   %t1182 = load i32, ptr %t56
-  call void @col6forge_inquire_unit(i32 %t1182, ptr null, ptr null, ptr null, ptr null, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr %t59, ptr %t60)
+  call void @col6forge_inquire_unit(i32 %t1182, ptr null, ptr null, ptr null, ptr null, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr %t59, ptr %t60, ptr null)
   br label %bb115
 bb115:
   %t1183 = load i32, ptr %t59
@@ -8676,7 +8676,7 @@ declare void @col6forge_set_runtime_source_context(ptr, i32, i32)
 declare ptr @col6forge_fmt_g(i32, i32, i32, i32, i32, double)
 declare i32 @col6forge_char_compare(ptr, i32, ptr, i32)
 declare i32 @col6forge_write_direct_internal_v(i32, i32, i32, ptr, ptr, ptr, i32)
-declare void @col6forge_inquire_unit(i32, ptr, ptr, ptr, ptr, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, ptr, ...)
+declare void @col6forge_inquire_unit(i32, ptr, ptr, ptr, ptr, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, ptr, ptr, ...)
 declare void @col6forge_clear_runtime_source_context()
 declare void @free(ptr)
 declare void @llvm.memset.p0.i32(ptr, i8, i32, i1)

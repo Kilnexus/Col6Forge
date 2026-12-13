@@ -48,6 +48,14 @@ pub fn defaultInputUnitUsesStdin(unit: c_int) bool {
     return col6forge_open_unit_copy_filename(unit, &filename_buf, filename_buf.len) == 0;
 }
 
+pub export fn col6forge_open_unit_access_code(unit: c_int) callconv(.c) c_int {
+    return io_unit_manager.openAccessCode(unit);
+}
+
+pub export fn col6forge_open_unit_form_code(unit: c_int) callconv(.c) c_int {
+    return io_unit_manager.openFormCode(unit);
+}
+
 pub export fn col6forge_open_unit_blank_code(unit: c_int) callconv(.c) c_int {
     return io_unit_manager.openBlankCode(unit);
 }
@@ -148,9 +156,11 @@ fn controlEqIgnoreCase(text: ?[*]const u8, len: c_int, token_upper: []const u8) 
     return true;
 }
 
+/// 0 = sequential, 1 = direct, 2 = stream (Fortran 2003).
 fn decodeAccess(text: ?[*]const u8, len: c_int, default: c_int) c_int {
     if (controlEqIgnoreCase(text, len, "DIRECT")) return 1;
     if (controlEqIgnoreCase(text, len, "SEQUENTIAL")) return 0;
+    if (controlEqIgnoreCase(text, len, "STREAM")) return 2;
     return default;
 }
 
@@ -219,7 +229,7 @@ pub export fn col6forge_open_ex(
 ) callconv(.c) c_int {
     const access_default: c_int = if (has_recl != 0) 1 else 0;
     const access_code = decodeAccess(access, access_len, access_default);
-    const form_code = decodeForm(form, form_len, 0);
+    const form_code = decodeForm(form, form_len, if (access_code == 2) 1 else 0);
     const blank_code = decodeBlank(blank, blank_len, 0);
     const status_code = decodeOpenStatus(status, status_len, 0);
 
@@ -290,8 +300,14 @@ pub export fn col6forge_inquire_unit(
     blank_len: c_int,
     recl: ?*c_int,
     nextrec: ?*c_int,
+    pos: ?*c_long,
 ) callconv(.c) void {
     if (iostat) |v| v.* = 0;
+    // INQUIRE positions are 1-based; the cursor keeps a byte offset.
+    if (pos) |v| {
+        var cursor: c_long = 0;
+        v.* = if (io_unit_manager.getPos(unit, &cursor) != 0) cursor + 1 else 0;
+    }
     var meta: io_unit_manager.OpenMeta = .{
         .opened = 0,
         .access = 0,
@@ -321,8 +337,12 @@ pub export fn col6forge_inquire_unit(
     if (opened) |v| v.* = if (is_open) 1 else 0;
     if (number) |v| v.* = unit;
 
-    const access_str: [*:0]const u8 = if (is_open) (if (access_code == 1) "DIRECT" else "SEQUENTIAL") else "UNKNOWN";
-    const seq_str: [*:0]const u8 = if (is_open) (if (access_code == 1) "NO" else "YES") else "UNKNOWN";
+    const access_str: [*:0]const u8 = if (is_open) (switch (access_code) {
+        1 => "DIRECT",
+        2 => "STREAM",
+        else => "SEQUENTIAL",
+    }) else "UNKNOWN";
+    const seq_str: [*:0]const u8 = if (is_open) (if (access_code != 0) "NO" else "YES") else "UNKNOWN";
     const dir_str: [*:0]const u8 = if (is_open) (if (access_code == 1) "YES" else "NO") else "UNKNOWN";
     const form_str: [*:0]const u8 = if (is_open) (if (form_code == 1) "UNFORMATTED" else "FORMATTED") else "UNKNOWN";
     const fmt_str: [*:0]const u8 = if (is_open) (if (form_code == 1) "NO" else "YES") else "UNKNOWN";
@@ -381,7 +401,7 @@ pub export fn col6forge_inquire_file(
     _ = io_unit_manager.openFindUnitByFilename(file, file_len, &found_unit);
 
     if (found_unit >= 0) {
-        col6forge_inquire_unit(found_unit, iostat, exist, opened, number, access, access_len, sequential, sequential_len, direct, direct_len, form, form_len, formatted, formatted_len, unformatted, unformatted_len, blank, blank_len, recl, nextrec);
+        col6forge_inquire_unit(found_unit, iostat, exist, opened, number, access, access_len, sequential, sequential_len, direct, direct_len, form, form_len, formatted, formatted_len, unformatted, unformatted_len, blank, blank_len, recl, nextrec, null);
         return;
     }
 

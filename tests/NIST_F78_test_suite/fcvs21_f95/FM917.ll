@@ -839,7 +839,7 @@ bb33:
   %t372 = alloca i32
   store i32 0, ptr %t372
   %t373 = load i32, ptr %t28
-  call void @col6forge_inquire_unit(i32 %t373, ptr %t33, ptr %t371, ptr %t372, ptr %t30, ptr %t2, i32 10, ptr null, i32 0, ptr %t3, i32 10, ptr %t4, i32 11, ptr null, i32 0, ptr %t5, i32 10, ptr null, i32 0, ptr %t31, ptr %t32)
+  call void @col6forge_inquire_unit(i32 %t373, ptr %t33, ptr %t371, ptr %t372, ptr %t30, ptr %t2, i32 10, ptr null, i32 0, ptr %t3, i32 10, ptr %t4, i32 11, ptr null, i32 0, ptr %t5, i32 10, ptr null, i32 0, ptr %t31, ptr %t32, ptr null)
   %t374 = load i32, ptr %t371
   %t375 = icmp ne i32 %t374, 0
   %t376 = zext i1 %t375 to i32
@@ -1144,7 +1144,7 @@ bb61:
 bb62:
   store i32 2, ptr %t29
   %t525 = load i32, ptr %t28
-  call void @col6forge_inquire_unit(i32 %t525, ptr %t33, ptr null, ptr null, ptr null, ptr null, i32 0, ptr null, i32 0, ptr %t3, i32 10, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr %t31, ptr %t32)
+  call void @col6forge_inquire_unit(i32 %t525, ptr %t33, ptr null, ptr null, ptr null, ptr null, i32 0, ptr null, i32 0, ptr %t3, i32 10, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr %t31, ptr %t32, ptr null)
   br label %bb64
 bb64:
   %t526 = load i32, ptr %t33
@@ -1306,7 +1306,7 @@ bb84:
 bb85:
   store i32 3, ptr %t29
   %t601 = load i32, ptr %t28
-  call void @col6forge_inquire_unit(i32 %t601, ptr %t33, ptr null, ptr null, ptr null, ptr null, i32 0, ptr null, i32 0, ptr %t3, i32 10, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr %t31, ptr %t32)
+  call void @col6forge_inquire_unit(i32 %t601, ptr %t33, ptr null, ptr null, ptr null, ptr null, i32 0, ptr null, i32 0, ptr %t3, i32 10, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr null, i32 0, ptr %t31, ptr %t32, ptr null)
   br label %bb87
 bb87:
   %t602 = load i32, ptr %t33
@@ -1749,7 +1749,7 @@ declare i32 @col6forge_close_ex(i32, ptr, i32)
 declare i32 @col6forge_char_compare(ptr, i32, ptr, i32)
 declare void @col6forge_write_direct_typed(i32, i32, ptr, ptr, ptr, i32)
 declare i32 @col6forge_read_direct_typed(i32, i32, ptr, ptr, ptr, i32)
-declare void @col6forge_inquire_unit(i32, ptr, ptr, ptr, ptr, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, ptr, ...)
+declare void @col6forge_inquire_unit(i32, ptr, ptr, ptr, ptr, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, ptr, ptr, ...)
 declare void @col6forge_clear_runtime_source_context()
 declare i32 @col6forge_open_ex(i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, i32, i32)
 declare void @col6forge_stop_report(i32, i32, ptr, i32)

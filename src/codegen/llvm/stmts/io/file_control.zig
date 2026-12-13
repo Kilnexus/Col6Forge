@@ -239,6 +239,7 @@ const InquireSpec = struct {
     blank_expr: ?*ast.Expr = null,
     recl_expr: ?*ast.Expr = null,
     nextrec_expr: ?*ast.Expr = null,
+    pos_expr: ?*ast.Expr = null,
 };
 
 fn analyzeInquireStmt(inquire: ast.InquireStmt) InquireSpec {
@@ -275,6 +276,8 @@ fn analyzeInquireStmt(inquire: ast.InquireStmt) InquireSpec {
                 spec.recl_expr = control.value;
             } else if (std.ascii.eqlIgnoreCase(name, "NEXTREC")) {
                 spec.nextrec_expr = control.value;
+            } else if (std.ascii.eqlIgnoreCase(name, "POS")) {
+                spec.pos_expr = control.value;
             }
         }
     }
@@ -304,6 +307,14 @@ pub fn emitInquire(ctx: *Context, builder: anytype, inquire: ast.InquireStmt) Em
     const blank_len_i32 = try emitCharExprLenOrZero(ctx, builder, spec.blank_expr);
     const recl_out = try prepareRuntimeI32OutArg(ctx, builder, spec.recl_expr);
     const nextrec_out = try prepareRuntimeI32OutArg(ctx, builder, spec.nextrec_expr);
+    // POS is a byte position rather than a flag, so it gets its own slot.
+    const pos_slot: ?ValueRef = if (spec.pos_expr != null) blk: {
+        const slot_name = try ctx.nextTemp();
+        try builder.alloca(slot_name, .i64);
+        const slot = ValueRef{ .name = slot_name, .ty = .ptr, .is_ptr = true };
+        try builder.store(.{ .name = "0", .ty = .i64, .is_ptr = false }, slot);
+        break :blk slot;
+    } else null;
 
     const numeric_outs = [_]RuntimeI32OutArg{
         iostat_out,
@@ -352,6 +363,7 @@ pub fn emitInquire(ctx: *Context, builder: anytype, inquire: ast.InquireStmt) Em
     const unit_node = spec.unit_expr orelse inquire.controls[0].value;
     const unit_value = try expr.emitExpr(ctx, builder, unit_node);
     const unit_i32 = try coerceRuntimeI32(ctx, builder, unit_value);
+    const pos_out = pos_slot orelse nullPtr();
     const args = [_]ValueRef{
         unit_i32,
         iostat_out.runtime_ptr,
@@ -374,11 +386,23 @@ pub fn emitInquire(ctx: *Context, builder: anytype, inquire: ast.InquireStmt) Em
         blank_len_i32,
         recl_out.runtime_ptr,
         nextrec_out.runtime_ptr,
+        pos_out,
     };
-    const fn_name = try ctx.ensureDeclRaw("col6forge_inquire_unit", .void, &.{ .i32, .ptr, .ptr, .ptr, .ptr, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .ptr }, true);
+    const fn_name = try ctx.ensureDeclRaw("col6forge_inquire_unit", .void, &.{ .i32, .ptr, .ptr, .ptr, .ptr, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .ptr, .ptr }, true);
     try builder.callTyped(null, .void, fn_name, args[0..]);
     inline for (numeric_outs) |out_arg| {
         try commitRuntimeI32OutArg(ctx, builder, out_arg);
+    }
+    if (pos_slot) |slot| {
+        if (spec.pos_expr) |target| {
+            const target_ptr = try expr.emitLValue(ctx, builder, target);
+            const target_ty = try expr.exprType(ctx, target);
+            const loaded_name = try ctx.nextTemp();
+            try builder.load(loaded_name, .i64, slot);
+            const loaded = ValueRef{ .name = loaded_name, .ty = .i64, .is_ptr = false };
+            const stored = try expr.coerce(ctx, builder, loaded, if (target_ty == .i1) ctx.defaultIntegerIRType() else target_ty);
+            try builder.store(stored, target_ptr);
+        }
     }
 }
 pub fn emitClose(

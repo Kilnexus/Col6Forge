@@ -836,7 +836,7 @@ bb32:
   %t370 = alloca i32
   store i32 0, ptr %t370
   %t371 = load i32, ptr %t28
-  call void @col6forge_inquire_unit(i32 %t371, ptr %t31, ptr %t369, ptr %t370, ptr %t30, ptr %t2, i32 10, ptr %t3, i32 10, ptr null, i32 0, ptr %t4, i32 11, ptr %t5, i32 10, ptr null, i32 0, ptr %t6, i32 10, ptr null, ptr null)
+  call void @col6forge_inquire_unit(i32 %t371, ptr %t31, ptr %t369, ptr %t370, ptr %t30, ptr %t2, i32 10, ptr %t3, i32 10, ptr null, i32 0, ptr %t4, i32 11, ptr %t5, i32 10, ptr null, i32 0, ptr %t6, i32 10, ptr null, ptr null, ptr null)
   %t372 = load i32, ptr %t369
   %t373 = icmp ne i32 %t372, 0
   %t374 = zext i1 %t373 to i32
@@ -1439,7 +1439,7 @@ declare i32 @col6forge_write_v(i32, ptr, ptr, ptr, i32, i32)
 declare void @exit(i32)
 declare i32 @col6forge_close_ex(i32, ptr, i32)
 declare i32 @col6forge_char_compare(ptr, i32, ptr, i32)
-declare void @col6forge_inquire_unit(i32, ptr, ptr, ptr, ptr, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, ptr, ...)
+declare void @col6forge_inquire_unit(i32, ptr, ptr, ptr, ptr, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, ptr, ptr, ...)
 declare i32 @col6forge_open_ex(i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32, i32, i32)
 declare void @col6forge_stop_report(i32, i32, ptr, i32)
 declare i32 @col6forge_rewind(i32)

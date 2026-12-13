@@ -245,6 +245,17 @@ pub fn openIsOpen(unit: c_int) c_int {
     return if (ou.opened != 0) 1 else 0;
 }
 
+pub fn openAccessCode(unit: c_int) c_int {
+    var meta: OpenMeta = .{ .opened = 0, .access = 0, .form = 0, .blank = 0 };
+    if (openGetMeta(unit, &meta) == 0) return 0;
+    return meta.access;
+}
+
+pub fn openFormCode(unit: c_int) c_int {
+    var meta: OpenMeta = .{ .opened = 0, .access = 0, .form = 0, .blank = 0 };
+    if (openGetMeta(unit, &meta) == 0) return 0;
+    return meta.form;
+}
 pub fn openBlankCode(unit: c_int) c_int {
     manager_mutex.lock();
     defer manager_mutex.unlock();

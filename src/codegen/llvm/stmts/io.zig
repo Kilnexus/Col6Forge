@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../../input.zig");
+const expr = @import("../codegen/expression/mod.zig");
 const context = @import("../codegen/context/mod.zig");
 const Context = context.Context;
 const ValueRef = context.ValueRef;
@@ -59,6 +60,35 @@ const PreparedFormattedIoContext = struct {
     executor: PreparedExecutor,
 };
 
+/// `POS=` on a stream transfer: Fortran positions are 1-based and the runtime
+/// keeps byte offsets, so the offset handed over is one less.
+fn emitPositionSeek(
+    ctx: *Context,
+    builder: anytype,
+    controls: []const ast.ControlItem,
+    unit_expr: *ast.Expr,
+) EmitError!void {
+    for (controls) |control| {
+        const name = control.name orelse continue;
+        if (!std.ascii.eqlIgnoreCase(name, "pos")) continue;
+        // POS is a C long; on this target that is a 32-bit integer.
+        const zero_based = if (io_utils.intLiteralValue(control.value)) |literal|
+            try ctx.constI32(@intCast(literal - 1))
+        else blk: {
+            const pos_value = try expr.emitExpr(ctx, builder, control.value);
+            const pos_i32 = try io_utils.coerceRuntimeI32(ctx, builder, pos_value);
+            const shifted = try ctx.nextTemp();
+            try builder.binary(shifted, "sub", .i32, pos_i32, try ctx.constI32(1));
+            break :blk ValueRef{ .name = shifted, .ty = .i32, .is_ptr = false };
+        };
+        const unit_value = try expr.emitExpr(ctx, builder, unit_expr);
+        const unit_i32 = try io_utils.coerceRuntimeI32(ctx, builder, unit_value);
+        const decl = try ctx.ensureDeclRaw("col6forge_unit_stream_set_pos", .i32, &.{ .i32, .i32 }, false);
+        const status = try ctx.nextTemp();
+        try builder.callTyped(status, .i32, decl, &.{ unit_i32, zero_based });
+        return;
+    }
+}
 fn classifyWrite(ctx: *Context, builder: anytype, write: ast.WriteStmt) EmitError!WriteDispatch {
     if (write.rec != null or (try direct.lookupDirectRecl(ctx, write.unit)) != null) return .direct;
     if (write.format == .list_directed) return .list_directed;
@@ -86,6 +116,7 @@ pub fn emitWrite(
     if (write.iostat) |iostat_expr| {
         try storeRuntimeI32Value(ctx, builder, iostat_expr, .{ .name = "0", .ty = .i32, .is_ptr = false });
     }
+    try emitPositionSeek(ctx, builder, write.controls, write.unit);
     return switch (try classifyWrite(ctx, builder, write)) {
         .direct => blk: {
             try emitDirectWrite(ctx, builder, write);
@@ -140,6 +171,7 @@ pub fn emitRead(
     next_block: []const u8,
     local_label_map: ?*const std.StringHashMap([]const u8),
 ) EmitError!bool {
+    try emitPositionSeek(ctx, builder, read.controls, read.unit);
     return switch (try classifyRead(ctx, builder, read)) {
         .direct => |needs_status| blk: {
             const has_runtime_source = try emitRuntimeReadContextBegin(ctx, builder);

@@ -181,8 +181,13 @@ pub fn analyzeElementalArrayFunctionActual(
 
     var basis: ?ArrayActualPlan = null;
     var array_arg_count: usize = 0;
-    for (call.args) |arg| {
-        if (try hooks.resolveArrayActual(ctx, builder, arg)) |actual| {
+    // Resolve each argument's array plan once: re-resolving inside the element
+    // loop re-materializes temporary arrays per element and fails outright for
+    // arguments such as `x - [ctor]`.
+    const arg_actuals = try ctx.allocator.alloc(?ArrayActualPlan, call.args.len);
+    for (call.args, 0..) |arg, arg_index| {
+        arg_actuals[arg_index] = try hooks.resolveArrayActual(ctx, builder, arg);
+        if (arg_actuals[arg_index]) |actual| {
             try actual.validate();
             if (actual.extents.len == 0) return null;
             if (basis) |base_actual| {
@@ -210,9 +215,9 @@ pub fn analyzeElementalArrayFunctionActual(
     const multipliers = try hooks.emitContiguousMultipliers(ctx, builder, result_basis.extents);
     const fn_name = try resolution.ensureExternalDeclForCall(ctx, call.name, elem_ty, call.args, false);
 
-    try emitElementalArrayFunctionLoop(ctx, builder, call, sig, fn_name, result_ptr, elem_ty, elem_count, hooks);
-    for (call.args) |arg| {
-        if (try hooks.resolveArrayActual(ctx, builder, arg)) |actual| {
+    try emitElementalArrayFunctionLoop(ctx, builder, call, sig, fn_name, result_ptr, elem_ty, elem_count, arg_actuals, hooks);
+    for (arg_actuals) |maybe_actual| {
+        if (maybe_actual) |actual| {
             try hooks.emitMaybeFreeOwnedArrayActual(ctx, builder, actual);
         }
     }
@@ -238,6 +243,7 @@ fn emitElementalArrayFunctionLoop(
     result_ptr: ValueRef,
     elem_ty: IRType,
     elem_count: ValueRef,
+    arg_actuals: []const ?ArrayActualPlan,
     comptime hooks: anytype,
 ) !void {
     const abi_ret_ty = ctx.abiFunctionReturnType(elem_ty);
@@ -262,7 +268,7 @@ fn emitElementalArrayFunctionLoop(
     var abi_args = std.array_list.Managed(ValueRef).init(ctx.allocator);
     defer abi_args.deinit();
     for (call.args, 0..) |arg, idx| {
-        const value = if (try hooks.resolveArrayActual(ctx, builder, arg)) |actual|
+        const value = if (arg_actuals[idx]) |actual|
             try hooks.emitArrayActualElement(ctx, builder, idx_val, actual)
         else
             try dispatch.emitExpr(ctx, builder, arg);

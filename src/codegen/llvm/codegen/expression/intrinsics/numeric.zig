@@ -71,6 +71,11 @@ fn emitIntrinsicRoundedInt(ctx: *Context, builder: anytype, args: []*Expr, base:
 pub fn emitIntrinsicAbs(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     if (args.len != 1) return error.InvalidIntrinsicCall;
     const value = try dispatch.emitExpr(ctx, builder, args[0]);
+    return emitAbsValue(ctx, builder, value);
+}
+
+/// ABS of an already emitted value; shared with the elementwise array lowering.
+pub fn emitAbsValue(ctx: *Context, builder: anytype, value: ValueRef) EmitError!ValueRef {
     if (complex.isComplexType(value.ty)) {
         const elem_ty = complex.complexElemType(value.ty) orelse return error.UnsupportedIntrinsicType;
         const real = try complex.extractComplex(ctx, builder, value, 0);

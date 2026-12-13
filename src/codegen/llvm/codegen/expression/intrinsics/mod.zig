@@ -23,6 +23,8 @@ pub fn emitIntrinsicUnaryFloat(ctx: *shared.Context, builder: anytype, base: []c
     return shared.emitIntrinsicUnaryFloat(ctx, builder, base, args);
 }
 
+pub const emitAbsValue = numeric.emitAbsValue;
+
 pub fn emitIntrinsicAbs(ctx: *shared.Context, builder: anytype, args: []*shared.Expr) shared.EmitError!shared.ValueRef {
     return numeric.emitIntrinsicAbs(ctx, builder, args);
 }

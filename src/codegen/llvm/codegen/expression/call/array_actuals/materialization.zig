@@ -43,6 +43,7 @@ fn emitBinaryArrayExprActual(
 
     const left_array = try hooks.resolveArrayActual(ctx, builder, bin.left);
     const right_array = try hooks.resolveArrayActual(ctx, builder, bin.right);
+
     if (left_array == null and right_array == null) return null;
 
     const result_actual = left_array orelse right_array.?;

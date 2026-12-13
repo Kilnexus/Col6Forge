@@ -93,7 +93,6 @@ fn requireRankOneDim(rank: usize) EmitError!void {
     if (rank != 1) return error.InvalidIntrinsicCall;
 }
 
-
 fn findlocResultType(ctx: *Context, expr: *Expr) EmitError!IRType {
     const value = analysis_dispatch.evalConstIntArg(ctx, expr) orelse return error.UnsupportedIntrinsicType;
     return if (value >= 8) .i64 else .i32;
@@ -207,7 +206,6 @@ fn characterPlan(
         .kind = .direct_symbol,
     };
 }
-
 
 fn emitEquality(ctx: *Context, builder: anytype, lhs: ValueRef, rhs: ValueRef) EmitError!ValueRef {
     const integer = shared.isIntegerType(lhs.ty);

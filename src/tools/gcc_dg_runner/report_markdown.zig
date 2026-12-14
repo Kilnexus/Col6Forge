@@ -142,8 +142,13 @@ fn writeDerivedSection(writer: *std.Io.Writer, metrics: report_schema.DerivedMet
     try writer.writeAll("\n## Diagnostic density (derived)\n\n");
     try writer.writeAll("_Recovery signal only: categories, pass/fail and the budget are unchanged._\n\n");
     try writer.writeAll("| Metric | Value |\n| --- | ---: |\n");
-    try writer.print("| Runs that exited 0 after a STOP banner | {d} |\n", .{metrics.text_stop_cases});
-    try writer.print("| ... of which counted as passing | {d} |\n", .{metrics.text_stop_passes});
+    try writer.print("| Passing runs that ended with a bare STOP | {d} |\n", .{metrics.bare_stop_passes});
+    try writer.print("| Passing runs that ended with a text STOP | {d} |\n", .{metrics.text_stop_passes});
+    try writer.print("| Passing runs that ended with ERROR STOP | {d} |\n", .{metrics.error_stop_passes});
+    try writer.print("| dg-shouldfail passes (total) | {d} |\n", .{metrics.shouldfail_passes});
+    try writer.print("| ... ended in a crash | {d} |\n", .{metrics.shouldfail_crash_passes});
+    try writer.print("| ... ended in a STOP banner | {d} |\n", .{metrics.shouldfail_stop_passes});
+    try writer.print("| ... timed out | {d} |\n", .{metrics.shouldfail_timeout_passes});
     try writer.print("| Cases with dg-error expectations | {d} |\n", .{metrics.error_expectation_cases});
     try writer.print("| Expected dg-error patterns | {d} |\n", .{metrics.expected_error_patterns});
     try writer.print("| Emitted error diagnostics | {d} |\n", .{metrics.emitted_error_diagnostics});

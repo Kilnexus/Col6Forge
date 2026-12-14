@@ -13,6 +13,7 @@ const AuxDiagKind = directives.AuxDiagKind;
 const classifyCase = directives.classifyCase;
 const makeWorkName = directives.makeWorkName;
 const matchExpectedPattern = directives.matchExpectedPattern;
+const output_pattern = @import("output_pattern.zig");
 const patternHasRegexMeta = directives.patternHasRegexMeta;
 const stripRegexMeta = directives.stripRegexMeta;
 const progress_mod = @import("progress.zig");
@@ -578,7 +579,10 @@ pub fn processCase(
         }
     }
 
-    if (case.is_run and !expect_failure and !compile_failed) {
+    // `dg-do link` requires the link step only; `dg-do run` additionally
+    // executes the program. Running a link-only case turns a link check into
+    // an execution check that gcc never asked for.
+    if (case.wants_link and !expect_failure and !compile_failed) {
         // The runner executes with the work directory as cwd, so both the
         // program path and the cwd must be absolute: repo-relative paths would
         // be re-resolved against the work directory and fail with FileNotFound.
@@ -611,58 +615,71 @@ pub fn processCase(
             return false;
         }
 
-        const execution = runProcessCapture(allocator, &.{exe_path}, abs_work_dir, options.timeout_ms) catch |err| {
-            log_state.stderr("run spawn failed: {s}: {s}\n", .{ case.rel_path, @errorName(err) });
-            outcome.stage = .runner_error;
-            outcome.diagnostic_excerpt = try report.excerpt(allocator, @errorName(err), report.diagnostic_excerpt_max);
-            return false;
-        };
-        defer execution.deinit(allocator);
-        if (execution.timed_out) {
-            outcome.stage = .run_behavior;
-            outcome.diagnostic_excerpt = try report.excerpt(allocator, "run timed out", report.diagnostic_excerpt_max);
-            log_state.stderr("run timed out: {s}\n", .{case.rel_path});
-            return false;
-        }
-        // A dg-shouldfail case is *supposed* to fail while running; that is the
-        // only outcome that can satisfy the directive.
-        const run_failed = !isZeroExit(execution.term);
-        if (run_failed and case.expect_should_fail) {
-            // Fall through to the shared cleanup below: the expected failure is
-            // a pass, but the record still has to reach `stage = .none`.
-        } else if (run_failed) {
-            outcome.stage = .run_behavior;
-            const exit_code: i32 = switch (execution.term) {
+        if (case.is_run) {
+            const execution = runProcessCapture(allocator, &.{exe_path}, abs_work_dir, options.timeout_ms) catch |err| {
+                log_state.stderr("run spawn failed: {s}: {s}\n", .{ case.rel_path, @errorName(err) });
+                outcome.stage = .runner_error;
+                outcome.diagnostic_excerpt = try report.excerpt(allocator, @errorName(err), report.diagnostic_excerpt_max);
+                return false;
+            };
+            defer execution.deinit(allocator);
+            if (execution.timed_out) {
+                outcome.stage = .run_behavior;
+                outcome.termination = .timeout;
+                outcome.diagnostic_excerpt = try report.excerpt(allocator, "run timed out", report.diagnostic_excerpt_max);
+                log_state.stderr("run timed out: {s}\n", .{case.rel_path});
+                return false;
+            }
+            outcome.termination = switch (execution.term) {
+                // A Windows abnormal end arrives as an exit status in the
+                // negative/NTSTATUS range; only 0..255 is a normal exit code.
+                .exited => |code| if (code >= 0 and code <= 255) report.TerminationKind.exited else report.TerminationKind.crashed,
+                .signal => .signaled,
+                else => .unknown,
+            };
+            outcome.exit_code = switch (execution.term) {
                 .exited => |code| code,
                 else => -1,
             };
-            const run_err = if (execution.stderr.len > 0) execution.stderr else execution.stdout;
-            const short = if (run_err.len > 16 * 1024) run_err[0 .. 16 * 1024] else run_err;
-            const message = try formatRunFailure(allocator, exit_code, short);
-            defer allocator.free(message);
-            outcome.diagnostic_excerpt = try report.excerpt(allocator, message, report.diagnostic_excerpt_max);
-            log_state.stderr("run failed: {s} (exit code {d})\n{s}\n", .{ case.rel_path, exit_code, short });
-            return false;
-        } else {
-            // A text STOP leaves the exit status at zero, so a program that
-            // bailed out through `STOP 'message'` looks like a pass. Keep the
-            // flag in the ledger instead of trusting the status alone.
-            if (reportsStopBanner(execution.stderr)) outcome.text_stop = true;
-            if (case.expect_should_fail) {
-                outcome.stage = .missed_reject;
-                log_state.stderr("expected run-time failure but succeeded: {s}\n", .{case.rel_path});
-                return false;
-            }
-        }
-        // dg-output describes what the program prints, wherever it prints it:
-        // runtime diagnostics from the checks land on stderr while the test
-        // assertion text lands on stdout.
-        const run_output = try std.mem.concat(allocator, u8, &.{ execution.stdout, execution.stderr });
-        for (case.expected_output_patterns) |pattern| {
-            if (std.mem.indexOf(u8, run_output, pattern.pattern) == null) {
+            // A dg-shouldfail case is *supposed* to fail while running; that is
+            // the only outcome that can satisfy the directive.
+            const run_failed = !isZeroExit(execution.term);
+            if (run_failed and case.expect_should_fail) {
+                // Keep the ending on record: a signal is a crash, not the
+                // runtime diagnostic the test describes.
+                outcome.run_stderr_excerpt = try report.excerpt(allocator, execution.stderr, 400);
+            } else if (run_failed) {
                 outcome.stage = .run_behavior;
-                const message = try std.fmt.allocPrint(allocator, "missing dg-output pattern: {s}", .{pattern.pattern});
+                const run_err = if (execution.stderr.len > 0) execution.stderr else execution.stdout;
+                const short = if (run_err.len > 16 * 1024) run_err[0 .. 16 * 1024] else run_err;
+                const message = try formatRunFailure(allocator, outcome.exit_code, short);
+                defer allocator.free(message);
                 outcome.diagnostic_excerpt = try report.excerpt(allocator, message, report.diagnostic_excerpt_max);
+                log_state.stderr("run failed: {s} (exit code {d})\n{s}\n", .{ case.rel_path, outcome.exit_code, short });
+                return false;
+            } else {
+                // A bare STOP and a text STOP both leave the exit status at
+                // zero; keep them apart so a normal STOP does not read as an
+                // error path that bailed out.
+                outcome.stop_kind = classifyStopBanner(execution.stderr);
+                if (case.expect_should_fail) {
+                    outcome.stage = .missed_reject;
+                    log_state.stderr("expected run-time failure but succeeded: {s}\n", .{case.rel_path});
+                    return false;
+                }
+            }
+            // dg-output describes what the program prints, wherever it prints
+            // it: runtime diagnostics land on stderr and assertion text on
+            // stdout, and prune-output removes the lines it names first.
+            const raw_run_output = try std.mem.concat(allocator, u8, &.{ execution.stdout, execution.stderr });
+            defer allocator.free(raw_run_output);
+            const run_output = try pruneOutputText(allocator, case, raw_run_output);
+            defer allocator.free(run_output);
+            if (try firstUnmatchedRunPattern(allocator, case, run_output)) |failing| {
+                outcome.stage = .run_behavior;
+                const message = try std.fmt.allocPrint(allocator, "missing dg-output pattern: {s}", .{failing});
+                outcome.diagnostic_excerpt = try report.excerpt(allocator, message, report.diagnostic_excerpt_max);
+                outcome.mismatch_pattern = failing;
                 log_state.stderr("run output mismatch: {s}\n", .{case.rel_path});
                 return false;
             }
@@ -693,17 +710,42 @@ fn formatRunFailure(allocator: std.mem.Allocator, exit_code: i32, output: []cons
     return std.fmt.allocPrint(allocator, "exit code {d}: {s}", .{ exit_code, output });
 }
 
-/// The runtime prints `STOP <message>` / `ERROR STOP <message>` on stderr for a
-/// text STOP, but a text STOP leaves the exit status at 0 just like a normal
-/// completion, so the status alone cannot tell the two apart.
-fn reportsStopBanner(output: []const u8) bool {
+/// The runtime prints `STOP <message>` / `ERROR STOP <message>` on stderr. A
+/// bare `STOP` and a text `STOP` both leave the exit status at 0, so the
+/// banner is the only way to tell them apart; `ERROR STOP` is a failure.
+fn classifyStopBanner(output: []const u8) report.StopKind {
     var lines = std.mem.splitScalar(u8, output, '\n');
     while (lines.next()) |raw| {
         const line = std.mem.trimEnd(u8, raw, "\r");
-        if (std.mem.startsWith(u8, line, "STOP ")) return true;
-        if (std.mem.startsWith(u8, line, "ERROR STOP ")) return true;
+        if (std.mem.startsWith(u8, line, "ERROR STOP ")) return .error_stop;
+        if (std.mem.startsWith(u8, line, "STOP ")) {
+            return if (line.len == "STOP ".len) .bare else .text;
+        }
     }
-    return false;
+    return .none;
+}
+
+/// Matches the dg-output patterns in order against the run output and returns
+/// the first one that does not match, or null when every expectation holds.
+fn firstUnmatchedRunPattern(
+    allocator: std.mem.Allocator,
+    case: TestCase,
+    output: []const u8,
+) anyerror!?[]const u8 {
+    for (case.expected_output_patterns) |expected| {
+        if (expected.pattern.len == 0) continue;
+        const matched = output_pattern.matchFrom(allocator, expected.pattern, output, 0) catch |err| switch (err) {
+            // A pattern outside the supported subset keeps the old normalized
+            // matching rather than silently passing or failing.
+            error.UnsupportedPattern => {
+                if (try matchExpectedPattern(allocator, expected.pattern, output)) continue;
+                return expected.pattern;
+            },
+            else => return err,
+        };
+        if (matched == null) return expected.pattern;
+    }
+    return null;
 }
 
 /// Build the `zig cc` link line for an executed case. The runtime object is

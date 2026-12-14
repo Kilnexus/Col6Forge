@@ -128,14 +128,18 @@ fn emitColumnMajorOffset(ctx: *Context, builder: anytype, sym: ast.sema.Symbol, 
     while (idx < sym.dims.len) : (idx += 1) {
         const idx_val = try emitIndex(ctx, builder, args[idx]);
         const lb = try emitSymbolDimLower(ctx, builder, sym, idx);
-        // An assumed-size last dimension has no extent to compare against; GNU
-        // Fortran skips its bound check instead of inventing one (the extent it
-        // would read here is the caller's placeholder, not the real size).
-        if (ctx.options.bounds_check and !dimIsAssumedSize(sym, idx)) {
-            const dim_val = try emitSymbolDimExtent(ctx, builder, sym, idx);
-            const upper_delta = try binary.emitSub(ctx, builder, dim_val, oneIndexValue());
-            const upper = try binary.emitAdd(ctx, builder, lb, upper_delta);
-            try emitBoundsCheck(ctx, builder, idx_val, lb, upper, @intCast(idx + 1));
+        if (ctx.options.bounds_check) {
+            if (dimIsAssumedSize(sym, idx)) {
+                // The extent of an assumed-size dimension is the caller's
+                // placeholder, not the real size, so only the known lower bound
+                // can be checked.
+                try emitLowerBoundCheck(ctx, builder, idx_val, lb, @intCast(idx + 1));
+            } else {
+                const dim_val = try emitSymbolDimExtent(ctx, builder, sym, idx);
+                const upper_delta = try binary.emitSub(ctx, builder, dim_val, oneIndexValue());
+                const upper = try binary.emitAdd(ctx, builder, lb, upper_delta);
+                try emitBoundsCheck(ctx, builder, idx_val, lb, upper, @intCast(idx + 1));
+            }
         }
         const idx_adj = try binary.emitSub(ctx, builder, idx_val, lb);
         const stride = try emitSymbolDimMultiplier(ctx, builder, sym, idx);
@@ -787,6 +791,34 @@ fn emitBoundsCheck(ctx: *Context, builder: anytype, index: ValueRef, lower: Valu
         index,
         lower,
         upper,
+        try ctx.constI32(@intCast(dim)),
+    });
+    try builder.emitUnreachable();
+
+    try builder.label(ok_label);
+}
+
+/// Bounds check for a dimension whose upper bound is unknown (assumed size).
+fn emitLowerBoundCheck(ctx: *Context, builder: anytype, index: ValueRef, lower: ValueRef, dim: u32) !void {
+    const below_name = try ctx.nextTemp();
+    try builder.compare(below_name, "icmp", "slt", index_ty, index, lower);
+    const below = ValueRef{ .name = below_name, .ty = .i1, .is_ptr = false };
+
+    const fail_label = try ctx.nextLabel("bounds_lower_fail");
+    const ok_label = try ctx.nextLabel("bounds_lower_ok");
+    try builder.brCond(below, fail_label, ok_label);
+
+    try builder.label(fail_label);
+    _ = try runtime_fail.emitRuntimeSourceContextBegin(ctx, builder);
+    const report_name = try ctx.ensureDeclRaw(
+        "col6forge_bounds_error_assumed_size",
+        .void,
+        &[_]llvm_types.IRType{ .i64, .i64, .i32 },
+        false,
+    );
+    try builder.callTyped(null, .void, report_name, &.{
+        index,
+        lower,
         try ctx.constI32(@intCast(dim)),
     });
     try builder.emitUnreachable();

@@ -89,6 +89,30 @@ pub const ExpectedKind = enum {
     prune_output,
 };
 
+/// How an executed program ended. A dg-shouldfail case only counts as passing
+/// when the process really failed, so the ledger records which way it did.
+pub const TerminationKind = enum {
+    none,
+    exited,
+    /// The process ended through an abnormal status (a trap, an access
+    /// violation, an abort): a real failure signal, but not the diagnostic the
+    /// test describes.
+    crashed,
+    signaled,
+    timeout,
+    unknown,
+};
+
+/// A `STOP` without a code prints a bare banner and exits 0; a text `STOP`
+/// prints the message and also exits 0. Only `ERROR STOP` sets a failure
+/// status, so the kinds have to stay apart in the ledger.
+pub const StopKind = enum {
+    none,
+    bare,
+    text,
+    error_stop,
+};
+
 pub const ExpectedPatternRecord = struct {
     kind: ExpectedKind,
     pattern: []const u8,
@@ -116,7 +140,10 @@ pub const Outcome = struct {
     /// A text STOP leaves the exit status at 0, so such a case can look like a
     /// pass without having compared anything; the ledger records it so the
     /// count stays visible instead of hiding inside `ok`.
-    text_stop: bool = false,
+    stop_kind: StopKind = .none,
+    termination: TerminationKind = .none,
+    exit_code: i32 = 0,
+    run_stderr_excerpt: []const u8 = "",
 };
 
 pub const CaseRecord = struct {
@@ -134,7 +161,10 @@ pub const CaseRecord = struct {
     mismatch_pattern: []const u8,
     mismatch_line_no: usize,
     diagnostic_count: usize,
-    text_stop: bool = false,
+    stop_kind: StopKind = .none,
+    termination: TerminationKind = .none,
+    exit_code: i32 = 0,
+    run_stderr_excerpt: []const u8 = "",
     expected_patterns: []ExpectedPatternRecord,
 };
 
@@ -371,6 +401,8 @@ pub const Recorder = struct {
         errdefer allocator.free(mismatch_pattern);
         const requirement = try dupeSanitizedUtf8(allocator, outcome.requirement);
         errdefer allocator.free(requirement);
+        const run_stderr_excerpt = try dupeSanitizedUtf8(allocator, outcome.run_stderr_excerpt);
+        errdefer allocator.free(run_stderr_excerpt);
         const expected_patterns = if (category == .not_supported)
             try allocator.alloc(ExpectedPatternRecord, 0)
         else
@@ -395,7 +427,10 @@ pub const Recorder = struct {
             .mismatch_pattern = mismatch_pattern,
             .mismatch_line_no = outcome.mismatch_line_no,
             .diagnostic_count = outcome.diagnostic_count,
-            .text_stop = outcome.text_stop,
+            .stop_kind = outcome.stop_kind,
+            .termination = outcome.termination,
+            .exit_code = outcome.exit_code,
+            .run_stderr_excerpt = run_stderr_excerpt,
             .expected_patterns = expected_patterns,
         };
     }
@@ -409,6 +444,7 @@ fn freeRecord(allocator: std.mem.Allocator, record: CaseRecord) void {
     allocator.free(record.diag_message);
     allocator.free(record.diagnostic_excerpt);
     allocator.free(record.mismatch_pattern);
+    allocator.free(record.run_stderr_excerpt);
     for (record.expected_patterns) |row| allocator.free(row.pattern);
     if (record.expected_patterns.len != 0) allocator.free(record.expected_patterns);
 }
@@ -528,10 +564,23 @@ pub const CategoryClusters = struct {
 /// A case that stops at its first error scores low here even though its first
 /// message may already match gfortran's.
 pub const DerivedMetrics = struct {
-    /// Cases whose run exited 0 after printing a STOP/ERROR STOP banner.
-    text_stop_cases: usize = 0,
-    /// The subset of those that the ledger counts as passing.
+    /// Passing runs that printed a bare `STOP` banner (no message, exit 0).
+    bare_stop_passes: usize = 0,
+    /// Passing runs that stopped with a text message (exit 0).
     text_stop_passes: usize = 0,
+    /// Passing runs that ended in `ERROR STOP`.
+    error_stop_passes: usize = 0,
+    /// dg-shouldfail cases that the ledger counts as passing.
+    shouldfail_passes: usize = 0,
+    /// ... of which ended through a crash (abnormal status, signal or trap):
+    /// the audit signal for "failed for an unrelated reason" rather than "the
+    /// check reported the expected error".
+    shouldfail_crash_passes: usize = 0,
+    /// ... of which timed out (a hang is not the failure the test describes).
+    shouldfail_timeout_passes: usize = 0,
+    /// ... of which ended in a STOP banner (the test's own assertion fired)
+    /// instead of a runtime diagnostic.
+    shouldfail_stop_passes: usize = 0,
     /// Cases that declare at least one non-empty dg-error pattern.
     error_expectation_cases: usize = 0,
     /// Total declared dg-error patterns across those cases.
@@ -568,9 +617,21 @@ fn permille(numerator: usize, denominator: usize) usize {
 pub fn computeDerivedMetrics(records: []const CaseRecord) DerivedMetrics {
     var metrics = DerivedMetrics{};
     for (records) |record| {
-        if (record.text_stop) {
-            metrics.text_stop_cases += 1;
-            if (record.category == .ok) metrics.text_stop_passes += 1;
+        if (record.category == .ok) {
+            switch (record.stop_kind) {
+                .bare => metrics.bare_stop_passes += 1,
+                .text => metrics.text_stop_passes += 1,
+                .error_stop => metrics.error_stop_passes += 1,
+                .none => {},
+            }
+            if (record.expect_should_fail) {
+                metrics.shouldfail_passes += 1;
+                if (record.termination == .crashed or record.termination == .signaled) {
+                    metrics.shouldfail_crash_passes += 1;
+                }
+                if (record.termination == .timeout) metrics.shouldfail_timeout_passes += 1;
+                if (runStoppedByBanner(record.run_stderr_excerpt)) metrics.shouldfail_stop_passes += 1;
+            }
         }
         const expected = expectedErrorPatternCount(record);
         if (expected == 0) continue;
@@ -589,6 +650,16 @@ pub fn computeDerivedMetrics(records: []const CaseRecord) DerivedMetrics {
     metrics.density_permille = permille(metrics.emitted_error_diagnostics, metrics.expected_error_patterns);
     metrics.diag_mismatch_density_permille = permille(metrics.diag_mismatch_emitted, metrics.diag_mismatch_expected);
     return metrics;
+}
+
+fn runStoppedByBanner(stderr_text: []const u8) bool {
+    var lines = std.mem.splitScalar(u8, stderr_text, '\n');
+    while (lines.next()) |raw| {
+        const line = std.mem.trimEnd(u8, raw, "\r");
+        if (std.mem.startsWith(u8, line, "STOP ")) return true;
+        if (std.mem.startsWith(u8, line, "ERROR STOP ")) return true;
+    }
+    return false;
 }
 
 pub const Report = struct {

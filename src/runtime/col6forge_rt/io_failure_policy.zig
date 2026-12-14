@@ -58,6 +58,51 @@ fn formatBoundsErrorMessage(
     );
 }
 
+fn formatAssumedSizeBoundsMessage(
+    buffer: []u8,
+    index: i64,
+    lower: i64,
+    dim: c_int,
+    path: ?[]const u8,
+    line: usize,
+    column: usize,
+) ![]const u8 {
+    if (path) |source_path| {
+        return std.fmt.bufPrint(
+            buffer,
+            "Fortran runtime error: Index {d} of dimension {d} is out of bounds ({d}:*) at {s}:{d}:{d}\n",
+            .{ index, dim, lower, source_path, line, column },
+        );
+    }
+    return std.fmt.bufPrint(
+        buffer,
+        "Fortran runtime error: Index {d} of dimension {d} is out of bounds ({d}:*)\n",
+        .{ index, dim, lower },
+    );
+}
+
+/// Bounds check for an assumed-size dimension: the upper bound is unknown, but
+/// an index below the declared lower bound is still a violation.
+pub export fn col6forge_bounds_error_assumed_size(index: i64, lower: i64, dim: c_int) callconv(.c) noreturn {
+    const stderr = col6forge_rt_stderr();
+    var buffer: [1024]u8 = undefined;
+    const path: ?[]const u8 = if (runtime_source_context.path) |ptr| std.mem.span(ptr) else null;
+    const text = formatAssumedSizeBoundsMessage(
+        &buffer,
+        index,
+        lower,
+        dim,
+        path,
+        @intCast(if (runtime_source_context.line > 0) runtime_source_context.line else 1),
+        @intCast(if (runtime_source_context.column > 0) runtime_source_context.column else 1),
+    ) catch "Fortran runtime error: array index out of bounds\n";
+    if (stderr) |out| {
+        _ = fwrite(@ptrCast(text.ptr), 1, text.len, out);
+        _ = fflush(out);
+    }
+    exit(1);
+}
+
 /// Report a runtime bounds violation with the current source context and exit
 /// with status 1 instead of trapping without a diagnostic.
 pub export fn col6forge_bounds_error(index: i64, lower: i64, upper: i64, dim: c_int) callconv(.c) noreturn {

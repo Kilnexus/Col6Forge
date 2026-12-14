@@ -111,8 +111,10 @@ pub const TestCase = struct {
     fixed_form: Col6Forge.frontend.fixed_form.Options = .{},
     expect_compile_error: bool,
     expect_should_fail: bool,
-    /// `dg-do run`/`dg-do link`: the program must be linked and executed.
+    /// `dg-do run`: the program must be linked and executed.
     is_run: bool = false,
+    /// `dg-do run`/`dg-do link`: the program must be linked.
+    wants_link: bool = false,
     /// Capability the case requires; `.none` means it must run end to end.
     requirement: Requirement = .none,
     expected_error_patterns: []ExpectedErrorPattern,
@@ -184,8 +186,10 @@ pub const CaseExpectations = struct {
     fixed_form: Col6Forge.frontend.fixed_form.Options = .{},
     expect_compile_error: bool,
     expect_should_fail: bool,
-    /// `dg-do run`/`dg-do link`: the program must be linked and executed.
+    /// `dg-do run`: the program must be linked and executed.
     is_run: bool = false,
+    /// `dg-do run`/`dg-do link`: the program must be linked.
+    wants_link: bool = false,
     /// Capability the case requires; `.none` means it must run end to end.
     requirement: Requirement = .none,
     expected_error_patterns: []ExpectedErrorPattern,
@@ -329,6 +333,7 @@ pub fn collectRunnableCases(
             .expected_output_patterns = expectations.expected_output_patterns,
             .prune_output_patterns = expectations.prune_output_patterns,
             .is_run = run_mode and (expectations.is_run),
+            .wants_link = run_mode and (expectations.wants_link),
             .requirement = expectations.requirement,
         });
         // Ownership of the pattern slices moved into the case.
@@ -376,7 +381,10 @@ pub fn classifyCase(
     if (requirement != .none) return emptyExpectations(requirement);
 
     const dg_do = parseDgDoKind(bytes);
-    const wants_run = dg_do == .run or dg_do == .link;
+    // `dg-do link` only requires the program to link; running it is a separate
+    // requirement that gcc's harness does not imply.
+    const wants_run = dg_do == .run;
+    const wants_link = dg_do == .run or dg_do == .link;
     const parsed_diag = try parseDiagDirectives(persist_allocator, bytes);
     const supported_options = parseSupportedDgOptions(bytes);
     return .{
@@ -399,6 +407,7 @@ pub fn classifyCase(
         .expected_output_patterns = parsed_diag.output_patterns,
         .prune_output_patterns = parsed_diag.prune_output_patterns,
         .is_run = run_mode and wants_run,
+        .wants_link = run_mode and wants_link,
         .requirement = .none,
     };
 }

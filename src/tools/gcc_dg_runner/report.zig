@@ -53,6 +53,8 @@ pub const Stage = enum {
     pipeline,
     /// `zig cc` failed on our emitted LLVM IR.
     zigcc,
+    /// Linking the translated object failed (missing library/runtime symbol).
+    zigcc_link,
     /// `zig cc` exceeded the per-case timeout.
     timeout,
     /// The program compiled but its run-time behaviour was wrong (non-zero
@@ -100,6 +102,7 @@ pub const Outcome = struct {
     stage: Stage = .runner_error,
     expect_failure: bool = false,
     expect_compile_error: bool = false,
+    expect_should_fail: bool = false,
     diag_code: []const u8 = "",
     diag_message: []const u8 = "",
     requirement: []const u8 = "",
@@ -109,6 +112,11 @@ pub const Outcome = struct {
     /// Error-severity diagnostics the pipeline emitted for this case. Zero
     /// unless the frontend rejected the source.
     diagnostic_count: usize = 0,
+    /// The program exited 0 but the runtime printed a STOP/ERROR STOP banner.
+    /// A text STOP leaves the exit status at 0, so such a case can look like a
+    /// pass without having compared anything; the ledger records it so the
+    /// count stays visible instead of hiding inside `ok`.
+    text_stop: bool = false,
 };
 
 pub const CaseRecord = struct {
@@ -119,12 +127,14 @@ pub const CaseRecord = struct {
     stage: Stage,
     expect_failure: bool,
     expect_compile_error: bool,
+    expect_should_fail: bool = false,
     diag_code: []const u8,
     diag_message: []const u8,
     diagnostic_excerpt: []const u8,
     mismatch_pattern: []const u8,
     mismatch_line_no: usize,
     diagnostic_count: usize,
+    text_stop: bool = false,
     expected_patterns: []ExpectedPatternRecord,
 };
 
@@ -137,7 +147,7 @@ pub fn classify(outcome: Outcome) Category {
         // compile failure (dg-error / dg-shouldfail); matched expected-failure
         // cases reset their stage to `.none` before returning success.
         .pipeline => if (outcome.expect_failure) .ok else .wrong_reject,
-        .zigcc, .timeout, .run_behavior => .backend_failure,
+        .zigcc, .zigcc_link, .timeout, .run_behavior => .backend_failure,
         .not_supported => .not_supported,
         .missed_reject => .missed_reject,
         .dg_error_mismatch => .diag_mismatch,
@@ -330,8 +340,9 @@ pub const Recorder = struct {
     pub fn recordRunnerError(self: *Recorder, case: TestCase, message: []const u8) !void {
         try self.record(case, .{
             .stage = .runner_error,
-            .expect_failure = case.expect_compile_error or case.expect_should_fail,
+            .expect_failure = case.expect_compile_error,
             .expect_compile_error = case.expect_compile_error,
+            .expect_should_fail = case.expect_should_fail,
             .diagnostic_excerpt = message,
         });
     }
@@ -377,12 +388,14 @@ pub const Recorder = struct {
             .stage = outcome.stage,
             .expect_failure = outcome.expect_failure,
             .expect_compile_error = outcome.expect_compile_error,
+            .expect_should_fail = outcome.expect_should_fail,
             .diag_code = diag_code,
             .diag_message = diag_message,
             .diagnostic_excerpt = diagnostic_excerpt,
             .mismatch_pattern = mismatch_pattern,
             .mismatch_line_no = outcome.mismatch_line_no,
             .diagnostic_count = outcome.diagnostic_count,
+            .text_stop = outcome.text_stop,
             .expected_patterns = expected_patterns,
         };
     }
@@ -515,6 +528,10 @@ pub const CategoryClusters = struct {
 /// A case that stops at its first error scores low here even though its first
 /// message may already match gfortran's.
 pub const DerivedMetrics = struct {
+    /// Cases whose run exited 0 after printing a STOP/ERROR STOP banner.
+    text_stop_cases: usize = 0,
+    /// The subset of those that the ledger counts as passing.
+    text_stop_passes: usize = 0,
     /// Cases that declare at least one non-empty dg-error pattern.
     error_expectation_cases: usize = 0,
     /// Total declared dg-error patterns across those cases.
@@ -551,6 +568,10 @@ fn permille(numerator: usize, denominator: usize) usize {
 pub fn computeDerivedMetrics(records: []const CaseRecord) DerivedMetrics {
     var metrics = DerivedMetrics{};
     for (records) |record| {
+        if (record.text_stop) {
+            metrics.text_stop_cases += 1;
+            if (record.category == .ok) metrics.text_stop_passes += 1;
+        }
         const expected = expectedErrorPatternCount(record);
         if (expected == 0) continue;
         metrics.error_expectation_cases += 1;

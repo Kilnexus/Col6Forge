@@ -391,7 +391,11 @@ pub fn processCase(
     const check_warnings = options.strict_level == .warning or options.strict_level == .full;
     const check_aux = options.strict_level == .full;
     const check_output = options.strict_level == .full;
-    const expect_failure = case.expect_compile_error or case.expect_should_fail;
+    // dg-error expects the source to be rejected; dg-shouldfail expects the
+    // program to build and then fail at run time. Folding the two together let
+    // a dg-shouldfail case count as passed whenever we rejected it, which hid
+    // every such case that never compiled.
+    const expect_failure = case.expect_compile_error;
 
     const abs_input_path = try std.fs.path.join(allocator, &.{ root_path, case.input_path });
     defer allocator.free(abs_input_path);
@@ -425,6 +429,7 @@ pub fn processCase(
     var outcome: report.Outcome = .{
         .expect_failure = expect_failure,
         .expect_compile_error = case.expect_compile_error,
+        .expect_should_fail = case.expect_should_fail,
     };
     defer if (recorder) |ledger| {
         ledger.record(case, outcome) catch |record_err| {
@@ -598,7 +603,7 @@ pub fn processCase(
         };
         defer link.deinit(allocator);
         if (link.timed_out or !isZeroExit(link.term)) {
-            outcome.stage = .zigcc;
+            outcome.stage = .zigcc_link;
             const link_err = if (link.stderr.len > 0) link.stderr else link.stdout;
             const short = if (link_err.len > 16 * 1024) link_err[0 .. 16 * 1024] else link_err;
             outcome.diagnostic_excerpt = try report.excerpt(allocator, short, report.diagnostic_excerpt_max);
@@ -619,7 +624,13 @@ pub fn processCase(
             log_state.stderr("run timed out: {s}\n", .{case.rel_path});
             return false;
         }
-        if (!isZeroExit(execution.term)) {
+        // A dg-shouldfail case is *supposed* to fail while running; that is the
+        // only outcome that can satisfy the directive.
+        const run_failed = !isZeroExit(execution.term);
+        if (run_failed and case.expect_should_fail) {
+            // Fall through to the shared cleanup below: the expected failure is
+            // a pass, but the record still has to reach `stage = .none`.
+        } else if (run_failed) {
             outcome.stage = .run_behavior;
             const exit_code: i32 = switch (execution.term) {
                 .exited => |code| code,
@@ -632,9 +643,23 @@ pub fn processCase(
             outcome.diagnostic_excerpt = try report.excerpt(allocator, message, report.diagnostic_excerpt_max);
             log_state.stderr("run failed: {s} (exit code {d})\n{s}\n", .{ case.rel_path, exit_code, short });
             return false;
+        } else {
+            // A text STOP leaves the exit status at zero, so a program that
+            // bailed out through `STOP 'message'` looks like a pass. Keep the
+            // flag in the ledger instead of trusting the status alone.
+            if (reportsStopBanner(execution.stderr)) outcome.text_stop = true;
+            if (case.expect_should_fail) {
+                outcome.stage = .missed_reject;
+                log_state.stderr("expected run-time failure but succeeded: {s}\n", .{case.rel_path});
+                return false;
+            }
         }
+        // dg-output describes what the program prints, wherever it prints it:
+        // runtime diagnostics from the checks land on stderr while the test
+        // assertion text lands on stdout.
+        const run_output = try std.mem.concat(allocator, u8, &.{ execution.stdout, execution.stderr });
         for (case.expected_output_patterns) |pattern| {
-            if (std.mem.indexOf(u8, execution.stdout, pattern.pattern) == null) {
+            if (std.mem.indexOf(u8, run_output, pattern.pattern) == null) {
                 outcome.stage = .run_behavior;
                 const message = try std.fmt.allocPrint(allocator, "missing dg-output pattern: {s}", .{pattern.pattern});
                 outcome.diagnostic_excerpt = try report.excerpt(allocator, message, report.diagnostic_excerpt_max);
@@ -642,6 +667,14 @@ pub fn processCase(
                 return false;
             }
         }
+    }
+    if (case.expect_should_fail and !case.expect_compile_error and !case.is_run) {
+        // dg-shouldfail is only meaningful for an executed program; without
+        // dg-do run the expectation cannot be observed and must not count.
+        // A case that also declares dg-error was already decided above.
+        outcome.stage = .missed_reject;
+        log_state.stderr("dg-shouldfail without dg-do run cannot be verified: {s}\n", .{case.rel_path});
+        return false;
     }
     if (!options.keep_work) {
         cleanupWorkDir(work_dir_rel);
@@ -658,6 +691,19 @@ pub fn processCase(
 fn formatRunFailure(allocator: std.mem.Allocator, exit_code: i32, output: []const u8) ![]const u8 {
     if (output.len == 0) return std.fmt.allocPrint(allocator, "exit code {d}", .{exit_code});
     return std.fmt.allocPrint(allocator, "exit code {d}: {s}", .{ exit_code, output });
+}
+
+/// The runtime prints `STOP <message>` / `ERROR STOP <message>` on stderr for a
+/// text STOP, but a text STOP leaves the exit status at 0 just like a normal
+/// completion, so the status alone cannot tell the two apart.
+fn reportsStopBanner(output: []const u8) bool {
+    var lines = std.mem.splitScalar(u8, output, '\n');
+    while (lines.next()) |raw| {
+        const line = std.mem.trimEnd(u8, raw, "\r");
+        if (std.mem.startsWith(u8, line, "STOP ")) return true;
+        if (std.mem.startsWith(u8, line, "ERROR STOP ")) return true;
+    }
+    return false;
 }
 
 /// Build the `zig cc` link line for an executed case. The runtime object is

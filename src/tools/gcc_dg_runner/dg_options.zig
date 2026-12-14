@@ -65,7 +65,18 @@ pub fn parseSupportedDgOptions(text: []const u8) SupportedDgOptions {
     while (it.next()) |raw_line| {
         const line = trimCr(raw_line);
         if (!containsNoCase(line, "dg-options") and !containsNoCase(line, "dg-additional-options")) continue;
-        if (containsNoCase(line, "-fcheck=bounds")) result.bounds_check = true;
+        // `-fbounds-check` and `-fcheck=all` are the spellings the suite uses
+        // most; mapping only `-fcheck=bounds` left those cases without the
+        // runtime checks their dg-output/shouldfail expectations describe.
+        if (containsNoCase(line, "-fno-bounds-check")) {
+            result.bounds_check = false;
+        } else if (containsNoCase(line, "-fbounds-check") or
+            containsNoCase(line, "-fcheck=all") or
+            containsNoCase(line, "-fcheck=bounds"))
+        {
+            result.bounds_check = true;
+        }
+        if (containsNoCase(line, "-fcheck=none")) result.bounds_check = false;
         if (containsNoCase(line, "-fno-range-check")) result.range_check = false;
         if (containsNoCase(line, "-frange-check")) result.range_check = true;
         if (containsNoCase(line, "-fno-backslash")) result.fbackslash = false;

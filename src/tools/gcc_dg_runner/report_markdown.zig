@@ -142,6 +142,8 @@ fn writeDerivedSection(writer: *std.Io.Writer, metrics: report_schema.DerivedMet
     try writer.writeAll("\n## Diagnostic density (derived)\n\n");
     try writer.writeAll("_Recovery signal only: categories, pass/fail and the budget are unchanged._\n\n");
     try writer.writeAll("| Metric | Value |\n| --- | ---: |\n");
+    try writer.print("| Runs that exited 0 after a STOP banner | {d} |\n", .{metrics.text_stop_cases});
+    try writer.print("| ... of which counted as passing | {d} |\n", .{metrics.text_stop_passes});
     try writer.print("| Cases with dg-error expectations | {d} |\n", .{metrics.error_expectation_cases});
     try writer.print("| Expected dg-error patterns | {d} |\n", .{metrics.expected_error_patterns});
     try writer.print("| Emitted error diagnostics | {d} |\n", .{metrics.emitted_error_diagnostics});

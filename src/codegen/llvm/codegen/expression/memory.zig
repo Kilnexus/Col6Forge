@@ -128,12 +128,12 @@ fn emitColumnMajorOffset(ctx: *Context, builder: anytype, sym: ast.sema.Symbol, 
     while (idx < sym.dims.len) : (idx += 1) {
         const idx_val = try emitIndex(ctx, builder, args[idx]);
         const lb = try emitSymbolDimLower(ctx, builder, sym, idx);
-        var dim_val: ?ValueRef = null;
-        if (ctx.options.bounds_check) {
-            dim_val = try emitSymbolDimExtent(ctx, builder, sym, idx);
-        }
-        if (ctx.options.bounds_check) {
-            const upper_delta = try binary.emitSub(ctx, builder, dim_val.?, oneIndexValue());
+        // An assumed-size last dimension has no extent to compare against; GNU
+        // Fortran skips its bound check instead of inventing one (the extent it
+        // would read here is the caller's placeholder, not the real size).
+        if (ctx.options.bounds_check and !dimIsAssumedSize(sym, idx)) {
+            const dim_val = try emitSymbolDimExtent(ctx, builder, sym, idx);
+            const upper_delta = try binary.emitSub(ctx, builder, dim_val, oneIndexValue());
             const upper = try binary.emitAdd(ctx, builder, lb, upper_delta);
             try emitBoundsCheck(ctx, builder, idx_val, lb, upper, @intCast(idx + 1));
         }
@@ -159,7 +159,7 @@ pub fn emitLinearSubscriptPtr(ctx: *Context, builder: anytype, call: CallOrSubsc
 
     if (call.args.len != 1) return error.InvalidSubscript;
     const idx1 = try emitIndex(ctx, builder, call.args[0]);
-    if (ctx.options.bounds_check) {
+    if (ctx.options.bounds_check and !anyDimIsAssumedSize(sym)) {
         var extent_total = oneIndexValue();
         for (sym.dims, 0..) |_, dim_idx| {
             const dim_val = try emitSymbolDimExtent(ctx, builder, sym, dim_idx);
@@ -730,6 +730,24 @@ pub fn loadI32(ctx: *Context, builder: anytype, ptr_name: []const u8) !ValueRef 
 
 fn oneIndexValue() ValueRef {
     return .{ .name = "1", .ty = index_ty, .is_ptr = false };
+}
+
+/// True when a dimension is declared assumed-size (`v(*)`), which carries no
+/// extent for a bound check to use.
+fn dimIsAssumedSize(sym: ast.sema.Symbol, idx: usize) bool {
+    if (idx >= sym.dims.len) return false;
+    return switch (sym.dims[idx].*) {
+        .literal => |lit| lit.kind == .assumed_size,
+        .dim_range => |range| range.upper.* == .literal and range.upper.literal.kind == .assumed_size,
+        else => false,
+    };
+}
+
+fn anyDimIsAssumedSize(sym: ast.sema.Symbol) bool {
+    for (sym.dims, 0..) |_, idx| {
+        if (dimIsAssumedSize(sym, idx)) return true;
+    }
+    return false;
 }
 
 fn i64Const(ctx: *Context, value: i64) ValueRef {

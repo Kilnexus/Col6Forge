@@ -634,6 +634,14 @@ pub fn build(b: *std.Build) void {
     run_gcc_dg_verify.addArg(gcc_dg_budget);
     run_gcc_dg_verify.addPassthruArgs();
 
+    // Focused CSHIFT/EOSHIFT matrix: the same runner, a small local suite.
+    const shift_regression_step = b.step("shift-regression", "Run the CSHIFT/EOSHIFT regression matrix");
+    const run_shift_regression = b.addRunArtifact(gcc_dg_runner);
+    propagateZigExe(run_shift_regression);
+    shift_regression_step.dependOn(&run_shift_regression.step);
+    run_shift_regression.addArgs(&.{ "--tests-dir", "tests/shift_regression", "--dg-do-run" });
+    run_shift_regression.addPassthruArgs();
+
     const blas_verify_step = b.step("blas-verify", "Run BLAS 3.12.0 verification tests");
     const run_blas_verify = b.addRunArtifact(blas_runner);
     propagateZigExe(run_blas_verify);

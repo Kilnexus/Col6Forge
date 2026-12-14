@@ -20,7 +20,14 @@ pub fn emitIntrinsicPresentValue(ctx: *Context, builder: anytype, args: []*Expr)
 
 fn optionalDummySlot(ctx: *Context, args: []*Expr) EmitError!?ValueRef {
     if (args.len != 1) return null;
-    const name = switch (args[0].*) {
+    return optionalDummySlotForExpr(ctx, args[0]);
+}
+
+/// The incoming pointer slot of an OPTIONAL dummy designator: a null slot means
+/// the caller omitted the argument. Anything this cannot decide for keeps the
+/// previous answer: a non-dummy designator is never an optional dummy.
+pub fn optionalDummySlotForExpr(ctx: *Context, arg: *Expr) EmitError!?ValueRef {
+    const name = switch (arg.*) {
         .identifier => |ident| ident,
         else => return null,
     };

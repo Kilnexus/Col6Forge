@@ -30,6 +30,7 @@ const shape_intrinsics = @import("array_actuals/intrinsics/shape_ops.zig");
 const transfer_intrinsics = @import("array_actuals/intrinsics/transfer.zig");
 const numeric_unary_intrinsics = @import("array_actuals/intrinsics/numeric_unary.zig");
 const matmul_intrinsics = @import("array_actuals/intrinsics/matmul.zig");
+const shift_intrinsics = @import("array_actuals/intrinsics/shift.zig");
 const bitwise_intrinsics = @import("array_actuals/intrinsics/bitwise.zig");
 const Expr = shared.Expr;
 const IRType = shared.IRType;
@@ -564,11 +565,19 @@ pub fn resolveArrayActual(ctx: *Context, builder: anytype, expr: *Expr) anyerror
     }
     if (expr.* == .call_or_subscript and
         (std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "cshift") or
-            std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "eoshift") or
-            std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "pack")))
+            std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "eoshift")))
     {
+        // CSHIFT/EOSHIFT are materialized: the result is a shifted copy, not a
+        // view of ARRAY. An unsupported element type stays unsupported instead
+        // of silently handing ARRAY back (that produced false passes).
+        const actual = (try shift_intrinsics.analyzeIntrinsicShiftActual(ctx, builder, expr.call_or_subscript, .{
+            .resolveArrayActual = resolveArrayActual,
+        })) orelse return null;
+        return try validatedArrayActual(actual);
+    }
+    if (expr.* == .call_or_subscript and std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "pack")) {
         const call_expr = expr.call_or_subscript;
-        if (call_expr.args.len >= 2 and call_expr.args.len <= 4) {
+        if (call_expr.args.len >= 2 and call_expr.args.len <= 3) {
             if (try resolveArrayActual(ctx, builder, call_expr.args[0])) |actual| {
                 return try validatedArrayActual(actual);
             }

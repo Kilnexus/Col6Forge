@@ -5,6 +5,7 @@ const casting = @import("../casting.zig");
 const utils = @import("../../utils.zig");
 const call = @import("../call/mod.zig");
 const array_actuals = @import("../call/array_actuals.zig");
+const shift_intrinsics = @import("../call/array_actuals/intrinsics/shift.zig");
 const dispatch = @import("../dispatch/mod.zig");
 const resolution = @import("../dispatch/resolution.zig");
 const shared = @import("shared.zig");
@@ -670,7 +671,8 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .present => return emitIntrinsicPresentValue(ctx, builder, args),
         .same_type_as => return emitIntrinsicSameTypeAs(ctx, builder, args),
         .transfer => return emitIntrinsicTransfer(ctx, builder, args),
-        .pack, .cshift, .eoshift => return emitIntrinsicArraySourcePtr(ctx, builder, args),
+        .pack => return emitIntrinsicArraySourcePtr(ctx, builder, args),
+        .cshift, .eoshift => return emitIntrinsicShiftValue(ctx, builder, name, args),
         .ubound => return emitIntrinsicUbound(ctx, builder, args),
         .verify => return emitIntrinsicIndex(ctx, builder, args, .verify),
         .repeat => return emitIntrinsicRepeat(ctx, builder, args),
@@ -835,6 +837,17 @@ fn emitIntrinsicRepeat(ctx: *Context, builder: anytype, args: []*Expr) EmitError
 fn emitIntrinsicArraySourcePtr(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     if (args.len < 2 or args.len > 3) return error.InvalidIntrinsicCall;
     const actual = (try array_actuals.resolveArrayActual(ctx, builder, args[0])) orelse return error.UnsupportedIntrinsicType;
+    return actual.base_ptr;
+}
+
+/// CSHIFT/EOSHIFT produce a shifted copy of the array argument; the copy is
+/// materialized by the array-actual path so every consumer (assignment, ANY,
+/// I/O, procedure actual) sees the same result.
+fn emitIntrinsicShiftValue(ctx: *Context, builder: anytype, name: []const u8, args: []*Expr) EmitError!ValueRef {
+    const shift_call = input.CallOrSubscript{ .name = name, .args = args };
+    const actual = (try shift_intrinsics.analyzeIntrinsicShiftActual(ctx, builder, shift_call, .{
+        .resolveArrayActual = array_actuals.resolveArrayActual,
+    })) orelse return error.UnsupportedIntrinsicType;
     return actual.base_ptr;
 }
 

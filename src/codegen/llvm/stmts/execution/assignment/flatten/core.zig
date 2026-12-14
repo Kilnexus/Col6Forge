@@ -112,10 +112,6 @@ fn flattenIntrinsicArrayValuedCall(ctx: *Context, call: ast.CallOrSubscript) Emi
         if (source_items.len != expected_count) return null;
         return source_items;
     }
-    if (std.ascii.eqlIgnoreCase(call.name, "cshift") or std.ascii.eqlIgnoreCase(call.name, "eoshift")) {
-        if (call.args.len < 2 or call.args.len > 4) return null;
-        return flattenArrayValuedExprItems(ctx, call.args[0]);
-    }
     if (std.ascii.eqlIgnoreCase(call.name, "shape") or
         std.ascii.eqlIgnoreCase(call.name, "lbound") or
         std.ascii.eqlIgnoreCase(call.name, "ubound"))

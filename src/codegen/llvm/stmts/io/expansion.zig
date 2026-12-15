@@ -108,6 +108,10 @@ fn appendResolvedArrayWriteValues(
             );
         }
     } else {
+        // A LOGICAL array is stored with integer elements, so the loaded value
+        // would go out as 0/1 unless the declared kind wins over the storage
+        // type here.
+        const logical = logicalArrayDesignator(ctx, arg);
         var idx: usize = 0;
         while (idx < elem_count) : (idx += 1) {
             const idx_val = ValueRef{ .name = try ctx.intLiteral(@intCast(idx)), .ty = .i64, .is_ptr = false };
@@ -123,12 +127,33 @@ fn appendResolvedArrayWriteValues(
                 idx_val,
             );
             const value = try emitArrayActualElement(ctx, builder, idx_val, actual);
-            try appendWriteValue(expanded, value, 0, elem_ptr);
+            if (logical) {
+                const truth_name = try ctx.nextTemp();
+                try builder.compare(truth_name, "icmp", "ne", value.ty, value, utils.zeroValue(value.ty));
+                try appendWriteValue(expanded, .{ .name = truth_name, .ty = .i1, .is_ptr = false }, 0, null);
+            } else {
+                try appendWriteValue(expanded, value, 0, elem_ptr);
+            }
         }
     }
 
     try emitOwnedHeapActualFree(ctx, builder, actual.owned_heap_ptr);
     return true;
+}
+
+/// True when `arg` names a LOGICAL array (a bare name or a subscripted name),
+/// whose integer storage type would otherwise make the list writer print 0/1.
+fn logicalArrayDesignator(ctx: *Context, arg: *ast.Expr) bool {
+    const name = switch (arg.*) {
+        .identifier => |identifier| identifier,
+        .call_or_subscript => |call| call.name,
+        // `name(lo:hi)` arrives as a substring node even for a numeric or
+        // logical array section; its declared kind still applies.
+        .substring => |sub| sub.name,
+        else => return false,
+    };
+    const sym = ctx.findSymbol(name) orelse return false;
+    return sym.dims.len > 0 and sym.loweredKind() == .logical;
 }
 
 fn constantArrayActualElemCount(actual: anytype) ?usize {
@@ -903,6 +928,7 @@ pub fn expandWriteArgsList(ctx: *Context, builder: anytype, args: []*ast.Expr) E
                     const total_len = elem_count * char_len;
                     try appendWriteValue(&expanded, .{ .name = base_ptr.name, .ty = .ptr, .is_ptr = true }, total_len, .{ .name = base_ptr.name, .ty = .ptr, .is_ptr = true });
                 } else {
+                    const logical = sym.loweredKind() == .logical;
                     var idx: usize = 0;
                     while (idx < elem_count) : (idx += 1) {
                         const offset_val = ValueRef{ .name = try ctx.intLiteral(@intCast(idx)), .ty = .i32, .is_ptr = false };
@@ -911,7 +937,13 @@ pub fn expandWriteArgsList(ctx: *Context, builder: anytype, args: []*ast.Expr) E
                         const tmp = try ctx.nextTemp();
                         try builder.load(tmp, elem_ty, .{ .name = ptr_name, .ty = .ptr, .is_ptr = true });
                         const loaded = ValueRef{ .name = tmp, .ty = elem_ty, .is_ptr = false };
-                        try appendWriteValue(&expanded, loaded, 0, .{ .name = ptr_name, .ty = .ptr, .is_ptr = true });
+                        if (logical) {
+                            const truth_name = try ctx.nextTemp();
+                            try builder.compare(truth_name, "icmp", "ne", elem_ty, loaded, utils.zeroValue(elem_ty));
+                            try appendWriteValue(&expanded, .{ .name = truth_name, .ty = .i1, .is_ptr = false }, 0, null);
+                        } else {
+                            try appendWriteValue(&expanded, loaded, 0, .{ .name = ptr_name, .ty = .ptr, .is_ptr = true });
+                        }
                     }
                 }
                 continue;

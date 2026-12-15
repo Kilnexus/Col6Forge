@@ -347,6 +347,14 @@ fn emitRangeSectionTransfer(ctx: *Context, builder: anytype, arg: *ast.Expr) Emi
     }
 
     const kind = blockTransferKindForSymbol(ctx, sym) orelse return null;
+    if (kind == 'l') {
+        // The runtime advances a logical block by bytes; storage is the
+        // default integer element, not one byte.
+        const element_bytes = try ctx.constI32(@intCast(logicalStorageBytes(common.symbolElementIRType(sym, ctx.options.target_layout))));
+        const scaled_name = try ctx.nextTemp();
+        try builder.binary(scaled_name, "mul", .i32, stride, element_bytes);
+        stride = .{ .name = scaled_name, .ty = .i32, .is_ptr = false };
+    }
     return .{
         .kind = kind,
         .count = try emitImpliedFinalCount(ctx, builder, start_expr, range.upper, range.stride),
@@ -361,10 +369,14 @@ fn emitWholeArrayTransfer(ctx: *Context, builder: anytype, arg: *ast.Expr) EmitE
     if (sym.dims.len == 0) return null;
 
     const kind = blockTransferKindForSymbol(ctx, sym) orelse return null;
+    const stride = if (kind == 'l')
+        try ctx.constI32(@intCast(logicalStorageBytes(common.symbolElementIRType(sym, ctx.options.target_layout))))
+    else
+        try ctx.constI32(1);
     return .{
         .kind = kind,
         .count = try emitArrayElemCountI32(ctx, builder, sym),
-        .stride = try ctx.constI32(1),
+        .stride = stride,
         .base_ptr = try ctx.getPointer(sym.name),
     };
 }
@@ -376,16 +388,46 @@ fn emitResolvedArrayActualTransfer(ctx: *Context, builder: anytype, arg: *ast.Ex
     if (!actual.contiguous) return null;
     if (!valueRefEquals(actual.address_scale, try ctx.constI64(1))) return null;
 
-    const kind = blockTransferKindForIRType(ctx, actual.elem_ty) orelse return null;
+    // A LOGICAL array is stored as integer elements, so the IR element type
+    // cannot tell the runtime to write T/F; the designator's declared kind has
+    // to win over the storage type. The runtime reads a logical block one byte
+    // per element, so the stride is the storage width in bytes.
+    const logical_kind = logicalDesignatorKind(ctx, arg);
+    const kind = logical_kind orelse
+        blockTransferKindForIRType(ctx, actual.elem_ty) orelse return null;
     var count = try emitExtentProductI64(ctx, builder, actual.extents);
     if (count.ty != .i32) count = try coerceRuntimeI32(ctx, builder, count);
     return .{
         .kind = kind,
         .count = count,
-        .stride = try ctx.constI32(1),
+        .stride = if (logical_kind != null)
+            try ctx.constI32(@intCast(logicalStorageBytes(actual.elem_ty)))
+        else
+            try ctx.constI32(1),
         .base_ptr = actual.base_ptr,
         .owned_heap_ptr = actual.owned_heap_ptr,
     };
+}
+
+fn logicalStorageBytes(ty: utils.IRType) usize {
+    return if (ty == .i64) 8 else 4;
+}
+
+/// The declared kind of a LOGICAL array designator (a name or a subscripted
+/// name), which its integer storage type would otherwise hide from the
+/// list-directed writer.
+fn logicalDesignatorKind(ctx: *Context, arg: *ast.Expr) ?u8 {
+    const name = switch (arg.*) {
+        .identifier => |identifier| identifier,
+        .call_or_subscript => |call| call.name,
+        // `name(lo:hi)` arrives as a substring node even for a contiguous
+        // non-character array section.
+        .substring => |sub| sub.name,
+        else => return null,
+    };
+    const sym = ctx.findSymbol(name);
+    if (sym == null) return null;
+    return if (sym.?.loweredKind() == .logical) 'l' else null;
 }
 
 fn emitBlockTransferIfPossible(ctx: *Context, builder: anytype, arg: *ast.Expr) EmitError!?ListBlockTransfer {

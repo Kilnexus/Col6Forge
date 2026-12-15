@@ -277,9 +277,12 @@ pub export fn col6forge_write_internal_list_v(
     const total = runtimeArgCount(arg_count);
     var i: usize = 0;
     while (i < total) : (i += 1) {
-        if (i != 0) writer.writeByte(' ');
         const kind = runtimeArgKindAt(arg_kinds, i, total);
         const arg = runtimeArgPtrAt(arg_ptrs, i, total) orelse return;
+        // A list-directed record begins with a blank when its first item is a
+        // logical or character value (the blank separates it from the record
+        // edge the way GNU Fortran prints it).
+        if (i != 0 or kind == 'l' or kind == 's') writer.writeByte(' ');
 
         switch (kind) {
             'i' => {

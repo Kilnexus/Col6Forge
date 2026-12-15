@@ -642,6 +642,14 @@ pub fn build(b: *std.Build) void {
     run_shift_regression.addArgs(&.{ "--tests-dir", "tests/shift_regression", "--dg-do-run" });
     run_shift_regression.addPassthruArgs();
 
+    // Focused internal-file list-directed matrix.
+    const internal_write_regression_step = b.step("internal-write-regression", "Run the internal list-directed write matrix");
+    const run_internal_write_regression = b.addRunArtifact(gcc_dg_runner);
+    propagateZigExe(run_internal_write_regression);
+    internal_write_regression_step.dependOn(&run_internal_write_regression.step);
+    run_internal_write_regression.addArgs(&.{ "--tests-dir", "tests/internal_write_regression", "--dg-do-run" });
+    run_internal_write_regression.addPassthruArgs();
+
     const blas_verify_step = b.step("blas-verify", "Run BLAS 3.12.0 verification tests");
     const run_blas_verify = b.addRunArtifact(blas_runner);
     propagateZigExe(run_blas_verify);

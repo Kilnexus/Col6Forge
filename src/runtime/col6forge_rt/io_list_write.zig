@@ -51,6 +51,16 @@ const ListWriter = struct {
         }
         return true;
     }
+
+    /// A LOGICAL or CHARACTER value is preceded by a blank even at the start
+    /// of a record, which is how GNU Fortran begins a list-directed record.
+    fn appendBlankedToken(self: *ListWriter, token: []const u8, with_separator: bool) bool {
+        if (self.len == 0) {
+            if (!self.appendToken(" ", false)) return false;
+            return self.appendToken(token, false);
+        }
+        return self.appendToken(token, with_separator);
+    }
 };
 
 const runtimeArgCount = runtime_args.runtimeArgCount;
@@ -172,15 +182,15 @@ fn appendRuntimeArgToken(writer: *ListWriter, kind: u8, arg: ?*anyopaque, len_ra
         'l' => {
             const p: *const u8 = @ptrCast(@alignCast(ptr));
             var token: [1]u8 = .{if (p.* != 0) 'T' else 'F'};
-            return if (writer.appendToken(token[0..], with_separator)) 0 else statusError(strict_status);
+            return if (writer.appendBlankedToken(token[0..], with_separator)) 0 else statusError(strict_status);
         },
         's' => {
             const len: usize = @intCast(@max(len_raw, 0));
             if (len != 0) {
                 const text: [*]const u8 = @ptrCast(ptr);
-                return if (writer.appendToken(text[0..len], with_separator)) 0 else statusError(strict_status);
+                return if (writer.appendBlankedToken(text[0..len], with_separator)) 0 else statusError(strict_status);
             }
-            return if (with_separator and !writer.appendToken(&[_]u8{}, true)) statusError(strict_status) else 0;
+            return if (writer.appendBlankedToken(&[_]u8{}, with_separator)) 0 else statusError(strict_status);
         },
         'c' => {
             const p: [*]const f32 = @ptrCast(@alignCast(ptr));
@@ -292,7 +302,7 @@ fn appendRuntimeBlockTokens(
                 const off = checkedMulI64(@intCast(idx), stride) orelse return statusError(strict_status);
                 const ptr = offsetConstBytes(raw, off) orelse return statusError(strict_status);
                 var token: [1]u8 = .{if (ptr[0] != 0) 'T' else 'F'};
-                if (!writer.appendToken(token[0..], with_separator.*)) return statusError(strict_status);
+                if (!writer.appendBlankedToken(token[0..], with_separator.*)) return statusError(strict_status);
                 with_separator.* = true;
             }
         },

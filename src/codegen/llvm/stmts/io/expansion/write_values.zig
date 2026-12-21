@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../../../../input.zig");
 const context = @import("../../../codegen/context/mod.zig");
 const expr = @import("../../../codegen/expression/mod.zig");
+const dispatch = @import("../../../codegen/expression/dispatch/mod.zig");
 const implied_helpers = @import("../implied_helpers.zig");
 
 const Context = context.Context;
@@ -73,4 +74,49 @@ pub fn deferredCharacterLenRef(ctx: *Context, builder: anytype, arg: *ast.Expr) 
     const len = try expr.emitCharacterSymbolLenValue(ctx, name, sym);
     if (len.ty == .i32) return len;
     return try expr.coerce(ctx, builder, len, .i32);
+}
+
+pub const TrimWriteValue = struct {
+    ptr: ValueRef,
+    len_ref: ValueRef,
+};
+
+/// TRIM is a value expression, so evaluate its character plan once to keep both
+/// the data pointer and the runtime trimmed length. Computing the length from a
+/// second emission would call an impure argument twice.
+pub fn emitTrimWriteValue(ctx: *Context, builder: anytype, arg: *ast.Expr) EmitError!?TrimWriteValue {
+    const call = switch (arg.*) {
+        .call_or_subscript => |value| value,
+        else => return null,
+    };
+    if (!std.ascii.eqlIgnoreCase(call.name, "trim") or call.args.len != 1) return null;
+    const plan_opt = try dispatch.emitCharacterValuePlan(ctx, builder, arg);
+    if (plan_opt == null) return null;
+    const plan = plan_opt.?;
+    const len = if (plan.logical_len.ty == .i32)
+        plan.logical_len
+    else
+        try expr.coerce(ctx, builder, plan.logical_len, .i32);
+    return .{ .ptr = plan.ptr, .len_ref = len };
+}
+
+pub fn emitImpliedDoFinalStores(
+    ctx: *Context,
+    builder: anytype,
+    finals: []const ImpliedDoFinalState,
+) EmitError!void {
+    for (finals) |final_state| {
+        const sym = ctx.findSymbol(final_state.var_name) orelse return error.UnknownSymbol;
+        const ptr = try ctx.getPointer(final_state.var_name);
+        const ty = ctx.typeFromKind(sym.loweredKind());
+        var value = ValueRef{
+            .name = try ctx.intLiteral(final_state.value),
+            .ty = .i32,
+            .is_ptr = false,
+        };
+        if (ty != .i32) {
+            value = try expr.coerce(ctx, builder, value, ty);
+        }
+        try builder.store(value, ptr);
+    }
 }

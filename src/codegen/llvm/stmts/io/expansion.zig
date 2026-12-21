@@ -65,6 +65,8 @@ pub const ExpandedWriteValues = write_values.ExpandedWriteValues;
 const appendWriteValue = write_values.appendWriteValue;
 const appendWriteValueWithLenRef = write_values.appendWriteValueWithLenRef;
 const deferredCharacterLenRef = write_values.deferredCharacterLenRef;
+const emitTrimWriteValue = write_values.emitTrimWriteValue;
+pub const emitImpliedDoFinalStores = write_values.emitImpliedDoFinalStores;
 
 fn appendResolvedArrayWriteValues(
     ctx: *Context,
@@ -791,6 +793,10 @@ pub fn expandWriteArgs(ctx: *Context, builder: anytype, args: []*ast.Expr) EmitE
     expanded.owns_implied_finals = flat_args.owns_implied_finals;
     flat_args.owns_implied_finals = false;
     for (flat_args.items) |arg| {
+        if (try emitTrimWriteValue(ctx, builder, arg)) |trim| {
+            try appendWriteValueWithLenRef(&expanded, trim.ptr, 1, null, trim.len_ref);
+            continue;
+        }
         if (try appendResolvedArrayWriteValues(ctx, builder, &expanded, arg)) {
             continue;
         }
@@ -890,6 +896,10 @@ pub fn expandWriteArgs(ctx: *Context, builder: anytype, args: []*ast.Expr) EmitE
             try appendWriteValue(&expanded, imag, 0, null);
         } else {
             const len = if (value.ty == .ptr) charLenForExpr(ctx, arg) orelse 1 else 0;
+            if (try deferredCharacterLenRef(ctx, builder, arg)) |len_ref| {
+                try appendWriteValueWithLenRef(&expanded, value, len, source_ptr, len_ref);
+                continue;
+            }
             try appendWriteValue(&expanded, value, len, source_ptr);
         }
     }
@@ -903,6 +913,10 @@ pub fn expandWriteArgsList(ctx: *Context, builder: anytype, args: []*ast.Expr) E
     expanded.owns_implied_finals = flat_args.owns_implied_finals;
     flat_args.owns_implied_finals = false;
     for (flat_args.items) |arg| {
+        if (try emitTrimWriteValue(ctx, builder, arg)) |trim| {
+            try appendWriteValueWithLenRef(&expanded, trim.ptr, 1, null, trim.len_ref);
+            continue;
+        }
         if (try appendResolvedArrayWriteValues(ctx, builder, &expanded, arg)) {
             continue;
         }
@@ -976,25 +990,4 @@ pub fn expandWriteArgsList(ctx: *Context, builder: anytype, args: []*ast.Expr) E
         try appendWriteValue(&expanded, value, len, source_ptr);
     }
     return expanded;
-}
-
-pub fn emitImpliedDoFinalStores(
-    ctx: *Context,
-    builder: anytype,
-    finals: []const ImpliedDoFinalState,
-) EmitError!void {
-    for (finals) |final_state| {
-        const sym = ctx.findSymbol(final_state.var_name) orelse return error.UnknownSymbol;
-        const ptr = try ctx.getPointer(final_state.var_name);
-        const ty = ctx.typeFromKind(sym.loweredKind());
-        var value = ValueRef{
-            .name = try ctx.intLiteral(final_state.value),
-            .ty = .i32,
-            .is_ptr = false,
-        };
-        if (ty != .i32) {
-            value = try expr.coerce(ctx, builder, value, ty);
-        }
-        try builder.store(value, ptr);
-    }
 }

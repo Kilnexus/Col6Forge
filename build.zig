@@ -650,6 +650,14 @@ pub fn build(b: *std.Build) void {
     run_internal_write_regression.addArgs(&.{ "--tests-dir", "tests/internal_write_regression", "--dg-do-run" });
     run_internal_write_regression.addPassthruArgs();
 
+    // Focused TRIM value/length/argument-association matrix.
+    const trim_regression_step = b.step("trim-regression", "Run the TRIM length and argument-association matrix");
+    const run_trim_regression = b.addRunArtifact(gcc_dg_runner);
+    propagateZigExe(run_trim_regression);
+    trim_regression_step.dependOn(&run_trim_regression.step);
+    run_trim_regression.addArgs(&.{ "--tests-dir", "tests/trim_regression", "--dg-do-run" });
+    run_trim_regression.addPassthruArgs();
+
     const blas_verify_step = b.step("blas-verify", "Run BLAS 3.12.0 verification tests");
     const run_blas_verify = b.addRunArtifact(blas_runner);
     propagateZigExe(run_blas_verify);

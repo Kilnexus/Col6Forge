@@ -10,6 +10,7 @@ const casting = @import("../casting.zig");
 const utils = @import("../../utils.zig");
 const procedure_name_resolution = @import("../procedure_name_resolution.zig");
 const managed_slots = @import("../../context/support/managed_slots.zig");
+const memory_intrinsics = @import("../../../shared/memory_intrinsics.zig");
 
 const Expr = shared.Expr;
 const IRType = shared.IRType;
@@ -280,6 +281,10 @@ fn emitArgPointerDetailed(ctx: *Context, builder: anytype, expr: *Expr) !ArgPoin
     }
     if (!isArraySubstringActualExpr(expr)) {
         if (try dispatch.emitCharacterValuePlan(ctx, builder, expr)) |char_value| {
+            if (isTrimIntrinsicResult(expr)) {
+                const temp = try materializeCharacterActualTemp(ctx, builder, char_value.ptr, char_value.logical_len);
+                return .{ .ptr = temp };
+            }
             return .{ .ptr = char_value.ptr };
         }
     }
@@ -396,6 +401,31 @@ fn emitArgPointerDetailed(ctx: *Context, builder: anytype, expr: *Expr) !ArgPoin
     const stored = if (alloc_ty == value.ty) value else try casting.coerce(ctx, builder, value, alloc_ty);
     try builder.store(stored, ptr);
     return .{ .ptr = ptr };
+}
+
+fn isTrimIntrinsicResult(expr: *Expr) bool {
+    return switch (expr.*) {
+        .call_or_subscript => |call| std.ascii.eqlIgnoreCase(call.name, "trim") and call.args.len == 1,
+        else => false,
+    };
+}
+
+/// TRIM denotes a value, not a definable variable. Passing its substring view
+/// directly would let a definition through an aliased dummy (for example the
+/// actual of an INTENT(OUT) dummy) change the value after it was evaluated.
+fn materializeCharacterActualTemp(
+    ctx: *Context,
+    builder: anytype,
+    src_ptr: ValueRef,
+    len_in: ValueRef,
+) !ValueRef {
+    const len = if (len_in.ty == .i32) len_in else try casting.coerce(ctx, builder, len_in, .i32);
+    const buf_name = try ctx.nextTemp();
+    try builder.allocaArrayValue(buf_name, .i8, len);
+    const buf = ValueRef{ .name = buf_name, .ty = .ptr, .is_ptr = true };
+    const size = if (len.ty == .i64) len else try casting.coerce(ctx, builder, len, .i64);
+    try memory_intrinsics.emitMemcpyBytes(ctx, builder, buf, src_ptr, size);
+    return buf;
 }
 
 fn isArraySubstringActualExpr(expr: *Expr) bool {

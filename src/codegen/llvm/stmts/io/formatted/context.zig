@@ -191,7 +191,7 @@ fn emitFormatExprLen(ctx: *Context, builder: anytype, fmt_expr: *ast.Expr) EmitE
                     return .{ .name = total_tmp, .ty = .i32, .is_ptr = false };
                 }
             }
-            return try expr_dispatch.emitCharacterSymbolLenValue(ctx, call.name, sym);
+            return try expr_dispatch.emitCharacterLenValue(ctx, builder, fmt_expr);
         },
         else => return expr_dispatch.emitCharacterLenValue(ctx, builder, fmt_expr),
     }

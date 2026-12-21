@@ -468,11 +468,19 @@ fn emitWriteDescriptorPasses(
                         // prints its bits. Route those to the matching descriptor.
                         if (spec.kind == .g and value.ty == .ptr) {
                             const arg_len = self.expanded_values.char_lens.items[self.arg_index];
-                            const field_width = if (spec.width > 0) spec.width else arg_len;
-                            try self.fmt_buf.print("%{d}s", .{field_width});
+                            const len_ref = self.expanded_values.char_len_refs.items[self.arg_index];
+                            if (spec.width > 0) {
+                                try self.fmt_buf.print("%{d}s", .{spec.width});
+                                self.column += spec.width;
+                            } else if (len_ref) |runtime_len| {
+                                try self.fmt_buf.appendSlice("%*s");
+                                try self.args.append(.{ .ty = .i32, .name = runtime_len.name });
+                                self.column += arg_len;
+                            } else {
+                                try self.fmt_buf.print("%{d}s", .{arg_len});
+                            }
                             try self.args.append(.{ .ty = .ptr, .name = value.name });
                             self.arg_index += 1;
-                            if (spec.width > 0) self.column += spec.width;
                             return true;
                         }
                         if (spec.kind == .g and (value.ty == .i32 or value.ty == .i64)) {
@@ -540,6 +548,7 @@ fn emitWriteDescriptorPasses(
                         try self.flushSpaces();
                         const value = self.expanded_values.values.items[self.arg_index];
                         const arg_len = self.expanded_values.char_lens.items[self.arg_index];
+                        const len_ref = self.expanded_values.char_len_refs.items[self.arg_index];
                         const field_width = if (spec.width > 0) spec.width else arg_len;
                         const precision = if (arg_len > 0 and field_width > arg_len) arg_len else field_width;
                         if (value.ty != .ptr) {
@@ -604,10 +613,25 @@ fn emitWriteDescriptorPasses(
                             }
                         } else {
                             try self.fmt_buf.appendSlice("%*.*s");
-                            const width_text = try ctx_inner.intLiteral(@intCast(field_width));
-                            const prec_text = try ctx_inner.intLiteral(@intCast(precision));
-                            try self.args.append(.{ .ty = .i32, .name = width_text });
-                            try self.args.append(.{ .ty = .i32, .name = prec_text });
+                            if (len_ref) |runtime_len| {
+                                if (spec.width > 0) {
+                                    const width_val = try ctx_inner.constI32(@intCast(spec.width));
+                                    const cmp_tmp = try ctx_inner.nextTemp();
+                                    try builder_inner.compare(cmp_tmp, "icmp", "slt", .i32, width_val, runtime_len);
+                                    const prec_tmp = try ctx_inner.nextTemp();
+                                    try builder_inner.select(prec_tmp, .i32, .{ .name = cmp_tmp, .ty = .i1, .is_ptr = false }, width_val, runtime_len);
+                                    try self.args.append(.{ .ty = .i32, .name = width_val.name });
+                                    try self.args.append(.{ .ty = .i32, .name = prec_tmp });
+                                } else {
+                                    try self.args.append(.{ .ty = .i32, .name = runtime_len.name });
+                                    try self.args.append(.{ .ty = .i32, .name = runtime_len.name });
+                                }
+                            } else {
+                                const width_text = try ctx_inner.intLiteral(@intCast(field_width));
+                                const prec_text = try ctx_inner.intLiteral(@intCast(precision));
+                                try self.args.append(.{ .ty = .i32, .name = width_text });
+                                try self.args.append(.{ .ty = .i32, .name = prec_text });
+                            }
                             try self.args.append(.{ .ty = .ptr, .name = value.name });
                         }
                         self.arg_index += 1;

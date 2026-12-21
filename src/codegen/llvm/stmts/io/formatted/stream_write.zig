@@ -140,6 +140,7 @@ const StreamArg = struct {
     ptr: ValueRef,
     kind: u8,
     len: usize,
+    len_ref: ?ValueRef = null,
 };
 
 fn emitStreamArg(
@@ -147,12 +148,14 @@ fn emitStreamArg(
     builder: anytype,
     value: ValueRef,
     char_len: usize,
+    len_ref: ?ValueRef,
 ) EmitError!StreamArg {
     return switch (value.ty) {
         .ptr => .{
             .ptr = .{ .name = value.name, .ty = .ptr, .is_ptr = true },
             .kind = 's',
             .len = char_len,
+            .len_ref = len_ref,
         },
         .i1 => blk: {
             const int_ty = ctx.defaultIntegerIRType();
@@ -200,7 +203,8 @@ fn emitStreamArg(
 }
 
 fn emitStreamNextValue(ctx: *Context, builder: anytype, state: ValueRef, arg: StreamArg) EmitError!void {
-    return emitStreamNextPointer(ctx, builder, state, arg.ptr, arg.kind, try ctx.constI32(@intCast(arg.len)));
+    const len_val = if (arg.len_ref) |ref| ref else try ctx.constI32(@intCast(arg.len));
+    return emitStreamNextPointer(ctx, builder, state, arg.ptr, arg.kind, len_val);
 }
 
 fn emitStreamNextPointer(
@@ -231,7 +235,7 @@ fn emitScalarStreamSlice(ctx: *Context, builder: anytype, state: ValueRef, args:
     var expanded = try expandWriteArgs(ctx, builder, args);
     defer expanded.deinit();
     for (expanded.values.items, 0..) |value, idx| {
-        const arg = try emitStreamArg(ctx, builder, value, expanded.char_lens.items[idx]);
+        const arg = try emitStreamArg(ctx, builder, value, expanded.char_lens.items[idx], expanded.char_len_refs.items[idx]);
         try emitStreamNextValue(ctx, builder, state, arg);
     }
 }
@@ -277,12 +281,12 @@ fn emitResolvedArrayActualStream(ctx: *Context, builder: anytype, state: ValueRe
         if (complex.isComplexType(value.ty)) {
             const real = try complex.extractComplex(ctx, builder, value, 0);
             const imag = try complex.extractComplex(ctx, builder, value, 1);
-            const real_arg = try emitStreamArg(ctx, builder, real, 0);
-            const imag_arg = try emitStreamArg(ctx, builder, imag, 0);
+            const real_arg = try emitStreamArg(ctx, builder, real, 0, null);
+            const imag_arg = try emitStreamArg(ctx, builder, imag, 0, null);
             try emitStreamNextValue(ctx, builder, state, real_arg);
             try emitStreamNextValue(ctx, builder, state, imag_arg);
         } else {
-            const arg = try emitStreamArg(ctx, builder, value, 0);
+            const arg = try emitStreamArg(ctx, builder, value, 0, null);
             try emitStreamNextValue(ctx, builder, state, arg);
         }
     }

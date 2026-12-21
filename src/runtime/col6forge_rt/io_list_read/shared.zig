@@ -4,6 +4,7 @@ const runtime_memory = @import("../runtime_memory.zig");
 const runtime_stride = @import("../runtime_stride.zig");
 const runtime_text = @import("../runtime_text.zig");
 const io_control = @import("../io_control.zig");
+const io_common = @import("../io_common.zig");
 pub const COL6FORGE_LIST_TOKEN_MAX = 4096;
 
 pub const FILE = opaque {};
@@ -283,6 +284,7 @@ pub fn parseFloat64Token(token: []u8) ?f64 {
     col6forge_normalize_exponent(@ptrCast(token.ptr));
     const text = std.mem.trim(u8, tokenSlice(token), " \t\r\n");
     if (text.len == 0) return null;
+    if (io_common.parseSpecialRealField(text)) |special| return special;
     return std.fmt.parseFloat(f64, text) catch null;
 }
 

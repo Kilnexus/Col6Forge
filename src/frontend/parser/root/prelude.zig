@@ -181,7 +181,9 @@ fn isoCBindingPrelude(arena: std.mem.Allocator) !ModulePrelude {
         try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", entry.name, entry.value);
     }
     try appendBuiltinIntegerConstant(&decls, &decl_sources, "iso_c_binding", "c_char", 1);
-    try appendBuiltinCharacterConstant(&decls, &decl_sources, "iso_c_binding", "c_null_char", "\x00");
+    for (iso_c_binding.character_constants) |entry| {
+        try appendBuiltinCharacterConstant(&decls, &decl_sources, "iso_c_binding", entry.name, entry.bytes);
+    }
     try appendBuiltinDerivedObject(&decls, &decl_sources, "iso_c_binding", "c_ptr", "c_null_ptr");
     try appendBuiltinDerivedObject(&decls, &decl_sources, "iso_c_binding", "c_funptr", "c_null_funptr");
     return .{

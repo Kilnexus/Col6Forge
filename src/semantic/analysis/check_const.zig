@@ -72,8 +72,8 @@ pub fn coerceParameterValue(
             .complex, .logical, .string => return error.ParameterTypeMismatch,
         },
         .real => switch (value) {
-            .integer => |v| return .{ .real = .{ .value = try checkedRealForTarget(.real, @floatFromInt(v)), .is_double = false } },
-            .real => |v| return .{ .real = .{ .value = try checkedRealForTarget(.real, v.value), .is_double = false } },
+            .integer => |v| return .{ .real = .{ .value = try checkedRealForTarget(self, .real, @floatFromInt(v)), .is_double = false } },
+            .real => |v| return .{ .real = .{ .value = try checkedRealForTarget(self, .real, v.value), .is_double = false } },
             .complex, .logical, .string => return error.ParameterTypeMismatch,
         },
         .double_precision => switch (value) {
@@ -82,15 +82,15 @@ pub fn coerceParameterValue(
             .complex, .logical, .string => return error.ParameterTypeMismatch,
         },
         .complex => switch (value) {
-            .integer => |v| return .{ .complex = try checkedComplexForTarget(.complex, @floatFromInt(v), 0.0) },
-            .real => |v| return .{ .complex = try checkedComplexForTarget(.complex, v.value, 0.0) },
-            .complex => |c| return .{ .complex = try checkedComplexForTarget(.complex, c.real, c.imag) },
+            .integer => |v| return .{ .complex = try checkedComplexForTarget(self, .complex, @floatFromInt(v), 0.0) },
+            .real => |v| return .{ .complex = try checkedComplexForTarget(self, .complex, v.value, 0.0) },
+            .complex => |c| return .{ .complex = try checkedComplexForTarget(self, .complex, c.real, c.imag) },
             .logical, .string => return error.ParameterTypeMismatch,
         },
         .complex_double => switch (value) {
-            .integer => |v| return .{ .complex = try checkedComplexForTarget(.complex_double, @floatFromInt(v), 0.0) },
-            .real => |v| return .{ .complex = try checkedComplexForTarget(.complex_double, v.value, 0.0) },
-            .complex => |c| return .{ .complex = try checkedComplexForTarget(.complex_double, c.real, c.imag) },
+            .integer => |v| return .{ .complex = try checkedComplexForTarget(self, .complex_double, @floatFromInt(v), 0.0) },
+            .real => |v| return .{ .complex = try checkedComplexForTarget(self, .complex_double, v.value, 0.0) },
+            .complex => |c| return .{ .complex = try checkedComplexForTarget(self, .complex_double, c.real, c.imag) },
             .logical, .string => return error.ParameterTypeMismatch,
         },
         .derived => switch (value) {
@@ -132,20 +132,20 @@ fn integerBitWidthForTypeSpec(self: *context.Context, spec: symbols.TypeSpec) u1
     return @intCast(@min(bits, 64));
 }
 
-fn checkedRealForTarget(target: ast.TypeKind, value: f64) !f64 {
-    if (!std.math.isFinite(value)) return error.ArithmeticOverflow;
+fn checkedRealForTarget(self: *context.Context, target: ast.TypeKind, value: f64) !f64 {
+    if (self.range_check and !std.math.isFinite(value)) return error.ArithmeticOverflow;
     if (target == .real or target == .complex) {
         const narrowed: f32 = @floatCast(value);
-        if (!std.math.isFinite(narrowed)) return error.ParameterTypeMismatch;
+        if (self.range_check and !std.math.isFinite(narrowed)) return error.ParameterTypeMismatch;
         return @as(f64, @floatCast(narrowed));
     }
     return value;
 }
 
-fn checkedComplexForTarget(target: ast.TypeKind, real: f64, imag: f64) !symbols.ComplexConst {
+fn checkedComplexForTarget(self: *context.Context, target: ast.TypeKind, real: f64, imag: f64) !symbols.ComplexConst {
     return .{
-        .real = try checkedRealForTarget(target, real),
-        .imag = try checkedRealForTarget(target, imag),
+        .real = try checkedRealForTarget(self, target, real),
+        .imag = try checkedRealForTarget(self, target, imag),
         .is_double = (target == .complex_double),
     };
 }

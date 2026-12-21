@@ -9,6 +9,7 @@ const character_buffers = @import("../../../../../shared/character_buffers.zig")
 const intrinsic_shared = @import("../../../intrinsics/shared.zig");
 const shared = @import("../../shared.zig");
 const support = @import("../../array_actuals_support.zig");
+const runtime_utils = @import("../runtime_utils.zig");
 
 const Context = shared.Context;
 const Expr = shared.Expr;
@@ -443,6 +444,13 @@ fn emitIntrinsicDimReductionLoop(
     mask: ?IntrinsicSumMask,
 ) !void {
     const source_count = try support.emitExtentProductI64(ctx, builder, source_actual.extents);
+    const real_extreme = (op == .maxval or op == .minval) and (result_ty == .f32 or result_ty == .f64);
+    const seen_ptr = if (real_extreme) blk: {
+        const count = try support.emitExtentProductI64(ctx, builder, dst_extents);
+        const ptr = try support.emitHeapArrayTempPointer(ctx, builder, .i8, count);
+        try support.emitMemsetByte(ctx, builder, ptr, count, .{ .name = "0", .ty = .i8, .is_ptr = false });
+        break :blk ptr;
+    } else null;
     const loop_preheader = try ctx.nextLabel(if (op == .sum) "sum_dim_loop_preheader" else "reduction_dim_loop_preheader");
     const loop_body = try ctx.nextLabel(if (op == .sum) "sum_dim_loop_body" else "reduction_dim_loop_body");
     const loop_exit = try ctx.nextLabel(if (op == .sum) "sum_dim_loop_exit" else "reduction_dim_loop_exit");
@@ -477,11 +485,51 @@ fn emitIntrinsicDimReductionLoop(
     const current_name = try ctx.nextTemp();
     try builder.load(current_name, result_ty, dst_elem_ptr);
     const current = ValueRef{ .name = current_name, .ty = result_ty, .is_ptr = false };
-    const updated = try emitDimReductionUpdate(ctx, builder, op, result_ty, current, src_val);
+    const updated = if (seen_ptr) |seen| blk: {
+        const seen_elem_name = try ctx.nextTemp();
+        try builder.gep(seen_elem_name, .i8, seen, dst_linear_idx);
+        const seen_elem_ptr = ValueRef{ .name = seen_elem_name, .ty = .ptr, .is_ptr = true };
+        const seen_name = try ctx.nextTemp();
+        try builder.load(seen_name, .i8, seen_elem_ptr);
+        const seen_val = ValueRef{ .name = seen_name, .ty = .i8, .is_ptr = false };
+        const not_seen_name = try ctx.nextTemp();
+        try builder.compare(not_seen_name, "icmp", "eq", .i8, seen_val, .{ .name = "0", .ty = .i8, .is_ptr = false });
+        const current_nan_name = try ctx.nextTemp();
+        try builder.compare(current_nan_name, "fcmp", "uno", result_ty, current, current);
+        const better_name = try ctx.nextTemp();
+        try builder.compare(better_name, "fcmp", if (op == .maxval) "ogt" else "olt", result_ty, src_val, current);
+        const any_update_name = try ctx.nextTemp();
+        try builder.binary(any_update_name, "or", .i1, .{ .name = not_seen_name, .ty = .i1, .is_ptr = false }, .{ .name = current_nan_name, .ty = .i1, .is_ptr = false });
+        const update_name = try ctx.nextTemp();
+        try builder.binary(update_name, "or", .i1, .{ .name = any_update_name, .ty = .i1, .is_ptr = false }, .{ .name = better_name, .ty = .i1, .is_ptr = false });
+        const selected_name = try ctx.nextTemp();
+        try builder.select(selected_name, result_ty, .{ .name = update_name, .ty = .i1, .is_ptr = false }, src_val, current);
+        var selected = ValueRef{ .name = selected_name, .ty = result_ty, .is_ptr = false };
+        var take = ValueRef{ .name = update_name, .ty = .i1, .is_ptr = false };
+        if (mask) |resolved_mask| {
+            const mask_val = try emitIntrinsicSumMaskValue(ctx, builder, resolved_mask, idx_val);
+            const masked_name = try ctx.nextTemp();
+            try builder.select(masked_name, result_ty, mask_val, selected, current);
+            selected = .{ .name = masked_name, .ty = result_ty, .is_ptr = false };
+            const take_name = try ctx.nextTemp();
+            try builder.binary(take_name, "and", .i1, mask_val, take);
+            take = .{ .name = take_name, .ty = .i1, .is_ptr = false };
+        }
+        const seen_one_name = try ctx.nextTemp();
+        try builder.select(seen_one_name, .i8, take, .{ .name = "1", .ty = .i8, .is_ptr = false }, .{ .name = "0", .ty = .i8, .is_ptr = false });
+        const seen_next_name = try ctx.nextTemp();
+        try builder.binary(seen_next_name, "or", .i8, seen_val, .{ .name = seen_one_name, .ty = .i8, .is_ptr = false });
+        try builder.store(.{ .name = seen_next_name, .ty = .i8, .is_ptr = false }, seen_elem_ptr);
+        break :blk selected;
+    } else try emitDimReductionUpdate(ctx, builder, op, result_ty, current, src_val);
     if (mask) |resolved_mask| {
-        const mask_val = try emitIntrinsicSumMaskValue(ctx, builder, resolved_mask, idx_val);
-        const store_val = try emitMaskedSelectValue(ctx, builder, result_ty, mask_val, updated, current);
-        try builder.store(store_val, dst_elem_ptr);
+        if (seen_ptr == null) {
+            const mask_val = try emitIntrinsicSumMaskValue(ctx, builder, resolved_mask, idx_val);
+            const store_val = try emitMaskedSelectValue(ctx, builder, result_ty, mask_val, updated, current);
+            try builder.store(store_val, dst_elem_ptr);
+        } else {
+            try builder.store(updated, dst_elem_ptr);
+        }
     } else {
         try builder.store(updated, dst_elem_ptr);
     }
@@ -492,6 +540,7 @@ fn emitIntrinsicDimReductionLoop(
     try builder.br(loop_preheader);
 
     try builder.label(loop_exit);
+    if (seen_ptr) |seen| try runtime_utils.emitOwnedHeapArgFrees(ctx, builder, &.{seen});
 }
 
 fn emitIntrinsicCountDimLoop(

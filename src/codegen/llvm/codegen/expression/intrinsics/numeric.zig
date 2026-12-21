@@ -586,7 +586,7 @@ pub fn emitIntrinsicBitBinary(ctx: *Context, builder: anytype, args: []*Expr, op
     var left = try dispatch.emitExpr(ctx, builder, args[0]);
     var right = try dispatch.emitExpr(ctx, builder, args[1]);
     const common_ty = ir.commonType(left.ty, right.ty);
-    if (!isIntegerType(common_ty)) return error.UnsupportedIntrinsicType;
+    if (common_ty != .i1 and !isIntegerType(common_ty)) return error.UnsupportedIntrinsicType;
     left = try casting.coerce(ctx, builder, left, common_ty);
     right = try casting.coerce(ctx, builder, right, common_ty);
     const tmp = try ctx.nextTemp();

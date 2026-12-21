@@ -21,6 +21,7 @@ pub fn rejectDivisionByZero(
         else => false,
     };
     if (!zero) return;
+    if (!self.range_check and (value == .real or value == .complex)) return;
     // Only a division that is part of a constant expression is rejected: a
     // runtime division by zero (a variable divided by a zero constant) is
     // legal Fortran, and gfortran only diagnoses the constant case.

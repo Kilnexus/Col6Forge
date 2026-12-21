@@ -25,6 +25,7 @@ pub const ConstResolver = struct {
     exprTypeSpecFn: ?*const fn (ctx: *anyopaque, expr: *const ast.Expr) ?symbols.TypeSpec = null,
     derivedExtendsFn: ?*const fn (ctx: *anyopaque, candidate: []const u8, base: []const u8) bool = null,
     componentConstFn: ?*const fn (ctx: *anyopaque, base: *const ast.Expr, name: []const u8) ?ConstValue = null,
+    range_check: bool = true,
 
     pub fn resolve(self: ConstResolver, name: []const u8) ?ConstValue {
         return self.resolveFn(self.ctx, name);

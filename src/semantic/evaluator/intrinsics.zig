@@ -71,6 +71,8 @@ const ConstCallKind = enum {
     extends_type_of,
     is_iostat_end,
     is_iostat_eor,
+    isnan,
+    new_line,
     merge,
 };
 
@@ -79,6 +81,8 @@ const ConstCallMap = std.StaticStringMap(ConstCallKind).initComptime(.{
     .{ "TRANSFER", .transfer },
     .{ "IS_IOSTAT_END", .is_iostat_end },
     .{ "IS_IOSTAT_EOR", .is_iostat_eor },
+    .{ "ISNAN", .isnan },
+    .{ "NEW_LINE", .new_line },
     .{ "MERGE", .merge },
     .{ "ACHAR", .achar },
     .{ "CHAR", .achar },
@@ -176,6 +180,21 @@ pub fn evalConstCall(
             };
             const target: i64 = if (kind == .is_iostat_end) -1 else -2;
             return .{ .logical = value == target };
+        },
+        .isnan => {
+            if (call.args.len != 1) return null;
+            const arg_opt = try eval_const_fn(call.args[0], resolver);
+            if (arg_opt == null) return null;
+            const arg = arg_opt.?;
+            return switch (arg) {
+                .real => |value| .{ .logical = std.math.isNan(value.value) },
+                else => null,
+            };
+        },
+        .new_line => {
+            if (call.args.len != 1) return null;
+            const res = if (resolver) |value| value else return null;
+            return .{ .string = try res.internString("\n") };
         },
         .achar => {
             if (call.args.len == 0 or call.args.len > 2) return null;

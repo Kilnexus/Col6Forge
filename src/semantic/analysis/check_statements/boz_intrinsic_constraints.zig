@@ -7,7 +7,7 @@ const literal_utils = @import("../../evaluator/literals.zig");
 
 pub fn checkExprCall(self: *context.Context, name: []const u8, args: []*ast.Expr) anyerror!void {
     if (isBitwiseBinaryIntrinsic(name)) {
-        try checkBitwiseBinary(self, args);
+        try checkBitwiseBinary(self, name, args);
         return;
     }
     if (std.ascii.eqlIgnoreCase(name, "merge_bits")) {
@@ -27,10 +27,15 @@ pub fn checkExprCall(self: *context.Context, name: []const u8, args: []*ast.Expr
     }
 }
 
-fn checkBitwiseBinary(self: *context.Context, args: []*ast.Expr) anyerror!void {
+fn checkBitwiseBinary(self: *context.Context, name: []const u8, args: []*ast.Expr) anyerror!void {
     if (args.len < 2) return;
     if (exprIsBozLiteral(args[0]) and exprIsBozLiteral(args[1])) {
         return emit(self, args[1], "cannot both be BOZ literal");
+    }
+    if (isLogicalBitwise(name)) {
+        const lhs = try resolve_expr.exprTypeSpec(self, args[0]);
+        const rhs = try resolve_expr.exprTypeSpec(self, args[1]);
+        if (lhs.lowered_kind == .logical and rhs.lowered_kind == .logical) return;
     }
     try checkIntegerOrBoz(self, args[0]);
     try checkIntegerOrBoz(self, args[1]);
@@ -39,6 +44,12 @@ fn checkBitwiseBinary(self: *context.Context, args: []*ast.Expr) anyerror!void {
         const rhs = try resolve_expr.exprTypeSpec(self, args[1]);
         if (lhs.kind_value != rhs.kind_value) return emit(self, args[1], "must be the same type");
     }
+}
+
+fn isLogicalBitwise(name: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(name, "and") or
+        std.ascii.eqlIgnoreCase(name, "or") or
+        std.ascii.eqlIgnoreCase(name, "xor");
 }
 
 fn checkMergeBits(self: *context.Context, args: []*ast.Expr) anyerror!void {

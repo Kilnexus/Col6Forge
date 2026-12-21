@@ -60,6 +60,22 @@ pub const integer_kind_values = [_]KindConstant{
     .{ .name = "c_float128_complex", .value = 16 },
 };
 
+pub const CharacterConstant = struct {
+    name: []const u8,
+    bytes: []const u8,
+};
+
+pub const character_constants = [_]CharacterConstant{
+    .{ .name = "c_null_char", .bytes = "\x00" },
+    .{ .name = "c_alert", .bytes = "\x07" },
+    .{ .name = "c_backspace", .bytes = "\x08" },
+    .{ .name = "c_horizontal_tab", .bytes = "\x09" },
+    .{ .name = "c_new_line", .bytes = "\x0a" },
+    .{ .name = "c_vertical_tab", .bytes = "\x0b" },
+    .{ .name = "c_form_feed", .bytes = "\x0c" },
+    .{ .name = "c_carriage_return", .bytes = "\x0d" },
+};
+
 pub const constant_names = [_][]const u8{
     "c_int",
     "c_short",
@@ -117,6 +133,13 @@ pub const constant_names = [_][]const u8{
     "c_long_double_complex",
     "c_float128_complex",
     "c_null_char",
+    "c_alert",
+    "c_backspace",
+    "c_horizontal_tab",
+    "c_new_line",
+    "c_vertical_tab",
+    "c_form_feed",
+    "c_carriage_return",
     "c_null_ptr",
     "c_null_funptr",
 };

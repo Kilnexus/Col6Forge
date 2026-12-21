@@ -213,6 +213,7 @@ pub fn resultDependsOnArgs(name: []const u8) bool {
     if (std.mem.eql(u8, upper, "CSHIFT")) return true;
     if (std.mem.eql(u8, upper, "EOSHIFT")) return true;
     if (std.mem.eql(u8, upper, "MERGE")) return true;
+    if (std.mem.eql(u8, upper, "AND") or std.mem.eql(u8, upper, "OR") or std.mem.eql(u8, upper, "XOR")) return true;
     if (std.mem.eql(u8, upper, "REPEAT")) return true;
     if (std.mem.eql(u8, upper, "TRANSFER")) return true;
     if (std.mem.eql(u8, upper, "HUGE")) return true;
@@ -267,6 +268,32 @@ pub fn inferResultType(
     if (std.mem.eql(u8, upper, "HUGE")) {
         if (args.len == 0) return current;
         return hugeReturnType(args[0], current);
+    }
+
+    if (std.mem.eql(u8, upper, "AND") or std.mem.eql(u8, upper, "OR") or std.mem.eql(u8, upper, "XOR")) {
+        if (args.len != 0 and args[0].lowered_kind == .logical) {
+            return symbols.TypeSpec.fromResolvedKind(.logical, .logical, args[0].kind_value);
+        }
+    }
+
+    if (std.mem.eql(u8, upper, "PARITY") or
+        std.mem.eql(u8, upper, "ISNAN") or
+        std.mem.eql(u8, upper, "IS_IOSTAT_END") or
+        std.mem.eql(u8, upper, "IS_IOSTAT_EOR") or
+        std.mem.eql(u8, upper, "BGE") or
+        std.mem.eql(u8, upper, "BGT") or
+        std.mem.eql(u8, upper, "BLE") or
+        std.mem.eql(u8, upper, "BLT") or
+        std.mem.eql(u8, upper, "LGE") or
+        std.mem.eql(u8, upper, "LGT") or
+        std.mem.eql(u8, upper, "LLE") or
+        std.mem.eql(u8, upper, "LLT"))
+    {
+        return fixedTypeSpec(.logical);
+    }
+
+    if (std.mem.eql(u8, upper, "NEW_LINE")) {
+        return fixedTypeSpec(.character);
     }
 
     if (IntrinsicReturnTypeMap.get(upper)) |kind| {

@@ -14,6 +14,7 @@ const libm = @import("libm.zig");
 const arrays = @import("arrays.zig");
 const transfer_dispatch = @import("transfer_dispatch.zig");
 const measures = @import("measures.zig");
+const extras = @import("extras.zig");
 const Expr = shared.Expr;
 const input = @import("../../../../input.zig");
 const Context = shared.Context;
@@ -497,6 +498,7 @@ fn lookupIntrinsicTag(ctx: *Context, name: []const u8) EmitError!?IntrinsicTag {
 }
 
 pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args: []*Expr) EmitError!ValueRef {
+    if (try extras.emitExtendedIntrinsic(ctx, builder, name, args)) |value| return value;
     const tag = try lookupIntrinsicTag(ctx, name) orelse return error.UnknownIntrinsic;
     switch (tag) {
         .sin => return emitSin(ctx, builder, args),
@@ -570,9 +572,9 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .cabs => return emitIntrinsicCabs(ctx, builder, args),
         .anint => return emitIntrinsicAnint(ctx, builder, args),
         .nint => return emitIntrinsicNint(ctx, builder, args),
-        .nearest_ => return emitIntrinsicNearest(ctx, builder, args),
-        .this_image_ => return emitImageIndex(ctx, builder),
-        .num_images_ => return emitImageIndex(ctx, builder),
+        .nearest_ => return extras.emitIntrinsicNearest(ctx, builder, args),
+        .this_image_ => return extras.emitImageIndex(ctx, builder),
+        .num_images_ => return extras.emitImageIndex(ctx, builder),
         .ichar => return emitIntrinsicIchar(ctx, builder, args),
         .achar => return emitIntrinsicAchar(ctx, builder, args),
         .iand => return emitIntrinsicBitBinary(ctx, builder, args, "and"),
@@ -596,17 +598,17 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .count => return emitIntrinsicCount(ctx, builder, args),
         .index => return emitIntrinsicIndex(ctx, builder, args, .index),
         .size => return emitIntrinsicSize(ctx, builder, args),
-        .sizeof_, .c_sizeof => return emitIntrinsicSizeStub(ctx, args),
-        .bit_size => return emitIntrinsicBitSize(ctx, args),
+        .sizeof_, .c_sizeof => return extras.emitIntrinsicSizeStub(ctx, args),
+        .bit_size => return extras.emitIntrinsicBitSize(ctx, args),
         .precision, .range, .digits => return emitIntrinsicNumericModel(ctx, args, tag),
         .storage_size => return measures.emitStorageSize(ctx, args),
-        .command_argument_count => return emitIntrinsicCommandArgumentCount(ctx, args),
-        .etime => return emitIntrinsicEtime(ctx, args),
-        .signal => return emitIntrinsicSignal(ctx, args),
-        .fstat, .stat, .lstat => return emitIntrinsicStatLike(ctx, args),
+        .command_argument_count => return extras.emitIntrinsicCommandArgumentCount(ctx, args),
+        .etime => return extras.emitIntrinsicEtime(ctx, args),
+        .signal => return extras.emitIntrinsicSignal(ctx, args),
+        .fstat, .stat, .lstat => return extras.emitIntrinsicStatLike(ctx, args),
         .is_contiguous => return emitIntrinsicIsContiguous(ctx, builder, args),
         .len_ => return emitIntrinsicLen(ctx, builder, args),
-        .kind_ => return emitIntrinsicKind(ctx, args),
+        .kind_ => return extras.emitIntrinsicKind(ctx, args),
         .precision_ => return emitModelInquiry(ctx, args, .precision),
         .range_ => return emitModelInquiry(ctx, args, .range),
         .radix_ => return emitModelInquiry(ctx, args, .radix),
@@ -667,19 +669,19 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .internal_literal_substring => return emitIntrinsicInternalLiteralSubstring(ctx, builder, args),
         .allocated => return emitIntrinsicAllocatedValue(ctx, builder, args),
         .associated => return emitIntrinsicAssociated(ctx, builder, args),
-        .extends_type_of => return emitDeclaredLogicalIntrinsicCall(ctx, builder, name, args),
+        .extends_type_of => return extras.emitDeclaredLogicalIntrinsicCall(ctx, builder, name, args),
         .present => return emitIntrinsicPresentValue(ctx, builder, args),
-        .same_type_as => return emitIntrinsicSameTypeAs(ctx, builder, args),
+        .same_type_as => return extras.emitIntrinsicSameTypeAs(ctx, builder, args),
         .transfer => return emitIntrinsicTransfer(ctx, builder, args),
         .pack => return emitIntrinsicArraySourcePtr(ctx, builder, args),
         .cshift, .eoshift => return emitIntrinsicShiftValue(ctx, builder, name, args),
         .ubound => return emitIntrinsicUbound(ctx, builder, args),
         .verify => return emitIntrinsicIndex(ctx, builder, args, .verify),
         .repeat => return emitIntrinsicRepeat(ctx, builder, args),
-        .c_loc => return emitIntrinsicCLoc(ctx, builder, args),
-        .loc_ => return emitIntrinsicLoc(ctx, builder, args),
-        .c_associated => return emitIntrinsicCAssociated(ctx, builder, args),
-        .tiny_ => return emitIntrinsicTiny(ctx, builder, args),
+        .c_loc => return extras.emitIntrinsicCLoc(ctx, builder, args),
+        .loc_ => return extras.emitIntrinsicLoc(ctx, builder, args),
+        .c_associated => return extras.emitIntrinsicCAssociated(ctx, builder, args),
+        .tiny_ => return extras.emitIntrinsicTiny(ctx, builder, args),
         .c_funloc => return emitIntrinsicCFunloc(ctx, builder, args),
         .csin => return emitComplexCsin(ctx, builder, args),
         .ccos => return emitComplexCcos(ctx, builder, args),
@@ -687,64 +689,6 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .clog => return emitComplexClog(ctx, builder, args),
         .csqrt => return emitComplexCsqrt(ctx, builder, args),
     }
-}
-
-/// `NEAREST(X, S)` is the closest representable number to X in the direction
-/// given by the sign of S, which is libm's `nextafter` toward the largest or
-/// smallest finite value.
-fn emitIntrinsicNearest(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    if (args.len != 2) return error.InvalidIntrinsicCall;
-    const start_ty = try casting.exprType(ctx, args[0]);
-    if (start_ty != .f32 and start_ty != .f64) return error.UnsupportedIntrinsicType;
-    var x = try dispatch.emitExpr(ctx, builder, args[0]);
-    if (x.ty != start_ty) x = try casting.coerce(ctx, builder, x, start_ty);
-    const direction = try dispatch.emitExpr(ctx, builder, args[1]);
-    const positive = try ctx.nextTemp();
-    if (shared.isRealType(direction.ty)) {
-        const zero = utils.zeroValue(direction.ty);
-        try builder.compare(positive, "fcmp", "ogt", direction.ty, direction, zero);
-    } else {
-        try builder.compare(positive, "icmp", "sgt", direction.ty, direction, utils.zeroValue(direction.ty));
-    }
-    const limit = utils.formatFloatValue(ctx.allocator, std.math.floatMax(f64), start_ty);
-    const towards = try ctx.nextTemp();
-    try builder.select(towards, start_ty, .{ .name = positive, .ty = .i1, .is_ptr = false }, .{ .name = limit, .ty = start_ty, .is_ptr = false }, .{ .name = try negativeFloat(ctx, start_ty, limit), .ty = start_ty, .is_ptr = false });
-    const fn_name = try ctx.ensureDeclRaw(if (start_ty == .f64) "nextafter" else "nextafterf", start_ty, &.{ start_ty, start_ty }, false);
-    const result = try ctx.nextTemp();
-    try builder.callTyped(result, start_ty, fn_name, &.{ x, .{ .name = towards, .ty = start_ty, .is_ptr = false } });
-    return .{ .name = result, .ty = start_ty, .is_ptr = false };
-}
-
-fn negativeFloat(ctx: *Context, ty: IRType, positive_text: []const u8) ![]const u8 {
-    _ = ty;
-    return std.fmt.allocPrint(ctx.allocator, "-{s}", .{positive_text});
-}
-/// `THIS_IMAGE()` and `NUM_IMAGES()` in a single-image program: there is one
-/// image and it is the first.
-fn emitImageIndex(ctx: *Context, builder: anytype) EmitError!ValueRef {
-    _ = builder;
-    _ = ctx;
-    return .{ .name = "1", .ty = .i32, .is_ptr = false };
-}
-fn emitIntrinsicKind(ctx: *Context, args: []*Expr) EmitError!ValueRef {
-    if (args.len != 1) return error.InvalidIntrinsicCall;
-    if (dispatch.isCharacterExpr(ctx, args[0])) return ctx.constDefaultInteger(1);
-
-    const arg_ty = try casting.exprType(ctx, args[0]);
-    const default_int_kind: i64 = switch (ctx.defaultIntegerIRType()) {
-        .i64 => 8,
-        else => 4,
-    };
-    const kind_value: i64 = switch (arg_ty) {
-        .i1, .i32 => default_int_kind,
-        .i64 => 8,
-        .f32 => 4,
-        .f64 => 8,
-        .complex_f32 => 4,
-        .complex_f64 => 8,
-        else => return error.UnsupportedIntrinsicType,
-    };
-    return ctx.constDefaultInteger(kind_value);
 }
 
 const ModelInquiry = enum { precision, range, radix, digits, maxexponent, minexponent };
@@ -797,31 +741,6 @@ fn emitModelInquiry(ctx: *Context, args: []*Expr, inquiry: ModelInquiry) EmitErr
 /// and returning a partial value turns those comparisons into failures. They stay
 /// zero until the run-time part lands, so that the cases comparing two zeros are
 /// not quietly "fixed" into failures.
-fn emitIntrinsicSizeStub(ctx: *Context, args: []*Expr) EmitError!ValueRef {
-    if (args.len < 1 or args.len > 2) return error.InvalidIntrinsicCall;
-    return ctx.constDefaultInteger(0);
-}
-fn emitIntrinsicCommandArgumentCount(ctx: *Context, args: []*Expr) EmitError!ValueRef {
-    if (args.len != 0) return error.InvalidIntrinsicCall;
-    return ctx.constDefaultInteger(0);
-}
-
-fn emitIntrinsicEtime(ctx: *Context, args: []*Expr) EmitError!ValueRef {
-    _ = ctx;
-    if (args.len < 1 or args.len > 2) return error.InvalidIntrinsicCall;
-    return .{ .name = "0.000000e+00", .ty = .f32, .is_ptr = false };
-}
-
-fn emitIntrinsicSignal(ctx: *Context, args: []*Expr) EmitError!ValueRef {
-    if (args.len < 2 or args.len > 3) return error.InvalidIntrinsicCall;
-    return ctx.constDefaultInteger(0);
-}
-
-fn emitIntrinsicStatLike(ctx: *Context, args: []*Expr) EmitError!ValueRef {
-    if (args.len < 2 or args.len > 3) return error.InvalidIntrinsicCall;
-    return ctx.constDefaultInteger(0);
-}
-
 fn emitIntrinsicDotProduct(ctx: *Context, args: []*Expr) EmitError!ValueRef {
     _ = ctx;
     if (args.len != 2) return error.InvalidIntrinsicCall;
@@ -851,89 +770,6 @@ fn emitIntrinsicShiftValue(ctx: *Context, builder: anytype, name: []const u8, ar
     return actual.base_ptr;
 }
 
-/// SAME_TYPE_AS compares dynamic types. Without runtime type tags the answer is
-/// static whenever both arguments have the same declared type, so it folds.
-fn emitIntrinsicSameTypeAs(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    _ = builder;
-    if (args.len != 2) return error.InvalidIntrinsicCall;
-    const lhs_ty = try casting.exprType(ctx, args[0]);
-    const rhs_ty = try casting.exprType(ctx, args[1]);
-    var same = lhs_ty == rhs_ty;
-    if (same and lhs_ty == .ptr) {
-        const lhs_name = ctx.derivedTypeNameForExpr(args[0]);
-        const rhs_name = ctx.derivedTypeNameForExpr(args[1]);
-        if (lhs_name != null and rhs_name != null) {
-            same = std.ascii.eqlIgnoreCase(lhs_name.?, rhs_name.?);
-        }
-    }
-    return .{ .name = if (same) "true" else "false", .ty = .i1, .is_ptr = false };
-}
-fn emitDeclaredLogicalIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args: []*Expr) EmitError!ValueRef {
-    const fn_name = try resolution.ensureExternalDeclForCall(ctx, name, .i1, args, false);
-    return call.emitCall(ctx, builder, fn_name, .i1, args, false);
-}
-
-fn emitIntrinsicCLoc(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    if (args.len != 1) return error.InvalidIntrinsicCall;
-    const ptr = try call.emitArgPointer(ctx, builder, args[0]);
-    return .{ .name = ptr.name, .ty = .ptr, .is_ptr = false };
-}
-
-/// `LOC` is `C_LOC` with an integer result: the address of the argument.
-fn emitIntrinsicLoc(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    if (args.len != 1) return error.InvalidIntrinsicCall;
-    const ptr = try call.emitArgPointer(ctx, builder, args[0]);
-    const int_ty = ctx.defaultIntegerIRType();
-    const tmp = try ctx.nextTemp();
-    try builder.cast(tmp, "ptrtoint", .ptr, ptr, int_ty);
-    return .{ .name = tmp, .ty = int_ty, .is_ptr = false };
-}
-
-/// `C_ASSOCIATED` compares a C pointer with a null pointer (or with a second C
-/// pointer).
-fn emitIntrinsicCAssociated(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    if (args.len == 0 or args.len > 2) return error.InvalidIntrinsicCall;
-    const lhs = try emitCInteropPointerValue(ctx, builder, args[0]);
-    const tmp = try ctx.nextTemp();
-    if (args.len == 1) {
-        try builder.compare(tmp, "icmp", "ne", .ptr, .{ .name = lhs.name, .ty = .ptr, .is_ptr = false }, .{ .name = "null", .ty = .ptr, .is_ptr = false });
-    } else {
-        const rhs = try emitCInteropPointerValue(ctx, builder, args[1]);
-        try builder.compare(tmp, "icmp", "eq", .ptr, .{ .name = lhs.name, .ty = .ptr, .is_ptr = false }, .{ .name = rhs.name, .ty = .ptr, .is_ptr = false });
-    }
-    return .{ .name = tmp, .ty = .i1, .is_ptr = false };
-}
-
-/// A C pointer actual. The two null constants are ordinary identifiers whose
-/// lowering yields a slot holding null, so they are resolved to the null pointer
-/// itself here.
-fn emitCInteropPointerValue(ctx: *Context, builder: anytype, expr_node: *Expr) EmitError!ValueRef {
-    switch (expr_node.*) {
-        .identifier => |name| {
-            if (common.isIsoCNullPointerName(name) or common.isIsoCNullFunPointerName(name)) {
-                return .{ .name = "null", .ty = .ptr, .is_ptr = false };
-            }
-        },
-        else => {},
-    }
-    const value = try dispatch.emitExpr(ctx, builder, expr_node);
-    if (value.ty != .ptr) return error.UnsupportedIntrinsicType;
-    return .{ .name = value.name, .ty = .ptr, .is_ptr = false };
-}
-
-/// `TINY(x)` is the smallest positive model number of x's type, independent of
-/// the value, so it folds to a constant.
-fn emitIntrinsicTiny(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    _ = builder;
-    if (args.len != 1) return error.InvalidIntrinsicCall;
-    const arg_ty = try casting.exprType(ctx, args[0]);
-    return switch (arg_ty) {
-        .f32 => shared.constFloat(ctx, .f32, @as(f64, std.math.floatMin(f32))),
-        .f64 => shared.constFloat(ctx, .f64, std.math.floatMin(f64)),
-        else => error.UnsupportedIntrinsicType,
-    };
-}
-
 /// `C_FUNLOC` is the address of the procedure its argument designates: either a
 /// procedure name or the value held by a procedure pointer.
 fn emitIntrinsicCFunloc(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
@@ -952,20 +788,6 @@ fn emitIntrinsicCFunloc(ctx: *Context, builder: anytype, args: []*Expr) EmitErro
     return .{ .name = ptr.name, .ty = .ptr, .is_ptr = false };
 }
 
-fn emitIntrinsicBitSize(ctx: *Context, args: []*Expr) EmitError!ValueRef {
-    if (args.len != 1) return error.InvalidIntrinsicCall;
-    const arg_ty = try casting.exprType(ctx, args[0]);
-    const bits: i64 = switch (arg_ty) {
-        .i1, .i8, .i32 => 32,
-        .i64 => 64,
-        .f32 => 32,
-        .f64 => 64,
-        .complex_f32 => 64,
-        .complex_f64 => 128,
-        else => return error.UnsupportedIntrinsicType,
-    };
-    return ctx.constDefaultInteger(bits);
-}
 fn emitIntrinsicNumericModel(ctx: *Context, args: []*Expr, tag: IntrinsicTag) EmitError!ValueRef {
     if (args.len != 1) return error.InvalidIntrinsicCall;
     const arg_ty = try casting.exprType(ctx, args[0]);

@@ -658,6 +658,14 @@ pub fn build(b: *std.Build) void {
     run_trim_regression.addArgs(&.{ "--tests-dir", "tests/trim_regression", "--dg-do-run" });
     run_trim_regression.addPassthruArgs();
 
+    // Focused nonfinite/list-read and missing intrinsic coverage.
+    const intrinsic_regression_step = b.step("intrinsic-regression", "Run the logical/text/nonfinite intrinsic regression matrix");
+    const run_intrinsic_regression = b.addRunArtifact(gcc_dg_runner);
+    propagateZigExe(run_intrinsic_regression);
+    intrinsic_regression_step.dependOn(&run_intrinsic_regression.step);
+    run_intrinsic_regression.addArgs(&.{ "--tests-dir", "tests/intrinsic_regression", "--dg-do-run" });
+    run_intrinsic_regression.addPassthruArgs();
+
     const blas_verify_step = b.step("blas-verify", "Run BLAS 3.12.0 verification tests");
     const run_blas_verify = b.addRunArtifact(blas_runner);
     propagateZigExe(run_blas_verify);

@@ -198,6 +198,25 @@ fn parseListToken(record: []const u8, idx: *usize, out: []u8) c_int {
                 used += 1;
             }
         }
+        const nan_prefix = (used == 3 and std.ascii.eqlIgnoreCase(out[0..3], "nan")) or
+            (used == 4 and (out[0] == '+' or out[0] == '-') and std.ascii.eqlIgnoreCase(out[1..4], "nan"));
+        if (nan_prefix and i < record.len and record[i] == '(') {
+            var depth: usize = 0;
+            while (i < record.len) {
+                const ch = record[i];
+                if (used + 1 < out.len) {
+                    out[used] = ch;
+                    used += 1;
+                }
+                i += 1;
+                if (ch == '(') {
+                    depth += 1;
+                } else if (ch == ')') {
+                    depth -= 1;
+                    if (depth == 0) break;
+                }
+            }
+        }
     }
 
     out[used] = 0;

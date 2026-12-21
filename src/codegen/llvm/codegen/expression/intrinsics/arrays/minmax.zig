@@ -364,6 +364,14 @@ fn emitScalarArrayMinMaxReduction(
     try builder.alloca(acc_ptr_name, acc_ty);
     const acc_ptr = ValueRef{ .name = acc_ptr_name, .ty = .ptr, .is_ptr = true };
     try builder.store(try minMaxIdentity(ctx, acc_ty, is_max), acc_ptr);
+    const real_extreme = acc_ty == .f32 or acc_ty == .f64;
+    const seen_ptr = if (real_extreme) blk: {
+        const name = try ctx.nextTemp();
+        try builder.alloca(name, .i1);
+        const ptr = ValueRef{ .name = name, .ty = .ptr, .is_ptr = true };
+        try builder.store(.{ .name = "false", .ty = .i1, .is_ptr = false }, ptr);
+        break :blk ptr;
+    } else null;
 
     const loop_preheader = try ctx.nextLabel("minmax_scalar_array_preheader");
     const loop_body = try ctx.nextLabel("minmax_scalar_array_body");
@@ -387,14 +395,46 @@ fn emitScalarArrayMinMaxReduction(
     const current_name = try ctx.nextTemp();
     try builder.load(current_name, acc_ty, acc_ptr);
     const current = ValueRef{ .name = current_name, .ty = acc_ty, .is_ptr = false };
-    var selected = try emitMinMaxSelect(ctx, builder, current, src_val, is_max);
-    if (mask) |resolved_mask| {
-        const mask_val = try emitScalarMinMaxMaskValue(ctx, builder, resolved_mask, idx_val);
+    if (seen_ptr) |seen| {
+        const seen_name = try ctx.nextTemp();
+        try builder.load(seen_name, .i1, seen);
+        const not_seen_name = try ctx.nextTemp();
+        try builder.binary(not_seen_name, "xor", .i1, .{ .name = seen_name, .ty = .i1, .is_ptr = false }, .{ .name = "true", .ty = .i1, .is_ptr = false });
+        const current_nan_name = try ctx.nextTemp();
+        try builder.compare(current_nan_name, "fcmp", "uno", acc_ty, current, current);
+        const better_name = try ctx.nextTemp();
+        try builder.compare(better_name, "fcmp", if (is_max) "ogt" else "olt", acc_ty, src_val, current);
+        const any_update_name = try ctx.nextTemp();
+        try builder.binary(any_update_name, "or", .i1, .{ .name = not_seen_name, .ty = .i1, .is_ptr = false }, .{ .name = current_nan_name, .ty = .i1, .is_ptr = false });
+        const update_name = try ctx.nextTemp();
+        try builder.binary(update_name, "or", .i1, .{ .name = any_update_name, .ty = .i1, .is_ptr = false }, .{ .name = better_name, .ty = .i1, .is_ptr = false });
         const selected_name = try ctx.nextTemp();
-        try builder.select(selected_name, acc_ty, mask_val, selected, current);
-        selected = .{ .name = selected_name, .ty = acc_ty, .is_ptr = false };
+        try builder.select(selected_name, acc_ty, .{ .name = update_name, .ty = .i1, .is_ptr = false }, src_val, current);
+        var selected = ValueRef{ .name = selected_name, .ty = acc_ty, .is_ptr = false };
+        var take = ValueRef{ .name = update_name, .ty = .i1, .is_ptr = false };
+        if (mask) |resolved_mask| {
+            const mask_val = try emitScalarMinMaxMaskValue(ctx, builder, resolved_mask, idx_val);
+            const masked_name = try ctx.nextTemp();
+            try builder.select(masked_name, acc_ty, mask_val, selected, current);
+            selected = .{ .name = masked_name, .ty = acc_ty, .is_ptr = false };
+            const take_name = try ctx.nextTemp();
+            try builder.binary(take_name, "and", .i1, mask_val, take);
+            take = .{ .name = take_name, .ty = .i1, .is_ptr = false };
+        }
+        try builder.store(selected, acc_ptr);
+        const seen_next_name = try ctx.nextTemp();
+        try builder.binary(seen_next_name, "or", .i1, .{ .name = seen_name, .ty = .i1, .is_ptr = false }, take);
+        try builder.store(.{ .name = seen_next_name, .ty = .i1, .is_ptr = false }, seen);
+    } else {
+        var selected = try emitMinMaxSelect(ctx, builder, current, src_val, is_max);
+        if (mask) |resolved_mask| {
+            const mask_val = try emitScalarMinMaxMaskValue(ctx, builder, resolved_mask, idx_val);
+            const selected_name = try ctx.nextTemp();
+            try builder.select(selected_name, acc_ty, mask_val, selected, current);
+            selected = .{ .name = selected_name, .ty = acc_ty, .is_ptr = false };
+        }
+        try builder.store(selected, acc_ptr);
     }
-    try builder.store(selected, acc_ptr);
     const next_name = try ctx.nextTemp();
     try builder.binary(next_name, "add", .i64, idx_val, try ctx.constI64(1));
     try builder.store(.{ .name = next_name, .ty = .i64, .is_ptr = false }, idx_ptr);
@@ -433,6 +473,17 @@ fn emitMinMaxPredicate(ctx: *Context, builder: anytype, current: ValueRef, candi
     const instr = if (shared.isIntegerType(current.ty)) "icmp" else "fcmp";
     const cond_name = try ctx.nextTemp();
     try builder.compare(cond_name, instr, pred, current.ty, candidate, current);
+    if (!shared.isIntegerType(current.ty)) {
+        const current_nan_name = try ctx.nextTemp();
+        try builder.compare(current_nan_name, "fcmp", "uno", current.ty, current, current);
+        const candidate_ordered_name = try ctx.nextTemp();
+        try builder.compare(candidate_ordered_name, "fcmp", "ord", candidate.ty, candidate, candidate);
+        const replace_name = try ctx.nextTemp();
+        try builder.binary(replace_name, "and", .i1, .{ .name = current_nan_name, .ty = .i1, .is_ptr = false }, .{ .name = candidate_ordered_name, .ty = .i1, .is_ptr = false });
+        const combined_name = try ctx.nextTemp();
+        try builder.binary(combined_name, "or", .i1, .{ .name = cond_name, .ty = .i1, .is_ptr = false }, .{ .name = replace_name, .ty = .i1, .is_ptr = false });
+        return .{ .name = combined_name, .ty = .i1, .is_ptr = false };
+    }
     return .{ .name = cond_name, .ty = .i1, .is_ptr = false };
 }
 

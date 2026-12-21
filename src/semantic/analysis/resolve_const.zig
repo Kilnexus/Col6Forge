@@ -39,6 +39,7 @@ fn evalConstUncached(self: *context.Context, expr: *ast.Expr) anyerror!?ConstVal
         .exprTypeSpecFn = resolveConstExprTypeSpec,
         .derivedExtendsFn = resolveDerivedTypeExtends,
         .componentConstFn = resolveConstComponentValue,
+        .range_check = self.range_check,
     };
     return evaluator.evalConst(expr, resolver);
 }

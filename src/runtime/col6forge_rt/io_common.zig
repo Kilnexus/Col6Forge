@@ -23,6 +23,7 @@ pub fn parseFortranRealField(field: []const u8, precision: c_int) ?f64 {
 pub fn parseFortranRealFieldDetailed(field: []const u8, precision: c_int) ?RealFieldParseResult {
     const trimmed = std.mem.trim(u8, field, " \t\r\n\x0B\x0C");
     if (trimmed.len == 0) return .{ .value = 0.0, .explicit_exponent = false };
+    if (parseSpecialRealField(trimmed)) |special| return .{ .value = special, .explicit_exponent = false };
 
     var i: usize = 0;
     var negative = false;
@@ -141,6 +142,23 @@ pub fn parseFortranRealFieldDetailed(field: []const u8, precision: c_int) ?RealF
         .value = value,
         .explicit_exponent = explicit_exponent,
     };
+}
+
+pub fn parseSpecialRealField(text: []const u8) ?f64 {
+    var rest = text;
+    var negative = false;
+    if (rest.len != 0 and (rest[0] == '+' or rest[0] == '-')) {
+        negative = rest[0] == '-';
+        rest = rest[1..];
+    }
+    if (std.ascii.eqlIgnoreCase(rest, "inf") or std.ascii.eqlIgnoreCase(rest, "infinity")) {
+        return if (negative) -std.math.inf(f64) else std.math.inf(f64);
+    }
+    if (rest.len >= 3 and std.ascii.eqlIgnoreCase(rest[0..3], "nan")) {
+        const tail = rest[3..];
+        if (tail.len == 0 or (tail[0] == '(' and tail[tail.len - 1] == ')')) return std.math.nan(f64);
+    }
+    return null;
 }
 
 const asCStr = runtime_text.asCStr;

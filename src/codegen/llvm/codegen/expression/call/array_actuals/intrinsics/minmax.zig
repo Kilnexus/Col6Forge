@@ -376,8 +376,15 @@ fn emitShouldUpdate(
     };
     const better = comparisons[0];
     const equal = comparisons[1];
+    var effective_better = better;
+    if (source.elem_ty == .f32 or source.elem_ty == .f64) {
+        const current_nan = try compare(ctx, builder, "fcmp", "uno", current.ty, current, current);
+        const candidate_ordered = try compare(ctx, builder, "fcmp", "ord", candidate.ty, candidate, candidate);
+        const replace_nan = try emitAnd(ctx, builder, current_nan, candidate_ordered);
+        effective_better = try emitOr(ctx, builder, better, replace_nan);
+    }
     const back_tie = try emitAnd(ctx, builder, back, equal);
-    const better_or_back_tie = try emitOr(ctx, builder, better, back_tie);
+    const better_or_back_tie = try emitOr(ctx, builder, effective_better, back_tie);
     const not_found = try compare(ctx, builder, "icmp", "eq", .i1, found, support.i1Const(false));
     return emitAnd(ctx, builder, eligible, try emitOr(ctx, builder, not_found, better_or_back_tie));
 }

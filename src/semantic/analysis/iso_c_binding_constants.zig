@@ -14,8 +14,10 @@ pub fn builtinConstant(remote_name: []const u8) ?context.Context.BuiltinConstant
     if (std.ascii.eqlIgnoreCase(remote_name, "c_char")) {
         return .{ .module_name = "iso_c_binding", .type_spec = c_char_spec, .value = .{ .integer = 1 } };
     }
-    if (std.ascii.eqlIgnoreCase(remote_name, "c_null_char")) {
-        return .{ .module_name = "iso_c_binding", .type_spec = c_null_char_spec, .value = .{ .string = "\x00" } };
+    for (iso_c_binding.character_constants) |entry| {
+        if (std.ascii.eqlIgnoreCase(remote_name, entry.name)) {
+            return .{ .module_name = "iso_c_binding", .type_spec = c_null_char_spec, .value = .{ .string = entry.bytes } };
+        }
     }
     return null;
 }

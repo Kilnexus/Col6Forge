@@ -245,8 +245,6 @@ pub fn emit(ctx: *Context, builder: anytype, info: SignatureInfo) EmitError!void
         try ctx.locals.put(arg, .{ .name = arg_name, .ty = .ptr, .is_ptr = true });
     }
 
-    try finalization.emitIntentOutDummyFinalizations(ctx, builder);
-
     for (descriptor_dummy_names.items, 0..) |formal_name, idx| {
         const sym = ctx.findSymbol(formal_name) orelse return error.UnknownSymbol;
         try locals_mod.installIncomingArrayDescriptor(
@@ -257,6 +255,10 @@ pub fn emit(ctx: *Context, builder: anytype, info: SignatureInfo) EmitError!void
             .{ .name = descriptor_multiplier_args.items[idx], .ty = .ptr, .is_ptr = true },
         );
     }
+
+    // Finalization and default initialization for INTENT(OUT) derived dummies
+    // must run after incoming assumed-shape descriptors supply their extents.
+    try finalization.emitIntentOutDummyFinalizations(ctx, builder);
 }
 
 fn interfaceArgNeedsDescriptor(sig: ?ast.sema.KnownProcedureSig, idx: usize) bool {

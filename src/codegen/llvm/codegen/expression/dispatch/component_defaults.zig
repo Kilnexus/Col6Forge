@@ -1,6 +1,7 @@
 const std = @import("std");
 const context = @import("../../context/mod.zig");
 const core = @import("core.zig");
+const binary = @import("../binary.zig");
 
 const Context = context.Context;
 const ValueRef = context.ValueRef;
@@ -75,4 +76,40 @@ pub fn emitDefaultComponentInitializers(
             }
         }
     }
+}
+
+/// Apply the same defaults to every element of a contiguous derived-type
+/// array whose element count may be known only at run time.
+pub fn emitDefaultComponentInitializersForArray(
+    ctx: *Context,
+    builder: anytype,
+    base_ptr: ValueRef,
+    count: ValueRef,
+    stride: usize,
+    type_name: []const u8,
+) EmitError!void {
+    const index_slot_name = try ctx.nextTemp();
+    try builder.alloca(index_slot_name, .i64);
+    const index_slot = ValueRef{ .name = index_slot_name, .ty = .ptr, .is_ptr = true };
+    try builder.store(.{ .name = "0", .ty = .i64, .is_ptr = false }, index_slot);
+    const head_label = try ctx.nextLabel("derived_array_default_head");
+    const body_label = try ctx.nextLabel("derived_array_default_body");
+    const exit_label = try ctx.nextLabel("derived_array_default_exit");
+    try builder.br(head_label);
+    try builder.label(head_label);
+    const index_tmp = try ctx.nextTemp();
+    try builder.load(index_tmp, .i64, index_slot);
+    const index_val = ValueRef{ .name = index_tmp, .ty = .i64, .is_ptr = false };
+    const more_name = try ctx.nextTemp();
+    try builder.compare(more_name, "icmp", "slt", .i64, index_val, count);
+    try builder.brCond(.{ .name = more_name, .ty = .i1, .is_ptr = false }, body_label, exit_label);
+    try builder.label(body_label);
+    const offset = try binary.emitMul(ctx, builder, index_val, core.constI64(ctx, @intCast(stride)));
+    const ptr_name = try ctx.nextTemp();
+    try builder.gep(ptr_name, .i8, base_ptr, offset);
+    try emitDefaultComponentInitializers(ctx, builder, .{ .name = ptr_name, .ty = .ptr, .is_ptr = true }, type_name);
+    const next_index = try binary.emitAdd(ctx, builder, index_val, core.constI64(ctx, 1));
+    try builder.store(next_index, index_slot);
+    try builder.br(head_label);
+    try builder.label(exit_label);
 }

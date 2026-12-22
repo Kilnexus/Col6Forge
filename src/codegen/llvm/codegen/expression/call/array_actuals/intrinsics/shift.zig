@@ -91,7 +91,8 @@ pub fn analyzeIntrinsicShiftActual(
     const source = source_actual.?;
     try source.validate();
     if (source.extents.len == 0) return null;
-    const block_len = source.character_len;
+    const block_len = source.character_len orelse
+        if (source.elem_ty == .i8) support.i64Const(ctx, 1) else null;
     if (block_len == null and !isSupportedElementType(source.elem_ty)) return null;
 
     const shift_arg = bound.shift;

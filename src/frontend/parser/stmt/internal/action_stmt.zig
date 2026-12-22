@@ -357,6 +357,11 @@ fn parseStopStatement(arena: std.mem.Allocator, lp: *LineParser) anyerror!StmtNo
     if (lp.peek() != null) {
         code = try expr.parseExpr(lp, arena, 0);
     }
+    if (lp.consume(.comma)) {
+        if (!lp.consumeKeyword("QUIET")) return error.UnexpectedToken;
+        _ = lp.expect(.equals) orelse return error.UnexpectedToken;
+        _ = try expr.parseExpr(lp, arena, 0);
+    }
     return .{ .stop = .{ .code = code, .is_error = is_error } };
 }
 

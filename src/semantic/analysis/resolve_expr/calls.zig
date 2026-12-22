@@ -201,7 +201,9 @@ pub fn resolveCallOrSubscriptExpr(
             !sym.is_external and
             sym.kind == .variable and
             sym.dims.len == 0 and
-            call.args.len > 0 and
+            (call.args.len > 0 or
+                std.ascii.eqlIgnoreCase(call.name, "this_image") or
+                std.ascii.eqlIgnoreCase(call.name, "num_images")) and
             symbols_mod.isIntrinsicName(call.name) and
             visible_generic_sig == null)
         {

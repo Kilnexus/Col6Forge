@@ -137,6 +137,10 @@ pub fn parseStatementWithDiagnostics(
     var lp = LineParser.init(line, tokens);
     consumeConstructPrefix(&lp, tokens);
     const label = line.label;
+    if (isSingleImageSyncNoop(lp)) {
+        index.* += 1;
+        return makeStmtWithSource(line, null, .{ .cont = {} });
+    }
     const is_end_do = helpers.isEndDo(lp);
     if (!is_end_do) try control_flow_bridge.closeCompletedLabeledDoLoops(do_ctx, label);
 
@@ -323,6 +327,16 @@ pub fn parseStatementWithDiagnostics(
     }
     index.* += 1;
     return makeStmtWithSource(line, label, action_node);
+}
+
+fn isSingleImageSyncNoop(lp: LineParser) bool {
+    var scan = lp;
+    if (scan.consumeKeyword("SYNC")) {
+        return scan.consumeKeyword("ALL") or scan.consumeKeyword("MEMORY");
+    }
+    if (scan.consumeKeyword("CRITICAL") or scan.consumeKeyword("ENDCRITICAL")) return true;
+    if (scan.consumeKeyword("END")) return scan.consumeKeyword("CRITICAL");
+    return false;
 }
 
 pub fn parseIfBlock(

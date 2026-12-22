@@ -37,7 +37,7 @@ fn emitBinaryArrayExprActual(
     comptime hooks: anytype,
 ) !?ArgPointerResult {
     switch (bin.op) {
-        .add, .sub, .mul, .div, .eq, .ne, .lt, .le, .gt, .ge, .and_, .or_, .eqv, .neqv => {},
+        .add, .sub, .mul, .div, .power, .eq, .ne, .lt, .le, .gt, .ge, .and_, .or_, .eqv, .neqv => {},
         else => return null,
     }
 

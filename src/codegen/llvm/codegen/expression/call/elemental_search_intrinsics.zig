@@ -43,9 +43,26 @@ pub fn analyzeElementalSearchArrayActual(
 
     const lhs = (try resolveCharacterOperand(ctx, builder, call.args[0], api)) orelse return null;
     const rhs = (try resolveCharacterOperand(ctx, builder, call.args[1], api)) orelse return null;
-    const basis = operandBasis(lhs) orelse operandBasis(rhs) orelse return null;
+    var back_array: ?ArrayActualPlan = null;
+    var back_arg_index: ?usize = null;
+    for (call.args[2..], 2..) |arg, arg_idx| {
+        if (evalConstIntArg(ctx, arg) != null) continue;
+        if (try api.resolveArrayActual(ctx, builder, arg)) |actual| {
+            try actual.validate();
+            if (actual.elem_ty != .i1 and actual.elem_ty != .i32 and actual.elem_ty != .i64) return null;
+            back_array = actual;
+            back_arg_index = arg_idx;
+        }
+    }
+    const basis = operandBasis(lhs) orelse operandBasis(rhs) orelse back_array orelse return null;
     try basis.validate();
     if (basis.extents.len == 0) return null;
+    if (back_array) |back_actual| {
+        if (back_actual.extents.len != basis.extents.len) return null;
+        if (operandBasis(lhs) != null or operandBasis(rhs) != null) {
+            try api.emitRequireSameArrayShape(ctx, builder, basis.extents, back_actual.extents);
+        }
+    }
     if (operandBasis(lhs)) |lhs_actual| {
         if (lhs_actual.extents.len != basis.extents.len) return null;
         try api.emitRequireSameArrayShape(ctx, builder, basis.extents, lhs_actual.extents);
@@ -59,13 +76,13 @@ pub fn analyzeElementalSearchArrayActual(
     var result_ty = ctx.defaultIntegerIRType();
     var idx: usize = 2;
     while (idx < call.args.len) : (idx += 1) {
+        if (back_arg_index != null and idx == back_arg_index.?) continue;
         if (evalConstIntArg(ctx, call.args[idx])) |kind_value| {
             result_ty = integerKindToIRType(kind_value) orelse return error.UnsupportedIntrinsicType;
             continue;
         }
         back_i1 = try intrinsic_shared.emitLogicalLikeI1(ctx, builder, try dispatch.emitExpr(ctx, builder, call.args[idx]));
     }
-    const back_i32 = if (back_i1) |value| try intrinsic_shared.emitI1ToI32(ctx, builder, value) else try ctx.constI32(0);
     const result_elem_count = try emitExtentProductI64(ctx, builder, basis.extents);
     const result_ptr = try emitHeapArrayTempPointer(ctx, builder, result_ty, result_elem_count);
     const result_multipliers = try emitContiguousMultipliers(ctx, builder, basis.extents);
@@ -88,6 +105,14 @@ pub fn analyzeElementalSearchArrayActual(
     try builder.brCond(.{ .name = cond_name, .ty = .i1, .is_ptr = false }, loop_body, loop_exit);
 
     try builder.label(loop_body);
+    const back_i32 = if (back_array) |back_actual| blk: {
+        const raw = try loops.emitArrayActualElement(ctx, builder, idx_val, back_actual);
+        const as_i1 = if (raw.ty == .i1) raw else try intrinsic_shared.emitLogicalLikeI1(ctx, builder, raw);
+        break :blk try intrinsic_shared.emitI1ToI32(ctx, builder, as_i1);
+    } else if (back_i1) |value|
+        try intrinsic_shared.emitI1ToI32(ctx, builder, value)
+    else
+        try ctx.constI32(0);
     const lhs_ref = try emitCharacterOperandRef(ctx, builder, lhs, idx_val);
     const rhs_ref = try emitCharacterOperandRef(ctx, builder, rhs, idx_val);
     const helper_name = switch (kind) {
@@ -114,6 +139,7 @@ pub fn analyzeElementalSearchArrayActual(
     try builder.label(loop_exit);
     if (operandBasis(lhs)) |actual| try api.emitOwnedHeapActualFree(ctx, builder, actual.owned_heap_ptr);
     if (operandBasis(rhs)) |actual| try api.emitOwnedHeapActualFree(ctx, builder, actual.owned_heap_ptr);
+    if (back_array) |actual| try api.emitOwnedHeapActualFree(ctx, builder, actual.owned_heap_ptr);
     return try validatedArrayActual(.{
         .base_ptr = result_ptr,
         .elem_ty = result_ty,

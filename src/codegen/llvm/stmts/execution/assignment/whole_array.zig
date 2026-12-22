@@ -569,6 +569,60 @@ pub fn emitWholeCharacterArrayScalarAssignment(ctx: *Context, builder: anytype, 
 
 pub const emitWholeCharacterArrayActualAssignment = character_actuals_mod.emitCharacterArrayActualAssignment;
 
+pub fn emitCharacterSectionScalarAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!bool {
+    if (assign.target.* != .call_or_subscript) return false;
+    const call = assign.target.call_or_subscript;
+    const kind = ctx.ref_kinds.get(@as(usize, @intFromPtr(assign.target))) orelse .unknown;
+    if (kind == .call) return false;
+    const sym = ctx.findSymbol(call.name) orelse return false;
+    if (!sym.isCharacter() or sym.dims.len == 0 or call.args.len != sym.dims.len) return false;
+    var has_range = false;
+    for (call.args) |arg| {
+        if (arg.* == .dim_range) has_range = true;
+    }
+    if (!has_range) return false;
+    const actual = (try resolveArrayActual(ctx, builder, assign.target)) orelse return false;
+    try actual.validate();
+    if (actual.storage == .materialized_temp or actual.owned_heap_ptr != null) return false;
+    if (actual.extents.len == 0) return false;
+    const elem_len = try expr_dispatch.emitCharacterSymbolLenValue(ctx, call.name, sym);
+    const count = try emitExtentProductI64(ctx, builder, actual.extents);
+    const idx_ptr_name = try ctx.nextTemp();
+    try builder.alloca(idx_ptr_name, .i64);
+    const idx_ptr = ValueRef{ .name = idx_ptr_name, .ty = .ptr, .is_ptr = true };
+    try builder.store(character_mod.constI64(ctx, 0), idx_ptr);
+    const head = try ctx.nextLabel("char_section_fill_head");
+    const body = try ctx.nextLabel("char_section_fill_body");
+    const exit = try ctx.nextLabel("char_section_fill_exit");
+    try builder.br(head);
+    try builder.label(head);
+    const idx_tmp = try ctx.nextTemp();
+    try builder.load(idx_tmp, .i64, idx_ptr);
+    const idx_val = ValueRef{ .name = idx_tmp, .ty = .i64, .is_ptr = false };
+    const cond = try ctx.nextTemp();
+    try builder.compare(cond, "icmp", "slt", .i64, idx_val, count);
+    try builder.brCond(.{ .name = cond, .ty = .i1, .is_ptr = false }, body, exit);
+    try builder.label(body);
+    const elem_ptr = try array_actuals.emitArrayActualElementPtr(
+        ctx,
+        builder,
+        actual.base_ptr,
+        actual.elem_ty,
+        actual.extents,
+        actual.multipliers,
+        actual.address_scale,
+        actual.contiguous,
+        idx_val,
+    );
+    try character_mod.storeCharacterValueDynamic(ctx, builder, elem_ptr, elem_len, assign.value);
+    const next_name = try ctx.nextTemp();
+    try builder.binary(next_name, "add", .i64, idx_val, character_mod.constI64(ctx, 1));
+    try builder.store(.{ .name = next_name, .ty = .i64, .is_ptr = false }, idx_ptr);
+    try builder.br(head);
+    try builder.label(exit);
+    return true;
+}
+
 pub fn emitWholeArrayExprAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!bool {
     const target_info = constructors_mod.wholeArrayConstructorTarget(ctx, assign.target) orelse return false;
     if (target_info.sym.dims.len == 0) return false;

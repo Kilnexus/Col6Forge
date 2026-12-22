@@ -63,6 +63,7 @@ pub fn emitAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) E
         character_mod.trackCharAssignment(ctx, assign.target, null);
         return;
     }
+    if (try whole_array.emitCharacterSectionScalarAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitSectionArrayActualAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitSectionScalarAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitProjectedSectionComponentScalarAssignment(ctx, builder, assign)) return;

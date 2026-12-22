@@ -31,7 +31,7 @@ pub fn emitLiteral(ctx: *Context, builder: anytype, lit: Literal) !ValueRef {
     switch (lit.kind) {
         .integer => {
             const normalized = try utils.normalizeIntLiteral(ctx.allocator, lit.text);
-            return .{ .name = normalized, .ty = integerLiteralIRType(lit.text, ctx.defaultIntegerIRType()), .is_ptr = false };
+            return .{ .name = normalized, .ty = integerLiteralIRType(lit, ctx.defaultIntegerIRType()), .is_ptr = false };
         },
         .real => {
             const ty: IRType = utils.realLiteralType(lit.text);
@@ -55,7 +55,9 @@ fn normalizeLogicalLiteral(text: []const u8) ![]const u8 {
     return if (try literal_utils.parseLogical(text)) "1" else "0";
 }
 
-fn integerLiteralIRType(text: []const u8, default_ty: IRType) IRType {
+fn integerLiteralIRType(lit: Literal, default_ty: IRType) IRType {
+    if (lit.unsigned_kind) |unsigned_kind| return if (unsigned_kind >= 8) .i64 else default_ty;
+    const text = lit.text;
     const suffix = literal_utils.literalKindSuffix(text) orelse return default_ty;
     var trimmed_suffix = suffix;
     while (trimmed_suffix.len > 0 and trimmed_suffix[trimmed_suffix.len - 1] == '_') {
@@ -284,7 +286,7 @@ pub fn exprType(ctx: *Context, expr: *Expr) !IRType {
             return exprType(ctx, ctor.items[0]);
         },
         .literal => |lit| return switch (lit.kind) {
-            .integer => integerLiteralIRType(lit.text, ctx.defaultIntegerIRType()),
+            .integer => integerLiteralIRType(lit, ctx.defaultIntegerIRType()),
             .real => utils.realLiteralType(lit.text),
             .logical => .i1,
             .string, .hollerith => .ptr,
@@ -331,4 +333,43 @@ pub fn exprType(ctx: *Context, expr: *Expr) !IRType {
         },
         .implied_do => return error.UnsupportedImpliedDo,
     }
+}
+
+pub fn isUnsignedExpr(ctx: *Context, expr: *Expr) bool {
+    return switch (expr.*) {
+        .literal => |lit| lit.kind == .integer and lit.unsigned_kind != null,
+        .identifier => |name| if (ctx.findSymbol(name)) |sym| sym.type_spec.unsigned else false,
+        .unary => |un| isUnsignedExpr(ctx, un.expr),
+        .binary => |bin| isUnsignedExpr(ctx, bin.left) or isUnsignedExpr(ctx, bin.right),
+        .call_or_subscript => |call| blk: {
+            if (std.ascii.eqlIgnoreCase(call.name, "uint") or
+                std.ascii.eqlIgnoreCase(call.name, "umaskr") or
+                std.ascii.eqlIgnoreCase(call.name, "umaskl")) break :blk true;
+            if (ctx.findSymbol(call.name)) |sym| {
+                if (sym.kind == .function) break :blk sym.type_spec.unsigned;
+                if (sym.dims.len != 0) break :blk false;
+            }
+            const preserves_first = std.ascii.eqlIgnoreCase(call.name, "huge") or
+                std.ascii.eqlIgnoreCase(call.name, "abs") or
+                std.ascii.eqlIgnoreCase(call.name, "max") or
+                std.ascii.eqlIgnoreCase(call.name, "min") or
+                std.ascii.eqlIgnoreCase(call.name, "mod") or
+                std.ascii.eqlIgnoreCase(call.name, "modulo") or
+                std.ascii.eqlIgnoreCase(call.name, "ishft") or
+                std.ascii.eqlIgnoreCase(call.name, "ishftc") or
+                std.ascii.eqlIgnoreCase(call.name, "ibits") or
+                std.ascii.eqlIgnoreCase(call.name, "ibset") or
+                std.ascii.eqlIgnoreCase(call.name, "ibclr") or
+                std.ascii.eqlIgnoreCase(call.name, "iand") or
+                std.ascii.eqlIgnoreCase(call.name, "ior") or
+                std.ascii.eqlIgnoreCase(call.name, "ieor") or
+                std.ascii.eqlIgnoreCase(call.name, "not") or
+                std.ascii.eqlIgnoreCase(call.name, "shifta") or
+                std.ascii.eqlIgnoreCase(call.name, "shiftl") or
+                std.ascii.eqlIgnoreCase(call.name, "shiftr") or
+                std.ascii.eqlIgnoreCase(call.name, "merge_bits");
+            break :blk preserves_first and call.args.len > 0 and isUnsignedExpr(ctx, call.args[0]);
+        },
+        else => false,
+    };
 }

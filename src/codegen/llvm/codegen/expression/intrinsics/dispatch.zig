@@ -184,6 +184,12 @@ const IntrinsicTag = enum {
     ior,
     merge_,
     ishft,
+    uint_,
+    not_,
+    btest,
+    shifta,
+    shiftl,
+    shiftr,
     maskl,
     maskr,
     rand_,
@@ -370,6 +376,14 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "ior", .ior },
     .{ "merge", .merge_ },
     .{ "ishft", .ishft },
+    .{ "uint", .uint_ },
+    .{ "not", .not_ },
+    .{ "btest", .btest },
+    .{ "shifta", .shifta },
+    .{ "shiftl", .shiftl },
+    .{ "shiftr", .shiftr },
+    .{ "umaskr", .maskr },
+    .{ "umaskl", .maskl },
     .{ "maskl", .maskl },
     .{ "maskr", .maskr },
     .{ "rand", .rand_ },
@@ -382,9 +396,6 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "size", .size },
     .{ "sizeof", .sizeof_ },
     .{ "bit_size", .bit_size },
-    .{ "precision", .precision },
-    .{ "range", .range },
-    .{ "digits", .digits },
     .{ "c_sizeof", .c_sizeof },
     .{ "storage_size", .storage_size },
     .{ "command_argument_count", .command_argument_count },
@@ -596,6 +607,12 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .ior => return emitIntrinsicBitBinary(ctx, builder, args, "or"),
         .merge_ => return emitIntrinsicMerge(ctx, builder, args),
         .ishft => return emitIntrinsicIshft(ctx, builder, args),
+        .uint_ => return numeric.emitIntrinsicUint(ctx, builder, args),
+        .not_ => return bits.emitIntrinsicNot(ctx, builder, args),
+        .btest => return bits.emitIntrinsicBtest(ctx, builder, args),
+        .shifta => return bits.emitIntrinsicShifta(ctx, builder, args),
+        .shiftl => return bits.emitIntrinsicShiftFill(ctx, builder, args, true),
+        .shiftr => return bits.emitIntrinsicShiftFill(ctx, builder, args, false),
         .maskl => return bits.emitIntrinsicMask(ctx, builder, args, true),
         .maskr => return bits.emitIntrinsicMask(ctx, builder, args, false),
         .rand_ => return emitIntrinsicRand(ctx, builder, args),
@@ -705,6 +722,20 @@ const ModelInquiry = enum { precision, range, radix, digits, maxexponent, minexp
 fn emitModelInquiry(ctx: *Context, args: []*Expr, inquiry: ModelInquiry) EmitError!ValueRef {
     if (args.len < 1 or args.len > 2) return error.InvalidIntrinsicCall;
     const ty = try casting.exprType(ctx, args[0]);
+    if (isIntegerIRType(ty)) {
+        const integer_bits: i64 = numeric.integerWidthForExpr(ctx, args[0]) orelse if (ty == .i64) 64 else 32;
+        const unsigned = casting.isUnsignedExpr(ctx, args[0]);
+        const value: i64 = switch (inquiry) {
+            .digits => if (unsigned) integer_bits else integer_bits - 1,
+            .precision, .range => if (unsigned)
+                (if (integer_bits >= 64) 19 else if (integer_bits >= 32) 9 else if (integer_bits >= 16) 4 else 2)
+            else
+                (if (integer_bits >= 64) 18 else if (integer_bits >= 32) 9 else if (integer_bits >= 16) 4 else 2),
+            .radix => 2,
+            .maxexponent, .minexponent => 0,
+        };
+        return ctx.constDefaultInteger(value);
+    }
     const value: i64 = switch (inquiry) {
         .precision => switch (ty) {
             .f32, .complex_f32 => 6,
@@ -826,4 +857,8 @@ fn emitIntrinsicNumericModel(ctx: *Context, args: []*Expr, tag: IntrinsicTag) Em
         else => return error.UnsupportedIntrinsicType,
     };
     return ctx.constDefaultInteger(value);
+}
+
+fn isIntegerIRType(ty: IRType) bool {
+    return ty == .i1 or ty == .i8 or ty == .i32 or ty == .i64;
 }

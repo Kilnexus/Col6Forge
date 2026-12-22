@@ -308,7 +308,7 @@ fn parsePrimary(lp: *LineParser, arena: std.mem.Allocator, depth: usize) ParseEx
                 );
             }
             _ = lp.next();
-            return shared.makeExprNode(arena, .{ .literal = .{ .kind = .integer, .text = lp.tokenText(tok) } }, start_source);
+            return shared.makeExprNode(arena, .{ .literal = .{ .kind = .integer, .text = lp.tokenText(tok), .unsigned_kind = tok.unsigned_kind } }, start_source);
         },
         .real => {
             _ = lp.next();

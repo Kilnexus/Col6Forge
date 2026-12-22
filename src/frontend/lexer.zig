@@ -36,6 +36,7 @@ pub const Token = struct {
     line: usize,
     column: usize,
     range: source_mod.SourceRange,
+    unsigned_kind: ?u8 = null,
 };
 
 pub const LexDiagnostic = struct {
@@ -215,9 +216,11 @@ fn lexLogicalLineImpl(
                     continue;
                 }
             }
-            if (scanUnsignedSuffix(text, i)) |suffix_end| {
-                try tokens.append(makeToken(line, .integer, start, digit_end));
-                i = suffix_end;
+            if (scanUnsignedSuffix(text, i)) |suffix| {
+                var token = makeToken(line, .integer, start, digit_end);
+                token.unsigned_kind = suffix.kind;
+                try tokens.append(token);
+                i = suffix.end;
                 continue;
             }
             var is_real = false;
@@ -402,18 +405,38 @@ fn scanKindSuffix(text: []const u8, index: usize) usize {
     return i;
 }
 
-fn scanUnsignedSuffix(text: []const u8, index: usize) ?usize {
+const UnsignedSuffix = struct { end: usize, kind: u8 };
+
+fn scanUnsignedSuffix(text: []const u8, index: usize) ?UnsignedSuffix {
     var i = index;
     while (i < text.len and (text[i] == ' ' or text[i] == '\t')) : (i += 1) {}
+    const had_space_before = i > index;
     if (i >= text.len or (text[i] != 'u' and text[i] != 'U')) return null;
     i += 1;
     while (i < text.len and (text[i] == ' ' or text[i] == '\t')) : (i += 1) {}
-    if (i >= text.len or text[i] != '_') return null;
+    if (i >= text.len or text[i] != '_') {
+        if (had_space_before) return null;
+        return .{ .end = i, .kind = 4 };
+    }
     i += 1;
-    while (i < text.len and (text[i] == ' ' or text[i] == '\t')) : (i += 1) {}
+    var kind_value: u16 = 0;
+    var found_digit = false;
+    while (i < text.len) : (i += 1) {
+        const ch = text[i];
+        if (std.ascii.isDigit(ch)) {
+            found_digit = true;
+            kind_value = kind_value * 10 + @as(u16, ch - '0');
+        } else if (ch == ' ' or ch == '\t') {
+            continue;
+        } else break;
+    }
+    if (found_digit and kind_value <= 8) {
+        while (i < text.len and (std.ascii.isAlphanumeric(text[i]) or text[i] == '_')) : (i += 1) {}
+        return .{ .end = i, .kind = @intCast(kind_value) };
+    }
     if (i >= text.len or !std.ascii.isAlphanumeric(text[i])) return null;
     while (i < text.len and (std.ascii.isAlphanumeric(text[i]) or text[i] == '_')) : (i += 1) {}
-    return i;
+    return .{ .end = i, .kind = 4 };
 }
 
 fn parseDecimal(text: []const u8) ?usize {

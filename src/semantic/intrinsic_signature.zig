@@ -64,6 +64,13 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "IAND", .integer },
     .{ "IEOR", .integer },
     .{ "IOR", .integer },
+    .{ "NOT", .integer },
+    .{ "SHIFTA", .integer },
+    .{ "SHIFTL", .integer },
+    .{ "SHIFTR", .integer },
+    .{ "UMASKL", .integer },
+    .{ "UMASKR", .integer },
+    .{ "UINT", .integer },
     .{ "ISHFT", .integer },
     .{ "ISHFTC", .integer },
     .{ "COUNT", .integer },
@@ -217,6 +224,16 @@ pub fn resultDependsOnArgs(name: []const u8) bool {
     if (std.mem.eql(u8, upper, "REPEAT")) return true;
     if (std.mem.eql(u8, upper, "TRANSFER")) return true;
     if (std.mem.eql(u8, upper, "HUGE")) return true;
+    if (std.mem.eql(u8, upper, "UINT") or
+        std.mem.eql(u8, upper, "NOT") or
+        std.mem.eql(u8, upper, "SHIFTA") or
+        std.mem.eql(u8, upper, "SHIFTL") or
+        std.mem.eql(u8, upper, "SHIFTR") or
+        std.mem.eql(u8, upper, "UMASKL") or
+        std.mem.eql(u8, upper, "UMASKR"))
+    {
+        return true;
+    }
     if (std.mem.eql(u8, upper, "MINVAL") or std.mem.eql(u8, upper, "MAXVAL")) return true;
     if (std.mem.eql(u8, upper, "MINLOC") or std.mem.eql(u8, upper, "MAXLOC")) return true;
     if (IntrinsicSameArgMap.has(upper)) return true;
@@ -281,6 +298,7 @@ pub fn inferResultType(
         std.mem.eql(u8, upper, "IS_IOSTAT_END") or
         std.mem.eql(u8, upper, "IS_IOSTAT_EOR") or
         std.mem.eql(u8, upper, "BGE") or
+        std.mem.eql(u8, upper, "BTEST") or
         std.mem.eql(u8, upper, "BGT") or
         std.mem.eql(u8, upper, "BLE") or
         std.mem.eql(u8, upper, "BLT") or

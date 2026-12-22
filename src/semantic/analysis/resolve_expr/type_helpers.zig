@@ -115,7 +115,12 @@ pub fn validateBinaryOperands(op: ast.BinaryOp, left_kind: ast.TypeKind, right_k
 
 pub fn literalTypeSpec(lit: ast.Literal) symbols.TypeSpec {
     return switch (lit.kind) {
-        .integer => symbols.TypeSpec.fromResolvedKind(.integer, .integer, integerLiteralKindValue(lit.text)),
+        .integer => blk: {
+            const kind_value: ?i64 = if (lit.unsigned_kind) |unsigned_kind| @as(i64, unsigned_kind) else integerLiteralKindValue(lit.text);
+            var spec = symbols.TypeSpec.fromResolvedKind(.integer, .integer, kind_value);
+            spec.unsigned = lit.unsigned_kind != null;
+            break :blk spec;
+        },
         .real => realLiteralTypeSpec(lit.text),
         .logical => symbols.TypeSpec.fromResolvedKind(.logical, .logical, integerLiteralKindValue(lit.text)),
         .string, .hollerith => symbols.TypeSpec.fromResolvedKind(.character, .character, null).withCharacterLength(.constant, literal_utils.literalByteLen(lit) orelse lit.text.len),

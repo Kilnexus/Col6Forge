@@ -263,6 +263,8 @@ pub const Context = struct {
     implicit_none: bool = false,
     allow_argument_mismatch: bool,
     allow_invalid_boz: bool,
+    pedantic: bool = false,
+    unsigned_enabled: bool = false,
     realloc_lhs: bool = true,
     max_array_constructor_elements: usize,
     dialect: Dialect,

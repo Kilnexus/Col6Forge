@@ -736,11 +736,34 @@ pub fn checkExprType(self: *context.Context, expr: *ast.Expr, comptime deps: any
             return try resolve_expr.exprType(self, expr);
         },
         .implied_do => |implied| {
+            var bind_index: ?usize = null;
+            var saved_const: ?symbols.ConstValue = null;
             if (resolve_symbols.findSymbolIndex(self, implied.var_name)) |idx| {
                 if (self.symbols.items[idx].kind == .parameter) {
                     return expr_diagnostics.emitExprKindDiagnostic(self, expr, .assignment_mismatch, "cannot be used in a variable definition context");
                 }
+                const start_const = constants.evalConst(self, implied.start) catch null;
+                const end_const = constants.evalConst(self, implied.end) catch null;
+                if (start_const != null and end_const != null and start_const.? == .integer and end_const.? == .integer and
+                    start_const.?.integer == end_const.?.integer)
+                {
+                    const step_nonzero = if (implied.step) |step| blk: {
+                        const step_const = constants.evalConst(self, step) catch null;
+                        if (step_const) |value| {
+                            if (value == .integer) break :blk value.integer != 0;
+                        }
+                        break :blk true;
+                    } else true;
+                    if (step_nonzero and self.symbols.items[idx].kind == .variable) {
+                        saved_const = self.symbols.items[idx].const_value;
+                        self.symbols.items[idx].const_value = start_const.?;
+                        bind_index = idx;
+                    }
+                }
             }
+            defer if (bind_index) |idx| {
+                self.symbols.items[idx].const_value = saved_const;
+            };
             _ = try checkExprType(self, implied.start, deps);
             _ = try checkExprType(self, implied.end, deps);
             if (implied.step) |step| _ = try checkExprType(self, step, deps);

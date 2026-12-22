@@ -246,7 +246,7 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
                 negative_zero
             else
                 try emitExprImpl(ctx, builder, bin.right, subst_depth);
-            return binary.emitBinary(ctx, builder, bin.op, lhs, rhs);
+            return binary.emitBinaryWithSignedness(ctx, builder, bin.op, lhs, rhs, casting.isUnsignedExpr(ctx, bin.left) or casting.isUnsignedExpr(ctx, bin.right));
         },
         .call_or_subscript => |call_or_sub| {
             if (call_or_sub.args.len == 0 and std.ascii.eqlIgnoreCase(call_or_sub.name, "null")) {

@@ -69,6 +69,9 @@ pub fn checkComplexExprArgs(self: *context.Context, name: []const u8, args: []*a
     for (args) |arg| {
         if (exprIsBozLiteral(arg)) continue;
         const spec = resolve_expr.exprTypeSpec(self, arg) catch continue;
+        if (std.ascii.eqlIgnoreCase(name, "complex") and spec.unsigned) {
+            return emitIntrinsicArgDiagnostic(self, arg, "shall not be UNSIGNED");
+        }
         switch (spec.lowered_kind) {
             .integer, .real, .double_precision, .complex, .complex_double => {},
             else => return emitIntrinsicArgDiagnostic(self, arg, "must be INTEGER or REAL"),
@@ -205,6 +208,14 @@ pub fn checkBitExprIntrinsicConstraints(
     name: []const u8,
     args: []*ast.Expr,
 ) CheckError!void {
+    if (std.ascii.eqlIgnoreCase(name, "btest")) {
+        if (args.len < 2) return;
+        const pos = try constIntegerScalarOrSingleElement(self, args[1]) orelse return;
+        if (pos < 0) return emitIntrinsicArgDiagnostic(self, args[1], "must be nonnegative");
+        const bits = try integerStorageBits(self, args[0]) orelse return;
+        if (pos >= bits) return emitIntrinsicArgDiagnostic(self, args[1], "must be less than");
+        return;
+    }
     if (std.ascii.eqlIgnoreCase(name, "ibclr") or std.ascii.eqlIgnoreCase(name, "ibset")) {
         if (args.len < 2) return;
         const pos = try constIntegerScalarOrSingleElement(self, args[1]) orelse return;
@@ -261,6 +272,69 @@ pub fn checkBitExprIntrinsicConstraints(
         else
             self.target_layout.default_integer_bits;
         if (bits > kind_bits) return emitIntrinsicArgDiagnostic(self, args[0], "must be less than or equal");
+    }
+}
+
+pub fn checkParameterBitConstraints(self: *context.Context, expr_node: *ast.Expr) CheckError!void {
+    switch (expr_node.*) {
+        .call_or_subscript => |call| {
+            if (std.ascii.eqlIgnoreCase(call.name, "btest") or
+                std.ascii.eqlIgnoreCase(call.name, "ibclr") or
+                std.ascii.eqlIgnoreCase(call.name, "ibset") or
+                std.ascii.eqlIgnoreCase(call.name, "ibits"))
+            {
+                try checkBitExprIntrinsicConstraints(self, call.name, call.args);
+            }
+            for (call.args) |arg| try checkParameterBitConstraints(self, arg);
+        },
+        .array_constructor => |ctor| {
+            for (ctor.items) |item| try checkParameterBitConstraints(self, item);
+        },
+        .implied_do => |implied| {
+            var bind_index: ?usize = null;
+            var saved_const: ?symbols.ConstValue = null;
+            if (symbols_mod.findSymbolIndex(self, implied.var_name)) |idx| {
+                const start_const = constants.evalConst(self, implied.start) catch null;
+                if (start_const) |start_value| {
+                    if (start_value == .integer and self.symbols.items[idx].kind == .variable) {
+                        saved_const = self.symbols.items[idx].const_value;
+                        self.symbols.items[idx].const_value = start_value;
+                        bind_index = idx;
+                    }
+                }
+            }
+            defer if (bind_index) |idx| {
+                self.symbols.items[idx].const_value = saved_const;
+            };
+            try checkParameterBitConstraints(self, implied.start);
+            try checkParameterBitConstraints(self, implied.end);
+            if (implied.step) |step| try checkParameterBitConstraints(self, step);
+            for (implied.items) |item| try checkParameterBitConstraints(self, item);
+        },
+        .unary => |un| try checkParameterBitConstraints(self, un.expr),
+        .binary => |bin| {
+            try checkParameterBitConstraints(self, bin.left);
+            try checkParameterBitConstraints(self, bin.right);
+        },
+        .complex_literal => |lit| {
+            try checkParameterBitConstraints(self, lit.real);
+            try checkParameterBitConstraints(self, lit.imag);
+        },
+        .substring => |sub| {
+            for (sub.args) |arg| try checkParameterBitConstraints(self, arg);
+            if (sub.start) |start| try checkParameterBitConstraints(self, start);
+            if (sub.end) |end| try checkParameterBitConstraints(self, end);
+        },
+        .component => |comp| {
+            try checkParameterBitConstraints(self, comp.base);
+            for (comp.args) |arg| try checkParameterBitConstraints(self, arg);
+        },
+        .dim_range => |range| {
+            if (range.lower) |lower| try checkParameterBitConstraints(self, lower);
+            try checkParameterBitConstraints(self, range.upper);
+            if (range.stride) |stride| try checkParameterBitConstraints(self, stride);
+        },
+        else => {},
     }
 }
 

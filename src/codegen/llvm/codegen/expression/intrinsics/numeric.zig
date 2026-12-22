@@ -104,11 +104,12 @@ pub fn emitAbsValue(ctx: *Context, builder: anytype, value: ValueRef) EmitError!
 pub fn emitIntrinsicMinMax(ctx: *Context, builder: anytype, args: []*Expr, is_max: bool) EmitError!ValueRef {
     if (args.len < 2) return error.InvalidIntrinsicCall;
     const operand_ty = casting.exprType(ctx, args[0]) catch null;
+    const unsigned = casting.isUnsignedExpr(ctx, args[0]);
     var acc = try emitMinMaxOperand(ctx, builder, args[0], operand_ty, is_max);
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
         const next = try emitMinMaxOperand(ctx, builder, args[i], operand_ty, is_max);
-        acc = try emitMinMaxValue(ctx, builder, acc, next, is_max);
+        acc = try emitMinMaxValueWithSignedness(ctx, builder, acc, next, is_max, unsigned);
     }
     return acc;
 }
@@ -447,16 +448,27 @@ pub fn emitIntrinsicHuge(ctx: *Context, args: []*Expr) EmitError!ValueRef {
     if (args.len != 1) return error.InvalidIntrinsicCall;
     const arg_ty = try casting.exprType(ctx, args[0]);
     const integer_bits: u7 = integerWidthForExpr(ctx, args[0]) orelse if (arg_ty == .i64) 64 else 32;
+    const unsigned = casting.isUnsignedExpr(ctx, args[0]);
     return switch (arg_ty) {
         .f64, .complex_f64 => constFloat(ctx, .f64, std.math.floatMax(f64)),
         .f32, .complex_f32 => constFloat(ctx, .f32, std.math.floatMax(f32)),
-        .i32 => if (integer_bits <= 8)
+        .i32 => if (unsigned)
+            (if (integer_bits <= 8)
+                try constI32(ctx, std.math.maxInt(u8))
+            else if (integer_bits <= 16)
+                try constI32(ctx, std.math.maxInt(u16))
+            else
+                try constI32(ctx, -1))
+        else if (integer_bits <= 8)
             try constI32(ctx, std.math.maxInt(i8))
         else if (integer_bits <= 16)
             try constI32(ctx, std.math.maxInt(i16))
         else
             try constI32(ctx, std.math.maxInt(i32)),
-        .i64 => .{ .name = try ctx.intLiteral(std.math.maxInt(i64)), .ty = .i64, .is_ptr = false },
+        .i64 => if (unsigned)
+            .{ .name = "-1", .ty = .i64, .is_ptr = false }
+        else
+            .{ .name = try ctx.intLiteral(std.math.maxInt(i64)), .ty = .i64, .is_ptr = false },
         else => error.UnsupportedIntrinsicType,
     };
 }
@@ -477,13 +489,20 @@ pub fn emitIntrinsicDpmpar(ctx: *Context, args: []*Expr) EmitError!ValueRef {
 }
 
 pub fn emitMinMaxValue(ctx: *Context, builder: anytype, left_in: ValueRef, right_in: ValueRef, is_max: bool) EmitError!ValueRef {
+    return emitMinMaxValueWithSignedness(ctx, builder, left_in, right_in, is_max, false);
+}
+
+pub fn emitMinMaxValueWithSignedness(ctx: *Context, builder: anytype, left_in: ValueRef, right_in: ValueRef, is_max: bool, unsigned: bool) EmitError!ValueRef {
     if (complex.isComplexType(left_in.ty) or complex.isComplexType(right_in.ty)) return error.UnsupportedIntrinsicType;
     const common_ty = ir.commonType(left_in.ty, right_in.ty);
     if (!isIntegerType(common_ty) and !isRealType(common_ty)) return error.UnsupportedIntrinsicType;
     const left = try casting.coerce(ctx, builder, left_in, common_ty);
     const right = try casting.coerce(ctx, builder, right_in, common_ty);
     const is_int = isIntegerType(common_ty);
-    const pred = if (is_int) (if (is_max) "sgt" else "slt") else (if (is_max) "ogt" else "olt");
+    const pred = if (is_int)
+        (if (unsigned) (if (is_max) "ugt" else "ult") else (if (is_max) "sgt" else "slt"))
+    else
+        (if (is_max) "ogt" else "olt");
     const instr = if (is_int) "icmp" else "fcmp";
     const cond_name = try ctx.nextTemp();
     try builder.compare(cond_name, instr, pred, common_ty, left, right);
@@ -529,6 +548,24 @@ pub fn emitIntrinsicInt(ctx: *Context, builder: anytype, args: []*Expr) EmitErro
     else
         ctx.defaultIntegerIRType();
     return emitIntrinsicIntToType(ctx, builder, args[0], int_ty);
+}
+
+pub fn emitIntrinsicUint(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
+    if (args.len == 0 or args.len > 2) return error.InvalidIntrinsicCall;
+    const target_ty = if (args.len == 2)
+        (integerKindToIRType(evalConstIntArg(ctx, args[1]) orelse return error.UnsupportedIntrinsicType) orelse return error.UnsupportedIntrinsicType)
+    else
+        ctx.defaultIntegerIRType();
+    const value = if (isBozLiteral(args[0]))
+        emitBozIntLiteral(ctx, args[0], target_ty) orelse return error.UnsupportedIntrinsicType
+    else
+        try dispatch.emitExpr(ctx, builder, args[0]);
+    if (isIntegerType(value.ty) and casting.isUnsignedExpr(ctx, args[0])) {
+        const source_width = integerWidthForExpr(ctx, args[0]) orelse irBitWidth(value.ty);
+        const masked = try maskToBits(ctx, builder, value, source_width);
+        return casting.coerce(ctx, builder, masked, target_ty);
+    }
+    return casting.coerce(ctx, builder, value, target_ty);
 }
 
 pub fn emitIntrinsicInt2(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
@@ -599,6 +636,7 @@ pub fn integerBitsForKindValue(kind_value: i64) ?u7 {
 pub fn integerWidthForExpr(ctx: *Context, expr: *Expr) ?u7 {
     return switch (expr.*) {
         .literal => |lit| if (lit.kind == .integer) blk: {
+            if (lit.unsigned_kind) |unsigned_kind| break :blk integerBitsForKindValue(@as(i64, unsigned_kind));
             const suffix = literal_utils.literalKindSuffix(lit.text) orelse break :blk null;
             const kind_value = std.fmt.parseInt(i64, suffix, 10) catch break :blk null;
             break :blk integerBitsForKindValue(kind_value);
@@ -620,6 +658,16 @@ pub fn integerWidthForExpr(ctx: *Context, expr: *Expr) ?u7 {
             if (call_expr.args.len == 0) break :blk null;
             const name = call_expr.name;
             if (std.ascii.eqlIgnoreCase(name, "ishft") or
+                std.ascii.eqlIgnoreCase(name, "huge") or
+                std.ascii.eqlIgnoreCase(name, "abs") or
+                std.ascii.eqlIgnoreCase(name, "max") or
+                std.ascii.eqlIgnoreCase(name, "min") or
+                std.ascii.eqlIgnoreCase(name, "mod") or
+                std.ascii.eqlIgnoreCase(name, "modulo") or
+                std.ascii.eqlIgnoreCase(name, "shifta") or
+                std.ascii.eqlIgnoreCase(name, "shiftl") or
+                std.ascii.eqlIgnoreCase(name, "shiftr") or
+                std.ascii.eqlIgnoreCase(name, "not") or
                 std.ascii.eqlIgnoreCase(name, "ishftc") or
                 std.ascii.eqlIgnoreCase(name, "ibits") or
                 std.ascii.eqlIgnoreCase(name, "ibset") or
@@ -815,6 +863,11 @@ pub fn emitIntrinsicModulo(ctx: *Context, builder: anytype, args: []*Expr) EmitE
     const is_real = isRealType(ty);
     left = try casting.coerce(ctx, builder, left, ty);
     right = try casting.coerce(ctx, builder, right, ty);
+    if (!is_real and casting.isUnsignedExpr(ctx, args[0])) {
+        const unsigned_remainder = try ctx.nextTemp();
+        try builder.binary(unsigned_remainder, "urem", ty, left, right);
+        return .{ .name = unsigned_remainder, .ty = ty, .is_ptr = false };
+    }
 
     const remainder = try ctx.nextTemp();
     try builder.binary(remainder, if (is_real) "frem" else "srem", ty, left, right);
@@ -855,7 +908,7 @@ pub fn emitIntrinsicRemainder(ctx: *Context, builder: anytype, args: []*Expr, al
         left = try casting.coerce(ctx, builder, left, common_ty);
         right = try casting.coerce(ctx, builder, right, common_ty);
         const tmp = try ctx.nextTemp();
-        try builder.binary(tmp, "srem", common_ty, left, right);
+        try builder.binary(tmp, if (casting.isUnsignedExpr(ctx, args[0])) "urem" else "srem", common_ty, left, right);
         return .{ .name = tmp, .ty = common_ty, .is_ptr = false };
     }
     if (isRealType(common_ty) and allow_float) {

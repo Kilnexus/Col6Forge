@@ -133,7 +133,7 @@ pub fn installUseImports(self: *context.Context, use_stmt: ast.UseStmt) ResolveE
             return error.InvalidEquivalence;
         }
         if (may_have_builtin_consts) {
-            if (isUnsignedEnvKindName(item.remote_name)) {
+            if (isUnsignedEnvKindName(item.remote_name) and !self.unsigned_enabled) {
                 const source = use_stmt.source;
                 const message = std.fmt.allocPrint(
                     self.arena,

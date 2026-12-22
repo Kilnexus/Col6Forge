@@ -85,6 +85,7 @@ pub const DimRange = struct {
 pub const Literal = struct {
     kind: LiteralKind,
     text: []const u8,
+    unsigned_kind: ?u8 = null,
 };
 
 pub const LiteralKind = enum {

@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("../../../ast/nodes.zig");
 const catalog = @import("../../../common/error_catalog.zig");
+const literal_utils = @import("../../evaluator/literals.zig");
 const symbols = @import("../../symbol/mod.zig");
 const context = @import("../context.zig");
 const symbols_mod = @import("../resolve_symbols.zig");
@@ -104,6 +105,30 @@ pub fn resolveExpr(self: *context.Context, expr: *ast.Expr) ResolveError!void {
         },
         .unary => |un| {
             try resolveExpr(self, un.expr);
+            if (un.op == .minus) {
+                const inner_spec = try exprTypeSpecCached(self, un.expr);
+                if (inner_spec.unsigned) {
+                    const message = if (un.expr.* == .literal) "Negation of unsigned constant" else "Negation of unsigned expression";
+                    if (self.pedantic) {
+                        if (self.sourceForExpr(un.expr)) |src| {
+                            self.setDiagnostic(src.line, src.column, catalog.semantic.invalid_arithmetic_operands.code, message, src.text);
+                        }
+                        return error.InvalidArithmeticOperands;
+                    }
+                    if (self.sourceForExpr(un.expr)) |src| {
+                        var warning = message;
+                        if (un.expr.* == .literal and un.expr.literal.kind == .integer) {
+                            if (un.expr.literal.unsigned_kind) |unsigned_kind| {
+                                if (literal_utils.parseInt(un.expr.literal.text)) |value| {
+                                    const half: i64 = @as(i64, 1) << @as(u6, @intCast(unsigned_kind * 8 - 1));
+                                    if (value > half) warning = "Unsigned constant truncated";
+                                } else |_| {}
+                            }
+                        }
+                        self.setDiagnosticDetailedWithSeverity(src.line, src.column, catalog.semantic.invalid_arithmetic_operands.code, warning, src.text, .warning, &.{}, &.{});
+                    }
+                }
+            }
             const ty = switch (un.op) {
                 .not => blk: {
                     const inner_spec = try exprTypeSpecCached(self, un.expr);
@@ -175,6 +200,24 @@ pub fn resolveExpr(self: *context.Context, expr: *ast.Expr) ResolveError!void {
         },
         .literal => |lit| {
             const ty = type_helpers.literalTypeSpecWithContext(self, lit);
+            if (lit.kind == .integer) {
+                if (lit.unsigned_kind) |unsigned_kind| {
+                    if (unsigned_kind <= 4) {
+                        if (literal_utils.parseInt(lit.text)) |value| {
+                            const limit: i64 = @as(i64, 1) << @as(u6, @intCast(unsigned_kind * 8));
+                            if (value >= limit) {
+                                if (self.sourceForExpr(expr)) |src| {
+                                    if (self.pedantic) {
+                                        self.setDiagnostic(src.line, src.column, catalog.semantic.arithmetic_overflow.code, "Unsigned constant truncated", src.text);
+                                        return error.ArithmeticOverflow;
+                                    }
+                                    self.setDiagnosticDetailedWithSeverity(src.line, src.column, catalog.semantic.arithmetic_overflow.code, "Unsigned constant truncated", src.text, .warning, &.{}, &.{});
+                                }
+                            }
+                        } else |_| {}
+                    }
+                }
+            }
             try cacheExprType(self, expr, ty);
         },
     }

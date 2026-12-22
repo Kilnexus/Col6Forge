@@ -93,7 +93,22 @@ pub fn emitAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) E
     const value = try expr.emitExpr(ctx, builder, assign.value);
     const target_ty = try assignmentTargetIRType(ctx, assign.target);
     const coerced = try expr.coerce(ctx, builder, value, target_ty);
-    try builder.store(coerced, target_ptr);
+    const narrowed = try narrowUnsignedTarget(ctx, builder, coerced, assign.target);
+    try builder.store(narrowed, target_ptr);
+}
+
+fn narrowUnsignedTarget(ctx: *Context, builder: anytype, value: ValueRef, target: *ast.Expr) EmitError!ValueRef {
+    if (target.* != .identifier) return value;
+    const sym = ctx.findSymbol(target.identifier) orelse return value;
+    if (!sym.type_spec.unsigned or sym.type_spec.lowered_kind != .integer) return value;
+    const kind_value = sym.type_spec.kind_value orelse return value;
+    if (kind_value >= 4 or (value.ty != .i32 and value.ty != .i64)) return value;
+    const bits: u6 = if (kind_value <= 1) 8 else if (kind_value == 2) 16 else 32;
+    const mask: i64 = (@as(i64, 1) << bits) - 1;
+    const mask_name = try ctx.intLiteral(mask);
+    const narrowed_name = try ctx.nextTemp();
+    try builder.binary(narrowed_name, "and", value.ty, value, .{ .name = mask_name, .ty = value.ty, .is_ptr = false });
+    return .{ .name = narrowed_name, .ty = value.ty, .is_ptr = false };
 }
 
 fn emitComplexPartAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!bool {

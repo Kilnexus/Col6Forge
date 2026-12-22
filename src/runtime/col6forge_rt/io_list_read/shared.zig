@@ -411,7 +411,7 @@ fn readRawListItem(file: *FILE, first_ch: c_int, out: []u8) ReadTokenResult {
             if (ch == -1) break;
             const ch_u8: u8 = @intCast(ch);
             if (isSpace(ch_u8) or ch_u8 == ',' or ch_u8 == '/') {
-                if (ch_u8 == '/') _ = ungetc(ch, file);
+                if (ch_u8 == '/' or ch_u8 == '\n' or ch_u8 == '\r') _ = ungetc(ch, file);
                 break;
             }
         }

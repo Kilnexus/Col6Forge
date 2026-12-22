@@ -14,6 +14,7 @@ const helpers = @import("helpers.zig");
 const assumed_size = @import("../assumed_size.zig");
 const init_state = @import("../declaration_initialization_state.zig");
 const initializer_array_limits = @import("../initializer_array_limits.zig");
+const intrinsics_expr_constraints = @import("../check_statements/procedure_calls/support/intrinsics_expr_constraints.zig");
 
 const setAttributeConflictDiagnostic = helpers.setAttributeConflictDiagnostic;
 const setSourceDiagnostic = helpers.setSourceDiagnostic;
@@ -45,6 +46,7 @@ pub fn applyParameterSpec(self: *context.Context, param: ast.ParameterDecl) !voi
         }
         try initializer_array_limits.validate(self, assign.name, assign.value);
         if (self.symbols.items[idx].dims.len != 0) {
+            try intrinsics_expr_constraints.checkParameterBitConstraints(self, assign.value);
             const sym = &self.symbols.items[idx];
             if (sym.isCharacter() and sym.effectiveCharLenKind() != .constant) {
                 if (inferCharacterParameterLength(self, assign.value)) |char_len| {
@@ -105,6 +107,9 @@ pub fn applyTypeDeclParameter(self: *context.Context, decl: ast.TypeDecl) !void 
         // another symbol: the backing array may be reallocated and the stale
         // pointer reads a corrupt type tag.
         try initializer_array_limits.validate(self, item.name, init_expr);
+        if (self.symbols.items[idx].dims.len != 0) {
+            try intrinsics_expr_constraints.checkParameterBitConstraints(self, init_expr);
+        }
         if (self.symbols.items[idx].dims.len != 0 and
             dimsAreImpliedShape(self.symbols.items[idx].dims) and
             !initializerShapeIsKnown(self, init_expr))

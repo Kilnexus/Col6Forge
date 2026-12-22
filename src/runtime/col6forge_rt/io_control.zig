@@ -503,7 +503,21 @@ pub export fn col6forge_backspace(unit: c_int) callconv(.c) c_int {
 
 pub export fn col6forge_endfile(unit: c_int) callconv(.c) c_int {
     // Unformatted backend returns non-zero when it handled endfile locally.
-    return if (col6forge_unformatted_endfile(unit) != 0) 0 else 0;
+    if (col6forge_unformatted_endfile(unit) != 0) return 0;
+    if (col6forge_open_unit_is_open(unit) == 0) return 0;
+    var name_buf: [COL6FORGE_FILENAME_MAX]u8 = @splat(0);
+    if (col6forge_open_unit_copy_filename(unit, &name_buf, name_buf.len) == 0) return 0;
+    const name_len = zLen(&name_buf);
+    if (name_len == 0) return 0;
+    col6forge_line_output_release_cached(unit);
+    col6forge_unit_stream_invalidate(unit);
+    var pos: c_long = 0;
+    if (col6forge_unit_stream_get_pos(unit, &pos) == 0) return 0;
+    const io = zig_compat.io();
+    const file = std.Io.Dir.cwd().openFile(io, name_buf[0..name_len], .{ .mode = .read_write }) catch return 1;
+    defer file.close(io);
+    file.setLength(io, @intCast(pos)) catch return 1;
+    return 0;
 }
 
 fn zLen(buf: []const u8) usize {

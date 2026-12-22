@@ -166,7 +166,6 @@ pub fn symbolStorageIRType(sym: input.sema.Symbol, target_layout: input.sema.Tar
 }
 
 pub fn typeSpecStorageIRType(spec: input.sema.TypeSpec, target_layout: input.sema.TargetLayout) ir.IRType {
-    if (spec.unsigned) return llvm_types.typeFromKindWithLayout(spec.lowered_kind, target_layout);
     if (spec.lowered_kind == .integer) {
         if (spec.kind_value) |kind_value| {
             return if (kind_value >= 8) .i64 else .i32;

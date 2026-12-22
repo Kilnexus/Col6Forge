@@ -49,6 +49,12 @@ pub fn validateBinaryOperandSpecs(
     right_expr: *ast.Expr,
     comptime deps: anytype,
 ) !symbols.TypeSpec {
+    if (left_spec.lowered_kind == .integer and right_spec.lowered_kind == .integer and left_spec.unsigned != right_spec.unsigned) {
+        const src = self.sourceForExpr(right_expr) orelse self.sourceForExpr(left_expr) orelse return error.InvalidArithmeticOperands;
+        const message = if (isComparisonOp(op)) "Inconsistent types" else "Operands of binary numeric operator";
+        self.setDiagnostic(src.line, src.column, @import("../../../common/error_catalog.zig").semantic.invalid_arithmetic_operands.code, message, src.text);
+        return error.InvalidArithmeticOperands;
+    }
     deps.validateBinaryOperands(op, left_spec.lowered_kind, right_spec.lowered_kind) catch |err| {
         if (isComparisonOp(op)) emitComparisonOperandMismatch(self, left_expr, right_expr);
         return err;
@@ -133,6 +139,7 @@ pub fn binaryIntrinsicApplicable(
     right_spec: symbols.TypeSpec,
     comptime deps: anytype,
 ) bool {
+    if (left_spec.lowered_kind == .integer and right_spec.lowered_kind == .integer and left_spec.unsigned != right_spec.unsigned) return false;
     deps.validateBinaryOperands(op, left_spec.lowered_kind, right_spec.lowered_kind) catch return false;
     switch (op) {
         .eq, .ne, .lt, .le, .gt, .ge, .concat => {

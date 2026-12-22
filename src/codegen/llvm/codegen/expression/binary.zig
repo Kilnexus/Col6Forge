@@ -18,6 +18,10 @@ const ValueRef = context.ValueRef;
 const EmitError = anyerror;
 
 pub fn emitBinary(ctx: *Context, builder: anytype, op: BinaryOp, lhs: ValueRef, rhs: ValueRef) !ValueRef {
+    return emitBinaryWithSignedness(ctx, builder, op, lhs, rhs, false);
+}
+
+pub fn emitBinaryWithSignedness(ctx: *Context, builder: anytype, op: BinaryOp, lhs: ValueRef, rhs: ValueRef, unsigned: bool) !ValueRef {
     if (op == .power) {
         return emitPower(ctx, builder, lhs, rhs);
     }
@@ -82,7 +86,7 @@ pub fn emitBinary(ctx: *Context, builder: anytype, op: BinaryOp, lhs: ValueRef, 
                     .add => "add",
                     .sub => "sub",
                     .mul => "mul",
-                    .div => "sdiv",
+                    .div => if (unsigned) "udiv" else "sdiv",
                     else => unreachable,
                 }
             else if (isFloatTy(common_ty))
@@ -110,10 +114,10 @@ pub fn emitBinary(ctx: *Context, builder: anytype, op: BinaryOp, lhs: ValueRef, 
             const pred = switch (op) {
                 .eq => if (is_int) "eq" else "oeq",
                 .ne => if (is_int) "ne" else "une",
-                .lt => if (is_int) "slt" else "olt",
-                .le => if (is_int) "sle" else "ole",
-                .gt => if (is_int) "sgt" else "ogt",
-                .ge => if (is_int) "sge" else "oge",
+                .lt => if (is_int) (if (unsigned) "ult" else "slt") else "olt",
+                .le => if (is_int) (if (unsigned) "ule" else "sle") else "ole",
+                .gt => if (is_int) (if (unsigned) "ugt" else "sgt") else "ogt",
+                .ge => if (is_int) (if (unsigned) "uge" else "sge") else "oge",
                 else => unreachable,
             };
             const instr = if (is_int) "icmp" else "fcmp";

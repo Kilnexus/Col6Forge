@@ -44,7 +44,7 @@ pub fn analyzeIntrinsicBoundsActual(
         return null;
     if (call.args.len == 0 or call.args.len > 2) return null;
 
-    const resolved_extents = if (bounds_support.shouldUseExtentBounds(ctx, call.args[0]))
+    const resolved_extents = if (bounds_support.shouldUseExtentBounds(ctx, call.args[0]) or call.args[0].* == .component)
         try shapeSubjectExtents(ctx, builder, call.args[0], hooks)
     else
         null;

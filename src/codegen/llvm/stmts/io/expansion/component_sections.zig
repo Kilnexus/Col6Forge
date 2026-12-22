@@ -38,18 +38,45 @@ pub fn flattenComponentArrayValues(
     comp: ast.ComponentExpr,
 ) !?[]*ast.Expr {
     if (comp.has_parens or comp.args.len != 0) return null;
-    if (comp.base.* != .identifier) return null;
-    const base_name = comp.base.identifier;
+    const BaseRange = struct { name: []const u8, lower: ?*ast.Expr, upper: ?*ast.Expr };
+    const range_opt: ?BaseRange = switch (comp.base.*) {
+        .identifier => |base_name| .{ .name = base_name, .lower = null, .upper = null },
+        .substring => |sub| blk: {
+            if (sub.args.len != 0) break :blk null;
+            break :blk .{ .name = sub.name, .lower = sub.start, .upper = sub.end };
+        },
+        .call_or_subscript => |call| blk: {
+            if (call.args.len != 1 or call.args[0].* != .dim_range) break :blk null;
+            const dim = call.args[0].dim_range;
+            break :blk .{ .name = call.name, .lower = dim.lower, .upper = dim.upper };
+        },
+        else => return null,
+    };
+    if (range_opt == null) return null;
+    const range = range_opt.?;
+    const base_name = range.name;
     const sym_opt = ctx.findSymbol(base_name);
     if (sym_opt == null) return null;
     const sym = sym_opt.?;
     if (sym.loweredKind() != .derived or sym.dims.len != 1) return null;
-    const extent_opt = staticExtent(sym.dims[0]);
-    if (extent_opt == null) return null;
-    const extent = extent_opt.?;
-    const lower_opt = staticLower(sym.dims[0]);
-    if (lower_opt == null) return null;
-    const lower = lower_opt.?;
+    const declared_lower_opt = staticLower(sym.dims[0]);
+    if (declared_lower_opt == null) return null;
+    const declared_lower = declared_lower_opt.?;
+    const lower: i64 = if (range.lower) |expr| blk: {
+        const value = staticInt(expr);
+        if (value == null) return null;
+        break :blk value.?;
+    } else declared_lower;
+    const upper: i64 = if (range.upper) |expr| blk: {
+        const value = staticInt(expr);
+        if (value == null) return null;
+        break :blk value.?;
+    } else blk: {
+        const extent_opt = staticExtent(sym.dims[0]);
+        if (extent_opt == null) return null;
+        break :blk declared_lower + extent_opt.? - 1;
+    };
+    const extent = upper - lower + 1;
     if (extent < 0) return null;
     const items = try allocator.alloc(*ast.Expr, @intCast(extent));
     for (items, 0..) |*item, idx| {
@@ -68,7 +95,12 @@ pub fn flattenComponentArrayValues(
 
 pub fn componentNeedsArrayExpansion(ctx: *Context, comp: ast.ComponentExpr) bool {
     if (comp.has_parens or comp.args.len != 0) return false;
-    if (comp.base.* != .identifier) return false;
-    const sym = ctx.findSymbol(comp.base.identifier) orelse return false;
+    const base_name = switch (comp.base.*) {
+        .identifier => |name| name,
+        .substring => |sub| if (sub.args.len == 0) sub.name else return false,
+        .call_or_subscript => |call| if (call.args.len == 1 and call.args[0].* == .dim_range) call.name else return false,
+        else => return false,
+    };
+    const sym = ctx.findSymbol(base_name) orelse return false;
     return sym.loweredKind() == .derived and sym.dims.len == 1;
 }

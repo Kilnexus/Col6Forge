@@ -5,6 +5,7 @@ pub const ArrayInfo = struct {
     rank: usize,
     type_kind: ?ast.TypeKind = null,
     kind_value: ?i64 = null,
+    unsigned: bool = false,
     assumed_rank: bool = false,
     pointer: bool = false,
     allocatable: bool = false,

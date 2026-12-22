@@ -58,6 +58,7 @@ const IntegerCaseRange = struct {
     lower: ?i64 = null,
     upper: ?i64 = null,
 };
+const IntegerBounds = struct { min: i64, max: i64 };
 
 const LogicalCaseValue = enum {
     false_value,
@@ -145,6 +146,7 @@ pub fn parseSelectCaseStatement(
     else
         selector;
     const selector_integer_kind = selectorIntegerKindValue(selector, array_names);
+    const selector_is_unsigned = selectorIsUnsigned(selector, array_names);
     if (selectorIsDefinitelyArray(selector, array_names)) {
         diag_bag.set(
             lp.line.span.start_line,
@@ -180,7 +182,7 @@ pub fn parseSelectCaseStatement(
         if (!isCaseLine(case_lp)) return error.UnexpectedToken;
 
         const case_header = try parseCaseHeader(arena, &case_lp, selector_for_clauses);
-        diagnoseInvalidIntegerCaseSpecification(diag_bag, line, case_header.ranges, selector_integer_kind);
+        diagnoseInvalidIntegerCaseSpecification(diag_bag, line, case_header.ranges, selector_integer_kind, selector_is_unsigned);
         diagnoseNonIntegerCaseBound(diag_bag, line, case_header.ranges, selector_integer_kind);
         diagnoseCharacterCaseOverlap(arena, diag_bag, line, case_header.ranges, seen_character_ranges.items);
         try appendCharacterCaseRanges(arena, &seen_character_ranges, case_header.ranges);
@@ -456,9 +458,13 @@ fn diagnoseInvalidIntegerCaseSpecification(
     line: logical_line.LogicalLine,
     ranges: []const CaseSelectorRange,
     selector_kind_value: ?i64,
+    selector_is_unsigned: bool,
 ) void {
     const kind_value = selector_kind_value orelse return;
-    const bounds = integerKindBounds(kind_value) orelse return;
+    const bounds: IntegerBounds = if (selector_is_unsigned)
+        unsignedIntegerKindBounds(kind_value) orelse return
+    else
+        integerKindBounds(kind_value) orelse return;
     for (ranges) |range| {
         if (range.lower) |lower_expr| {
             const lower = integerCaseBound(lower_expr) orelse continue;
@@ -475,6 +481,27 @@ fn diagnoseInvalidIntegerCaseSpecification(
             }
         }
     }
+}
+
+fn selectorIsUnsigned(
+    selector: *Expr,
+    array_names: *const std.StringHashMap(array_info.ArrayInfo),
+) bool {
+    const name = switch (selector.*) {
+        .identifier => |ident| ident,
+        else => return false,
+    };
+    const info = array_names.get(name) orelse return false;
+    return info.rank == 0 and info.type_kind == .integer and info.unsigned;
+}
+
+fn unsignedIntegerKindBounds(kind_value: i64) ?IntegerBounds {
+    return switch (kind_value) {
+        1 => .{ .min = 0, .max = 255 },
+        2 => .{ .min = 0, .max = 65535 },
+        4 => .{ .min = 0, .max = 4294967295 },
+        else => null,
+    };
 }
 
 fn emitInvalidCaseSpecification(
@@ -540,7 +567,7 @@ fn integerCaseRangesOverlap(lhs: IntegerCaseRange, rhs: IntegerCaseRange) bool {
     return lhs_lower <= rhs_upper and rhs_lower <= lhs_upper;
 }
 
-fn integerKindBounds(kind_value: i64) ?struct { min: i64, max: i64 } {
+fn integerKindBounds(kind_value: i64) ?IntegerBounds {
     return switch (kind_value) {
         1 => .{ .min = -128, .max = 127 },
         2 => .{ .min = -32768, .max = 32767 },

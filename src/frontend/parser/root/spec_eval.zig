@@ -35,6 +35,7 @@ pub fn recordArrayNames(
                 var info = try arrayInfoFromDims(allocator, item.dims, param_ints, td.pointer, td.allocatable);
                 info.type_kind = td.type_kind;
                 info.kind_value = inferKindValue(td.kind_selector, param_ints);
+                info.unsigned = td.unsigned;
                 try array_names.put(item.name, info);
             }
         },

@@ -18,6 +18,7 @@ pub fn shouldUseExtentBounds(ctx: *Context, expr_node: *ast.Expr) bool {
             const sym = ctx.findSymbol(sub.name) orelse break :blk false;
             break :blk sym.dims.len != 0;
         },
+        .unary, .binary, .array_constructor => true,
         else => false,
     };
 }

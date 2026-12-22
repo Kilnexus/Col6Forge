@@ -306,7 +306,7 @@ pub fn emitProjectedComponentArrayView(
         .elem_ty = if (component.type_spec.lowered_kind == .character)
             .i8
         else
-            llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout),
+            ctx.typeForTypeSpec(component.type_spec),
         .count = base_view.count,
         .stride_bytes = base_view.elem_stride_bytes,
     };

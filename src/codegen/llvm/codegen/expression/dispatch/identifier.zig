@@ -17,7 +17,7 @@ pub fn emitResolved(
     sym: ast.sema.Symbol,
 ) EmitError!ValueRef {
     if (sym.kind == .parameter) {
-        if (sym.const_value) |value| return casting.emitConstTyped(ctx, builder, value, sym.loweredKind());
+        if (sym.const_value) |value| return casting.emitConstTypedForSpec(ctx, builder, value, sym.type_spec);
     }
     if (!ctx.locals.contains(name) and common.isIsoCNullPointerNamedConstant(sym, name)) {
         return .{ .name = "null", .ty = .ptr, .is_ptr = false };
@@ -25,7 +25,7 @@ pub fn emitResolved(
     if (sym.is_pointer) {
         const data_ptr = try emitPointerValue(ctx, builder, name);
         if (isScalarDataPointer(ctx, name, sym)) {
-            return emitScalarPointeeValue(ctx, builder, data_ptr, sym.loweredKind());
+            return emitScalarPointeeValue(ctx, builder, data_ptr, sym.type_spec);
         }
         return data_ptr;
     }
@@ -45,7 +45,7 @@ pub fn emitResolved(
         try builder.load(tmp, .ptr, ptr);
         return .{ .name = tmp, .ty = .ptr, .is_ptr = false };
     }
-    const ty = ctx.typeFromKind(sym.loweredKind());
+    const ty = ctx.typeForSymbol(sym);
     const load_ty = common.symbolStorageIRType(sym, ctx.options.target_layout);
     const tmp = try ctx.nextTemp();
     try builder.load(tmp, load_ty, ptr);
@@ -67,13 +67,14 @@ pub fn emitScalarPointeeValue(
     ctx: *Context,
     builder: anytype,
     data_ptr: ValueRef,
-    kind: ast.TypeKind,
+    spec: ast.sema.TypeSpec,
 ) EmitError!ValueRef {
-    const value_ty = ctx.typeFromKind(kind);
+    const kind = spec.lowered_kind;
+    const value_ty = if (kind == .logical) ctx.typeFromKind(kind) else ctx.typeForTypeSpec(spec);
     const load_ty = if (kind == .logical)
         llvm_types.defaultIntegerType(ctx.options.target_layout)
     else
-        llvm_types.typeFromKindWithLayout(kind, ctx.options.target_layout);
+        ctx.typeForTypeSpec(spec);
     const tmp = try ctx.nextTemp();
     try builder.load(tmp, load_ty, data_ptr);
     var value = ValueRef{ .name = tmp, .ty = load_ty, .is_ptr = false };

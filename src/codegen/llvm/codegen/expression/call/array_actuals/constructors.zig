@@ -33,13 +33,13 @@ pub fn analyzeRuntimeGeneratedArrayConstructorActual(
     if (elem_ty == .ptr or elem_ty == .void or (elem_ty == .i8 and char_len == null) or elem_ty == .v2f32) return null;
     const address_scale = support.i64Const(ctx, @intCast(char_len orelse 1));
 
-    var loop_count = try io_utils.emitImpliedFinalCount(ctx, builder, implied.start, implied.end, implied.step);
+    const iter_sym = ctx.findSymbol(implied.var_name) orelse return null;
+    const iter_ty = ctx.typeForSymbol(iter_sym);
+    var loop_count = try io_utils.emitTripletCountTyped(ctx, builder, implied.start, implied.end, implied.step, iter_ty);
     if (loop_count.ty != .i64) loop_count = try casting.coerce(ctx, builder, loop_count, .i64);
     const dst_ptr = try support.emitHeapArrayTempPointerScaled(ctx, builder, elem_ty, loop_count, address_scale);
 
-    const iter_sym = ctx.findSymbol(implied.var_name) orelse return null;
     const iter_ptr = try ctx.getPointer(implied.var_name);
-    const iter_ty = ctx.typeFromKind(iter_sym.loweredKind());
 
     var start_val = try dispatch.emitExpr(ctx, builder, implied.start);
     if (start_val.ty != iter_ty) start_val = try casting.coerce(ctx, builder, start_val, iter_ty);

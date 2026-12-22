@@ -162,7 +162,7 @@ pub fn emitProjectedSectionComponentScalarAssignment(ctx: *Context, builder: any
     if (base_actual.storage != .direct or base_actual.owned_heap_ptr != null) return false;
     if (base_actual.extents.len == 0) return false;
 
-    const elem_ty = llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout);
+    const elem_ty = ctx.typeForTypeSpec(component.type_spec);
     var scalar_value = try expr.emitExpr(ctx, builder, assign.value);
     scalar_value = try expr.coerce(ctx, builder, scalar_value, elem_ty);
 
@@ -743,7 +743,7 @@ pub fn emitContiguousComponentSectionScalarAssignment(ctx: *Context, builder: an
     if (!has_range) return false;
 
     const base_ptr = try expr_memory.emitLoadedComponentDataPtr(ctx, builder, comp);
-    const elem_ty = llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout);
+    const elem_ty = ctx.typeForTypeSpec(component.type_spec);
     const value = try expr.emitExpr(ctx, builder, assign.value);
     const coerced = try expr.coerce(ctx, builder, value, elem_ty);
     try emitLinearFillLoop(ctx, builder, base_ptr, elem_ty, total_count, coerced);

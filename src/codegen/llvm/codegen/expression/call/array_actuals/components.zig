@@ -56,7 +56,7 @@ pub fn analyzeAddressableDataComponentArrayActual(
     const elem_ty = if (component.type_spec.lowered_kind == .character)
         shared.IRType.i8
     else
-        llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout);
+        ctx.typeForTypeSpec(component.type_spec);
     const character_len = try componentCharacterLenI64(ctx, builder, comp, component);
     if (component.type_spec.lowered_kind == .character and character_len == null) return null;
     const address_scale = character_len orelse support.i64Const(ctx, 1);

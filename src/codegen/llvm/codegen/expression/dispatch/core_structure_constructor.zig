@@ -63,7 +63,7 @@ pub fn emitProcedureComponentCall(
     else if (result_spec.lowered_kind == .derived)
         .ptr
     else
-        ctx.typeFromKind(result_spec.lowered_kind);
+        ctx.typeForTypeSpec(result_spec);
     return call.emitIndirectCall(ctx, builder, fn_ptr, ret_ty, actuals, false);
 }
 
@@ -237,7 +237,7 @@ pub fn emitStructureConstructorComponentStore(
         try builder.store(value, component_ptr);
         return;
     }
-    const target_ty = llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout);
+    const target_ty = ctx.typeForTypeSpec(component.type_spec);
     const coerced = if (value.ty == target_ty) value else try casting.coerce(ctx, builder, value, target_ty);
     try builder.store(coerced, component_ptr);
 }
@@ -321,7 +321,7 @@ fn emitStructureConstructorAllocatableArrayComponentStore(
     if (component.dims.len != 1) return error.UnsupportedArrayConstructor;
 
     const items = try flattenStructureConstructorArrayItems(ctx, value_expr) orelse return error.UnsupportedArrayConstructor;
-    const elem_ty = llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout);
+    const elem_ty = ctx.typeForTypeSpec(component.type_spec);
     const count = constI64(ctx, @intCast(items.len));
     const alloc_count = if (items.len == 0) constI64(ctx, 1) else count;
     const total_bytes = try binary.emitMul(ctx, builder, alloc_count, constI64(ctx, @intCast(component.elem_size)));

@@ -294,7 +294,7 @@ fn emitSumImpliedDo(
 ) EmitError!void {
     const iter_sym = ctx.findSymbol(implied.var_name) orelse return error.UnknownSymbol;
     const iter_ptr = try ctx.getPointer(implied.var_name);
-    const iter_ty = ctx.typeFromKind(iter_sym.loweredKind());
+    const iter_ty = ctx.typeForSymbol(iter_sym);
 
     var start_val = try dispatch.emitExpr(ctx, builder, implied.start);
     if (start_val.ty != iter_ty) start_val = try casting.coerce(ctx, builder, start_val, iter_ty);

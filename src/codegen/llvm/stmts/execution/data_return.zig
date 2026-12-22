@@ -147,7 +147,7 @@ pub fn emitDefaultReturn(ctx: *Context, builder: anytype) EmitError!void {
             try builder.retVoid();
             return;
         }
-        const ret_ty = if (sym.is_pointer) llvm_types.IRType.ptr else ctx.typeFromKind(sym.loweredKind());
+        const ret_ty = if (sym.is_pointer) llvm_types.IRType.ptr else ctx.typeForSymbol(sym);
         const abi_ret_ty = ctx.abiFunctionReturnType(ret_ty);
         const ret_ptr = ctx.locals.get(return_symbol_name) orelse return error.UnknownSymbol;
         if (sym.dims.len != 0 or ctx.abiUsesHiddenResultPtr(ret_ty)) {

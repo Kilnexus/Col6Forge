@@ -158,7 +158,43 @@ fn emitDateAndTime(ctx: *Context, builder: anytype, args: []*Expr) EmitError!boo
                 count = .{ .name = next, .ty = .i64, .is_ptr = false };
             }
             const values_name = try ctx.ensureDeclRaw("col6forge_date_and_time_values", .void, &.{ .ptr, .i64 }, false);
-            try builder.callTyped(null, .void, values_name, &.{ plan.base_ptr, count });
+            if (plan.elem_ty == .i64) {
+                const scratch_name = try ctx.nextTemp();
+                try builder.allocaArrayValue(scratch_name, .i32, count);
+                const scratch = ValueRef{ .name = scratch_name, .ty = .ptr, .is_ptr = true };
+                try builder.callTyped(null, .void, values_name, &.{ scratch, count });
+                const idx_name = try ctx.nextTemp();
+                try builder.alloca(idx_name, .i64);
+                const idx_ptr = ValueRef{ .name = idx_name, .ty = .ptr, .is_ptr = true };
+                try builder.store(.{ .name = "0", .ty = .i64, .is_ptr = false }, idx_ptr);
+                const head_label = try ctx.nextLabel("datetime_widen_head");
+                const body_label = try ctx.nextLabel("datetime_widen_body");
+                const exit_label = try ctx.nextLabel("datetime_widen_exit");
+                try builder.br(head_label);
+                try builder.label(head_label);
+                const idx_tmp = try ctx.nextTemp();
+                try builder.load(idx_tmp, .i64, idx_ptr);
+                const idx = ValueRef{ .name = idx_tmp, .ty = .i64, .is_ptr = false };
+                const more_tmp = try ctx.nextTemp();
+                try builder.compare(more_tmp, "icmp", "slt", .i64, idx, count);
+                try builder.brCond(.{ .name = more_tmp, .ty = .i1, .is_ptr = false }, body_label, exit_label);
+                try builder.label(body_label);
+                const src_ptr_name = try ctx.nextTemp();
+                try builder.gep(src_ptr_name, .i32, scratch, idx);
+                const value_tmp = try ctx.nextTemp();
+                try builder.load(value_tmp, .i32, .{ .name = src_ptr_name, .ty = .ptr, .is_ptr = true });
+                const widened = try casting.coerce(ctx, builder, .{ .name = value_tmp, .ty = .i32, .is_ptr = false }, .i64);
+                const dst_ptr_name = try ctx.nextTemp();
+                try builder.gep(dst_ptr_name, .i64, plan.base_ptr, idx);
+                try builder.store(widened, .{ .name = dst_ptr_name, .ty = .ptr, .is_ptr = true });
+                const next_idx_tmp = try ctx.nextTemp();
+                try builder.binary(next_idx_tmp, "add", .i64, idx, .{ .name = "1", .ty = .i64, .is_ptr = false });
+                try builder.store(.{ .name = next_idx_tmp, .ty = .i64, .is_ptr = false }, idx_ptr);
+                try builder.br(head_label);
+                try builder.label(exit_label);
+            } else {
+                try builder.callTyped(null, .void, values_name, &.{ plan.base_ptr, count });
+            }
             continue;
         }
         if (arg_ty != .ptr) return false;
@@ -371,8 +407,11 @@ fn emitMvbits(ctx: *Context, builder: anytype, args: []*Expr) EmitError!bool {
     if (!isIntegerIR(from_value.ty)) return false;
     const positions = try mvbitsPositions(ctx, builder, args);
     const merged = try mvbitsMergedValue(ctx, builder, from_value, positions, to_value);
-    const narrowed = try ctx.nextTemp();
-    try builder.cast(narrowed, "trunc", .i64, merged, to_value.ty);
+    const narrowed = if (to_value.ty == .i64) merged.name else blk: {
+        const temp = try ctx.nextTemp();
+        try builder.cast(temp, "trunc", .i64, merged, to_value.ty);
+        break :blk temp;
+    };
     try builder.store(.{ .name = narrowed, .ty = to_value.ty, .is_ptr = false }, to_ptr);
     return true;
 }
@@ -402,10 +441,16 @@ fn mvbitsMergedValue(
     const wide_from = try coerceToI64(ctx, builder, from_value);
     const wide_to = try coerceToI64(ctx, builder, to_value);
     const one = ValueRef{ .name = "1", .ty = .i64, .is_ptr = false };
+    const len_is_full_name = try ctx.nextTemp();
+    try builder.compare(len_is_full_name, "icmp", "sge", .i64, positions.len_value, .{ .name = "64", .ty = .i64, .is_ptr = false });
+    const safe_len_name = try ctx.nextTemp();
+    try builder.binary(safe_len_name, "and", .i64, positions.len_value, .{ .name = "63", .ty = .i64, .is_ptr = false });
     const shifted_len = try ctx.nextTemp();
-    try builder.binary(shifted_len, "shl", .i64, one, positions.len_value);
+    try builder.binary(shifted_len, "shl", .i64, one, .{ .name = safe_len_name, .ty = .i64, .is_ptr = false });
+    const partial_mask = try ctx.nextTemp();
+    try builder.binary(partial_mask, "sub", .i64, .{ .name = shifted_len, .ty = .i64, .is_ptr = false }, one);
     const mask = try ctx.nextTemp();
-    try builder.binary(mask, "sub", .i64, .{ .name = shifted_len, .ty = .i64, .is_ptr = false }, one);
+    try builder.select(mask, .i64, .{ .name = len_is_full_name, .ty = .i1, .is_ptr = false }, .{ .name = "-1", .ty = .i64, .is_ptr = false }, .{ .name = partial_mask, .ty = .i64, .is_ptr = false });
     const source_shifted = try ctx.nextTemp();
     try builder.binary(source_shifted, "lshr", .i64, wide_from, positions.from_pos);
     const field = try ctx.nextTemp();
@@ -490,8 +535,11 @@ fn emitMvbitsArray(ctx: *Context, builder: anytype, args: []*Expr, to_plan: Arra
         break :from_element ValueRef{ .name = loaded, .ty = plan.elem_ty, .is_ptr = false };
     } else if (scalar_from) |value| value else return false;
     const merged = try mvbitsMergedValue(ctx, builder, from_value, positions, current_value);
-    const narrowed = try ctx.nextTemp();
-    try builder.cast(narrowed, "trunc", .i64, merged, to_plan.elem_ty);
+    const narrowed = if (to_plan.elem_ty == .i64) merged.name else blk: {
+        const temp = try ctx.nextTemp();
+        try builder.cast(temp, "trunc", .i64, merged, to_plan.elem_ty);
+        break :blk temp;
+    };
     try builder.store(.{ .name = narrowed, .ty = to_plan.elem_ty, .is_ptr = false }, to_element_ptr);
     const next_index = try ctx.nextTemp();
     try builder.binary(next_index, "add", .i64, index_value, .{ .name = "1", .ty = .i64, .is_ptr = false });

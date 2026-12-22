@@ -61,6 +61,7 @@ pub const Decl = union(enum) {
 
 pub const TypeDecl = struct {
     type_kind: TypeKind,
+    unsigned: bool = false,
     kind_selector: ?*Expr = null,
     derived_type_name: ?[]const u8 = null,
     derived_type_actuals: []const DerivedTypeParameterActual = &.{},

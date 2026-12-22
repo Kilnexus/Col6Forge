@@ -160,9 +160,10 @@ fn collectUniqueTargetBlocks(
     return allocator.dupe([]const u8, workspace.destination_blocks.items);
 }
 
-pub fn analyzeLoopConfig(ctx: *const @import("../context/mod.zig").Context, loop: ast.DoLoopStmt, var_kind: ast.TypeKind) LoopConfig {
+pub fn analyzeLoopConfig(ctx: *const @import("../context/mod.zig").Context, loop: ast.DoLoopStmt, var_type: llvm_types.IRType) LoopConfig {
+    _ = ctx;
     return .{
-        .var_type = ctx.typeFromKind(var_kind),
+        .var_type = var_type,
         .step_sign = determineStepSign(loop.step),
         .test_label_prefix = "do_test",
         .inc_label_prefix = "do_inc",

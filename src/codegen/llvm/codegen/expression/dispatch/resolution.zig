@@ -187,7 +187,7 @@ fn isDefinedOperatorGenericName(name: []const u8) bool {
 pub fn definedUnaryOperatorResultType(ctx: *Context, expr: *Expr, proc_name: []const u8) ir.IRType {
     _ = expr;
     if (ctx.findSymbol(proc_name)) |sym| {
-        return ctx.typeFromKind(sym.loweredKind());
+        return ctx.typeForSymbol(sym);
     }
     return .ptr;
 }

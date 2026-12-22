@@ -21,6 +21,7 @@ pub const ImplicitTypeSpec = struct {
 
 pub const ParsedTypeSpec = struct {
     type_kind: TypeKind,
+    unsigned: bool = false,
     kind_selector: ?*ast.Expr = null,
     char_len: ?*ast.Expr = null,
     char_len_deferred: bool = false,

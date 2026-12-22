@@ -191,7 +191,7 @@ fn bitCompareWidth(ctx: *Context, expr: *Expr) ?u7 {
             const sym_opt = ctx.findSymbol(name);
             if (sym_opt == null) return null;
             const sym = sym_opt.?;
-            if (!shared.isIntegerType(ctx.typeFromKind(sym.loweredKind()))) return null;
+            if (!shared.isIntegerType(ctx.typeForSymbol(sym))) return null;
             const kind_value = sym.type_spec.kind_value orelse return 32;
             if (kind_value == 1) return 8;
             if (kind_value == 2) return 16;
@@ -405,8 +405,8 @@ pub fn emitIntrinsicBitSize(ctx: *Context, args: []*Expr) EmitError!ValueRef {
     if (args.len != 1) return error.InvalidIntrinsicCall;
     const arg_ty = try casting.exprType(ctx, args[0]);
     const bits: i64 = switch (arg_ty) {
-        .i1, .i8, .i32 => if (bitCompareWidth(ctx, args[0])) |width| (if (width <= 32) @as(i64, width) else 32) else 32,
-        .i64 => 64,
+        .i1, .i8, .i32 => if (bitCompareWidth(ctx, args[0])) |width| @as(i64, width) else 32,
+        .i64 => if (bitCompareWidth(ctx, args[0])) |width| @as(i64, width) else 64,
         .f32 => 32,
         .f64 => 64,
         .complex_f32 => 64,

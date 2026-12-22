@@ -89,7 +89,7 @@ pub fn emitAssignedGoto(
     const sym = ctx.findSymbol(gt.var_name) orelse return error.UnknownSymbol;
     const ptr = try ctx.getPointer(gt.var_name);
     const tmp = try ctx.nextTemp();
-    const ty = ctx.typeFromKind(sym.loweredKind());
+    const ty = ctx.typeForSymbol(sym);
     try builder.load(tmp, ty, ptr);
     var sel = ValueRef{ .name = tmp, .ty = ty, .is_ptr = false };
     sel = try expr.coerceCheckedI32(ctx, builder, sel);

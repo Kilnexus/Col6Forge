@@ -240,6 +240,38 @@ pub export fn col6forge_open_ex(
     return 0;
 }
 
+/// OPEN with NEWUNIT allocates an unused negative unit and returns it, or 0
+/// when no unit could be opened. Kept separate from open_ex so existing callers
+/// keep their status-only ABI.
+pub export fn col6forge_open_newunit_ex(
+    file: ?[*]const u8,
+    file_len: c_int,
+    access: ?[*]const u8,
+    access_len: c_int,
+    form: ?[*]const u8,
+    form_len: c_int,
+    blank: ?[*]const u8,
+    blank_len: c_int,
+    status: ?[*]const u8,
+    status_len: c_int,
+    recl: c_int,
+    has_recl: c_int,
+) callconv(.c) c_int {
+    const access_default: c_int = if (has_recl != 0) 1 else 0;
+    const access_code = decodeAccess(access, access_len, access_default);
+    const form_code = decodeForm(form, form_len, if (access_code == 2) 1 else 0);
+    const blank_code = decodeBlank(blank, blank_len, 0);
+    const status_code = decodeOpenStatus(status, status_len, 0);
+    var candidate: c_int = -10;
+    while (candidate > std.math.minInt(c_int)) : (candidate -= 1) {
+        if (col6forge_open_unit_is_open(candidate) == 0) break;
+    }
+    if (candidate == std.math.minInt(c_int)) return 0;
+    if (openImpl(candidate, file, file_len, access_code, form_code, blank_code, status_code) != 0) return 0;
+    if (access_code == 1 and has_recl != 0 and recl > 0) col6forge_open_direct(candidate, recl);
+    return candidate;
+}
+
 pub export fn col6forge_close(unit: c_int, status: c_int) callconv(.c) void {
     var delete_name: [COL6FORGE_FILENAME_MAX]u8 = @splat(0);
     var delete_ready = false;

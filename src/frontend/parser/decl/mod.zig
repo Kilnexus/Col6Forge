@@ -303,6 +303,7 @@ pub fn parseDecl(lp: *LineParser, arena: std.mem.Allocator) !Decl {
     const attrs = try declarators.consumeDeclAttributes(lp, arena);
     return .{ .type_decl = .{
         .type_kind = type_spec.type_kind,
+        .unsigned = type_spec.unsigned,
         .kind_selector = type_spec.kind_selector,
         .derived_type_name = type_spec.derived_type_name,
         .derived_type_actuals = type_spec.derived_type_actuals,

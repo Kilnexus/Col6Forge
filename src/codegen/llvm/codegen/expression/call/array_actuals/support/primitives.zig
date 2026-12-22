@@ -381,7 +381,7 @@ pub fn emitComponentSectionBasePtr(
         ctx.derivedTypeNameForExpr(comp.base) orelse return error.UnknownSymbol,
         comp.name,
     ) orelse return error.UnknownSymbol;
-    const elem_ty = llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout);
+    const elem_ty = ctx.typeForTypeSpec(component.type_spec);
     const gep = try ctx.nextTemp();
     try builder.gep(gep, elem_ty, base_ptr, offset);
     return .{ .name = gep, .ty = .ptr, .is_ptr = true };

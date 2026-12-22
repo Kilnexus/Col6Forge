@@ -31,7 +31,7 @@ pub fn emitLiteral(ctx: *Context, builder: anytype, lit: Literal) !ValueRef {
     switch (lit.kind) {
         .integer => {
             const normalized = try utils.normalizeIntLiteral(ctx.allocator, lit.text);
-            return .{ .name = normalized, .ty = ctx.defaultIntegerIRType(), .is_ptr = false };
+            return .{ .name = normalized, .ty = integerLiteralIRType(lit.text, ctx.defaultIntegerIRType()), .is_ptr = false };
         },
         .real => {
             const ty: IRType = utils.realLiteralType(lit.text);
@@ -55,6 +55,36 @@ fn normalizeLogicalLiteral(text: []const u8) ![]const u8 {
     return if (try literal_utils.parseLogical(text)) "1" else "0";
 }
 
+fn integerLiteralIRType(text: []const u8, default_ty: IRType) IRType {
+    const suffix = literal_utils.literalKindSuffix(text) orelse return default_ty;
+    var trimmed_suffix = suffix;
+    while (trimmed_suffix.len > 0 and trimmed_suffix[trimmed_suffix.len - 1] == '_') {
+        trimmed_suffix = trimmed_suffix[0 .. trimmed_suffix.len - 1];
+    }
+    var kind_text = if (trimmed_suffix.len > 0 and (trimmed_suffix[0] == 'u' or trimmed_suffix[0] == 'U'))
+        trimmed_suffix[1..]
+    else
+        trimmed_suffix;
+    while (kind_text.len > 0 and kind_text[0] == '_') {
+        kind_text = kind_text[1..];
+    }
+    if (std.fmt.parseInt(i64, kind_text, 10)) |kind_value| {
+        if (kind_value >= 8) return .i64;
+        return default_ty;
+    } else |_| {}
+    if (std.ascii.eqlIgnoreCase(trimmed_suffix, "int64") or
+        std.ascii.eqlIgnoreCase(trimmed_suffix, "int_least64_t") or
+        std.ascii.eqlIgnoreCase(trimmed_suffix, "int_fast64_t") or
+        std.ascii.eqlIgnoreCase(trimmed_suffix, "intptr_t") or
+        std.ascii.eqlIgnoreCase(trimmed_suffix, "long") or
+        std.ascii.eqlIgnoreCase(trimmed_suffix, "i8") or
+        std.ascii.eqlIgnoreCase(trimmed_suffix, "ik8"))
+    {
+        return .i64;
+    }
+    return default_ty;
+}
+
 fn emitStringLiteral(ctx: *Context, builder: anytype, bytes: []const u8) !ValueRef {
     // String globals are stored as C-style bytes with a trailing NUL.
     // Fortran CHARACTER semantics are preserved by explicit length arguments at call sites.
@@ -65,7 +95,14 @@ fn emitStringLiteral(ctx: *Context, builder: anytype, bytes: []const u8) !ValueR
 }
 
 pub fn emitConstTyped(ctx: *Context, builder: anytype, value: sema.ConstValue, type_kind: TypeKind) ValueRef {
-    const ty = ctx.typeFromKind(type_kind);
+    return emitConstTypedAs(ctx, builder, value, ctx.typeFromKind(type_kind));
+}
+
+pub fn emitConstTypedForSpec(ctx: *Context, builder: anytype, value: sema.ConstValue, spec: sema.TypeSpec) ValueRef {
+    return emitConstTypedAs(ctx, builder, value, ctx.typeForTypeSpec(spec));
+}
+
+fn emitConstTypedAs(ctx: *Context, builder: anytype, value: sema.ConstValue, ty: IRType) ValueRef {
     return switch (value) {
         .integer => |v| blk: {
             if (complex.isComplexType(ty)) {
@@ -240,14 +277,14 @@ pub fn exprType(ctx: *Context, expr: *Expr) !IRType {
     switch (expr.*) {
         .identifier => |name| {
             const sym = ctx.findSymbol(name) orelse return error.UnknownSymbol;
-            return ctx.typeFromKind(sym.loweredKind());
+            return ctx.typeForSymbol(sym);
         },
         .array_constructor => |ctor| {
             if (ctor.items.len == 0) return error.UnsupportedArrayConstructor;
             return exprType(ctx, ctor.items[0]);
         },
         .literal => |lit| return switch (lit.kind) {
-            .integer => ctx.defaultIntegerIRType(),
+            .integer => integerLiteralIRType(lit.text, ctx.defaultIntegerIRType()),
             .real => utils.realLiteralType(lit.text),
             .logical => .i1,
             .string, .hollerith => .ptr,
@@ -284,11 +321,11 @@ pub fn exprType(ctx: *Context, expr: *Expr) !IRType {
             }
             if (kind == .subscript) {
                 const sym = ctx.findSymbol(call.name) orelse return error.UnknownSymbol;
-                return ctx.typeFromKind(sym.loweredKind());
+                return ctx.typeForSymbol(sym);
             }
             if (kind != .call) return error.AmbiguousCallOrSubscript;
             if (ctx.findSymbol(call.name)) |sym| {
-                return ctx.typeFromKind(sym.loweredKind());
+                return ctx.typeForSymbol(sym);
             }
             return intrinsicCallType(ctx, call.name) orelse error.UnknownSymbol;
         },

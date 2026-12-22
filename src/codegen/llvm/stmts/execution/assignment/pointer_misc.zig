@@ -172,7 +172,7 @@ fn emitNullifyComponentItem(ctx: *Context, builder: anytype, comp: ast.Component
 pub fn emitAssignLabel(ctx: *Context, builder: anytype, assign: ast.AssignLabelStmt) EmitError!void {
     const target_ptr = try ctx.getPointer(assign.target);
     const sym = ctx.findSymbol(assign.target) orelse return error.UnknownSymbol;
-    const target_ty = ctx.typeFromKind(sym.loweredKind());
+    const target_ty = ctx.typeForSymbol(sym);
     _ = std.fmt.parseInt(i64, assign.label, 10) catch return error.InvalidAssignedLabel;
     var value = ValueRef{ .name = assign.label, .ty = .i32, .is_ptr = false };
     if (target_ty != value.ty) {

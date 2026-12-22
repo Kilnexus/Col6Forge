@@ -163,8 +163,10 @@ pub fn emitOpen(
     local_label_map: ?*const std.StringHashMap([]const u8),
 ) EmitError!bool {
     try forgetDirectRecl(ctx, open.unit);
-    const unit_value = try expr.emitExpr(ctx, builder, open.unit);
-    const unit_i32 = try coerceRuntimeI32(ctx, builder, unit_value);
+    const unit_i32 = if (open.newunit == null) blk: {
+        const unit_value = try expr.emitExpr(ctx, builder, open.unit);
+        break :blk try coerceRuntimeI32(ctx, builder, unit_value);
+    } else try constI32(ctx, 0);
     const file_arg = try emitCharArg(ctx, builder, open.file);
     const access_arg = try emitCharArg(ctx, builder, open.access);
     const form_arg = try emitCharArg(ctx, builder, open.form);
@@ -193,25 +195,55 @@ pub fn emitOpen(
         }
     }
 
-    const open_name = try ctx.ensureDeclRaw("col6forge_open_ex", .i32, &.{ .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .i32, .i32 }, false);
-    const args = [_]ValueRef{
-        unit_i32,
-        file_arg.ptr,
-        file_arg.len,
-        access_arg.ptr,
-        access_arg.len,
-        form_arg.ptr,
-        form_arg.len,
-        blank_arg.ptr,
-        blank_arg.len,
-        status_arg.ptr,
-        status_arg.len,
-        recl_i32,
-        has_recl_i32,
-    };
     const status_tmp = try ctx.nextTemp();
-    try builder.callTyped(status_tmp, .i32, open_name, args[0..]);
-    const status = ValueRef{ .name = status_tmp, .ty = .i32, .is_ptr = false };
+    var status: ValueRef = undefined;
+    if (open.newunit) |newunit_expr| {
+        const open_name = try ctx.ensureDeclRaw("col6forge_open_newunit_ex", .i32, &.{ .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .i32, .i32 }, false);
+        const args = [_]ValueRef{
+            file_arg.ptr,
+            file_arg.len,
+            access_arg.ptr,
+            access_arg.len,
+            form_arg.ptr,
+            form_arg.len,
+            blank_arg.ptr,
+            blank_arg.len,
+            status_arg.ptr,
+            status_arg.len,
+            recl_i32,
+            has_recl_i32,
+        };
+        try builder.callTyped(status_tmp, .i32, open_name, args[0..]);
+        const assigned = ValueRef{ .name = status_tmp, .ty = .i32, .is_ptr = false };
+        const target_ptr = try expr.emitLValue(ctx, builder, newunit_expr);
+        const target_ty = try expr.exprType(ctx, newunit_expr);
+        const stored = if (target_ty == .i32) assigned else try expr.coerce(ctx, builder, assigned, target_ty);
+        try builder.store(stored, target_ptr);
+        const failed_tmp = try ctx.nextTemp();
+        try builder.compare(failed_tmp, "icmp", "eq", .i32, assigned, try constI32(ctx, 0));
+        const code_tmp = try ctx.nextTemp();
+        try builder.select(code_tmp, .i32, .{ .name = failed_tmp, .ty = .i1, .is_ptr = false }, try constI32(ctx, 1), try constI32(ctx, 0));
+        status = .{ .name = code_tmp, .ty = .i32, .is_ptr = false };
+    } else {
+        const open_name = try ctx.ensureDeclRaw("col6forge_open_ex", .i32, &.{ .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .ptr, .i32, .i32, .i32 }, false);
+        const args = [_]ValueRef{
+            unit_i32,
+            file_arg.ptr,
+            file_arg.len,
+            access_arg.ptr,
+            access_arg.len,
+            form_arg.ptr,
+            form_arg.len,
+            blank_arg.ptr,
+            blank_arg.len,
+            status_arg.ptr,
+            status_arg.len,
+            recl_i32,
+            has_recl_i32,
+        };
+        try builder.callTyped(status_tmp, .i32, open_name, args[0..]);
+        status = .{ .name = status_tmp, .ty = .i32, .is_ptr = false };
+    }
     return emitIoStatusOutcome(ctx, builder, status, open.iostat, open.err_label, next_block, local_label_map);
 }
 pub fn emitRewind(

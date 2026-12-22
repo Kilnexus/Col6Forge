@@ -180,7 +180,7 @@ fn assignmentTargetIRType(ctx: *Context, target: *ast.Expr) EmitError!@import(".
             return if (component.type_spec.lowered_kind == .logical)
                 llvm_types.defaultIntegerType(ctx.options.target_layout)
             else
-                llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout);
+                ctx.typeForTypeSpec(component.type_spec);
         }
     }
     return expr.exprType(ctx, target);

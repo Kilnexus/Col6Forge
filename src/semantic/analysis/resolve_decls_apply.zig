@@ -97,6 +97,7 @@ pub fn applyTypeDecl(self: *context.Context, decl: ast.TypeDecl) !void {
         return error.DuplicateDeclaration;
     }
     var resolved_type = try resolvedDeclTypeSpec(self, decl.type_kind, decl.derived_type_name, decl.kind_selector, decl.polymorphic, decl.assumed_type);
+    if (decl.unsigned) resolved_type.unsigned = true;
     resolved_type = try derived_type_parameters.resolveInstanceForSpec(
         self,
         resolved_type,

@@ -611,6 +611,15 @@ pub const Context = struct {
         return llvm_types.typeFromKindWithLayout(kind, self.options.target_layout);
     }
 
+    pub fn typeForTypeSpec(self: *const Context, spec: input.sema.TypeSpec) IRType {
+        return common.typeSpecStorageIRType(spec, self.options.target_layout);
+    }
+
+    pub fn typeForSymbol(self: *const Context, sym: anytype) IRType {
+        if (sym.loweredKind() == .integer) return self.typeForTypeSpec(sym.type_spec);
+        return self.typeFromKind(sym.loweredKind());
+    }
+
     pub fn constDefaultInteger(self: *Context, value: i64) !ValueRef {
         return .{ .name = try self.intLiteral(value), .ty = self.defaultIntegerIRType(), .is_ptr = false };
     }

@@ -645,6 +645,26 @@ pub fn emitImpliedFinalCount(
     return emitTripletCount(ctx, builder, start_expr, end_expr, step_expr);
 }
 
+pub fn emitTripletCountTyped(
+    ctx: *Context,
+    builder: anytype,
+    start_expr: *ast.Expr,
+    end_expr: *ast.Expr,
+    step_expr: ?*ast.Expr,
+    ty: llvm_types.IRType,
+) EmitError!ValueRef {
+    var start_val = try expr.emitExpr(ctx, builder, start_expr);
+    if (start_val.ty != ty) start_val = try expr.coerce(ctx, builder, start_val, ty);
+    var end_val = try expr.emitExpr(ctx, builder, end_expr);
+    if (end_val.ty != ty) end_val = try expr.coerce(ctx, builder, end_val, ty);
+    const step_val = if (step_expr) |step_node| blk: {
+        var value = try expr.emitExpr(ctx, builder, step_node);
+        if (value.ty != ty) value = try expr.coerce(ctx, builder, value, ty);
+        break :blk value;
+    } else ValueRef{ .name = "1", .ty = ty, .is_ptr = false };
+    return emitTripletCountValues(ctx, builder, start_val, end_val, step_val);
+}
+
 pub fn emitTripletCountValues(
     ctx: *Context,
     builder: anytype,
@@ -652,31 +672,32 @@ pub fn emitTripletCountValues(
     end_val: ValueRef,
     step_val: ValueRef,
 ) EmitError!ValueRef {
-    const zero = ValueRef{ .name = "0", .ty = .i32, .is_ptr = false };
-    const one = ValueRef{ .name = "1", .ty = .i32, .is_ptr = false };
+    const ty = start_val.ty;
+    const zero = ValueRef{ .name = "0", .ty = ty, .is_ptr = false };
+    const one = ValueRef{ .name = "1", .ty = ty, .is_ptr = false };
 
     const step_nonzero_tmp = try ctx.nextTemp();
-    try builder.compare(step_nonzero_tmp, "icmp", "ne", .i32, step_val, zero);
+    try builder.compare(step_nonzero_tmp, "icmp", "ne", ty, step_val, zero);
     const step_nonzero = ValueRef{ .name = step_nonzero_tmp, .ty = .i1, .is_ptr = false };
 
     const step_pos_tmp = try ctx.nextTemp();
-    try builder.compare(step_pos_tmp, "icmp", "sgt", .i32, step_val, zero);
+    try builder.compare(step_pos_tmp, "icmp", "sgt", ty, step_val, zero);
     const step_pos = ValueRef{ .name = step_pos_tmp, .ty = .i1, .is_ptr = false };
 
     const step_neg_tmp = try ctx.nextTemp();
-    try builder.compare(step_neg_tmp, "icmp", "slt", .i32, step_val, zero);
+    try builder.compare(step_neg_tmp, "icmp", "slt", ty, step_val, zero);
     const step_neg = ValueRef{ .name = step_neg_tmp, .ty = .i1, .is_ptr = false };
 
     const safe_step_tmp = try ctx.nextTemp();
-    try builder.select(safe_step_tmp, .i32, step_nonzero, step_val, one);
-    const safe_step = ValueRef{ .name = safe_step_tmp, .ty = .i32, .is_ptr = false };
+    try builder.select(safe_step_tmp, ty, step_nonzero, step_val, one);
+    const safe_step = ValueRef{ .name = safe_step_tmp, .ty = ty, .is_ptr = false };
 
     const end_ge_start_tmp = try ctx.nextTemp();
-    try builder.compare(end_ge_start_tmp, "icmp", "sge", .i32, end_val, start_val);
+    try builder.compare(end_ge_start_tmp, "icmp", "sge", ty, end_val, start_val);
     const end_ge_start = ValueRef{ .name = end_ge_start_tmp, .ty = .i1, .is_ptr = false };
 
     const end_le_start_tmp = try ctx.nextTemp();
-    try builder.compare(end_le_start_tmp, "icmp", "sle", .i32, end_val, start_val);
+    try builder.compare(end_le_start_tmp, "icmp", "sle", ty, end_val, start_val);
     const end_le_start = ValueRef{ .name = end_le_start_tmp, .ty = .i1, .is_ptr = false };
 
     const pos_range_ok_tmp = try ctx.nextTemp();
@@ -692,18 +713,18 @@ pub fn emitTripletCountValues(
     const has_values = ValueRef{ .name = has_values_tmp, .ty = .i1, .is_ptr = false };
 
     const diff_tmp = try ctx.nextTemp();
-    try builder.binary(diff_tmp, "sub", .i32, end_val, start_val);
-    const diff = ValueRef{ .name = diff_tmp, .ty = .i32, .is_ptr = false };
+    try builder.binary(diff_tmp, "sub", ty, end_val, start_val);
+    const diff = ValueRef{ .name = diff_tmp, .ty = ty, .is_ptr = false };
     const quot_tmp = try ctx.nextTemp();
-    try builder.binary(quot_tmp, "sdiv", .i32, diff, safe_step);
-    const quot = ValueRef{ .name = quot_tmp, .ty = .i32, .is_ptr = false };
+    try builder.binary(quot_tmp, "sdiv", ty, diff, safe_step);
+    const quot = ValueRef{ .name = quot_tmp, .ty = ty, .is_ptr = false };
     const count_raw_tmp = try ctx.nextTemp();
-    try builder.binary(count_raw_tmp, "add", .i32, quot, one);
-    const count_raw = ValueRef{ .name = count_raw_tmp, .ty = .i32, .is_ptr = false };
+    try builder.binary(count_raw_tmp, "add", ty, quot, one);
+    const count_raw = ValueRef{ .name = count_raw_tmp, .ty = ty, .is_ptr = false };
 
     const final_count_tmp = try ctx.nextTemp();
-    try builder.select(final_count_tmp, .i32, has_values, count_raw, zero);
-    return .{ .name = final_count_tmp, .ty = .i32, .is_ptr = false };
+    try builder.select(final_count_tmp, ty, has_values, count_raw, zero);
+    return .{ .name = final_count_tmp, .ty = ty, .is_ptr = false };
 }
 
 fn emitUnitStepCountValues(
@@ -712,20 +733,21 @@ fn emitUnitStepCountValues(
     start_val: ValueRef,
     end_val: ValueRef,
 ) EmitError!ValueRef {
+    const ty = start_val.ty;
     const diff_tmp = try ctx.nextTemp();
-    try builder.binary(diff_tmp, "sub", .i32, end_val, start_val);
-    const diff = ValueRef{ .name = diff_tmp, .ty = .i32, .is_ptr = false };
-    const one = ValueRef{ .name = "1", .ty = .i32, .is_ptr = false };
+    try builder.binary(diff_tmp, "sub", ty, end_val, start_val);
+    const diff = ValueRef{ .name = diff_tmp, .ty = ty, .is_ptr = false };
+    const one = ValueRef{ .name = "1", .ty = ty, .is_ptr = false };
     const count_tmp = try ctx.nextTemp();
-    try builder.binary(count_tmp, "add", .i32, diff, one);
-    const count_raw = ValueRef{ .name = count_tmp, .ty = .i32, .is_ptr = false };
-    const zero = ValueRef{ .name = "0", .ty = .i32, .is_ptr = false };
+    try builder.binary(count_tmp, "add", ty, diff, one);
+    const count_raw = ValueRef{ .name = count_tmp, .ty = ty, .is_ptr = false };
+    const zero = ValueRef{ .name = "0", .ty = ty, .is_ptr = false };
     const nonpos_tmp = try ctx.nextTemp();
-    try builder.compare(nonpos_tmp, "icmp", "sle", .i32, count_raw, zero);
+    try builder.compare(nonpos_tmp, "icmp", "sle", ty, count_raw, zero);
     const nonpos = ValueRef{ .name = nonpos_tmp, .ty = .i1, .is_ptr = false };
     const final_count_tmp = try ctx.nextTemp();
-    try builder.select(final_count_tmp, .i32, nonpos, zero, count_raw);
-    return .{ .name = final_count_tmp, .ty = .i32, .is_ptr = false };
+    try builder.select(final_count_tmp, ty, nonpos, zero, count_raw);
+    return .{ .name = final_count_tmp, .ty = ty, .is_ptr = false };
 }
 
 pub fn emitImpliedBasePtr(

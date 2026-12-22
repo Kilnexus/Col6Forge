@@ -110,7 +110,7 @@ pub fn componentIRType(self: anytype, comp: input.ComponentExpr) !ir.IRType {
     return if (component.procedure or component.pointer or component.type_spec.lowered_kind == .character or component.type_spec.lowered_kind == .derived)
         .ptr
     else
-        llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, self.options.target_layout);
+        self.typeForTypeSpec(component.type_spec);
 }
 
 /// Resolve a component access to its layout when the component holds CHARACTER data.

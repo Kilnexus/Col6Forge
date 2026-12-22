@@ -77,7 +77,7 @@ fn emitFormatSelector(ctx: *Context, builder: anytype, label_var: []const u8) Em
     const sym = ctx.findSymbol(label_var) orelse return error.UnknownSymbol;
     const ptr = try ctx.getPointer(label_var);
     const tmp = try ctx.nextTemp();
-    const ty = ctx.typeFromKind(sym.loweredKind());
+    const ty = ctx.typeForSymbol(sym);
     try builder.load(tmp, ty, ptr);
     const value = ValueRef{ .name = tmp, .ty = ty, .is_ptr = false };
     return coerceRuntimeI32(ctx, builder, value);

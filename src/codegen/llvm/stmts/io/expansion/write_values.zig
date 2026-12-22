@@ -108,7 +108,7 @@ pub fn emitImpliedDoFinalStores(
     for (finals) |final_state| {
         const sym = ctx.findSymbol(final_state.var_name) orelse return error.UnknownSymbol;
         const ptr = try ctx.getPointer(final_state.var_name);
-        const ty = ctx.typeFromKind(sym.loweredKind());
+        const ty = ctx.typeForSymbol(sym);
         var value = ValueRef{
             .name = try ctx.intLiteral(final_state.value),
             .ty = .i32,

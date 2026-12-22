@@ -109,8 +109,8 @@ fn transferScalarResultInfo(ctx: *Context, mold: *Expr) EmitError!TransferScalar
             if (sym.isCharacter()) return error.UnsupportedIntrinsicType;
             const storage_ty = common.symbolStorageIRType(sym, ctx.options.target_layout);
             const value_ty = switch (sym.loweredKind()) {
-                .logical => ctx.typeFromKind(sym.loweredKind()),
-                else => if (sym.loweredKind() == .derived) null else ctx.typeFromKind(sym.loweredKind()),
+                .logical => ctx.typeForSymbol(sym),
+                else => if (sym.loweredKind() == .derived) null else ctx.typeForSymbol(sym),
             };
             return .{
                 .storage_size = byteSizeForIRType(storage_ty),

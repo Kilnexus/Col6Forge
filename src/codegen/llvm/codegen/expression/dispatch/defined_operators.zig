@@ -153,7 +153,7 @@ fn definedBinaryOperatorReturnType(
     ctx: *Context,
     resolved: resolution.ResolvedGenericProcedure,
 ) @import("../../../../ir.zig").IRType {
-    if (resolved.sig.result_type_spec) |type_spec| return ctx.typeFromKind(type_spec.lowered_kind);
-    if (ctx.findSymbol(resolved.procedure_name)) |sym| return ctx.typeFromKind(sym.loweredKind());
+    if (resolved.sig.result_type_spec) |type_spec| return ctx.typeForTypeSpec(type_spec);
+    if (ctx.findSymbol(resolved.procedure_name)) |sym| return ctx.typeForSymbol(sym);
     return .ptr;
 }

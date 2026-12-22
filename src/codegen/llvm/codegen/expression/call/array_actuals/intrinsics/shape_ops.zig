@@ -431,7 +431,7 @@ fn emitReshapeShapeArrayItemExtents(
     const sym = ctx.findSymbol(name) orelse return null;
     if (sym.dims.len == 0) return null;
     const elem_count = common.arrayElementCount(ctx.sem, sym.dims) catch return null;
-    const elem_ty = ctx.typeFromKind(sym.loweredKind());
+    const elem_ty = ctx.typeForSymbol(sym);
     const base_ptr = try ctx.getPointer(name);
     const values = try ctx.allocator.alloc(ValueRef, elem_count);
     for (values, 0..) |*value, idx| {

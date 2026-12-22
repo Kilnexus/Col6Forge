@@ -830,7 +830,7 @@ fn emitKnownShapeIdentifierValue(
     if (sym.dims.len != 0 or sym.loweredKind() != .integer or sym.is_pointer or sym.isCharacter()) return null;
     if (sym.kind == .parameter) {
         if (sym.const_value) |cv| {
-            const raw = casting.emitConstTyped(ctx, builder, cv, sym.loweredKind());
+            const raw = casting.emitConstTypedForSpec(ctx, builder, cv, sym.type_spec);
             return if (raw.ty == .i64) raw else try casting.coerce(ctx, builder, raw, .i64);
         }
     }
@@ -928,5 +928,5 @@ fn storageIRTypeForProcedureResult(ctx: *Context, spec: ast.TypeSpec) IRType {
     return if (spec.lowered_kind == .logical)
         llvm_types.defaultIntegerType(ctx.options.target_layout)
     else
-        ctx.typeFromKind(spec.lowered_kind);
+        ctx.typeForTypeSpec(spec);
 }

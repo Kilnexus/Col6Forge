@@ -80,7 +80,7 @@ pub fn buildUnitCommonLayoutsWithOptions(
             else if (sym.loweredKind() == .logical)
                 llvm_types.defaultIntegerType(options.target_layout)
             else
-                llvm_types.typeFromKindWithLayout(sym.loweredKind(), options.target_layout);
+                typeSpecStorageIRType(sym.type_spec, options.target_layout);
             const sa = if (sym.isCharacter())
                 SizeAlign{ .size = try requireConstantCharacterLen(sym), .alignment = 1 }
             else
@@ -150,7 +150,7 @@ pub fn symbolElementIRType(sym: input.sema.Symbol, target_layout: input.sema.Tar
         else if (sym.loweredKind() == .logical)
             llvm_types.defaultIntegerType(target_layout)
         else
-            llvm_types.typeFromKindWithLayout(sym.loweredKind(), target_layout);
+            typeSpecStorageIRType(sym.type_spec, target_layout);
     }
     return symbolStorageIRType(sym, target_layout);
 }
@@ -162,7 +162,17 @@ pub fn symbolStorageIRType(sym: input.sema.Symbol, target_layout: input.sema.Tar
     else if (sym.loweredKind() == .logical)
         llvm_types.defaultIntegerType(target_layout)
     else
-        llvm_types.typeFromKindWithLayout(sym.loweredKind(), target_layout);
+        typeSpecStorageIRType(sym.type_spec, target_layout);
+}
+
+pub fn typeSpecStorageIRType(spec: input.sema.TypeSpec, target_layout: input.sema.TargetLayout) ir.IRType {
+    if (spec.unsigned) return llvm_types.typeFromKindWithLayout(spec.lowered_kind, target_layout);
+    if (spec.lowered_kind == .integer) {
+        if (spec.kind_value) |kind_value| {
+            return if (kind_value >= 8) .i64 else .i32;
+        }
+    }
+    return llvm_types.typeFromKindWithLayout(spec.lowered_kind, target_layout);
 }
 
 /// A scalar ALLOCATABLE stores its current data pointer directly in the local

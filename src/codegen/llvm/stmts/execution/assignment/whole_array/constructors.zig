@@ -57,7 +57,7 @@ pub fn emitWholeArrayConstructorAssignment(ctx: *Context, builder: anytype, assi
 
     if (component.pointer or component.allocatable) {
         if (component.type_spec.lowered_kind == .character or component.type_spec.lowered_kind == .derived) return false;
-        const elem_ty = llvm_types.typeFromKindWithLayout(component.type_spec.lowered_kind, ctx.options.target_layout);
+        const elem_ty = ctx.typeForTypeSpec(component.type_spec);
         const base_ptr = try expr_memory.emitLoadedComponentDataPtr(ctx, builder, comp);
         var extent = try expr_memory.emitComponentDimExtent(ctx, builder, comp, 0);
         if (extent.ty != .i64) extent = try expr.coerce(ctx, builder, extent, .i64);
@@ -153,7 +153,7 @@ pub fn emitWholeArrayRuntimeGeneratedAssignment(ctx: *Context, builder: anytype,
     const implied = generator.implied;
     const iter_sym = ctx.findSymbol(implied.var_name) orelse return false;
     const iter_ptr = try ctx.getPointer(implied.var_name);
-    const iter_ty = ctx.typeFromKind(iter_sym.loweredKind());
+    const iter_ty = ctx.typeForSymbol(iter_sym);
 
     var start_val = try expr.emitExpr(ctx, builder, implied.start);
     if (start_val.ty != iter_ty) start_val = try expr.coerce(ctx, builder, start_val, iter_ty);
@@ -249,7 +249,7 @@ fn emitGeneratedWholeArrayImpliedDo(
 ) EmitError!void {
     const iter_sym = ctx.findSymbol(implied.var_name) orelse return error.UnknownSymbol;
     const iter_ptr = try ctx.getPointer(implied.var_name);
-    const iter_ty = ctx.typeFromKind(iter_sym.loweredKind());
+    const iter_ty = ctx.typeForSymbol(iter_sym);
 
     var start_val = try expr.emitExpr(ctx, builder, implied.start);
     if (start_val.ty != iter_ty) start_val = try expr.coerce(ctx, builder, start_val, iter_ty);

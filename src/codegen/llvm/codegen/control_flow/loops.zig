@@ -194,7 +194,7 @@ fn emitDoImpl(
     const stmt = stmts[do_idx];
     const loop = stmt.node.do_loop;
     const sym = ctx.findSymbol(loop.var_name) orelse return error.UnknownSymbol;
-    const config = logic.analyzeLoopConfig(ctx, loop, sym.loweredKind());
+    const config = logic.analyzeLoopConfig(ctx, loop, ctx.typeForSymbol(sym));
     if (config.var_type != .i32 and config.var_type != .i64) return error.UnsupportedControlFlow;
 
     const var_ptr = try ctx.getPointer(loop.var_name);

@@ -26,6 +26,7 @@ pub const DerivedTypeParameterValue = struct {
 pub const TypeSpec = struct {
     declared_kind: ast.TypeKind,
     lowered_kind: ast.TypeKind,
+    unsigned: bool = false,
     kind_value: ?i64 = null,
     char_len_kind: CharacterLengthKind = .none,
     char_len: ?usize = null,

@@ -48,10 +48,10 @@ pub fn analyze(ctx: *Context) EmitError!SignatureInfo {
         is_character_function = sym.isCharacter();
         is_array_result_function = sym.dims.len != 0;
         uses_dynamic_array_result_abi = is_array_result_function and (sym.is_pointer or sym.is_allocatable);
-        is_complex_sret_function = ctx.abiUsesHiddenResultPtr(ctx.typeFromKind(sym.loweredKind()));
+        is_complex_sret_function = ctx.abiUsesHiddenResultPtr(ctx.typeForSymbol(sym));
         uses_hidden_result_ptr = is_character_function or is_complex_sret_function or is_array_result_function;
         if (!uses_hidden_result_ptr) {
-            const nominal_ret_ty = if (sym.is_pointer) llvm_types.IRType.ptr else ctx.typeFromKind(sym.loweredKind());
+            const nominal_ret_ty = if (sym.is_pointer) llvm_types.IRType.ptr else ctx.typeForSymbol(sym);
             return_ty = ctx.abiFunctionReturnType(nominal_ret_ty);
         }
     } else if (has_alt_return) {

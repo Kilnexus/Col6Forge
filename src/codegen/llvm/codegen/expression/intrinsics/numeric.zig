@@ -612,7 +612,7 @@ pub fn integerWidthForExpr(ctx: *Context, expr: *Expr) ?u7 {
         },
         .identifier => |name| blk: {
             const sym = ctx.findSymbol(name) orelse break :blk null;
-            if (!isIntegerType(ctx.typeFromKind(sym.loweredKind()))) break :blk null;
+            if (!isIntegerType(ctx.typeForSymbol(sym))) break :blk null;
             const kind_value = sym.type_spec.kind_value orelse break :blk 32;
             break :blk integerBitsForKindValue(kind_value);
         },

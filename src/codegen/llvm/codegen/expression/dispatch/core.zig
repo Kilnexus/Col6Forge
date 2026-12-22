@@ -162,7 +162,7 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
             if (ctx.lookupDerivedComponentLayout(base_type_name, comp.name)) |component| {
                 if (!comp.has_parens and comp.args.len == 0 and component.dims.len == 0) {
                     if (const_eval.componentConstValue(ctx, comp.base, comp.name)) |value| {
-                        return casting.emitConstTyped(ctx, builder, value, component.type_spec.lowered_kind);
+                        return casting.emitConstTypedForSpec(ctx, builder, value, component.type_spec);
                     }
                 }
                 if (component.procedure) {
@@ -178,7 +178,7 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
                 if (component.pointer) {
                     if (component.dims.len == 0 and component.type_spec.lowered_kind != .character and component.type_spec.lowered_kind != .derived) {
                         const data_ptr = try memory.emitLoadedComponentDataPtr(ctx, builder, comp);
-                        return identifier.emitScalarPointeeValue(ctx, builder, data_ptr, component.type_spec.lowered_kind);
+                        return identifier.emitScalarPointeeValue(ctx, builder, data_ptr, component.type_spec);
                     }
                     const tmp = try ctx.nextTemp();
                     try builder.load(tmp, .ptr, ptr);
@@ -263,7 +263,7 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
             };
             if (sym.kind == .parameter) {
                 if (sym.const_value) |cv| {
-                    return casting.emitConstTyped(ctx, builder, cv, sym.loweredKind());
+                    return casting.emitConstTypedForSpec(ctx, builder, cv, sym.type_spec);
                 }
             }
             var kind = ctx.ref_kinds.get(@as(usize, @intFromPtr(expr))) orelse .unknown;
@@ -279,7 +279,7 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
                 if (sym.isCharacter()) {
                     return .{ .name = ptr.name, .ty = .ptr, .is_ptr = false };
                 }
-                const ty = ctx.typeFromKind(sym.loweredKind());
+                const ty = ctx.typeForSymbol(sym);
                 const load_ty = common.symbolElementIRType(sym, ctx.options.target_layout);
                 const tmp = try ctx.nextTemp();
                 try builder.load(tmp, load_ty, ptr);
@@ -314,9 +314,9 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
                     const ret_ty: ir.IRType = if (resolved_generic.sig.is_pointer)
                         .ptr
                     else if (result_spec) |spec|
-                        (if (spec.lowered_kind == .derived or spec.lowered_kind == .character) .ptr else ctx.typeFromKind(spec.lowered_kind))
+                        (if (spec.lowered_kind == .derived or spec.lowered_kind == .character) .ptr else ctx.typeForTypeSpec(spec))
                     else
-                        ctx.typeFromKind(sym.loweredKind());
+                        ctx.typeForSymbol(sym);
                     if (result_spec != null and result_spec.?.lowered_kind == .character) {
                         const result_len = result_spec.?.char_len orelse 1;
                         const fn_name = try resolution.ensureExternalDeclForResolvedCall(ctx, resolved_generic.lookup_name, resolved_generic.ir_name, .void, call_or_sub.args, true);
@@ -352,16 +352,16 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
                     .function => blk: {
                         if (proc_sig.is_pointer or proc_sig.result_rank != 0 or proc_sig.result_allocatable) break :blk .ptr;
                         if (proc_sig.result_type_spec) |spec| {
-                            break :blk if (spec.lowered_kind == .derived or spec.lowered_kind == .character) .ptr else ctx.typeFromKind(spec.lowered_kind);
+                            break :blk if (spec.lowered_kind == .derived or spec.lowered_kind == .character) .ptr else ctx.typeForTypeSpec(spec);
                         }
-                        break :blk ctx.typeFromKind(sym.loweredKind());
+                        break :blk ctx.typeForSymbol(sym);
                     },
                     else => .void,
                 }
             else if (sym.kind == .function and sym.is_pointer)
                 .ptr
             else
-                ctx.typeFromKind(sym.loweredKind());
+                ctx.typeForSymbol(sym);
             const is_character_function = if (known_proc_sig) |proc_sig|
                 proc_sig.kind == .function and proc_sig.result_type_spec != null and proc_sig.result_type_spec.?.lowered_kind == .character
             else
@@ -453,7 +453,7 @@ fn emitTypeBoundProcedureCall(ctx: *Context, builder: anytype, comp: ast.Compone
     const ret_ty: ir.IRType = if (proc_sig.is_pointer)
         .ptr
     else if (result_spec) |spec|
-        (if (spec.lowered_kind == .derived or spec.lowered_kind == .character) .ptr else ctx.typeFromKind(spec.lowered_kind))
+        (if (spec.lowered_kind == .derived or spec.lowered_kind == .character) .ptr else ctx.typeForTypeSpec(spec))
     else
         return error.UnknownSymbol;
 
@@ -480,7 +480,7 @@ fn emitStatementFunctionCall(
     defer _ = ctx.stmt_func_stack.pop();
     var value = try emitExprImpl(ctx, builder, def.expr, ctx.stmt_func_stack.items.len);
     if (ctx.findSymbol(name)) |sym| {
-        const target_ty = ctx.typeFromKind(sym.loweredKind());
+        const target_ty = ctx.typeForSymbol(sym);
         value = try casting.coerce(ctx, builder, value, target_ty);
     }
     return value;

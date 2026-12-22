@@ -306,7 +306,7 @@ fn emitArgPointerDetailed(ctx: *Context, builder: anytype, expr: *Expr) !ArgPoin
                         const tmp = try ctx.nextTemp();
                         try builder.alloca(tmp, ty);
                         const ptr = ValueRef{ .name = tmp, .ty = .ptr, .is_ptr = true };
-                        var value = casting.emitConstTyped(ctx, builder, cv, sym.loweredKind());
+                        var value = casting.emitConstTypedForSpec(ctx, builder, cv, sym.type_spec);
                         if (sym.loweredKind() == .logical) {
                             value = try casting.coerce(ctx, builder, value, ty);
                         }
@@ -609,11 +609,11 @@ fn procedureReturnIRType(ctx: *Context, name: []const u8, sym: ast.sema.Symbol) 
         if (sig.result_type_spec) |spec| {
             return switch (spec.lowered_kind) {
                 .character, .derived => .ptr,
-                else => ctx.typeFromKind(spec.lowered_kind),
+                else => ctx.typeForTypeSpec(spec),
             };
         }
     }
-    return if (sym.kind == .function) ctx.typeFromKind(sym.loweredKind()) else .void;
+    return if (sym.kind == .function) ctx.typeForSymbol(sym) else .void;
 }
 
 /// Descriptor for an actual that cannot be described as an array (assumed-rank

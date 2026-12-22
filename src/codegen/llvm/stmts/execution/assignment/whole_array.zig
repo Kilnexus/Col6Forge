@@ -215,6 +215,58 @@ pub fn emitProjectedSectionComponentScalarAssignment(ctx: *Context, builder: any
     return true;
 }
 
+pub fn emitProjectedWholeComponentScalarAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!bool {
+    if (assign.target.* != .component) return false;
+    const comp = assign.target.component;
+    if (comp.has_parens or comp.args.len != 0) return false;
+    const base_name = ctx.derivedTypeNameForExpr(comp.base) orelse return false;
+    const component = ctx.lookupDerivedComponentLayout(base_name, comp.name) orelse return false;
+    if (component.procedure or component.pointer or component.allocatable) return false;
+    if (component.dims.len != 0) return false;
+    if (component.type_spec.lowered_kind == .character or component.type_spec.lowered_kind == .derived) return false;
+    const actual = (try resolveArrayActual(ctx, builder, assign.target)) orelse return false;
+    try actual.validate();
+    if (actual.extents.len == 0) return false;
+    const elem_ty = ctx.typeForTypeSpec(component.type_spec);
+    var scalar_value = try expr.emitExpr(ctx, builder, assign.value);
+    scalar_value = try expr.coerce(ctx, builder, scalar_value, elem_ty);
+    const elem_count = try emitExtentProductI64(ctx, builder, actual.extents);
+    const idx_ptr_name = try ctx.nextTemp();
+    try builder.alloca(idx_ptr_name, .i64);
+    const idx_ptr = ValueRef{ .name = idx_ptr_name, .ty = .ptr, .is_ptr = true };
+    try builder.store(character_mod.constI64(ctx, 0), idx_ptr);
+    const loop_head = try ctx.nextLabel("proj_whole_comp_fill_head");
+    const loop_body = try ctx.nextLabel("proj_whole_comp_fill_body");
+    const loop_exit = try ctx.nextLabel("proj_whole_comp_fill_exit");
+    try builder.br(loop_head);
+    try builder.label(loop_head);
+    const idx_name = try ctx.nextTemp();
+    try builder.load(idx_name, .i64, idx_ptr);
+    const idx_val = ValueRef{ .name = idx_name, .ty = .i64, .is_ptr = false };
+    const cond_name = try ctx.nextTemp();
+    try builder.compare(cond_name, "icmp", "slt", .i64, idx_val, elem_count);
+    try builder.brCond(.{ .name = cond_name, .ty = .i1, .is_ptr = false }, loop_body, loop_exit);
+    try builder.label(loop_body);
+    const dst_ptr = try array_actuals.emitArrayActualElementPtr(
+        ctx,
+        builder,
+        actual.base_ptr,
+        actual.elem_ty,
+        actual.extents,
+        actual.multipliers,
+        actual.address_scale,
+        actual.contiguous,
+        idx_val,
+    );
+    try builder.store(scalar_value, dst_ptr);
+    const next_name = try ctx.nextTemp();
+    try builder.binary(next_name, "add", .i64, idx_val, character_mod.constI64(ctx, 1));
+    try builder.store(.{ .name = next_name, .ty = .i64, .is_ptr = false }, idx_ptr);
+    try builder.br(loop_head);
+    try builder.label(loop_exit);
+    return true;
+}
+
 pub fn emitContiguousSectionWholeArrayCopyAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) EmitError!bool {
     if (assign.target.* != .call_or_subscript) return false;
     if (assign.value.* != .identifier) return false;

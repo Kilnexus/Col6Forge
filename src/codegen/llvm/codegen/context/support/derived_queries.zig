@@ -94,6 +94,11 @@ pub fn derivedTypeNameForExpr(self: anytype, expr: *const input.Expr) ?[]const u
             if (sym.loweredKind() != .derived) break :blk null;
             break :blk sym.type_spec.derived_type_name;
         },
+        .substring => |sub| blk: {
+            const sym = self.findSymbol(sub.name) orelse break :blk null;
+            if (sym.loweredKind() != .derived) break :blk null;
+            break :blk sym.type_spec.derived_type_name;
+        },
         .component => |comp| blk: {
             const base_name = derivedTypeNameForExpr(self, comp.base) orelse break :blk null;
             const component = self.lookupDerivedComponentLayout(base_name, comp.name) orelse break :blk null;

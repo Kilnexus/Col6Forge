@@ -20,6 +20,7 @@ const max_static_array_arg_expansion: usize = 4096;
 const io_utils = @import("utils.zig");
 const implied_helpers = @import("implied_helpers.zig");
 const collapsed_sections = @import("expansion/collapsed_sections.zig");
+const component_sections = @import("expansion/component_sections.zig");
 
 const ComplexFixup = io_utils.ComplexFixup;
 const charLenForExpr = io_utils.charLenForExpr;
@@ -309,7 +310,7 @@ pub fn applyComplexFixups(ctx: *Context, builder: anytype, expanded: *ExpandedRe
 pub fn expandIoArgs(ctx: *Context, args: []*ast.Expr) EmitError!ExpandedIoArgs {
     var needs_expansion = false;
     for (args) |arg| {
-        if (ioArgNeedsExpansion(arg)) {
+        if (ioArgNeedsExpansion(ctx, arg)) {
             needs_expansion = true;
             break;
         }
@@ -450,49 +451,53 @@ fn flattenIoArrayValuedExpr(
             }
             break :blk items;
         },
+        .component => |comp| blk: {
+            break :blk try component_sections.flattenComponentArrayValues(ctx, allocator, comp);
+        },
         .call_or_subscript => |call| flattenVectorSubscriptItems(ctx, allocator, call),
         else => null,
     };
 }
 
-fn ioArgNeedsExpansion(arg: *ast.Expr) bool {
+fn ioArgNeedsExpansion(ctx: *Context, arg: *ast.Expr) bool {
     return switch (arg.*) {
         .implied_do, .array_constructor => true,
-        .unary => |un| ioArgNeedsExpansion(un.expr),
-        .binary => |bin| ioArgNeedsExpansion(bin.left) or ioArgNeedsExpansion(bin.right),
-        .complex_literal => |lit| ioArgNeedsExpansion(lit.real) or ioArgNeedsExpansion(lit.imag),
+        .unary => |un| ioArgNeedsExpansion(ctx, un.expr),
+        .binary => |bin| ioArgNeedsExpansion(ctx, bin.left) or ioArgNeedsExpansion(ctx, bin.right),
+        .complex_literal => |lit| ioArgNeedsExpansion(ctx, lit.real) or ioArgNeedsExpansion(ctx, lit.imag),
         .call_or_subscript => |call| blk: {
             for (call.args) |sub_arg| {
-                if (ioArgNeedsExpansion(sub_arg)) break :blk true;
+                if (ioArgNeedsExpansion(ctx, sub_arg)) break :blk true;
             }
             break :blk false;
         },
         .substring => |sub| blk: {
             for (sub.args) |sub_arg| {
-                if (ioArgNeedsExpansion(sub_arg)) break :blk true;
+                if (ioArgNeedsExpansion(ctx, sub_arg)) break :blk true;
             }
             if (sub.start) |start_expr| {
-                if (ioArgNeedsExpansion(start_expr)) break :blk true;
+                if (ioArgNeedsExpansion(ctx, start_expr)) break :blk true;
             }
             if (sub.end) |end_expr| {
-                if (ioArgNeedsExpansion(end_expr)) break :blk true;
+                if (ioArgNeedsExpansion(ctx, end_expr)) break :blk true;
             }
             break :blk false;
         },
         .component => |comp| blk: {
-            if (ioArgNeedsExpansion(comp.base)) break :blk true;
+            if (ioArgNeedsExpansion(ctx, comp.base)) break :blk true;
             for (comp.args) |sub_arg| {
-                if (ioArgNeedsExpansion(sub_arg)) break :blk true;
+                if (ioArgNeedsExpansion(ctx, sub_arg)) break :blk true;
             }
+            if (component_sections.componentNeedsArrayExpansion(ctx, comp)) break :blk true;
             break :blk false;
         },
         .dim_range => |range| blk: {
             if (range.lower) |lower| {
-                if (ioArgNeedsExpansion(lower)) break :blk true;
+                if (ioArgNeedsExpansion(ctx, lower)) break :blk true;
             }
-            if (ioArgNeedsExpansion(range.upper)) break :blk true;
+            if (ioArgNeedsExpansion(ctx, range.upper)) break :blk true;
             if (range.stride) |stride_expr| {
-                if (ioArgNeedsExpansion(stride_expr)) break :blk true;
+                if (ioArgNeedsExpansion(ctx, stride_expr)) break :blk true;
             }
             break :blk false;
         },

@@ -66,6 +66,7 @@ pub fn emitAssignment(ctx: *Context, builder: anytype, assign: ast.Assignment) E
     if (try whole_array.emitSectionArrayActualAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitSectionScalarAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitProjectedSectionComponentScalarAssignment(ctx, builder, assign)) return;
+    if (try whole_array.emitProjectedWholeComponentScalarAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitContiguousSectionWholeArrayCopyAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitContiguousSectionSubstringWholeArrayCopyAssignment(ctx, builder, assign)) return;
     if (try whole_array.emitContiguousSectionScalarAssignment(ctx, builder, assign)) return;

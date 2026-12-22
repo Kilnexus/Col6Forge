@@ -510,6 +510,34 @@ fn emitDerivedArrayBaseView(
                 .elem_stride_bytes = component.elem_size,
             };
         },
+        .substring => |sub| blk: {
+            if (sub.args.len != 0) break :blk null;
+            const sym = ctx.findSymbol(sub.name) orelse break :blk null;
+            if (sym.loweredKind() != .derived or sym.dims.len != 1) break :blk null;
+            const type_name = sym.type_spec.derived_type_name orelse break :blk null;
+            const layout = ctx.findDerivedTypeLayout(type_name) orelse return error.UnknownSymbol;
+            var base_ptr = try ctx.getPointer(sub.name);
+            if (sym.is_pointer) {
+                const loaded_name = try ctx.nextTemp();
+                try builder.load(loaded_name, .ptr, base_ptr);
+                base_ptr = .{ .name = loaded_name, .ty = .ptr, .is_ptr = true };
+            }
+            const lower = if (sub.start) |start_expr|
+                try emitIndex(ctx, builder, start_expr)
+            else
+                try emitSymbolDimLower(ctx, builder, sym, 0);
+            const lb = try emitSymbolDimLower(ctx, builder, sym, 0);
+            const idx_adj = try binary.emitSub(ctx, builder, lower, lb);
+            const stride = try emitSymbolDimMultiplier(ctx, builder, sym, 0);
+            const offset = try binary.emitMul(ctx, builder, idx_adj, stride);
+            const gep_name = try ctx.nextTemp();
+            try builder.gep(gep_name, .ptr, base_ptr, offset);
+            break :blk .{
+                .base_ptr = .{ .name = gep_name, .ty = .ptr, .is_ptr = true },
+                .count = null,
+                .elem_stride_bytes = layout.size,
+            };
+        },
         .call_or_subscript => |call| blk: {
             const sym = ctx.findSymbol(call.name) orelse break :blk null;
             if (sym.loweredKind() != .derived or sym.dims.len == 0) break :blk null;

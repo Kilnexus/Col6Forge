@@ -95,10 +95,41 @@ pub fn installFunctionLocals(
                 const object_name = try ctx.nextTemp();
                 if (elem_count) |count| {
                     try builder.allocaArray(object_name, .i8, layout.size * count);
+                    const base_ptr = ValueRef{ .name = object_name, .ty = .ptr, .is_ptr = true };
+                    for (0..count) |elem_idx| {
+                        const ptr_name = try ctx.nextTemp();
+                        try builder.gep(ptr_name, .i8, base_ptr, constI64(ctx, @intCast(elem_idx * layout.size)));
+                        try expression.emitDefaultComponentInitializers(ctx, builder, .{ .name = ptr_name, .ty = .ptr, .is_ptr = true }, type_name);
+                    }
                 } else {
                     const count = try emitDynamicElemCount(ctx, builder, sym);
                     const total = try expression.emitMul(ctx, builder, count, constI64(ctx, @intCast(layout.size)));
                     try builder.allocaArrayValue(object_name, .i8, total);
+                    const base_ptr = ValueRef{ .name = object_name, .ty = .ptr, .is_ptr = true };
+                    const index_slot_name = try ctx.nextTemp();
+                    try builder.alloca(index_slot_name, .i64);
+                    const index_slot = ValueRef{ .name = index_slot_name, .ty = .ptr, .is_ptr = true };
+                    try builder.store(constI64(ctx, 0), index_slot);
+                    const head_label = try ctx.nextLabel("derived_array_default_head");
+                    const body_label = try ctx.nextLabel("derived_array_default_body");
+                    const exit_label = try ctx.nextLabel("derived_array_default_exit");
+                    try builder.br(head_label);
+                    try builder.label(head_label);
+                    const index_tmp = try ctx.nextTemp();
+                    try builder.load(index_tmp, .i64, index_slot);
+                    const index_val = ValueRef{ .name = index_tmp, .ty = .i64, .is_ptr = false };
+                    const more_name = try ctx.nextTemp();
+                    try builder.compare(more_name, "icmp", "slt", .i64, index_val, count);
+                    try builder.brCond(.{ .name = more_name, .ty = .i1, .is_ptr = false }, body_label, exit_label);
+                    try builder.label(body_label);
+                    const offset = try expression.emitMul(ctx, builder, index_val, constI64(ctx, @intCast(layout.size)));
+                    const ptr_name = try ctx.nextTemp();
+                    try builder.gep(ptr_name, .i8, base_ptr, offset);
+                    try expression.emitDefaultComponentInitializers(ctx, builder, .{ .name = ptr_name, .ty = .ptr, .is_ptr = true }, type_name);
+                    const next_index = try expression.emitAdd(ctx, builder, index_val, constI64(ctx, 1));
+                    try builder.store(next_index, index_slot);
+                    try builder.br(head_label);
+                    try builder.label(exit_label);
                 }
                 try ctx.locals.put(sym.name, .{ .name = object_name, .ty = .ptr, .is_ptr = true });
                 continue;

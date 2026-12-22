@@ -10,6 +10,7 @@ const reshape_order = @import("reshape_order.zig");
 const shared = @import("../../shared.zig");
 const support = @import("../../array_actuals_support.zig");
 const bounds_support = @import("../../../array_bounds_support.zig");
+const pure_helpers = @import("../../../../context/support/pure_helpers.zig");
 const array_actuals = @import("../../array_actuals.zig");
 
 const Context = shared.Context;
@@ -49,8 +50,35 @@ pub fn analyzeIntrinsicBoundsActual(
     else
         null;
     const subject = if (resolved_extents == null) arrayBoundsSubject(ctx, call.args[0]) else null;
+    const scalar_shape = blk: {
+        if (mode != .shape or resolved_extents != null or subject != null) break :blk false;
+        const arg = call.args[0];
+        if (pure_helpers.staticExprRank(ctx, arg) != 0) break :blk false;
+        switch (arg.*) {
+            .identifier => |name| {
+                if (ctx.findDerivedTypeLayout(name) != null) break :blk false;
+                for (ctx.unit.decls) |decl| {
+                    if (decl == .derived_type_def and std.ascii.eqlIgnoreCase(decl.derived_type_def.name, name)) break :blk false;
+                }
+                const sym = ctx.findSymbol(name) orelse break :blk false;
+                break :blk sym.loweredKind() != .derived;
+            },
+            .call_or_subscript => |callee| {
+                if (callee.args.len == 0) {
+                    if (ctx.findDerivedTypeLayout(callee.name) != null) break :blk false;
+                    for (ctx.unit.decls) |decl| {
+                        if (decl == .derived_type_def and std.ascii.eqlIgnoreCase(decl.derived_type_def.name, callee.name)) break :blk false;
+                    }
+                }
+                break :blk true;
+            },
+            else => break :blk true,
+        }
+    };
     const rank: usize = if (resolved_extents) |extents|
         extents.len
+    else if (scalar_shape)
+        0
     else switch (subject orelse return null) {
         .symbol => |sym| sym.dims.len,
         .component => |comp| blk: {
@@ -89,12 +117,14 @@ pub fn analyzeIntrinsicBoundsActual(
             }
         },
         .shape => {
-            const subject_extents = resolved_extents orelse try shapeSubjectExtents(ctx, builder, call.args[0], hooks) orelse return null;
-            for (subject_extents, 0..) |extent, idx| {
-                const coerced = if (extent.ty == result_ty) extent else try casting.coerce(ctx, builder, extent, result_ty);
-                const elem_ptr_name = try ctx.nextTemp();
-                try builder.gep(elem_ptr_name, result_ty, dst_ptr, support.i64Const(ctx, @intCast(idx)));
-                try builder.store(coerced, .{ .name = elem_ptr_name, .ty = .ptr, .is_ptr = true });
+            if (!scalar_shape) {
+                const subject_extents = resolved_extents orelse try shapeSubjectExtents(ctx, builder, call.args[0], hooks) orelse return null;
+                for (subject_extents, 0..) |extent, idx| {
+                    const coerced = if (extent.ty == result_ty) extent else try casting.coerce(ctx, builder, extent, result_ty);
+                    const elem_ptr_name = try ctx.nextTemp();
+                    try builder.gep(elem_ptr_name, result_ty, dst_ptr, support.i64Const(ctx, @intCast(idx)));
+                    try builder.store(coerced, .{ .name = elem_ptr_name, .ty = .ptr, .is_ptr = true });
+                }
             }
         },
     }

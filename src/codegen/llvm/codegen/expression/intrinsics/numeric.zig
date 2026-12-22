@@ -281,15 +281,28 @@ pub fn emitIntrinsicDcmplx(ctx: *Context, builder: anytype, args: []*Expr) EmitE
     return complex.buildComplex(ctx, builder, real_val, imag_val, .complex_f64);
 }
 
-fn isBozLiteral(expr: *Expr) bool {
+pub fn isBozLiteral(expr: *Expr) bool {
     return expr.* == .literal and expr.literal.kind == .string and literal_utils.parseBozDigits(expr.literal.text) != null;
 }
 
-fn emitBozReal(ctx: *Context, builder: anytype, expr: *Expr, real_ty: IRType) EmitError!ValueRef {
+pub fn emitBozReal(ctx: *Context, builder: anytype, expr: *Expr, real_ty: IRType) EmitError!ValueRef {
     const bit_width: u7 = if (real_ty == .f64) 64 else 32;
     const value = literal_utils.parseBozLowBits(expr.literal.text, bit_width) orelse return error.UnsupportedIntrinsicType;
     const int_ty: IRType = if (bit_width == 64) .i64 else .i32;
-    return casting.coerce(ctx, builder, .{ .name = try ctx.intLiteral(value), .ty = int_ty, .is_ptr = false }, real_ty);
+    const int_value = ValueRef{ .name = try ctx.intLiteral(value), .ty = int_ty, .is_ptr = false };
+    const parsed = literal_utils.parseBozDigits(expr.literal.text) orelse return error.UnsupportedIntrinsicType;
+    const bits_per_digit: u32 = switch (parsed.base) {
+        2 => 1,
+        8 => 3,
+        else => 4,
+    };
+    const supplied_bits: u32 = @as(u32, @intCast(parsed.digits.len)) * bits_per_digit;
+    if (supplied_bits >= bit_width) {
+        const bits_name = try ctx.nextTemp();
+        try builder.cast(bits_name, "bitcast", int_ty, int_value, real_ty);
+        return .{ .name = bits_name, .ty = real_ty, .is_ptr = false };
+    }
+    return casting.coerce(ctx, builder, int_value, real_ty);
 }
 
 pub fn emitIntrinsicFloat(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
@@ -433,16 +446,22 @@ pub fn emitIntrinsicEpsilon(ctx: *Context, args: []*Expr) EmitError!ValueRef {
 pub fn emitIntrinsicHuge(ctx: *Context, args: []*Expr) EmitError!ValueRef {
     if (args.len != 1) return error.InvalidIntrinsicCall;
     const arg_ty = try casting.exprType(ctx, args[0]);
+    const integer_bits: u7 = integerWidthForExpr(ctx, args[0]) orelse if (arg_ty == .i64) 64 else 32;
     return switch (arg_ty) {
         .f64, .complex_f64 => constFloat(ctx, .f64, std.math.floatMax(f64)),
         .f32, .complex_f32 => constFloat(ctx, .f32, std.math.floatMax(f32)),
-        .i32 => try constI32(ctx, std.math.maxInt(i32)),
+        .i32 => if (integer_bits <= 8)
+            try constI32(ctx, std.math.maxInt(i8))
+        else if (integer_bits <= 16)
+            try constI32(ctx, std.math.maxInt(i16))
+        else
+            try constI32(ctx, std.math.maxInt(i32)),
         .i64 => .{ .name = try ctx.intLiteral(std.math.maxInt(i64)), .ty = .i64, .is_ptr = false },
         else => error.UnsupportedIntrinsicType,
     };
 }
 
-fn evalConstIntArg(ctx: *Context, arg: *Expr) ?i64 {
+pub fn evalConstIntArg(ctx: *Context, arg: *Expr) ?i64 {
     return const_eval.evalConstInt(ctx, arg);
 }
 
@@ -537,7 +556,7 @@ fn emitIntrinsicIntToType(ctx: *Context, builder: anytype, arg: *Expr, int_ty: I
     return error.UnsupportedIntrinsicType;
 }
 
-fn emitBozIntLiteral(ctx: *Context, expr: *Expr, int_ty: IRType) ?ValueRef {
+pub fn emitBozIntLiteral(ctx: *Context, expr: *Expr, int_ty: IRType) ?ValueRef {
     const lit = switch (expr.*) {
         .literal => |literal| literal,
         else => return null,
@@ -554,7 +573,111 @@ fn emitBozIntLiteral(ctx: *Context, expr: *Expr, int_ty: IRType) ?ValueRef {
     return .{ .name = ctx.intLiteral(parsed) catch return null, .ty = int_ty, .is_ptr = false };
 }
 
-fn integerKindToIRType(kind_value: i64) ?IRType {
+pub fn emitBitOperand(ctx: *Context, builder: anytype, expr: *Expr, int_ty: IRType) EmitError!ValueRef {
+    if (emitBozIntLiteral(ctx, expr, int_ty)) |boz| return boz;
+    return dispatch.emitExpr(ctx, builder, expr);
+}
+
+pub fn irBitWidth(ty: IRType) u7 {
+    return switch (ty) {
+        .i8 => 8,
+        .i32 => 32,
+        .i64 => 64,
+        else => 32,
+    };
+}
+
+pub fn integerBitsForKindValue(kind_value: i64) ?u7 {
+    if (kind_value <= 0) return null;
+    if (kind_value == 1) return 8;
+    if (kind_value == 2) return 16;
+    if (kind_value == 4) return 32;
+    if (kind_value >= 8) return 64;
+    return 32;
+}
+
+pub fn integerWidthForExpr(ctx: *Context, expr: *Expr) ?u7 {
+    return switch (expr.*) {
+        .literal => |lit| if (lit.kind == .integer) blk: {
+            const suffix = literal_utils.literalKindSuffix(lit.text) orelse break :blk null;
+            const kind_value = std.fmt.parseInt(i64, suffix, 10) catch break :blk null;
+            break :blk integerBitsForKindValue(kind_value);
+        } else null,
+        .unary => |un| integerWidthForExpr(ctx, un.expr),
+        .binary => |bin| blk: {
+            const left_bits = integerWidthForExpr(ctx, bin.left);
+            const right_bits = integerWidthForExpr(ctx, bin.right);
+            if (left_bits == null and right_bits == null) break :blk null;
+            break :blk @max(left_bits orelse 32, right_bits orelse 32);
+        },
+        .identifier => |name| blk: {
+            const sym = ctx.findSymbol(name) orelse break :blk null;
+            if (!isIntegerType(ctx.typeFromKind(sym.loweredKind()))) break :blk null;
+            const kind_value = sym.type_spec.kind_value orelse break :blk 32;
+            break :blk integerBitsForKindValue(kind_value);
+        },
+        .call_or_subscript => |call_expr| blk: {
+            if (call_expr.args.len == 0) break :blk null;
+            const name = call_expr.name;
+            if (std.ascii.eqlIgnoreCase(name, "ishft") or
+                std.ascii.eqlIgnoreCase(name, "ishftc") or
+                std.ascii.eqlIgnoreCase(name, "ibits") or
+                std.ascii.eqlIgnoreCase(name, "ibset") or
+                std.ascii.eqlIgnoreCase(name, "ibclr") or
+                std.ascii.eqlIgnoreCase(name, "iand") or
+                std.ascii.eqlIgnoreCase(name, "ior") or
+                std.ascii.eqlIgnoreCase(name, "ieor") or
+                std.ascii.eqlIgnoreCase(name, "dshiftl") or
+                std.ascii.eqlIgnoreCase(name, "dshiftr"))
+            {
+                break :blk integerWidthForExpr(ctx, call_expr.args[0]);
+            }
+            if (std.ascii.eqlIgnoreCase(name, "merge_bits")) {
+                var max_bits: ?u7 = null;
+                for (call_expr.args) |arg| {
+                    if (integerWidthForExpr(ctx, arg)) |bits| {
+                        max_bits = if (max_bits) |current| @max(current, bits) else bits;
+                    }
+                }
+                break :blk max_bits;
+            }
+            break :blk null;
+        },
+        else => null,
+    };
+}
+
+pub fn maskToBits(ctx: *Context, builder: anytype, value: ValueRef, bits: u7) EmitError!ValueRef {
+    const width = irBitWidth(value.ty);
+    if (bits >= width) return value;
+    const mask: i64 = (@as(i64, 1) << @as(u6, @intCast(bits))) - 1;
+    const mask_name = try ctx.intLiteral(mask);
+    const masked = try ctx.nextTemp();
+    try builder.binary(masked, "and", value.ty, value, .{ .name = mask_name, .ty = value.ty, .is_ptr = false });
+    return .{ .name = masked, .ty = value.ty, .is_ptr = false };
+}
+
+pub fn signExtendFromBits(ctx: *Context, builder: anytype, value: ValueRef, bits: u7) EmitError!ValueRef {
+    const width = irBitWidth(value.ty);
+    if (bits >= width) return value;
+    const masked = try maskToBits(ctx, builder, value, bits);
+    const high_u: u64 = ~((@as(u64, 1) << @as(u6, @intCast(bits))) - 1);
+    const high_i: i64 = @bitCast(high_u);
+    const high_name = try ctx.intLiteral(high_i);
+    const extended_name = try ctx.nextTemp();
+    try builder.binary(extended_name, "or", value.ty, masked, .{ .name = high_name, .ty = value.ty, .is_ptr = false });
+    const sign_const: i64 = @as(i64, 1) << @as(u6, @intCast(bits - 1));
+    const sign_name = try ctx.intLiteral(sign_const);
+    const sign_bit_name = try ctx.nextTemp();
+    try builder.binary(sign_bit_name, "and", value.ty, masked, .{ .name = sign_name, .ty = value.ty, .is_ptr = false });
+    const negative_name = try ctx.nextTemp();
+    try builder.compare(negative_name, "icmp", "ne", value.ty, .{ .name = sign_bit_name, .ty = value.ty, .is_ptr = false }, utils.zeroValue(value.ty));
+    const result = try ctx.nextTemp();
+    try builder.select(result, value.ty, .{ .name = negative_name, .ty = .i1, .is_ptr = false }, .{ .name = extended_name, .ty = value.ty, .is_ptr = false }, masked);
+    return .{ .name = result, .ty = value.ty, .is_ptr = false };
+}
+
+pub fn integerKindToIRType(kind_value: i64) ?IRType {
     if (kind_value <= 0) return null;
     if (kind_value >= 8) return .i64;
     return .i32;
@@ -581,19 +704,6 @@ pub fn emitIntrinsicIdint(ctx: *Context, builder: anytype, args: []*Expr) EmitEr
     return casting.coerce(ctx, builder, value, ctx.defaultIntegerIRType());
 }
 
-pub fn emitIntrinsicBitBinary(ctx: *Context, builder: anytype, args: []*Expr, op_text: []const u8) EmitError!ValueRef {
-    if (args.len != 2) return error.InvalidIntrinsicCall;
-    var left = try dispatch.emitExpr(ctx, builder, args[0]);
-    var right = try dispatch.emitExpr(ctx, builder, args[1]);
-    const common_ty = ir.commonType(left.ty, right.ty);
-    if (common_ty != .i1 and !isIntegerType(common_ty)) return error.UnsupportedIntrinsicType;
-    left = try casting.coerce(ctx, builder, left, common_ty);
-    right = try casting.coerce(ctx, builder, right, common_ty);
-    const tmp = try ctx.nextTemp();
-    try builder.binary(tmp, op_text, common_ty, left, right);
-    return .{ .name = tmp, .ty = common_ty, .is_ptr = false };
-}
-
 pub fn emitIntrinsicMerge(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     if (args.len != 3) return error.InvalidIntrinsicCall;
     var true_value = try dispatch.emitExpr(ctx, builder, args[0]);
@@ -609,115 +719,6 @@ pub fn emitIntrinsicMerge(ctx: *Context, builder: anytype, args: []*Expr) EmitEr
     const result_name = try ctx.nextTemp();
     try builder.select(result_name, result_ty, mask, true_value, false_value);
     return .{ .name = result_name, .ty = result_ty, .is_ptr = false };
-}
-
-pub fn emitIntrinsicIshft(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    if (args.len != 2) return error.InvalidIntrinsicCall;
-    const value = try dispatch.emitExpr(ctx, builder, args[0]);
-    if (!isIntegerType(value.ty)) return error.UnsupportedIntrinsicType;
-    var shift = try dispatch.emitExpr(ctx, builder, args[1]);
-    if (!isIntegerType(shift.ty)) return error.UnsupportedIntrinsicType;
-    shift = try casting.coerce(ctx, builder, shift, value.ty);
-
-    const zero = utils.zeroValue(value.ty);
-    const is_right_name = try ctx.nextTemp();
-    try builder.compare(is_right_name, "icmp", "slt", value.ty, shift, zero);
-    const is_right = ValueRef{ .name = is_right_name, .ty = .i1, .is_ptr = false };
-
-    const neg_shift_name = try ctx.nextTemp();
-    try builder.binary(neg_shift_name, "sub", value.ty, zero, shift);
-    const neg_shift = ValueRef{ .name = neg_shift_name, .ty = value.ty, .is_ptr = false };
-
-    const amount_name = try ctx.nextTemp();
-    try builder.select(amount_name, value.ty, is_right, neg_shift, shift);
-    const amount = ValueRef{ .name = amount_name, .ty = value.ty, .is_ptr = false };
-
-    const left_name = try ctx.nextTemp();
-    try builder.binary(left_name, "shl", value.ty, value, amount);
-    const left = ValueRef{ .name = left_name, .ty = value.ty, .is_ptr = false };
-
-    const right_name = try ctx.nextTemp();
-    try builder.binary(right_name, "lshr", value.ty, value, amount);
-    const right = ValueRef{ .name = right_name, .ty = value.ty, .is_ptr = false };
-
-    const tmp = try ctx.nextTemp();
-    try builder.select(tmp, value.ty, is_right, right, left);
-    return .{ .name = tmp, .ty = value.ty, .is_ptr = false };
-}
-
-pub fn emitIntrinsicMask(ctx: *Context, builder: anytype, args: []*Expr, left_aligned: bool) EmitError!ValueRef {
-    if (args.len == 0 or args.len > 2) return error.InvalidIntrinsicCall;
-    const result_ty = if (args.len == 2)
-        (integerKindToIRType(evalConstIntArg(ctx, args[1]) orelse return error.UnsupportedIntrinsicType) orelse return error.UnsupportedIntrinsicType)
-    else
-        ctx.defaultIntegerIRType();
-    if (!isIntegerType(result_ty)) return error.UnsupportedIntrinsicType;
-
-    var bit_count = try dispatch.emitExpr(ctx, builder, args[0]);
-    if (!isIntegerType(bit_count.ty)) return error.UnsupportedIntrinsicType;
-    bit_count = try casting.coerce(ctx, builder, bit_count, result_ty);
-
-    const bits = switch (result_ty) {
-        .i32 => try ctx.constI32(32),
-        .i64 => try ctx.constI64(64),
-        else => return error.UnsupportedIntrinsicType,
-    };
-    const one = switch (result_ty) {
-        .i32 => try ctx.constI32(1),
-        .i64 => try ctx.constI64(1),
-        else => return error.UnsupportedIntrinsicType,
-    };
-    const all_ones = switch (result_ty) {
-        .i32 => try ctx.constI32(-1),
-        .i64 => try ctx.constI64(-1),
-        else => return error.UnsupportedIntrinsicType,
-    };
-    const zero = utils.zeroValue(result_ty);
-
-    const nonpositive_name = try ctx.nextTemp();
-    try builder.compare(nonpositive_name, "icmp", "sle", result_ty, bit_count, zero);
-    const nonpositive = ValueRef{ .name = nonpositive_name, .ty = .i1, .is_ptr = false };
-
-    const reaches_width_name = try ctx.nextTemp();
-    try builder.compare(reaches_width_name, "icmp", "sge", result_ty, bit_count, bits);
-    const reaches_width = ValueRef{ .name = reaches_width_name, .ty = .i1, .is_ptr = false };
-
-    const at_least_one_name = try ctx.nextTemp();
-    try builder.select(at_least_one_name, result_ty, nonpositive, one, bit_count);
-    const at_least_one = ValueRef{ .name = at_least_one_name, .ty = result_ty, .is_ptr = false };
-
-    const max_shiftable = switch (result_ty) {
-        .i32 => try ctx.constI32(31),
-        .i64 => try ctx.constI64(63),
-        else => return error.UnsupportedIntrinsicType,
-    };
-    const bounded_count_name = try ctx.nextTemp();
-    try builder.select(bounded_count_name, result_ty, reaches_width, max_shiftable, at_least_one);
-    const bounded_count = ValueRef{ .name = bounded_count_name, .ty = result_ty, .is_ptr = false };
-
-    const shifted_mask = if (left_aligned) blk: {
-        const amount_name = try ctx.nextTemp();
-        try builder.binary(amount_name, "sub", result_ty, bits, bounded_count);
-        const amount = ValueRef{ .name = amount_name, .ty = result_ty, .is_ptr = false };
-        const shifted_name = try ctx.nextTemp();
-        try builder.binary(shifted_name, "shl", result_ty, all_ones, amount);
-        break :blk ValueRef{ .name = shifted_name, .ty = result_ty, .is_ptr = false };
-    } else blk: {
-        const shifted_name = try ctx.nextTemp();
-        try builder.binary(shifted_name, "shl", result_ty, one, bounded_count);
-        const shifted = ValueRef{ .name = shifted_name, .ty = result_ty, .is_ptr = false };
-        const mask_name = try ctx.nextTemp();
-        try builder.binary(mask_name, "sub", result_ty, shifted, one);
-        break :blk ValueRef{ .name = mask_name, .ty = result_ty, .is_ptr = false };
-    };
-
-    const full_or_partial_name = try ctx.nextTemp();
-    try builder.select(full_or_partial_name, result_ty, reaches_width, all_ones, shifted_mask);
-    const full_or_partial = ValueRef{ .name = full_or_partial_name, .ty = result_ty, .is_ptr = false };
-
-    const out_name = try ctx.nextTemp();
-    try builder.select(out_name, result_ty, nonpositive, zero, full_or_partial);
-    return .{ .name = out_name, .ty = result_ty, .is_ptr = false };
 }
 
 fn emitIntegerAbsValue(ctx: *Context, builder: anytype, value_in: ValueRef) EmitError!ValueRef {
@@ -834,6 +835,13 @@ pub fn emitIntrinsicModulo(ctx: *Context, builder: anytype, args: []*Expr) EmitE
     try builder.binary(bumped, if (is_real) "fadd" else "add", ty, .{ .name = remainder, .ty = ty, .is_ptr = false }, right);
     const result = try ctx.nextTemp();
     try builder.select(result, ty, .{ .name = adjust, .ty = .i1, .is_ptr = false }, .{ .name = bumped, .ty = ty, .is_ptr = false }, .{ .name = remainder, .ty = ty, .is_ptr = false });
+    if (is_real) {
+        const intrinsic = try shared.llvmIntrinsicName(ctx.allocator, "copysign", ty);
+        _ = try ctx.ensureDeclRaw(intrinsic, ty, &[_]IRType{ ty, ty }, false);
+        const signed_name = try ctx.nextTemp();
+        try builder.callTyped(signed_name, ty, intrinsic, &.{ .{ .name = result, .ty = ty, .is_ptr = false }, right });
+        return .{ .name = signed_name, .ty = ty, .is_ptr = false };
+    }
     return .{ .name = result, .ty = ty, .is_ptr = false };
 }
 
@@ -858,122 +866,4 @@ pub fn emitIntrinsicRemainder(ctx: *Context, builder: anytype, args: []*Expr, al
         return .{ .name = tmp, .ty = common_ty, .is_ptr = false };
     }
     return error.UnsupportedIntrinsicType;
-}
-
-/// `IBSET(I, POS)` / `IBCLR(I, POS)`: set or clear one bit.
-pub fn emitIntrinsicBitSetClear(ctx: *Context, builder: anytype, args: []*Expr, set: bool) EmitError!ValueRef {
-    if (args.len != 2) return error.InvalidIntrinsicCall;
-    const value = try dispatch.emitExpr(ctx, builder, args[0]);
-    if (!isIntegerType(value.ty)) return error.UnsupportedIntrinsicType;
-    const pos = try casting.coerce(ctx, builder, try dispatch.emitExpr(ctx, builder, args[1]), value.ty);
-    const one = ValueRef{ .name = "1", .ty = value.ty, .is_ptr = false };
-    const shifted = try ctx.nextTemp();
-    try builder.binary(shifted, "shl", value.ty, one, pos);
-    const result = try ctx.nextTemp();
-    if (set) {
-        try builder.binary(result, "or", value.ty, value, .{ .name = shifted, .ty = value.ty, .is_ptr = false });
-    } else {
-        const inverted = try ctx.nextTemp();
-        try builder.binary(inverted, "xor", value.ty, .{ .name = shifted, .ty = value.ty, .is_ptr = false }, .{ .name = "-1", .ty = value.ty, .is_ptr = false });
-        try builder.binary(result, "and", value.ty, value, .{ .name = inverted, .ty = value.ty, .is_ptr = false });
-    }
-    return .{ .name = result, .ty = value.ty, .is_ptr = false };
-}
-
-/// `IBITS(I, POS, LEN)`: the LEN bits of I starting at POS.
-pub fn emitIntrinsicIbits(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    if (args.len != 3) return error.InvalidIntrinsicCall;
-    const value = try dispatch.emitExpr(ctx, builder, args[0]);
-    if (!isIntegerType(value.ty)) return error.UnsupportedIntrinsicType;
-    const pos = try casting.coerce(ctx, builder, try dispatch.emitExpr(ctx, builder, args[1]), value.ty);
-    const len = try casting.coerce(ctx, builder, try dispatch.emitExpr(ctx, builder, args[2]), value.ty);
-    const one = ValueRef{ .name = "1", .ty = value.ty, .is_ptr = false };
-    const shifted_len = try ctx.nextTemp();
-    try builder.binary(shifted_len, "shl", value.ty, one, len);
-    const mask_full = try ctx.nextTemp();
-    try builder.binary(mask_full, "sub", value.ty, .{ .name = shifted_len, .ty = value.ty, .is_ptr = false }, one);
-    const source = try ctx.nextTemp();
-    try builder.binary(source, "lshr", value.ty, value, pos);
-    const result = try ctx.nextTemp();
-    try builder.binary(result, "and", value.ty, .{ .name = source, .ty = value.ty, .is_ptr = false }, .{ .name = mask_full, .ty = value.ty, .is_ptr = false });
-    return .{ .name = result, .ty = value.ty, .is_ptr = false };
-}
-
-/// `ISHFTC(I, SHIFT, SIZE)`: rotate the low SIZE bits of I.
-pub fn emitIntrinsicIshftc(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    if (args.len < 2 or args.len > 3) return error.InvalidIntrinsicCall;
-    const value = try dispatch.emitExpr(ctx, builder, args[0]);
-    if (!isIntegerType(value.ty)) return error.UnsupportedIntrinsicType;
-    const shift = try casting.coerce(ctx, builder, try dispatch.emitExpr(ctx, builder, args[1]), value.ty);
-    const width_text = if (value.ty == .i8) "8" else if (value.ty == .i32) "32" else "64";
-    const size = if (args.len == 3)
-        try casting.coerce(ctx, builder, try dispatch.emitExpr(ctx, builder, args[2]), value.ty)
-    else
-        ValueRef{ .name = width_text, .ty = value.ty, .is_ptr = false };
-    const effective = try ctx.nextTemp();
-    try builder.binary(effective, "urem", value.ty, shift, size);
-    const left = try ctx.nextTemp();
-    try builder.binary(left, "shl", value.ty, value, .{ .name = effective, .ty = value.ty, .is_ptr = false });
-    const opposite = try ctx.nextTemp();
-    try builder.binary(opposite, "sub", value.ty, size, .{ .name = effective, .ty = value.ty, .is_ptr = false });
-    const right = try ctx.nextTemp();
-    try builder.binary(right, "lshr", value.ty, value, .{ .name = opposite, .ty = value.ty, .is_ptr = false });
-    const result = try ctx.nextTemp();
-    try builder.binary(result, "or", value.ty, .{ .name = left, .ty = value.ty, .is_ptr = false }, .{ .name = right, .ty = value.ty, .is_ptr = false });
-    return .{ .name = result, .ty = value.ty, .is_ptr = false };
-}
-
-/// `MERGE_BITS(I, J, MASK)`: the bits of I where MASK is set, the bits of J where
-/// it is clear.
-pub fn emitIntrinsicMergeBits(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
-    if (args.len != 3) return error.InvalidIntrinsicCall;
-    var left = try dispatch.emitExpr(ctx, builder, args[0]);
-    var right = try dispatch.emitExpr(ctx, builder, args[1]);
-    var mask = try dispatch.emitExpr(ctx, builder, args[2]);
-    const common_ty = ir.commonType(ir.commonType(left.ty, right.ty), mask.ty);
-    if (!isIntegerType(common_ty)) return error.UnsupportedIntrinsicType;
-    left = try casting.coerce(ctx, builder, left, common_ty);
-    right = try casting.coerce(ctx, builder, right, common_ty);
-    mask = try casting.coerce(ctx, builder, mask, common_ty);
-    const selected = try ctx.nextTemp();
-    try builder.binary(selected, "and", common_ty, left, mask);
-    const inverted = try ctx.nextTemp();
-    try builder.binary(inverted, "xor", common_ty, mask, .{ .name = "-1", .ty = common_ty, .is_ptr = false });
-    const kept = try ctx.nextTemp();
-    try builder.binary(kept, "and", common_ty, right, .{ .name = inverted, .ty = common_ty, .is_ptr = false });
-    const result = try ctx.nextTemp();
-    try builder.binary(result, "or", common_ty, .{ .name = selected, .ty = common_ty, .is_ptr = false }, .{ .name = kept, .ty = common_ty, .is_ptr = false });
-    return .{ .name = result, .ty = common_ty, .is_ptr = false };
-}
-
-/// `DSHIFTL(I, J, SHIFT)` / `DSHIFTR`: the double-width shift, taking the low
-/// half from J for DSHIFTL (and the high half from I for DSHIFTR).
-pub fn emitIntrinsicDoubleShift(ctx: *Context, builder: anytype, args: []*Expr, left_form: bool) EmitError!ValueRef {
-    if (args.len != 3) return error.InvalidIntrinsicCall;
-    var left = try dispatch.emitExpr(ctx, builder, args[0]);
-    var right = try dispatch.emitExpr(ctx, builder, args[1]);
-    const common_ty = ir.commonType(left.ty, right.ty);
-    if (!isIntegerType(common_ty)) return error.UnsupportedIntrinsicType;
-    left = try casting.coerce(ctx, builder, left, common_ty);
-    right = try casting.coerce(ctx, builder, right, common_ty);
-    const shift = try casting.coerce(ctx, builder, try dispatch.emitExpr(ctx, builder, args[2]), common_ty);
-    const width_text = if (common_ty == .i8) "8" else if (common_ty == .i32) "32" else "64";
-    const width = ValueRef{ .name = width_text, .ty = common_ty, .is_ptr = false };
-    const complement = try ctx.nextTemp();
-    try builder.binary(complement, "sub", common_ty, width, shift);
-    const result = try ctx.nextTemp();
-    if (left_form) {
-        const high = try ctx.nextTemp();
-        try builder.binary(high, "shl", common_ty, left, shift);
-        const low = try ctx.nextTemp();
-        try builder.binary(low, "lshr", common_ty, right, .{ .name = complement, .ty = common_ty, .is_ptr = false });
-        try builder.binary(result, "or", common_ty, .{ .name = high, .ty = common_ty, .is_ptr = false }, .{ .name = low, .ty = common_ty, .is_ptr = false });
-    } else {
-        const high = try ctx.nextTemp();
-        try builder.binary(high, "lshr", common_ty, left, shift);
-        const low = try ctx.nextTemp();
-        try builder.binary(low, "shl", common_ty, right, .{ .name = complement, .ty = common_ty, .is_ptr = false });
-        try builder.binary(result, "or", common_ty, .{ .name = high, .ty = common_ty, .is_ptr = false }, .{ .name = low, .ty = common_ty, .is_ptr = false });
-    }
-    return .{ .name = result, .ty = common_ty, .is_ptr = false };
 }

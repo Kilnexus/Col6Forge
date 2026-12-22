@@ -10,6 +10,7 @@ const dispatch = @import("../dispatch/mod.zig");
 const resolution = @import("../dispatch/resolution.zig");
 const shared = @import("shared.zig");
 const numeric = @import("numeric.zig");
+const bits = @import("bits.zig");
 const libm = @import("libm.zig");
 const arrays = @import("arrays.zig");
 const transfer_dispatch = @import("transfer_dispatch.zig");
@@ -92,9 +93,9 @@ const emitIntrinsicFloor = numeric.emitIntrinsicFloor;
 const emitIntrinsicNint = numeric.emitIntrinsicNint;
 const emitIntrinsicRemainder = numeric.emitIntrinsicRemainder;
 const emitIntrinsicModulo = numeric.emitIntrinsicModulo;
-const emitIntrinsicBitBinary = numeric.emitIntrinsicBitBinary;
+const emitIntrinsicBitBinary = bits.emitIntrinsicBitBinary;
 const emitIntrinsicMerge = numeric.emitIntrinsicMerge;
-const emitIntrinsicIshft = numeric.emitIntrinsicIshft;
+const emitIntrinsicIshft = bits.emitIntrinsicIshft;
 const emitIntrinsicConjg = numeric.emitIntrinsicConjg;
 const emitIntrinsicAny = arrays.emitIntrinsicAny;
 const emitIntrinsicAll = arrays.emitIntrinsicAll;
@@ -565,8 +566,14 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .dcmplx => return emitIntrinsicDcmplx(ctx, builder, args),
         .float_ => return emitIntrinsicFloat(ctx, builder, args),
         .logical_ => return emitIntrinsicLogical(ctx, builder, args),
-        .dble => return emitIntrinsicDble(ctx, builder, args),
-        .sngl => return emitIntrinsicSngl(ctx, builder, args),
+        .dble => {
+            if (args.len == 1 and numeric.isBozLiteral(args[0])) return numeric.emitBozReal(ctx, builder, args[0], .f64);
+            return emitIntrinsicDble(ctx, builder, args);
+        },
+        .sngl => {
+            if (args.len == 1 and numeric.isBozLiteral(args[0])) return numeric.emitBozReal(ctx, builder, args[0], .f32);
+            return emitIntrinsicSngl(ctx, builder, args);
+        },
         .aimag => return emitIntrinsicAimag(ctx, builder, args),
         .dimag => return emitIntrinsicDimag(ctx, builder, args),
         .cabs => return emitIntrinsicCabs(ctx, builder, args),
@@ -578,19 +585,19 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .ichar => return emitIntrinsicIchar(ctx, builder, args),
         .achar => return emitIntrinsicAchar(ctx, builder, args),
         .iand => return emitIntrinsicBitBinary(ctx, builder, args, "and"),
-        .ibset => return numeric.emitIntrinsicBitSetClear(ctx, builder, args, true),
-        .ibclr => return numeric.emitIntrinsicBitSetClear(ctx, builder, args, false),
-        .ibits => return numeric.emitIntrinsicIbits(ctx, builder, args),
-        .ishftc => return numeric.emitIntrinsicIshftc(ctx, builder, args),
-        .merge_bits => return numeric.emitIntrinsicMergeBits(ctx, builder, args),
-        .dshiftl => return numeric.emitIntrinsicDoubleShift(ctx, builder, args, true),
-        .dshiftr => return numeric.emitIntrinsicDoubleShift(ctx, builder, args, false),
+        .ibset => return bits.emitIntrinsicBitSetClear(ctx, builder, args, true),
+        .ibclr => return bits.emitIntrinsicBitSetClear(ctx, builder, args, false),
+        .ibits => return bits.emitIntrinsicIbits(ctx, builder, args),
+        .ishftc => return bits.emitIntrinsicIshftc(ctx, builder, args),
+        .merge_bits => return bits.emitIntrinsicMergeBits(ctx, builder, args),
+        .dshiftl => return bits.emitIntrinsicDoubleShift(ctx, builder, args, true),
+        .dshiftr => return bits.emitIntrinsicDoubleShift(ctx, builder, args, false),
         .ieor => return emitIntrinsicBitBinary(ctx, builder, args, "xor"),
         .ior => return emitIntrinsicBitBinary(ctx, builder, args, "or"),
         .merge_ => return emitIntrinsicMerge(ctx, builder, args),
         .ishft => return emitIntrinsicIshft(ctx, builder, args),
-        .maskl => return numeric.emitIntrinsicMask(ctx, builder, args, true),
-        .maskr => return numeric.emitIntrinsicMask(ctx, builder, args, false),
+        .maskl => return bits.emitIntrinsicMask(ctx, builder, args, true),
+        .maskr => return bits.emitIntrinsicMask(ctx, builder, args, false),
         .rand_ => return emitIntrinsicRand(ctx, builder, args),
         .dpmpar => return emitIntrinsicDpmpar(ctx, args),
         .epsilon => return emitIntrinsicEpsilon(ctx, args),

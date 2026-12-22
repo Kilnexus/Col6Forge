@@ -242,7 +242,10 @@ fn emitExprImpl(ctx: *Context, builder: anytype, expr: *Expr, subst_depth: usize
                 return .{ .name = plan.ptr.name, .ty = .ptr, .is_ptr = false };
             }
             const lhs = try emitExprImpl(ctx, builder, bin.left, subst_depth);
-            const rhs = try emitExprImpl(ctx, builder, bin.right, subst_depth);
+            const rhs = if (try emitNegativeZeroLiteral(ctx, bin.right)) |negative_zero|
+                negative_zero
+            else
+                try emitExprImpl(ctx, builder, bin.right, subst_depth);
             return binary.emitBinary(ctx, builder, bin.op, lhs, rhs);
         },
         .call_or_subscript => |call_or_sub| {
@@ -481,4 +484,17 @@ fn emitStatementFunctionCall(
         value = try casting.coerce(ctx, builder, value, target_ty);
     }
     return value;
+}
+
+fn emitNegativeZeroLiteral(ctx: *Context, expr: *Expr) !?ValueRef {
+    if (expr.* != .unary) return null;
+    const unary = expr.unary;
+    if (unary.op != .minus or unary.expr.* != .literal) return null;
+    const lit = unary.expr.literal;
+    if (lit.kind != .real) return null;
+    const ty = utils.realLiteralType(lit.text);
+    const normalized = try utils.normalizeFloatLiteral(ctx.allocator, lit.text);
+    const value = std.fmt.parseFloat(f64, normalized) catch return null;
+    if (value != 0.0) return null;
+    return .{ .name = "-0.0", .ty = ty, .is_ptr = false };
 }

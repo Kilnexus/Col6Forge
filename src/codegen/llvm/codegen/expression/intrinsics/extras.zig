@@ -30,10 +30,10 @@ pub fn emitExtendedIntrinsic(
     if (std.ascii.eqlIgnoreCase(name, "is_iostat_eor")) return try emitIostatCompare(ctx, builder, args, -2);
     if (std.ascii.eqlIgnoreCase(name, "new_line")) return try emitIntrinsicNewLine(ctx, builder, args);
     if (std.ascii.eqlIgnoreCase(name, "erfc_scaled")) return try emitIntrinsicErfcScaled(ctx, builder, args);
-    if (std.ascii.eqlIgnoreCase(name, "bge")) return try emitIntrinsicBitCompare(ctx, builder, args, "sge");
-    if (std.ascii.eqlIgnoreCase(name, "bgt")) return try emitIntrinsicBitCompare(ctx, builder, args, "sgt");
-    if (std.ascii.eqlIgnoreCase(name, "ble")) return try emitIntrinsicBitCompare(ctx, builder, args, "sle");
-    if (std.ascii.eqlIgnoreCase(name, "blt")) return try emitIntrinsicBitCompare(ctx, builder, args, "slt");
+    if (std.ascii.eqlIgnoreCase(name, "bge")) return try emitIntrinsicBitCompare(ctx, builder, args, "uge");
+    if (std.ascii.eqlIgnoreCase(name, "bgt")) return try emitIntrinsicBitCompare(ctx, builder, args, "ugt");
+    if (std.ascii.eqlIgnoreCase(name, "ble")) return try emitIntrinsicBitCompare(ctx, builder, args, "ule");
+    if (std.ascii.eqlIgnoreCase(name, "blt")) return try emitIntrinsicBitCompare(ctx, builder, args, "ult");
     if (std.ascii.eqlIgnoreCase(name, "lle")) return try emitIntrinsicStringCompare(ctx, builder, args, .le);
     if (std.ascii.eqlIgnoreCase(name, "llt")) return try emitIntrinsicStringCompare(ctx, builder, args, .lt);
     if (std.ascii.eqlIgnoreCase(name, "lge")) return try emitIntrinsicStringCompare(ctx, builder, args, .ge);
@@ -103,6 +103,16 @@ fn emitIntrinsicBitCompare(ctx: *Context, builder: anytype, args: []*Expr, pred:
     if (!shared.isIntegerType(common_ty)) return error.UnsupportedIntrinsicType;
     left = try casting.coerce(ctx, builder, left, common_ty);
     right = try casting.coerce(ctx, builder, right, common_ty);
+    const left_bits = bitCompareWidth(ctx, args[0]);
+    const right_bits = bitCompareWidth(ctx, args[1]);
+    const compare_bits: ?u7 = if (left_bits != null and right_bits != null)
+        @max(left_bits.?, right_bits.?)
+    else
+        left_bits orelse right_bits;
+    if (compare_bits) |bits| {
+        left = try zeroExtendCompareOperand(ctx, builder, left, bits);
+        right = try zeroExtendCompareOperand(ctx, builder, right, bits);
+    }
     const tmp = try ctx.nextTemp();
     try builder.compare(tmp, "icmp", pred, common_ty, left, right);
     return .{ .name = tmp, .ty = .i1, .is_ptr = false };
@@ -115,7 +125,103 @@ fn emitBitIntrinsicOperand(ctx: *Context, builder: anytype, arg: *Expr) EmitErro
             return .{ .name = try ctx.intLiteral(value), .ty = ctx.defaultIntegerIRType(), .is_ptr = false };
         }
     }
+    if (arg.* == .literal and arg.literal.kind == .integer) {
+        if (literal_utils.literalKindSuffix(arg.literal.text)) |suffix| {
+            const trimmed = trimTrailingUnderscores(suffix);
+            const kind_value = std.fmt.parseInt(i64, trimmed, 10) catch 0;
+            if (kind_value >= 8) {
+                const cut = std.mem.indexOfScalar(u8, arg.literal.text, '_') orelse arg.literal.text.len;
+                const bits = std.fmt.parseInt(u64, arg.literal.text[0..cut], 10) catch 0;
+                const signed_value: i64 = @bitCast(bits);
+                return .{ .name = try ctx.intLiteral(signed_value), .ty = .i64, .is_ptr = false };
+            }
+        }
+    }
+    if (arg.* == .call_or_subscript and arg.call_or_subscript.args.len == 1 and
+        std.ascii.eqlIgnoreCase(arg.call_or_subscript.name, "huge"))
+    {
+        if (bitCompareWidth(ctx, arg.call_or_subscript.args[0])) |bits| {
+            if (bits >= 64) {
+                return .{ .name = try ctx.intLiteral(std.math.maxInt(i64)), .ty = .i64, .is_ptr = false };
+            }
+            if (bits == 16) {
+                return .{ .name = try ctx.intLiteral(std.math.maxInt(i16)), .ty = .i32, .is_ptr = false };
+            }
+            if (bits == 8) {
+                return .{ .name = try ctx.intLiteral(std.math.maxInt(i8)), .ty = .i32, .is_ptr = false };
+            }
+        }
+    }
     return try dispatch.emitExpr(ctx, builder, arg);
+}
+
+fn trimTrailingUnderscores(text: []const u8) []const u8 {
+    var end = text.len;
+    while (end > 0 and text[end - 1] == '_') : (end -= 1) {}
+    return text[0..end];
+}
+
+fn bitCompareWidth(ctx: *Context, expr: *Expr) ?u7 {
+    switch (expr.*) {
+        .literal => |lit| {
+            if (lit.kind != .integer) return null;
+            const suffix_opt = literal_utils.literalKindSuffix(lit.text);
+            if (suffix_opt == null) return null;
+            const suffix = suffix_opt.?;
+            var digits = suffix;
+            while (digits.len > 0 and digits[digits.len - 1] == '_') {
+                digits = digits[0 .. digits.len - 1];
+            }
+            const kind_value = std.fmt.parseInt(i64, digits, 10) catch return null;
+            if (kind_value == 1) return 8;
+            if (kind_value == 2) return 16;
+            if (kind_value == 4) return 32;
+            if (kind_value >= 8) return 64;
+            return null;
+        },
+        .unary => |un| return bitCompareWidth(ctx, un.expr),
+        .binary => |bin| {
+            const l = bitCompareWidth(ctx, bin.left);
+            const r = bitCompareWidth(ctx, bin.right);
+            if (l == null) return r;
+            if (r == null) return l;
+            return @max(l.?, r.?);
+        },
+        .identifier => |name| {
+            const sym_opt = ctx.findSymbol(name);
+            if (sym_opt == null) return null;
+            const sym = sym_opt.?;
+            if (!shared.isIntegerType(ctx.typeFromKind(sym.loweredKind()))) return null;
+            const kind_value = sym.type_spec.kind_value orelse return 32;
+            if (kind_value == 1) return 8;
+            if (kind_value == 2) return 16;
+            if (kind_value == 4) return 32;
+            if (kind_value >= 8) return 64;
+            return null;
+        },
+        .call_or_subscript => |call_expr| {
+            if (call_expr.args.len == 1 and (std.ascii.eqlIgnoreCase(call_expr.name, "huge") or
+                std.ascii.eqlIgnoreCase(call_expr.name, "bit_size") or
+                std.ascii.eqlIgnoreCase(call_expr.name, "kind")))
+            {
+                return bitCompareWidth(ctx, call_expr.args[0]);
+            }
+            return null;
+        },
+        else => return null,
+    }
+}
+
+fn zeroExtendCompareOperand(ctx: *Context, builder: anytype, value: ValueRef, bits: u7) EmitError!ValueRef {
+    const width: u7 = if (value.ty == .i64) 64 else if (value.ty == .i32) 32 else return value;
+    if (bits >= width) return value;
+    const shift_text = try ctx.intLiteral(width - bits);
+    const shift_value = ValueRef{ .name = shift_text, .ty = value.ty, .is_ptr = false };
+    const shifted_name = try ctx.nextTemp();
+    try builder.binary(shifted_name, "shl", value.ty, value, shift_value);
+    const result_name = try ctx.nextTemp();
+    try builder.binary(result_name, "lshr", value.ty, .{ .name = shifted_name, .ty = value.ty, .is_ptr = false }, shift_value);
+    return .{ .name = result_name, .ty = value.ty, .is_ptr = false };
 }
 
 fn emitIntrinsicStringCompare(ctx: *Context, builder: anytype, args: []*Expr, op: ast.BinaryOp) EmitError!ValueRef {
@@ -299,7 +405,7 @@ pub fn emitIntrinsicBitSize(ctx: *Context, args: []*Expr) EmitError!ValueRef {
     if (args.len != 1) return error.InvalidIntrinsicCall;
     const arg_ty = try casting.exprType(ctx, args[0]);
     const bits: i64 = switch (arg_ty) {
-        .i1, .i8, .i32 => 32,
+        .i1, .i8, .i32 => if (bitCompareWidth(ctx, args[0])) |width| (if (width <= 32) @as(i64, width) else 32) else 32,
         .i64 => 64,
         .f32 => 32,
         .f64 => 64,

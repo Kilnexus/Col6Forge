@@ -161,6 +161,25 @@ pub fn parseSpecialRealField(text: []const u8) ?f64 {
     return null;
 }
 
+pub fn formatListComplexPart(value: f32, buf: *[64]u8) usize {
+    if (std.math.isNan(value)) {
+        @memcpy(buf[0..3], "NaN");
+        return 3;
+    }
+    if (!std.math.isFinite(value)) {
+        if (value < 0) {
+            @memcpy(buf[0..4], "-Inf");
+            return 4;
+        }
+        @memcpy(buf[0..3], "Inf");
+        return 3;
+    }
+    const written = snprintf(&buf[0], buf.len, "%.8f", @as(f64, @floatCast(value)));
+    if (written <= 0) return 0;
+    const len: usize = @intCast(written);
+    return if (len < buf.len) len else 0;
+}
+
 const asCStr = runtime_text.asCStr;
 
 fn copyCharField(dst: ?[*]u8, len: c_int, src: [*:0]const u8) void {

@@ -132,20 +132,29 @@ fn appendListI64(out: *InternalListWriter, value: i64) void {
 }
 
 fn appendListF32(out: *InternalListWriter, value: f32) void {
+    if (std.math.isNan(value)) return out.writeSlice("NaN");
+    if (!std.math.isFinite(value)) return out.writeSlice(if (value < 0) "-Infinity" else "Infinity");
     var tmp: [96]u8 = @splat(0);
     _ = snprintf(&tmp[0], tmp.len, "%.9g", @as(f64, @floatCast(value)));
     out.writeSlice(tmp[0..cstrlenRaw(tmp[0..])]);
 }
 
 fn appendListF64(out: *InternalListWriter, value: f64) void {
+    if (std.math.isNan(value)) return out.writeSlice("NaN");
+    if (!std.math.isFinite(value)) return out.writeSlice(if (value < 0) "-Infinity" else "Infinity");
     var tmp: [128]u8 = @splat(0);
     _ = snprintf(&tmp[0], tmp.len, "%.17g", value);
     out.writeSlice(tmp[0..cstrlenRaw(tmp[0..])]);
 }
 
 fn appendListC32(out: *InternalListWriter, real: f32, imag: f32) void {
+    var first_buf: [64]u8 = @splat(0);
+    var second_buf: [64]u8 = @splat(0);
+    const first_len = io_common.formatListComplexPart(real, &first_buf);
+    const second_len = io_common.formatListComplexPart(imag, &second_buf);
+    if (first_len == 0 or second_len == 0) return;
     var tmp: [192]u8 = @splat(0);
-    _ = snprintf(&tmp[0], tmp.len, "(%.9g,%.9g)", @as(f64, @floatCast(real)), @as(f64, @floatCast(imag)));
+    _ = snprintf(&tmp[0], tmp.len, "(%s,%s)", @as([*:0]const u8, @ptrCast(&first_buf[0])), @as([*:0]const u8, @ptrCast(&second_buf[0])));
     out.writeSlice(tmp[0..cstrlenRaw(tmp[0..])]);
 }
 

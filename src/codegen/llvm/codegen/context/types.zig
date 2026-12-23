@@ -27,6 +27,7 @@ pub const CodegenOptions = struct {
     };
 
     bounds_check: bool = false,
+    sign_zero: bool = true,
     pause_mode: PauseMode = .auto,
     target: ?[]const u8 = null,
     target_layout: input.sema.TargetLayout = .{},

@@ -30,6 +30,7 @@ pub fn emitLlvmModule(
             input_path,
             .{
                 .bounds_check = options.bounds_check,
+                .sign_zero = options.sign_zero,
                 .pause_mode = options.pause_mode,
                 .target = options.target,
             },
@@ -147,6 +148,7 @@ pub fn emitLlvmModule(
         input_path,
         .{
             .bounds_check = options.bounds_check,
+            .sign_zero = options.sign_zero,
             .pause_mode = options.pause_mode,
             .target = options.target,
         },
@@ -188,6 +190,7 @@ pub fn emitLlvmModuleToWriter(
             input_path,
             .{
                 .bounds_check = options.bounds_check,
+                .sign_zero = options.sign_zero,
                 .pause_mode = options.pause_mode,
                 .target = options.target,
             },
@@ -306,6 +309,7 @@ pub fn emitLlvmModuleToWriter(
         input_path,
         .{
             .bounds_check = options.bounds_check,
+            .sign_zero = options.sign_zero,
             .pause_mode = options.pause_mode,
             .target = options.target,
         },

@@ -623,6 +623,15 @@ pub fn checkProcedurePointerAssignmentCompatibility(
         }
         return emitProcedureActualDiagnostic(self, value_expr, error.InvalidArgumentCount, procedureKindMismatchMessage(target_sig.kind));
     }
+    const generic_only_target = if (procedurePointerAssignmentValueName(value_expr)) |name|
+        std.ascii.eqlIgnoreCase(name, "scale") or
+            std.ascii.eqlIgnoreCase(name, "fraction") or
+            std.ascii.eqlIgnoreCase(name, "exponent")
+    else
+        false;
+    if (target_uses_type_spec_interface and generic_only_target) {
+        return emitProcedureActualDiagnostic(self, value_expr, error.InvalidArgumentCount, "is invalid in procedure pointer assignment");
+    }
     if (!target_uses_type_spec_interface) {
         if (target_sig.arg_count != value_sig.arg_count or target_sig.alt_return_count != value_sig.alt_return_count) {
             return emitProcedureActualDiagnostic(self, value_expr, error.InvalidArgumentCount, "wrong number of arguments");

@@ -1,3 +1,4 @@
+const std = @import("std");
 const ast = @import("../../../../input.zig");
 const ir = @import("../../../../ir.zig");
 const utils = @import("../../utils.zig");
@@ -113,12 +114,25 @@ pub fn emitDoubleMinMax(ctx: *Context, builder: anytype, args: []*Expr, is_max: 
 pub fn emitDoubleSign(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     if (args.len != 2) return error.InvalidIntrinsicCall;
     const mag = try coerceToF64(ctx, builder, try dispatch.emitExpr(ctx, builder, args[0]));
-    const sign = try coerceToF64(ctx, builder, try dispatch.emitExpr(ctx, builder, args[1]));
+    var sign = try coerceToF64(ctx, builder, try dispatch.emitExpr(ctx, builder, args[1]));
+    var invert_sign_condition = false;
+    if (ctx.options.sign_zero and args[1].* == .unary and args[1].unary.op == .minus) {
+        sign = try coerceToF64(ctx, builder, try dispatch.emitExpr(ctx, builder, args[1].unary.expr));
+        invert_sign_condition = true;
+    }
 
     const abs_val = try emitIntrinsicUnaryFloatValue(ctx, builder, "fabs", mag);
     const zero = utils.zeroValue(.f64);
     const cond_name = try ctx.nextTemp();
-    try builder.compare(cond_name, "fcmp", "olt", .f64, sign, zero);
+    if (ctx.options.sign_zero) {
+        const sign_bits_name = try ctx.nextTemp();
+        try builder.cast(sign_bits_name, "bitcast", .f64, sign, .i64);
+        const sign_bit_name = try ctx.nextTemp();
+        try builder.binary(sign_bit_name, "and", .i64, .{ .name = sign_bits_name, .ty = .i64, .is_ptr = false }, .{ .name = try ctx.intLiteral(std.math.minInt(i64)), .ty = .i64, .is_ptr = false });
+        try builder.compare(cond_name, "icmp", if (invert_sign_condition) "eq" else "ne", .i64, .{ .name = sign_bit_name, .ty = .i64, .is_ptr = false }, utils.zeroValue(.i64));
+    } else {
+        try builder.compare(cond_name, "fcmp", "olt", .f64, sign, zero);
+    }
     const cond = ValueRef{ .name = cond_name, .ty = .i1, .is_ptr = false };
     const neg = try ctx.nextTemp();
     try builder.binary(neg, "fsub", .f64, zero, abs_val);

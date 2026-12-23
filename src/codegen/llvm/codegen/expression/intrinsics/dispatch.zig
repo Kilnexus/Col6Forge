@@ -15,6 +15,7 @@ const libm = @import("libm.zig");
 const arrays = @import("arrays.zig");
 const norm2_codegen = @import("arrays/norm2.zig");
 const parity_codegen = @import("arrays/parity.zig");
+const math_parts = @import("math_parts.zig");
 const transfer_dispatch = @import("transfer_dispatch.zig");
 const measures = @import("measures.zig");
 const extras = @import("extras.zig");
@@ -158,6 +159,9 @@ const IntrinsicTag = enum {
     dot_product,
     norm2,
     parity,
+    fraction_part,
+    exponent_part,
+    scale_part,
     conjg,
     dconjg,
     cmplx,
@@ -345,6 +349,9 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "dot_product", .dot_product },
     .{ "norm2", .norm2 },
     .{ "parity", .parity },
+    .{ "fraction", .fraction_part },
+    .{ "exponent", .exponent_part },
+    .{ "scale", .scale_part },
     .{ "conjg", .conjg },
     .{ "dconjg", .dconjg },
     .{ "cmplx", .cmplx },
@@ -582,6 +589,9 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .dot_product => return emitIntrinsicDotProduct(ctx, builder, args),
         .norm2 => return norm2_codegen.emitIntrinsicNorm2(ctx, builder, args),
         .parity => return parity_codegen.emitIntrinsicParity(ctx, builder, args),
+        .fraction_part => return math_parts.emitIntrinsicFraction(ctx, builder, args),
+        .exponent_part => return math_parts.emitIntrinsicExponent(ctx, builder, args),
+        .scale_part => return math_parts.emitIntrinsicScale(ctx, builder, args),
         .conjg => return emitIntrinsicConjg(ctx, builder, args),
         .dconjg => return emitIntrinsicDconjg(ctx, builder, args),
         .cmplx => return emitIntrinsicCmplx(ctx, builder, args),

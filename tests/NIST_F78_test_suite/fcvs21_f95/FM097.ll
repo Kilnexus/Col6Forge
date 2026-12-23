@@ -2684,1075 +2684,1081 @@ bb449:
   %t1350 = load float, ptr %t9
   %t1351 = fsub float 0.0, 1.0e0
   %t1352 = call float @llvm.fabs.f32(float %t1350)
-  %t1353 = fcmp olt float %t1351, 0.0
-  %t1354 = fsub float 0.0, %t1352
-  %t1355 = select i1 %t1353, float %t1354, float %t1352
-  store float %t1355, ptr %t7
+  %t1354 = bitcast float 1.0e0 to i32
+  %t1355 = and i32 %t1354, -2147483648
+  %t1353 = icmp eq i32 %t1355, 0
+  %t1356 = fsub float 0.0, %t1352
+  %t1357 = select i1 %t1353, float %t1356, float %t1352
+  store float %t1357, ptr %t7
   br label %L48980
 L38980:
-  %t1356 = load i32, ptr %t4
-  %t1357 = add i32 %t1356, 1
-  store i32 %t1357, ptr %t4
+  %t1358 = load i32, ptr %t4
+  %t1359 = add i32 %t1358, 1
+  store i32 %t1359, ptr %t4
   br label %bb453
 bb453:
-  %t1358 = load i32, ptr %t1
-  %t1359 = load i32, ptr %t6
-  %t1360 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
-  %t1361 = alloca i32, i32 1
-  %t1362 = getelementptr i32, ptr %t1361, i32 0
-  store i32 %t1359, ptr %t1362
-  %t1363 = alloca ptr, i32 1
-  %t1364 = getelementptr ptr, ptr %t1363, i32 0
-  store ptr %t1362, ptr %t1364
-  %t1365 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1358, ptr %t1360, ptr %t1363, ptr %t1365, i32 1, i32 0)
+  %t1360 = load i32, ptr %t1
+  %t1361 = load i32, ptr %t6
+  %t1362 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
+  %t1363 = alloca i32, i32 1
+  %t1364 = getelementptr i32, ptr %t1363, i32 0
+  store i32 %t1361, ptr %t1364
+  %t1365 = alloca ptr, i32 1
+  %t1366 = getelementptr ptr, ptr %t1365, i32 0
+  store ptr %t1364, ptr %t1366
+  %t1367 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1360, ptr %t1362, ptr %t1365, ptr %t1367, i32 1, i32 0)
   br label %bb454
 bb454:
-  %t1366 = load i32, ptr %t5
-  %t1367 = icmp slt i32 %t1366, 0
-  br i1 %t1367, label %L48980, label %arith_if_zero93
+  %t1368 = load i32, ptr %t5
+  %t1369 = icmp slt i32 %t1368, 0
+  br i1 %t1369, label %L48980, label %arith_if_zero93
 arith_if_zero93:
-  %t1368 = icmp eq i32 %t1366, 0
-  br i1 %t1368, label %L8991, label %L48980
+  %t1370 = icmp eq i32 %t1368, 0
+  br i1 %t1370, label %L8991, label %L48980
 L48980:
-  %t1369 = load float, ptr %t7
-  %t1370 = fadd float %t1369, 6.430500030517578e1
-  %t1371 = fcmp olt float %t1370, 0.0
-  br i1 %t1371, label %L28980, label %arith_if_zero94
+  %t1371 = load float, ptr %t7
+  %t1372 = fadd float %t1371, 6.430500030517578e1
+  %t1373 = fcmp olt float %t1372, 0.0
+  br i1 %t1373, label %L28980, label %arith_if_zero94
 arith_if_zero94:
-  %t1372 = fcmp oeq float %t1370, 0.0
-  br i1 %t1372, label %L18980, label %L48981
+  %t1374 = fcmp oeq float %t1372, 0.0
+  br i1 %t1374, label %L18980, label %L48981
 L48981:
-  %t1373 = load float, ptr %t7
-  %t1374 = fadd float %t1373, 6.429499816894531e1
-  %t1375 = fcmp olt float %t1374, 0.0
-  br i1 %t1375, label %L18980, label %arith_if_zero95
+  %t1375 = load float, ptr %t7
+  %t1376 = fadd float %t1375, 6.429499816894531e1
+  %t1377 = fcmp olt float %t1376, 0.0
+  br i1 %t1377, label %L18980, label %arith_if_zero95
 arith_if_zero95:
-  %t1376 = fcmp oeq float %t1374, 0.0
-  br i1 %t1376, label %L18980, label %L28980
+  %t1378 = fcmp oeq float %t1376, 0.0
+  br i1 %t1378, label %L18980, label %L28980
 L18980:
-  %t1377 = load i32, ptr %t2
-  %t1378 = add i32 %t1377, 1
-  store i32 %t1378, ptr %t2
+  %t1379 = load i32, ptr %t2
+  %t1380 = add i32 %t1379, 1
+  store i32 %t1380, ptr %t2
   br label %bb458
 bb458:
-  %t1379 = load i32, ptr %t1
-  %t1380 = load i32, ptr %t6
-  %t1381 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
-  %t1382 = alloca i32, i32 1
-  %t1383 = getelementptr i32, ptr %t1382, i32 0
-  store i32 %t1380, ptr %t1383
-  %t1384 = alloca ptr, i32 1
-  %t1385 = getelementptr ptr, ptr %t1384, i32 0
-  store ptr %t1383, ptr %t1385
-  %t1386 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1379, ptr %t1381, ptr %t1384, ptr %t1386, i32 1, i32 0)
+  %t1381 = load i32, ptr %t1
+  %t1382 = load i32, ptr %t6
+  %t1383 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
+  %t1384 = alloca i32, i32 1
+  %t1385 = getelementptr i32, ptr %t1384, i32 0
+  store i32 %t1382, ptr %t1385
+  %t1386 = alloca ptr, i32 1
+  %t1387 = getelementptr ptr, ptr %t1386, i32 0
+  store ptr %t1385, ptr %t1387
+  %t1388 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1381, ptr %t1383, ptr %t1386, ptr %t1388, i32 1, i32 0)
   br label %bb459
 bb459:
   br label %L8991
 L28980:
-  %t1387 = load i32, ptr %t3
-  %t1388 = add i32 %t1387, 1
-  store i32 %t1388, ptr %t3
+  %t1389 = load i32, ptr %t3
+  %t1390 = add i32 %t1389, 1
+  store i32 %t1390, ptr %t3
   br label %bb461
 bb461:
-  %t1389 = fsub float 0.0, 6.430000305175781e1
-  store float %t1389, ptr %t8
-  %t1390 = load i32, ptr %t1
-  %t1391 = load i32, ptr %t6
-  %t1392 = load float, ptr %t7
-  %t1393 = load float, ptr %t8
-  %t1394 = fpext float %t1392 to double
-  %t1395 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1394)
-  %t1396 = fpext float %t1393 to double
+  %t1391 = fsub float 0.0, 6.430000305175781e1
+  store float %t1391, ptr %t8
+  %t1392 = load i32, ptr %t1
+  %t1393 = load i32, ptr %t6
+  %t1394 = load float, ptr %t7
+  %t1395 = load float, ptr %t8
+  %t1396 = fpext float %t1394 to double
   %t1397 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1396)
-  %t1398 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
-  %t1399 = alloca i32, i32 1
-  %t1400 = getelementptr i32, ptr %t1399, i32 0
-  store i32 %t1391, ptr %t1400
-  %t1401 = alloca ptr, i32 3
-  %t1402 = getelementptr ptr, ptr %t1401, i32 0
-  store ptr %t1400, ptr %t1402
-  %t1403 = getelementptr ptr, ptr %t1401, i32 1
-  store ptr %t1395, ptr %t1403
-  %t1404 = getelementptr ptr, ptr %t1401, i32 2
-  store ptr %t1397, ptr %t1404
-  %t1405 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1390, ptr %t1398, ptr %t1401, ptr %t1405, i32 3, i32 0)
+  %t1398 = fpext float %t1395 to double
+  %t1399 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1398)
+  %t1400 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
+  %t1401 = alloca i32, i32 1
+  %t1402 = getelementptr i32, ptr %t1401, i32 0
+  store i32 %t1393, ptr %t1402
+  %t1403 = alloca ptr, i32 3
+  %t1404 = getelementptr ptr, ptr %t1403, i32 0
+  store ptr %t1402, ptr %t1404
+  %t1405 = getelementptr ptr, ptr %t1403, i32 1
+  store ptr %t1397, ptr %t1405
+  %t1406 = getelementptr ptr, ptr %t1403, i32 2
+  store ptr %t1399, ptr %t1406
+  %t1407 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1392, ptr %t1400, ptr %t1403, ptr %t1407, i32 3, i32 0)
   br label %L8991
 L8991:
   br label %bb464
 bb464:
   store i32 899, ptr %t6
-  %t1406 = load i32, ptr %t5
-  %t1407 = icmp slt i32 %t1406, 0
-  br i1 %t1407, label %L38990, label %arith_if_zero96
+  %t1408 = load i32, ptr %t5
+  %t1409 = icmp slt i32 %t1408, 0
+  br i1 %t1409, label %L38990, label %arith_if_zero96
 arith_if_zero96:
-  %t1408 = icmp eq i32 %t1406, 0
-  br i1 %t1408, label %L8990, label %L38990
+  %t1410 = icmp eq i32 %t1408, 0
+  br i1 %t1410, label %L8990, label %L38990
 L8990:
   br label %bb467
 bb467:
-  %t1409 = fsub float 0.0, 2.200000047683716e0
-  store float %t1409, ptr %t9
+  %t1411 = fsub float 0.0, 2.200000047683716e0
+  store float %t1411, ptr %t9
   store float 7.230000305175781e1, ptr %t10
-  %t1410 = load float, ptr %t9
-  %t1411 = load float, ptr %t10
-  %t1412 = call float @llvm.fabs.f32(float %t1410)
-  %t1413 = fcmp olt float %t1411, 0.0
-  %t1414 = fsub float 0.0, %t1412
-  %t1415 = select i1 %t1413, float %t1414, float %t1412
-  store float %t1415, ptr %t7
+  %t1412 = load float, ptr %t9
+  %t1413 = load float, ptr %t10
+  %t1414 = call float @llvm.fabs.f32(float %t1412)
+  %t1416 = bitcast float %t1413 to i32
+  %t1417 = and i32 %t1416, -2147483648
+  %t1415 = icmp ne i32 %t1417, 0
+  %t1418 = fsub float 0.0, %t1414
+  %t1419 = select i1 %t1415, float %t1418, float %t1414
+  store float %t1419, ptr %t7
   br label %L48990
 L38990:
-  %t1416 = load i32, ptr %t4
-  %t1417 = add i32 %t1416, 1
-  store i32 %t1417, ptr %t4
+  %t1420 = load i32, ptr %t4
+  %t1421 = add i32 %t1420, 1
+  store i32 %t1421, ptr %t4
   br label %bb472
 bb472:
-  %t1418 = load i32, ptr %t1
-  %t1419 = load i32, ptr %t6
-  %t1420 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
-  %t1421 = alloca i32, i32 1
-  %t1422 = getelementptr i32, ptr %t1421, i32 0
-  store i32 %t1419, ptr %t1422
-  %t1423 = alloca ptr, i32 1
-  %t1424 = getelementptr ptr, ptr %t1423, i32 0
-  store ptr %t1422, ptr %t1424
-  %t1425 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1418, ptr %t1420, ptr %t1423, ptr %t1425, i32 1, i32 0)
+  %t1422 = load i32, ptr %t1
+  %t1423 = load i32, ptr %t6
+  %t1424 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
+  %t1425 = alloca i32, i32 1
+  %t1426 = getelementptr i32, ptr %t1425, i32 0
+  store i32 %t1423, ptr %t1426
+  %t1427 = alloca ptr, i32 1
+  %t1428 = getelementptr ptr, ptr %t1427, i32 0
+  store ptr %t1426, ptr %t1428
+  %t1429 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1422, ptr %t1424, ptr %t1427, ptr %t1429, i32 1, i32 0)
   br label %bb473
 bb473:
-  %t1426 = load i32, ptr %t5
-  %t1427 = icmp slt i32 %t1426, 0
-  br i1 %t1427, label %L48990, label %arith_if_zero97
+  %t1430 = load i32, ptr %t5
+  %t1431 = icmp slt i32 %t1430, 0
+  br i1 %t1431, label %L48990, label %arith_if_zero97
 arith_if_zero97:
-  %t1428 = icmp eq i32 %t1426, 0
-  br i1 %t1428, label %L9001, label %L48990
+  %t1432 = icmp eq i32 %t1430, 0
+  br i1 %t1432, label %L9001, label %L48990
 L48990:
-  %t1429 = load float, ptr %t7
-  %t1430 = fsub float %t1429, 2.19950008392334e0
-  %t1431 = fcmp olt float %t1430, 0.0
-  br i1 %t1431, label %L28990, label %arith_if_zero98
-arith_if_zero98:
-  %t1432 = fcmp oeq float %t1430, 0.0
-  br i1 %t1432, label %L18990, label %L48991
-L48991:
   %t1433 = load float, ptr %t7
-  %t1434 = fsub float %t1433, 2.200500011444092e0
+  %t1434 = fsub float %t1433, 2.19950008392334e0
   %t1435 = fcmp olt float %t1434, 0.0
-  br i1 %t1435, label %L18990, label %arith_if_zero99
-arith_if_zero99:
+  br i1 %t1435, label %L28990, label %arith_if_zero98
+arith_if_zero98:
   %t1436 = fcmp oeq float %t1434, 0.0
-  br i1 %t1436, label %L18990, label %L28990
+  br i1 %t1436, label %L18990, label %L48991
+L48991:
+  %t1437 = load float, ptr %t7
+  %t1438 = fsub float %t1437, 2.200500011444092e0
+  %t1439 = fcmp olt float %t1438, 0.0
+  br i1 %t1439, label %L18990, label %arith_if_zero99
+arith_if_zero99:
+  %t1440 = fcmp oeq float %t1438, 0.0
+  br i1 %t1440, label %L18990, label %L28990
 L18990:
-  %t1437 = load i32, ptr %t2
-  %t1438 = add i32 %t1437, 1
-  store i32 %t1438, ptr %t2
+  %t1441 = load i32, ptr %t2
+  %t1442 = add i32 %t1441, 1
+  store i32 %t1442, ptr %t2
   br label %bb477
 bb477:
-  %t1439 = load i32, ptr %t1
-  %t1440 = load i32, ptr %t6
-  %t1441 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
-  %t1442 = alloca i32, i32 1
-  %t1443 = getelementptr i32, ptr %t1442, i32 0
-  store i32 %t1440, ptr %t1443
-  %t1444 = alloca ptr, i32 1
-  %t1445 = getelementptr ptr, ptr %t1444, i32 0
-  store ptr %t1443, ptr %t1445
-  %t1446 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1439, ptr %t1441, ptr %t1444, ptr %t1446, i32 1, i32 0)
+  %t1443 = load i32, ptr %t1
+  %t1444 = load i32, ptr %t6
+  %t1445 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
+  %t1446 = alloca i32, i32 1
+  %t1447 = getelementptr i32, ptr %t1446, i32 0
+  store i32 %t1444, ptr %t1447
+  %t1448 = alloca ptr, i32 1
+  %t1449 = getelementptr ptr, ptr %t1448, i32 0
+  store ptr %t1447, ptr %t1449
+  %t1450 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1443, ptr %t1445, ptr %t1448, ptr %t1450, i32 1, i32 0)
   br label %bb478
 bb478:
   br label %L9001
 L28990:
-  %t1447 = load i32, ptr %t3
-  %t1448 = add i32 %t1447, 1
-  store i32 %t1448, ptr %t3
+  %t1451 = load i32, ptr %t3
+  %t1452 = add i32 %t1451, 1
+  store i32 %t1452, ptr %t3
   br label %bb480
 bb480:
   store float 2.200000047683716e0, ptr %t8
-  %t1449 = load i32, ptr %t1
-  %t1450 = load i32, ptr %t6
-  %t1451 = load float, ptr %t7
-  %t1452 = load float, ptr %t8
-  %t1453 = fpext float %t1451 to double
-  %t1454 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1453)
-  %t1455 = fpext float %t1452 to double
-  %t1456 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1455)
-  %t1457 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
-  %t1458 = alloca i32, i32 1
-  %t1459 = getelementptr i32, ptr %t1458, i32 0
-  store i32 %t1450, ptr %t1459
-  %t1460 = alloca ptr, i32 3
-  %t1461 = getelementptr ptr, ptr %t1460, i32 0
-  store ptr %t1459, ptr %t1461
-  %t1462 = getelementptr ptr, ptr %t1460, i32 1
-  store ptr %t1454, ptr %t1462
-  %t1463 = getelementptr ptr, ptr %t1460, i32 2
-  store ptr %t1456, ptr %t1463
-  %t1464 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1449, ptr %t1457, ptr %t1460, ptr %t1464, i32 3, i32 0)
+  %t1453 = load i32, ptr %t1
+  %t1454 = load i32, ptr %t6
+  %t1455 = load float, ptr %t7
+  %t1456 = load float, ptr %t8
+  %t1457 = fpext float %t1455 to double
+  %t1458 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1457)
+  %t1459 = fpext float %t1456 to double
+  %t1460 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1459)
+  %t1461 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
+  %t1462 = alloca i32, i32 1
+  %t1463 = getelementptr i32, ptr %t1462, i32 0
+  store i32 %t1454, ptr %t1463
+  %t1464 = alloca ptr, i32 3
+  %t1465 = getelementptr ptr, ptr %t1464, i32 0
+  store ptr %t1463, ptr %t1465
+  %t1466 = getelementptr ptr, ptr %t1464, i32 1
+  store ptr %t1458, ptr %t1466
+  %t1467 = getelementptr ptr, ptr %t1464, i32 2
+  store ptr %t1460, ptr %t1467
+  %t1468 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1453, ptr %t1461, ptr %t1464, ptr %t1468, i32 3, i32 0)
   br label %L9001
 L9001:
   br label %bb483
 bb483:
   store i32 900, ptr %t6
-  %t1465 = load i32, ptr %t5
-  %t1466 = icmp slt i32 %t1465, 0
-  br i1 %t1466, label %L39000, label %arith_if_zero100
+  %t1469 = load i32, ptr %t5
+  %t1470 = icmp slt i32 %t1469, 0
+  br i1 %t1470, label %L39000, label %arith_if_zero100
 arith_if_zero100:
-  %t1467 = icmp eq i32 %t1465, 0
-  br i1 %t1467, label %L9000, label %L39000
+  %t1471 = icmp eq i32 %t1469, 0
+  br i1 %t1471, label %L9000, label %L39000
 L9000:
   br label %bb486
 bb486:
   store float 3.5320001220703125e2, ptr %t9
   store float 1.0e0, ptr %t10
-  %t1468 = load float, ptr %t9
-  %t1469 = load float, ptr %t10
-  %t1470 = call float @llvm.fabs.f32(float %t1468)
-  %t1471 = fcmp olt float %t1469, 0.0
-  %t1472 = fsub float 0.0, %t1470
-  %t1473 = select i1 %t1471, float %t1472, float %t1470
-  store float %t1473, ptr %t7
+  %t1472 = load float, ptr %t9
+  %t1473 = load float, ptr %t10
+  %t1474 = call float @llvm.fabs.f32(float %t1472)
+  %t1476 = bitcast float %t1473 to i32
+  %t1477 = and i32 %t1476, -2147483648
+  %t1475 = icmp ne i32 %t1477, 0
+  %t1478 = fsub float 0.0, %t1474
+  %t1479 = select i1 %t1475, float %t1478, float %t1474
+  store float %t1479, ptr %t7
   br label %L49000
 L39000:
-  %t1474 = load i32, ptr %t4
-  %t1475 = add i32 %t1474, 1
-  store i32 %t1475, ptr %t4
+  %t1480 = load i32, ptr %t4
+  %t1481 = add i32 %t1480, 1
+  store i32 %t1481, ptr %t4
   br label %bb491
 bb491:
-  %t1476 = load i32, ptr %t1
-  %t1477 = load i32, ptr %t6
-  %t1478 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
-  %t1479 = alloca i32, i32 1
-  %t1480 = getelementptr i32, ptr %t1479, i32 0
-  store i32 %t1477, ptr %t1480
-  %t1481 = alloca ptr, i32 1
-  %t1482 = getelementptr ptr, ptr %t1481, i32 0
-  store ptr %t1480, ptr %t1482
-  %t1483 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1476, ptr %t1478, ptr %t1481, ptr %t1483, i32 1, i32 0)
+  %t1482 = load i32, ptr %t1
+  %t1483 = load i32, ptr %t6
+  %t1484 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
+  %t1485 = alloca i32, i32 1
+  %t1486 = getelementptr i32, ptr %t1485, i32 0
+  store i32 %t1483, ptr %t1486
+  %t1487 = alloca ptr, i32 1
+  %t1488 = getelementptr ptr, ptr %t1487, i32 0
+  store ptr %t1486, ptr %t1488
+  %t1489 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1482, ptr %t1484, ptr %t1487, ptr %t1489, i32 1, i32 0)
   br label %bb492
 bb492:
-  %t1484 = load i32, ptr %t5
-  %t1485 = icmp slt i32 %t1484, 0
-  br i1 %t1485, label %L49000, label %arith_if_zero101
+  %t1490 = load i32, ptr %t5
+  %t1491 = icmp slt i32 %t1490, 0
+  br i1 %t1491, label %L49000, label %arith_if_zero101
 arith_if_zero101:
-  %t1486 = icmp eq i32 %t1484, 0
-  br i1 %t1486, label %L9011, label %L49000
+  %t1492 = icmp eq i32 %t1490, 0
+  br i1 %t1492, label %L9011, label %L49000
 L49000:
-  %t1487 = load float, ptr %t7
-  %t1488 = fsub float %t1487, 3.531499938964844e2
-  %t1489 = fcmp olt float %t1488, 0.0
-  br i1 %t1489, label %L29000, label %arith_if_zero102
+  %t1493 = load float, ptr %t7
+  %t1494 = fsub float %t1493, 3.531499938964844e2
+  %t1495 = fcmp olt float %t1494, 0.0
+  br i1 %t1495, label %L29000, label %arith_if_zero102
 arith_if_zero102:
-  %t1490 = fcmp oeq float %t1488, 0.0
-  br i1 %t1490, label %L19000, label %L49001
+  %t1496 = fcmp oeq float %t1494, 0.0
+  br i1 %t1496, label %L19000, label %L49001
 L49001:
-  %t1491 = load float, ptr %t7
-  %t1492 = fsub float %t1491, 3.5325e2
-  %t1493 = fcmp olt float %t1492, 0.0
-  br i1 %t1493, label %L19000, label %arith_if_zero103
+  %t1497 = load float, ptr %t7
+  %t1498 = fsub float %t1497, 3.5325e2
+  %t1499 = fcmp olt float %t1498, 0.0
+  br i1 %t1499, label %L19000, label %arith_if_zero103
 arith_if_zero103:
-  %t1494 = fcmp oeq float %t1492, 0.0
-  br i1 %t1494, label %L19000, label %L29000
+  %t1500 = fcmp oeq float %t1498, 0.0
+  br i1 %t1500, label %L19000, label %L29000
 L19000:
-  %t1495 = load i32, ptr %t2
-  %t1496 = add i32 %t1495, 1
-  store i32 %t1496, ptr %t2
+  %t1501 = load i32, ptr %t2
+  %t1502 = add i32 %t1501, 1
+  store i32 %t1502, ptr %t2
   br label %bb496
 bb496:
-  %t1497 = load i32, ptr %t1
-  %t1498 = load i32, ptr %t6
-  %t1499 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
-  %t1500 = alloca i32, i32 1
-  %t1501 = getelementptr i32, ptr %t1500, i32 0
-  store i32 %t1498, ptr %t1501
-  %t1502 = alloca ptr, i32 1
-  %t1503 = getelementptr ptr, ptr %t1502, i32 0
-  store ptr %t1501, ptr %t1503
-  %t1504 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1497, ptr %t1499, ptr %t1502, ptr %t1504, i32 1, i32 0)
+  %t1503 = load i32, ptr %t1
+  %t1504 = load i32, ptr %t6
+  %t1505 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
+  %t1506 = alloca i32, i32 1
+  %t1507 = getelementptr i32, ptr %t1506, i32 0
+  store i32 %t1504, ptr %t1507
+  %t1508 = alloca ptr, i32 1
+  %t1509 = getelementptr ptr, ptr %t1508, i32 0
+  store ptr %t1507, ptr %t1509
+  %t1510 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1503, ptr %t1505, ptr %t1508, ptr %t1510, i32 1, i32 0)
   br label %bb497
 bb497:
   br label %L9011
 L29000:
-  %t1505 = load i32, ptr %t3
-  %t1506 = add i32 %t1505, 1
-  store i32 %t1506, ptr %t3
+  %t1511 = load i32, ptr %t3
+  %t1512 = add i32 %t1511, 1
+  store i32 %t1512, ptr %t3
   br label %bb499
 bb499:
   store float 3.5320001220703125e2, ptr %t8
-  %t1507 = load i32, ptr %t1
-  %t1508 = load i32, ptr %t6
-  %t1509 = load float, ptr %t7
-  %t1510 = load float, ptr %t8
-  %t1511 = fpext float %t1509 to double
-  %t1512 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1511)
-  %t1513 = fpext float %t1510 to double
-  %t1514 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1513)
-  %t1515 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
-  %t1516 = alloca i32, i32 1
-  %t1517 = getelementptr i32, ptr %t1516, i32 0
-  store i32 %t1508, ptr %t1517
-  %t1518 = alloca ptr, i32 3
-  %t1519 = getelementptr ptr, ptr %t1518, i32 0
-  store ptr %t1517, ptr %t1519
-  %t1520 = getelementptr ptr, ptr %t1518, i32 1
-  store ptr %t1512, ptr %t1520
-  %t1521 = getelementptr ptr, ptr %t1518, i32 2
-  store ptr %t1514, ptr %t1521
-  %t1522 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1507, ptr %t1515, ptr %t1518, ptr %t1522, i32 3, i32 0)
+  %t1513 = load i32, ptr %t1
+  %t1514 = load i32, ptr %t6
+  %t1515 = load float, ptr %t7
+  %t1516 = load float, ptr %t8
+  %t1517 = fpext float %t1515 to double
+  %t1518 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1517)
+  %t1519 = fpext float %t1516 to double
+  %t1520 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1519)
+  %t1521 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
+  %t1522 = alloca i32, i32 1
+  %t1523 = getelementptr i32, ptr %t1522, i32 0
+  store i32 %t1514, ptr %t1523
+  %t1524 = alloca ptr, i32 3
+  %t1525 = getelementptr ptr, ptr %t1524, i32 0
+  store ptr %t1523, ptr %t1525
+  %t1526 = getelementptr ptr, ptr %t1524, i32 1
+  store ptr %t1518, ptr %t1526
+  %t1527 = getelementptr ptr, ptr %t1524, i32 2
+  store ptr %t1520, ptr %t1527
+  %t1528 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1513, ptr %t1521, ptr %t1524, ptr %t1528, i32 3, i32 0)
   br label %L9011
 L9011:
   br label %bb502
 bb502:
   store i32 901, ptr %t6
-  %t1523 = load i32, ptr %t5
-  %t1524 = icmp slt i32 %t1523, 0
-  br i1 %t1524, label %L39010, label %arith_if_zero104
+  %t1529 = load i32, ptr %t5
+  %t1530 = icmp slt i32 %t1529, 0
+  br i1 %t1530, label %L39010, label %arith_if_zero104
 arith_if_zero104:
-  %t1525 = icmp eq i32 %t1523, 0
-  br i1 %t1525, label %L9010, label %L39010
+  %t1531 = icmp eq i32 %t1529, 0
+  br i1 %t1531, label %L9010, label %L39010
 L9010:
   br label %bb505
 bb505:
   store float 2.2200000762939453e1, ptr %t9
-  %t1526 = load float, ptr %t9
-  %t1527 = fsub float %t1526, 1.0e0
-  %t1528 = fcmp ogt float %t1526, 1.0e0
-  %t1529 = select i1 %t1528, float %t1527, float 0.0
-  store float %t1529, ptr %t7
+  %t1532 = load float, ptr %t9
+  %t1533 = fsub float %t1532, 1.0e0
+  %t1534 = fcmp ogt float %t1532, 1.0e0
+  %t1535 = select i1 %t1534, float %t1533, float 0.0
+  store float %t1535, ptr %t7
   br label %L49010
 L39010:
-  %t1530 = load i32, ptr %t4
-  %t1531 = add i32 %t1530, 1
-  store i32 %t1531, ptr %t4
+  %t1536 = load i32, ptr %t4
+  %t1537 = add i32 %t1536, 1
+  store i32 %t1537, ptr %t4
   br label %bb509
 bb509:
-  %t1532 = load i32, ptr %t1
-  %t1533 = load i32, ptr %t6
-  %t1534 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
-  %t1535 = alloca i32, i32 1
-  %t1536 = getelementptr i32, ptr %t1535, i32 0
-  store i32 %t1533, ptr %t1536
-  %t1537 = alloca ptr, i32 1
-  %t1538 = getelementptr ptr, ptr %t1537, i32 0
-  store ptr %t1536, ptr %t1538
-  %t1539 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1532, ptr %t1534, ptr %t1537, ptr %t1539, i32 1, i32 0)
+  %t1538 = load i32, ptr %t1
+  %t1539 = load i32, ptr %t6
+  %t1540 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
+  %t1541 = alloca i32, i32 1
+  %t1542 = getelementptr i32, ptr %t1541, i32 0
+  store i32 %t1539, ptr %t1542
+  %t1543 = alloca ptr, i32 1
+  %t1544 = getelementptr ptr, ptr %t1543, i32 0
+  store ptr %t1542, ptr %t1544
+  %t1545 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1538, ptr %t1540, ptr %t1543, ptr %t1545, i32 1, i32 0)
   br label %bb510
 bb510:
-  %t1540 = load i32, ptr %t5
-  %t1541 = icmp slt i32 %t1540, 0
-  br i1 %t1541, label %L49010, label %arith_if_zero105
+  %t1546 = load i32, ptr %t5
+  %t1547 = icmp slt i32 %t1546, 0
+  br i1 %t1547, label %L49010, label %arith_if_zero105
 arith_if_zero105:
-  %t1542 = icmp eq i32 %t1540, 0
-  br i1 %t1542, label %L9021, label %L49010
+  %t1548 = icmp eq i32 %t1546, 0
+  br i1 %t1548, label %L9021, label %L49010
 L49010:
-  %t1543 = load float, ptr %t7
-  %t1544 = fsub float %t1543, 2.119499969482422e1
-  %t1545 = fcmp olt float %t1544, 0.0
-  br i1 %t1545, label %L29010, label %arith_if_zero106
+  %t1549 = load float, ptr %t7
+  %t1550 = fsub float %t1549, 2.119499969482422e1
+  %t1551 = fcmp olt float %t1550, 0.0
+  br i1 %t1551, label %L29010, label %arith_if_zero106
 arith_if_zero106:
-  %t1546 = fcmp oeq float %t1544, 0.0
-  br i1 %t1546, label %L19010, label %L49011
+  %t1552 = fcmp oeq float %t1550, 0.0
+  br i1 %t1552, label %L19010, label %L49011
 L49011:
-  %t1547 = load float, ptr %t7
-  %t1548 = fsub float %t1547, 2.1204999923706055e1
-  %t1549 = fcmp olt float %t1548, 0.0
-  br i1 %t1549, label %L19010, label %arith_if_zero107
+  %t1553 = load float, ptr %t7
+  %t1554 = fsub float %t1553, 2.1204999923706055e1
+  %t1555 = fcmp olt float %t1554, 0.0
+  br i1 %t1555, label %L19010, label %arith_if_zero107
 arith_if_zero107:
-  %t1550 = fcmp oeq float %t1548, 0.0
-  br i1 %t1550, label %L19010, label %L29010
+  %t1556 = fcmp oeq float %t1554, 0.0
+  br i1 %t1556, label %L19010, label %L29010
 L19010:
-  %t1551 = load i32, ptr %t2
-  %t1552 = add i32 %t1551, 1
-  store i32 %t1552, ptr %t2
+  %t1557 = load i32, ptr %t2
+  %t1558 = add i32 %t1557, 1
+  store i32 %t1558, ptr %t2
   br label %bb514
 bb514:
-  %t1553 = load i32, ptr %t1
-  %t1554 = load i32, ptr %t6
-  %t1555 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
-  %t1556 = alloca i32, i32 1
-  %t1557 = getelementptr i32, ptr %t1556, i32 0
-  store i32 %t1554, ptr %t1557
-  %t1558 = alloca ptr, i32 1
-  %t1559 = getelementptr ptr, ptr %t1558, i32 0
-  store ptr %t1557, ptr %t1559
-  %t1560 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1553, ptr %t1555, ptr %t1558, ptr %t1560, i32 1, i32 0)
+  %t1559 = load i32, ptr %t1
+  %t1560 = load i32, ptr %t6
+  %t1561 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
+  %t1562 = alloca i32, i32 1
+  %t1563 = getelementptr i32, ptr %t1562, i32 0
+  store i32 %t1560, ptr %t1563
+  %t1564 = alloca ptr, i32 1
+  %t1565 = getelementptr ptr, ptr %t1564, i32 0
+  store ptr %t1563, ptr %t1565
+  %t1566 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1559, ptr %t1561, ptr %t1564, ptr %t1566, i32 1, i32 0)
   br label %bb515
 bb515:
   br label %L9021
 L29010:
-  %t1561 = load i32, ptr %t3
-  %t1562 = add i32 %t1561, 1
-  store i32 %t1562, ptr %t3
+  %t1567 = load i32, ptr %t3
+  %t1568 = add i32 %t1567, 1
+  store i32 %t1568, ptr %t3
   br label %bb517
 bb517:
   store float 2.1200000762939453e1, ptr %t8
-  %t1563 = load i32, ptr %t1
-  %t1564 = load i32, ptr %t6
-  %t1565 = load float, ptr %t7
-  %t1566 = load float, ptr %t8
-  %t1567 = fpext float %t1565 to double
-  %t1568 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1567)
-  %t1569 = fpext float %t1566 to double
-  %t1570 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1569)
-  %t1571 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
-  %t1572 = alloca i32, i32 1
-  %t1573 = getelementptr i32, ptr %t1572, i32 0
-  store i32 %t1564, ptr %t1573
-  %t1574 = alloca ptr, i32 3
-  %t1575 = getelementptr ptr, ptr %t1574, i32 0
-  store ptr %t1573, ptr %t1575
-  %t1576 = getelementptr ptr, ptr %t1574, i32 1
-  store ptr %t1568, ptr %t1576
-  %t1577 = getelementptr ptr, ptr %t1574, i32 2
-  store ptr %t1570, ptr %t1577
-  %t1578 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1563, ptr %t1571, ptr %t1574, ptr %t1578, i32 3, i32 0)
+  %t1569 = load i32, ptr %t1
+  %t1570 = load i32, ptr %t6
+  %t1571 = load float, ptr %t7
+  %t1572 = load float, ptr %t8
+  %t1573 = fpext float %t1571 to double
+  %t1574 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1573)
+  %t1575 = fpext float %t1572 to double
+  %t1576 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1575)
+  %t1577 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
+  %t1578 = alloca i32, i32 1
+  %t1579 = getelementptr i32, ptr %t1578, i32 0
+  store i32 %t1570, ptr %t1579
+  %t1580 = alloca ptr, i32 3
+  %t1581 = getelementptr ptr, ptr %t1580, i32 0
+  store ptr %t1579, ptr %t1581
+  %t1582 = getelementptr ptr, ptr %t1580, i32 1
+  store ptr %t1574, ptr %t1582
+  %t1583 = getelementptr ptr, ptr %t1580, i32 2
+  store ptr %t1576, ptr %t1583
+  %t1584 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1569, ptr %t1577, ptr %t1580, ptr %t1584, i32 3, i32 0)
   br label %L9021
 L9021:
   br label %bb520
 bb520:
   store i32 902, ptr %t6
-  %t1579 = load i32, ptr %t5
-  %t1580 = icmp slt i32 %t1579, 0
-  br i1 %t1580, label %L39020, label %arith_if_zero108
+  %t1585 = load i32, ptr %t5
+  %t1586 = icmp slt i32 %t1585, 0
+  br i1 %t1586, label %L39020, label %arith_if_zero108
 arith_if_zero108:
-  %t1581 = icmp eq i32 %t1579, 0
-  br i1 %t1581, label %L9020, label %L39020
+  %t1587 = icmp eq i32 %t1585, 0
+  br i1 %t1587, label %L9020, label %L39020
 L9020:
   br label %bb523
 bb523:
   store float 4.5e1, ptr %t9
   store float 4.1e1, ptr %t10
-  %t1582 = load float, ptr %t9
-  %t1583 = load float, ptr %t10
-  %t1584 = fsub float %t1582, %t1583
-  %t1585 = fcmp ogt float %t1582, %t1583
-  %t1586 = select i1 %t1585, float %t1584, float 0.0
-  store float %t1586, ptr %t7
+  %t1588 = load float, ptr %t9
+  %t1589 = load float, ptr %t10
+  %t1590 = fsub float %t1588, %t1589
+  %t1591 = fcmp ogt float %t1588, %t1589
+  %t1592 = select i1 %t1591, float %t1590, float 0.0
+  store float %t1592, ptr %t7
   br label %L49020
 L39020:
-  %t1587 = load i32, ptr %t4
-  %t1588 = add i32 %t1587, 1
-  store i32 %t1588, ptr %t4
+  %t1593 = load i32, ptr %t4
+  %t1594 = add i32 %t1593, 1
+  store i32 %t1594, ptr %t4
   br label %bb528
 bb528:
-  %t1589 = load i32, ptr %t1
-  %t1590 = load i32, ptr %t6
-  %t1591 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
-  %t1592 = alloca i32, i32 1
-  %t1593 = getelementptr i32, ptr %t1592, i32 0
-  store i32 %t1590, ptr %t1593
-  %t1594 = alloca ptr, i32 1
-  %t1595 = getelementptr ptr, ptr %t1594, i32 0
-  store ptr %t1593, ptr %t1595
-  %t1596 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1589, ptr %t1591, ptr %t1594, ptr %t1596, i32 1, i32 0)
+  %t1595 = load i32, ptr %t1
+  %t1596 = load i32, ptr %t6
+  %t1597 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
+  %t1598 = alloca i32, i32 1
+  %t1599 = getelementptr i32, ptr %t1598, i32 0
+  store i32 %t1596, ptr %t1599
+  %t1600 = alloca ptr, i32 1
+  %t1601 = getelementptr ptr, ptr %t1600, i32 0
+  store ptr %t1599, ptr %t1601
+  %t1602 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1595, ptr %t1597, ptr %t1600, ptr %t1602, i32 1, i32 0)
   br label %bb529
 bb529:
-  %t1597 = load i32, ptr %t5
-  %t1598 = icmp slt i32 %t1597, 0
-  br i1 %t1598, label %L49020, label %arith_if_zero109
+  %t1603 = load i32, ptr %t5
+  %t1604 = icmp slt i32 %t1603, 0
+  br i1 %t1604, label %L49020, label %arith_if_zero109
 arith_if_zero109:
-  %t1599 = icmp eq i32 %t1597, 0
-  br i1 %t1599, label %L9031, label %L49020
+  %t1605 = icmp eq i32 %t1603, 0
+  br i1 %t1605, label %L9031, label %L49020
 L49020:
-  %t1600 = load float, ptr %t7
-  %t1601 = fsub float %t1600, 3.999500036239624e0
-  %t1602 = fcmp olt float %t1601, 0.0
-  br i1 %t1602, label %L29020, label %arith_if_zero110
+  %t1606 = load float, ptr %t7
+  %t1607 = fsub float %t1606, 3.999500036239624e0
+  %t1608 = fcmp olt float %t1607, 0.0
+  br i1 %t1608, label %L29020, label %arith_if_zero110
 arith_if_zero110:
-  %t1603 = fcmp oeq float %t1601, 0.0
-  br i1 %t1603, label %L19020, label %L49021
+  %t1609 = fcmp oeq float %t1607, 0.0
+  br i1 %t1609, label %L19020, label %L49021
 L49021:
-  %t1604 = load float, ptr %t7
-  %t1605 = fsub float %t1604, 4.000500202178955e0
-  %t1606 = fcmp olt float %t1605, 0.0
-  br i1 %t1606, label %L19020, label %arith_if_zero111
+  %t1610 = load float, ptr %t7
+  %t1611 = fsub float %t1610, 4.000500202178955e0
+  %t1612 = fcmp olt float %t1611, 0.0
+  br i1 %t1612, label %L19020, label %arith_if_zero111
 arith_if_zero111:
-  %t1607 = fcmp oeq float %t1605, 0.0
-  br i1 %t1607, label %L19020, label %L29020
+  %t1613 = fcmp oeq float %t1611, 0.0
+  br i1 %t1613, label %L19020, label %L29020
 L19020:
-  %t1608 = load i32, ptr %t2
-  %t1609 = add i32 %t1608, 1
-  store i32 %t1609, ptr %t2
+  %t1614 = load i32, ptr %t2
+  %t1615 = add i32 %t1614, 1
+  store i32 %t1615, ptr %t2
   br label %bb533
 bb533:
-  %t1610 = load i32, ptr %t1
-  %t1611 = load i32, ptr %t6
-  %t1612 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
-  %t1613 = alloca i32, i32 1
-  %t1614 = getelementptr i32, ptr %t1613, i32 0
-  store i32 %t1611, ptr %t1614
-  %t1615 = alloca ptr, i32 1
-  %t1616 = getelementptr ptr, ptr %t1615, i32 0
-  store ptr %t1614, ptr %t1616
-  %t1617 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1610, ptr %t1612, ptr %t1615, ptr %t1617, i32 1, i32 0)
+  %t1616 = load i32, ptr %t1
+  %t1617 = load i32, ptr %t6
+  %t1618 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
+  %t1619 = alloca i32, i32 1
+  %t1620 = getelementptr i32, ptr %t1619, i32 0
+  store i32 %t1617, ptr %t1620
+  %t1621 = alloca ptr, i32 1
+  %t1622 = getelementptr ptr, ptr %t1621, i32 0
+  store ptr %t1620, ptr %t1622
+  %t1623 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1616, ptr %t1618, ptr %t1621, ptr %t1623, i32 1, i32 0)
   br label %bb534
 bb534:
   br label %L9031
 L29020:
-  %t1618 = load i32, ptr %t3
-  %t1619 = add i32 %t1618, 1
-  store i32 %t1619, ptr %t3
+  %t1624 = load i32, ptr %t3
+  %t1625 = add i32 %t1624, 1
+  store i32 %t1625, ptr %t3
   br label %bb536
 bb536:
   store float 4.0e0, ptr %t8
-  %t1620 = load i32, ptr %t1
-  %t1621 = load i32, ptr %t6
-  %t1622 = load float, ptr %t7
-  %t1623 = load float, ptr %t8
-  %t1624 = fpext float %t1622 to double
-  %t1625 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1624)
-  %t1626 = fpext float %t1623 to double
-  %t1627 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1626)
-  %t1628 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
-  %t1629 = alloca i32, i32 1
-  %t1630 = getelementptr i32, ptr %t1629, i32 0
-  store i32 %t1621, ptr %t1630
-  %t1631 = alloca ptr, i32 3
-  %t1632 = getelementptr ptr, ptr %t1631, i32 0
-  store ptr %t1630, ptr %t1632
-  %t1633 = getelementptr ptr, ptr %t1631, i32 1
-  store ptr %t1625, ptr %t1633
-  %t1634 = getelementptr ptr, ptr %t1631, i32 2
-  store ptr %t1627, ptr %t1634
-  %t1635 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1620, ptr %t1628, ptr %t1631, ptr %t1635, i32 3, i32 0)
+  %t1626 = load i32, ptr %t1
+  %t1627 = load i32, ptr %t6
+  %t1628 = load float, ptr %t7
+  %t1629 = load float, ptr %t8
+  %t1630 = fpext float %t1628 to double
+  %t1631 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1630)
+  %t1632 = fpext float %t1629 to double
+  %t1633 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1632)
+  %t1634 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
+  %t1635 = alloca i32, i32 1
+  %t1636 = getelementptr i32, ptr %t1635, i32 0
+  store i32 %t1627, ptr %t1636
+  %t1637 = alloca ptr, i32 3
+  %t1638 = getelementptr ptr, ptr %t1637, i32 0
+  store ptr %t1636, ptr %t1638
+  %t1639 = getelementptr ptr, ptr %t1637, i32 1
+  store ptr %t1631, ptr %t1639
+  %t1640 = getelementptr ptr, ptr %t1637, i32 2
+  store ptr %t1633, ptr %t1640
+  %t1641 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1626, ptr %t1634, ptr %t1637, ptr %t1641, i32 3, i32 0)
   br label %L9031
 L9031:
   br label %bb539
 bb539:
   store i32 903, ptr %t6
-  %t1636 = load i32, ptr %t5
-  %t1637 = icmp slt i32 %t1636, 0
-  br i1 %t1637, label %L39030, label %arith_if_zero112
+  %t1642 = load i32, ptr %t5
+  %t1643 = icmp slt i32 %t1642, 0
+  br i1 %t1643, label %L39030, label %arith_if_zero112
 arith_if_zero112:
-  %t1638 = icmp eq i32 %t1636, 0
-  br i1 %t1638, label %L9030, label %L39030
+  %t1644 = icmp eq i32 %t1642, 0
+  br i1 %t1644, label %L9030, label %L39030
 L9030:
   br label %bb542
 bb542:
   store float 2.0e0, ptr %t9
   store float 1.0e1, ptr %t10
-  %t1639 = load float, ptr %t9
-  %t1640 = load float, ptr %t10
-  %t1641 = fsub float %t1639, %t1640
-  %t1642 = fcmp ogt float %t1639, %t1640
-  %t1643 = select i1 %t1642, float %t1641, float 0.0
-  store float %t1643, ptr %t7
+  %t1645 = load float, ptr %t9
+  %t1646 = load float, ptr %t10
+  %t1647 = fsub float %t1645, %t1646
+  %t1648 = fcmp ogt float %t1645, %t1646
+  %t1649 = select i1 %t1648, float %t1647, float 0.0
+  store float %t1649, ptr %t7
   br label %L49030
 L39030:
-  %t1644 = load i32, ptr %t4
-  %t1645 = add i32 %t1644, 1
-  store i32 %t1645, ptr %t4
+  %t1650 = load i32, ptr %t4
+  %t1651 = add i32 %t1650, 1
+  store i32 %t1651, ptr %t4
   br label %bb547
 bb547:
-  %t1646 = load i32, ptr %t1
-  %t1647 = load i32, ptr %t6
-  %t1648 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
-  %t1649 = alloca i32, i32 1
-  %t1650 = getelementptr i32, ptr %t1649, i32 0
-  store i32 %t1647, ptr %t1650
-  %t1651 = alloca ptr, i32 1
-  %t1652 = getelementptr ptr, ptr %t1651, i32 0
-  store ptr %t1650, ptr %t1652
-  %t1653 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1646, ptr %t1648, ptr %t1651, ptr %t1653, i32 1, i32 0)
+  %t1652 = load i32, ptr %t1
+  %t1653 = load i32, ptr %t6
+  %t1654 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
+  %t1655 = alloca i32, i32 1
+  %t1656 = getelementptr i32, ptr %t1655, i32 0
+  store i32 %t1653, ptr %t1656
+  %t1657 = alloca ptr, i32 1
+  %t1658 = getelementptr ptr, ptr %t1657, i32 0
+  store ptr %t1656, ptr %t1658
+  %t1659 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1652, ptr %t1654, ptr %t1657, ptr %t1659, i32 1, i32 0)
   br label %bb548
 bb548:
-  %t1654 = load i32, ptr %t5
-  %t1655 = icmp slt i32 %t1654, 0
-  br i1 %t1655, label %L49030, label %arith_if_zero113
+  %t1660 = load i32, ptr %t5
+  %t1661 = icmp slt i32 %t1660, 0
+  br i1 %t1661, label %L49030, label %arith_if_zero113
 arith_if_zero113:
-  %t1656 = icmp eq i32 %t1654, 0
-  br i1 %t1656, label %L9041, label %L49030
+  %t1662 = icmp eq i32 %t1660, 0
+  br i1 %t1662, label %L9041, label %L49030
 L49030:
-  %t1657 = load float, ptr %t7
-  %t1658 = fcmp olt float %t1657, 0.0
-  br i1 %t1658, label %L29030, label %arith_if_zero114
+  %t1663 = load float, ptr %t7
+  %t1664 = fcmp olt float %t1663, 0.0
+  br i1 %t1664, label %L29030, label %arith_if_zero114
 arith_if_zero114:
-  %t1659 = fcmp oeq float %t1657, 0.0
-  br i1 %t1659, label %L19030, label %L29030
+  %t1665 = fcmp oeq float %t1663, 0.0
+  br i1 %t1665, label %L19030, label %L29030
 L19030:
-  %t1660 = load i32, ptr %t2
-  %t1661 = add i32 %t1660, 1
-  store i32 %t1661, ptr %t2
+  %t1666 = load i32, ptr %t2
+  %t1667 = add i32 %t1666, 1
+  store i32 %t1667, ptr %t2
   br label %bb551
 bb551:
-  %t1662 = load i32, ptr %t1
-  %t1663 = load i32, ptr %t6
-  %t1664 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
-  %t1665 = alloca i32, i32 1
-  %t1666 = getelementptr i32, ptr %t1665, i32 0
-  store i32 %t1663, ptr %t1666
-  %t1667 = alloca ptr, i32 1
-  %t1668 = getelementptr ptr, ptr %t1667, i32 0
-  store ptr %t1666, ptr %t1668
-  %t1669 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1662, ptr %t1664, ptr %t1667, ptr %t1669, i32 1, i32 0)
+  %t1668 = load i32, ptr %t1
+  %t1669 = load i32, ptr %t6
+  %t1670 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
+  %t1671 = alloca i32, i32 1
+  %t1672 = getelementptr i32, ptr %t1671, i32 0
+  store i32 %t1669, ptr %t1672
+  %t1673 = alloca ptr, i32 1
+  %t1674 = getelementptr ptr, ptr %t1673, i32 0
+  store ptr %t1672, ptr %t1674
+  %t1675 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1668, ptr %t1670, ptr %t1673, ptr %t1675, i32 1, i32 0)
   br label %bb552
 bb552:
   br label %L9041
 L29030:
-  %t1670 = load i32, ptr %t3
-  %t1671 = add i32 %t1670, 1
-  store i32 %t1671, ptr %t3
+  %t1676 = load i32, ptr %t3
+  %t1677 = add i32 %t1676, 1
+  store i32 %t1677, ptr %t3
   br label %bb554
 bb554:
   store float 0.0, ptr %t8
-  %t1672 = load i32, ptr %t1
-  %t1673 = load i32, ptr %t6
-  %t1674 = load float, ptr %t7
-  %t1675 = load float, ptr %t8
-  %t1676 = fpext float %t1674 to double
-  %t1677 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1676)
-  %t1678 = fpext float %t1675 to double
-  %t1679 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1678)
-  %t1680 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
-  %t1681 = alloca i32, i32 1
-  %t1682 = getelementptr i32, ptr %t1681, i32 0
-  store i32 %t1673, ptr %t1682
-  %t1683 = alloca ptr, i32 3
-  %t1684 = getelementptr ptr, ptr %t1683, i32 0
-  store ptr %t1682, ptr %t1684
-  %t1685 = getelementptr ptr, ptr %t1683, i32 1
-  store ptr %t1677, ptr %t1685
-  %t1686 = getelementptr ptr, ptr %t1683, i32 2
-  store ptr %t1679, ptr %t1686
-  %t1687 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1672, ptr %t1680, ptr %t1683, ptr %t1687, i32 3, i32 0)
+  %t1678 = load i32, ptr %t1
+  %t1679 = load i32, ptr %t6
+  %t1680 = load float, ptr %t7
+  %t1681 = load float, ptr %t8
+  %t1682 = fpext float %t1680 to double
+  %t1683 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1682)
+  %t1684 = fpext float %t1681 to double
+  %t1685 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1684)
+  %t1686 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
+  %t1687 = alloca i32, i32 1
+  %t1688 = getelementptr i32, ptr %t1687, i32 0
+  store i32 %t1679, ptr %t1688
+  %t1689 = alloca ptr, i32 3
+  %t1690 = getelementptr ptr, ptr %t1689, i32 0
+  store ptr %t1688, ptr %t1690
+  %t1691 = getelementptr ptr, ptr %t1689, i32 1
+  store ptr %t1683, ptr %t1691
+  %t1692 = getelementptr ptr, ptr %t1689, i32 2
+  store ptr %t1685, ptr %t1692
+  %t1693 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1678, ptr %t1686, ptr %t1689, ptr %t1693, i32 3, i32 0)
   br label %L9041
 L9041:
   br label %bb557
 bb557:
   store i32 904, ptr %t6
-  %t1688 = load i32, ptr %t5
-  %t1689 = icmp slt i32 %t1688, 0
-  br i1 %t1689, label %L39040, label %arith_if_zero115
+  %t1694 = load i32, ptr %t5
+  %t1695 = icmp slt i32 %t1694, 0
+  br i1 %t1695, label %L39040, label %arith_if_zero115
 arith_if_zero115:
-  %t1690 = icmp eq i32 %t1688, 0
-  br i1 %t1690, label %L9040, label %L39040
+  %t1696 = icmp eq i32 %t1694, 0
+  br i1 %t1696, label %L9040, label %L39040
 L9040:
   br label %bb560
 bb560:
   store float 1.65e1, ptr %t9
-  %t1691 = fsub float 0.0, 2.0e0
-  store float %t1691, ptr %t10
-  %t1692 = load float, ptr %t9
-  %t1693 = load float, ptr %t10
-  %t1694 = fsub float %t1692, %t1693
-  %t1695 = fcmp ogt float %t1692, %t1693
-  %t1696 = select i1 %t1695, float %t1694, float 0.0
-  store float %t1696, ptr %t7
+  %t1697 = fsub float 0.0, 2.0e0
+  store float %t1697, ptr %t10
+  %t1698 = load float, ptr %t9
+  %t1699 = load float, ptr %t10
+  %t1700 = fsub float %t1698, %t1699
+  %t1701 = fcmp ogt float %t1698, %t1699
+  %t1702 = select i1 %t1701, float %t1700, float 0.0
+  store float %t1702, ptr %t7
   br label %L49040
 L39040:
-  %t1697 = load i32, ptr %t4
-  %t1698 = add i32 %t1697, 1
-  store i32 %t1698, ptr %t4
+  %t1703 = load i32, ptr %t4
+  %t1704 = add i32 %t1703, 1
+  store i32 %t1704, ptr %t4
   br label %bb565
 bb565:
-  %t1699 = load i32, ptr %t1
-  %t1700 = load i32, ptr %t6
-  %t1701 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
-  %t1702 = alloca i32, i32 1
-  %t1703 = getelementptr i32, ptr %t1702, i32 0
-  store i32 %t1700, ptr %t1703
-  %t1704 = alloca ptr, i32 1
-  %t1705 = getelementptr ptr, ptr %t1704, i32 0
-  store ptr %t1703, ptr %t1705
-  %t1706 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1699, ptr %t1701, ptr %t1704, ptr %t1706, i32 1, i32 0)
+  %t1705 = load i32, ptr %t1
+  %t1706 = load i32, ptr %t6
+  %t1707 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
+  %t1708 = alloca i32, i32 1
+  %t1709 = getelementptr i32, ptr %t1708, i32 0
+  store i32 %t1706, ptr %t1709
+  %t1710 = alloca ptr, i32 1
+  %t1711 = getelementptr ptr, ptr %t1710, i32 0
+  store ptr %t1709, ptr %t1711
+  %t1712 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1705, ptr %t1707, ptr %t1710, ptr %t1712, i32 1, i32 0)
   br label %bb566
 bb566:
-  %t1707 = load i32, ptr %t5
-  %t1708 = icmp slt i32 %t1707, 0
-  br i1 %t1708, label %L49040, label %arith_if_zero116
+  %t1713 = load i32, ptr %t5
+  %t1714 = icmp slt i32 %t1713, 0
+  br i1 %t1714, label %L49040, label %arith_if_zero116
 arith_if_zero116:
-  %t1709 = icmp eq i32 %t1707, 0
-  br i1 %t1709, label %L9051, label %L49040
+  %t1715 = icmp eq i32 %t1713, 0
+  br i1 %t1715, label %L9051, label %L49040
 L49040:
-  %t1710 = load float, ptr %t7
-  %t1711 = fsub float %t1710, 1.84950008392334e1
-  %t1712 = fcmp olt float %t1711, 0.0
-  br i1 %t1712, label %L29040, label %arith_if_zero117
+  %t1716 = load float, ptr %t7
+  %t1717 = fsub float %t1716, 1.84950008392334e1
+  %t1718 = fcmp olt float %t1717, 0.0
+  br i1 %t1718, label %L29040, label %arith_if_zero117
 arith_if_zero117:
-  %t1713 = fcmp oeq float %t1711, 0.0
-  br i1 %t1713, label %L19040, label %L49041
+  %t1719 = fcmp oeq float %t1717, 0.0
+  br i1 %t1719, label %L19040, label %L49041
 L49041:
-  %t1714 = load float, ptr %t7
-  %t1715 = fsub float %t1714, 1.85049991607666e1
-  %t1716 = fcmp olt float %t1715, 0.0
-  br i1 %t1716, label %L19040, label %arith_if_zero118
+  %t1720 = load float, ptr %t7
+  %t1721 = fsub float %t1720, 1.85049991607666e1
+  %t1722 = fcmp olt float %t1721, 0.0
+  br i1 %t1722, label %L19040, label %arith_if_zero118
 arith_if_zero118:
-  %t1717 = fcmp oeq float %t1715, 0.0
-  br i1 %t1717, label %L19040, label %L29040
+  %t1723 = fcmp oeq float %t1721, 0.0
+  br i1 %t1723, label %L19040, label %L29040
 L19040:
-  %t1718 = load i32, ptr %t2
-  %t1719 = add i32 %t1718, 1
-  store i32 %t1719, ptr %t2
+  %t1724 = load i32, ptr %t2
+  %t1725 = add i32 %t1724, 1
+  store i32 %t1725, ptr %t2
   br label %bb570
 bb570:
-  %t1720 = load i32, ptr %t1
-  %t1721 = load i32, ptr %t6
-  %t1722 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
-  %t1723 = alloca i32, i32 1
-  %t1724 = getelementptr i32, ptr %t1723, i32 0
-  store i32 %t1721, ptr %t1724
-  %t1725 = alloca ptr, i32 1
-  %t1726 = getelementptr ptr, ptr %t1725, i32 0
-  store ptr %t1724, ptr %t1726
-  %t1727 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1720, ptr %t1722, ptr %t1725, ptr %t1727, i32 1, i32 0)
+  %t1726 = load i32, ptr %t1
+  %t1727 = load i32, ptr %t6
+  %t1728 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
+  %t1729 = alloca i32, i32 1
+  %t1730 = getelementptr i32, ptr %t1729, i32 0
+  store i32 %t1727, ptr %t1730
+  %t1731 = alloca ptr, i32 1
+  %t1732 = getelementptr ptr, ptr %t1731, i32 0
+  store ptr %t1730, ptr %t1732
+  %t1733 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1726, ptr %t1728, ptr %t1731, ptr %t1733, i32 1, i32 0)
   br label %bb571
 bb571:
   br label %L9051
 L29040:
-  %t1728 = load i32, ptr %t3
-  %t1729 = add i32 %t1728, 1
-  store i32 %t1729, ptr %t3
+  %t1734 = load i32, ptr %t3
+  %t1735 = add i32 %t1734, 1
+  store i32 %t1735, ptr %t3
   br label %bb573
 bb573:
   store float 1.85e1, ptr %t8
-  %t1730 = load i32, ptr %t1
-  %t1731 = load i32, ptr %t6
-  %t1732 = load float, ptr %t7
-  %t1733 = load float, ptr %t8
-  %t1734 = fpext float %t1732 to double
-  %t1735 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1734)
-  %t1736 = fpext float %t1733 to double
-  %t1737 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1736)
-  %t1738 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
-  %t1739 = alloca i32, i32 1
-  %t1740 = getelementptr i32, ptr %t1739, i32 0
-  store i32 %t1731, ptr %t1740
-  %t1741 = alloca ptr, i32 3
-  %t1742 = getelementptr ptr, ptr %t1741, i32 0
-  store ptr %t1740, ptr %t1742
-  %t1743 = getelementptr ptr, ptr %t1741, i32 1
-  store ptr %t1735, ptr %t1743
-  %t1744 = getelementptr ptr, ptr %t1741, i32 2
-  store ptr %t1737, ptr %t1744
-  %t1745 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1730, ptr %t1738, ptr %t1741, ptr %t1745, i32 3, i32 0)
+  %t1736 = load i32, ptr %t1
+  %t1737 = load i32, ptr %t6
+  %t1738 = load float, ptr %t7
+  %t1739 = load float, ptr %t8
+  %t1740 = fpext float %t1738 to double
+  %t1741 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1740)
+  %t1742 = fpext float %t1739 to double
+  %t1743 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1742)
+  %t1744 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
+  %t1745 = alloca i32, i32 1
+  %t1746 = getelementptr i32, ptr %t1745, i32 0
+  store i32 %t1737, ptr %t1746
+  %t1747 = alloca ptr, i32 3
+  %t1748 = getelementptr ptr, ptr %t1747, i32 0
+  store ptr %t1746, ptr %t1748
+  %t1749 = getelementptr ptr, ptr %t1747, i32 1
+  store ptr %t1741, ptr %t1749
+  %t1750 = getelementptr ptr, ptr %t1747, i32 2
+  store ptr %t1743, ptr %t1750
+  %t1751 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1736, ptr %t1744, ptr %t1747, ptr %t1751, i32 3, i32 0)
   br label %L9051
 L9051:
   br label %bb576
 bb576:
   store i32 905, ptr %t6
-  %t1746 = load i32, ptr %t5
-  %t1747 = icmp slt i32 %t1746, 0
-  br i1 %t1747, label %L39050, label %arith_if_zero119
+  %t1752 = load i32, ptr %t5
+  %t1753 = icmp slt i32 %t1752, 0
+  br i1 %t1753, label %L39050, label %arith_if_zero119
 arith_if_zero119:
-  %t1748 = icmp eq i32 %t1746, 0
-  br i1 %t1748, label %L9050, label %L39050
+  %t1754 = icmp eq i32 %t1752, 0
+  br i1 %t1754, label %L9050, label %L39050
 L9050:
   br label %bb579
 bb579:
   store float 3.329999923706055e1, ptr %t9
-  %t1749 = fsub float 0.0, 1.2100000381469727e1
-  store float %t1749, ptr %t10
-  %t1750 = load float, ptr %t9
-  %t1751 = call float @llvm.trunc.f32(float %t1750)
-  %t1752 = load float, ptr %t10
-  %t1753 = call float @llvm.fabs.f32(float %t1752)
-  %t1754 = fadd float %t1751, %t1753
-  store float %t1754, ptr %t7
+  %t1755 = fsub float 0.0, 1.2100000381469727e1
+  store float %t1755, ptr %t10
+  %t1756 = load float, ptr %t9
+  %t1757 = call float @llvm.trunc.f32(float %t1756)
+  %t1758 = load float, ptr %t10
+  %t1759 = call float @llvm.fabs.f32(float %t1758)
+  %t1760 = fadd float %t1757, %t1759
+  store float %t1760, ptr %t7
   br label %L49050
 L39050:
-  %t1755 = load i32, ptr %t4
-  %t1756 = add i32 %t1755, 1
-  store i32 %t1756, ptr %t4
+  %t1761 = load i32, ptr %t4
+  %t1762 = add i32 %t1761, 1
+  store i32 %t1762, ptr %t4
   br label %bb584
 bb584:
-  %t1757 = load i32, ptr %t1
-  %t1758 = load i32, ptr %t6
-  %t1759 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
-  %t1760 = alloca i32, i32 1
-  %t1761 = getelementptr i32, ptr %t1760, i32 0
-  store i32 %t1758, ptr %t1761
-  %t1762 = alloca ptr, i32 1
-  %t1763 = getelementptr ptr, ptr %t1762, i32 0
-  store ptr %t1761, ptr %t1763
-  %t1764 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1757, ptr %t1759, ptr %t1762, ptr %t1764, i32 1, i32 0)
+  %t1763 = load i32, ptr %t1
+  %t1764 = load i32, ptr %t6
+  %t1765 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
+  %t1766 = alloca i32, i32 1
+  %t1767 = getelementptr i32, ptr %t1766, i32 0
+  store i32 %t1764, ptr %t1767
+  %t1768 = alloca ptr, i32 1
+  %t1769 = getelementptr ptr, ptr %t1768, i32 0
+  store ptr %t1767, ptr %t1769
+  %t1770 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1763, ptr %t1765, ptr %t1768, ptr %t1770, i32 1, i32 0)
   br label %bb585
 bb585:
-  %t1765 = load i32, ptr %t5
-  %t1766 = icmp slt i32 %t1765, 0
-  br i1 %t1766, label %L49050, label %arith_if_zero120
+  %t1771 = load i32, ptr %t5
+  %t1772 = icmp slt i32 %t1771, 0
+  br i1 %t1772, label %L49050, label %arith_if_zero120
 arith_if_zero120:
-  %t1767 = icmp eq i32 %t1765, 0
-  br i1 %t1767, label %L9061, label %L49050
+  %t1773 = icmp eq i32 %t1771, 0
+  br i1 %t1773, label %L9061, label %L49050
 L49050:
-  %t1768 = load float, ptr %t7
-  %t1769 = fsub float %t1768, 4.5095001220703125e1
-  %t1770 = fcmp olt float %t1769, 0.0
-  br i1 %t1770, label %L29050, label %arith_if_zero121
+  %t1774 = load float, ptr %t7
+  %t1775 = fsub float %t1774, 4.5095001220703125e1
+  %t1776 = fcmp olt float %t1775, 0.0
+  br i1 %t1776, label %L29050, label %arith_if_zero121
 arith_if_zero121:
-  %t1771 = fcmp oeq float %t1769, 0.0
-  br i1 %t1771, label %L19050, label %L49051
+  %t1777 = fcmp oeq float %t1775, 0.0
+  br i1 %t1777, label %L19050, label %L49051
 L49051:
-  %t1772 = load float, ptr %t7
-  %t1773 = fsub float %t1772, 4.510499954223633e1
-  %t1774 = fcmp olt float %t1773, 0.0
-  br i1 %t1774, label %L19050, label %arith_if_zero122
+  %t1778 = load float, ptr %t7
+  %t1779 = fsub float %t1778, 4.510499954223633e1
+  %t1780 = fcmp olt float %t1779, 0.0
+  br i1 %t1780, label %L19050, label %arith_if_zero122
 arith_if_zero122:
-  %t1775 = fcmp oeq float %t1773, 0.0
-  br i1 %t1775, label %L19050, label %L29050
+  %t1781 = fcmp oeq float %t1779, 0.0
+  br i1 %t1781, label %L19050, label %L29050
 L19050:
-  %t1776 = load i32, ptr %t2
-  %t1777 = add i32 %t1776, 1
-  store i32 %t1777, ptr %t2
+  %t1782 = load i32, ptr %t2
+  %t1783 = add i32 %t1782, 1
+  store i32 %t1783, ptr %t2
   br label %bb589
 bb589:
-  %t1778 = load i32, ptr %t1
-  %t1779 = load i32, ptr %t6
-  %t1780 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
-  %t1781 = alloca i32, i32 1
-  %t1782 = getelementptr i32, ptr %t1781, i32 0
-  store i32 %t1779, ptr %t1782
-  %t1783 = alloca ptr, i32 1
-  %t1784 = getelementptr ptr, ptr %t1783, i32 0
-  store ptr %t1782, ptr %t1784
-  %t1785 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1778, ptr %t1780, ptr %t1783, ptr %t1785, i32 1, i32 0)
+  %t1784 = load i32, ptr %t1
+  %t1785 = load i32, ptr %t6
+  %t1786 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
+  %t1787 = alloca i32, i32 1
+  %t1788 = getelementptr i32, ptr %t1787, i32 0
+  store i32 %t1785, ptr %t1788
+  %t1789 = alloca ptr, i32 1
+  %t1790 = getelementptr ptr, ptr %t1789, i32 0
+  store ptr %t1788, ptr %t1790
+  %t1791 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1784, ptr %t1786, ptr %t1789, ptr %t1791, i32 1, i32 0)
   br label %bb590
 bb590:
   br label %L9061
 L29050:
-  %t1786 = load i32, ptr %t3
-  %t1787 = add i32 %t1786, 1
-  store i32 %t1787, ptr %t3
+  %t1792 = load i32, ptr %t3
+  %t1793 = add i32 %t1792, 1
+  store i32 %t1793, ptr %t3
   br label %bb592
 bb592:
   store float 4.5099998474121094e1, ptr %t8
-  %t1788 = load i32, ptr %t1
-  %t1789 = load i32, ptr %t6
-  %t1790 = load float, ptr %t7
-  %t1791 = load float, ptr %t8
-  %t1792 = fpext float %t1790 to double
-  %t1793 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1792)
-  %t1794 = fpext float %t1791 to double
-  %t1795 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1794)
-  %t1796 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
-  %t1797 = alloca i32, i32 1
-  %t1798 = getelementptr i32, ptr %t1797, i32 0
-  store i32 %t1789, ptr %t1798
-  %t1799 = alloca ptr, i32 3
-  %t1800 = getelementptr ptr, ptr %t1799, i32 0
-  store ptr %t1798, ptr %t1800
-  %t1801 = getelementptr ptr, ptr %t1799, i32 1
-  store ptr %t1793, ptr %t1801
-  %t1802 = getelementptr ptr, ptr %t1799, i32 2
-  store ptr %t1795, ptr %t1802
-  %t1803 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1788, ptr %t1796, ptr %t1799, ptr %t1803, i32 3, i32 0)
+  %t1794 = load i32, ptr %t1
+  %t1795 = load i32, ptr %t6
+  %t1796 = load float, ptr %t7
+  %t1797 = load float, ptr %t8
+  %t1798 = fpext float %t1796 to double
+  %t1799 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1798)
+  %t1800 = fpext float %t1797 to double
+  %t1801 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1800)
+  %t1802 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
+  %t1803 = alloca i32, i32 1
+  %t1804 = getelementptr i32, ptr %t1803, i32 0
+  store i32 %t1795, ptr %t1804
+  %t1805 = alloca ptr, i32 3
+  %t1806 = getelementptr ptr, ptr %t1805, i32 0
+  store ptr %t1804, ptr %t1806
+  %t1807 = getelementptr ptr, ptr %t1805, i32 1
+  store ptr %t1799, ptr %t1807
+  %t1808 = getelementptr ptr, ptr %t1805, i32 2
+  store ptr %t1801, ptr %t1808
+  %t1809 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1794, ptr %t1802, ptr %t1805, ptr %t1809, i32 3, i32 0)
   br label %L9061
 L9061:
   br label %bb595
 bb595:
   store i32 906, ptr %t6
-  %t1804 = load i32, ptr %t5
-  %t1805 = icmp slt i32 %t1804, 0
-  br i1 %t1805, label %L39060, label %arith_if_zero123
+  %t1810 = load i32, ptr %t5
+  %t1811 = icmp slt i32 %t1810, 0
+  br i1 %t1811, label %L39060, label %arith_if_zero123
 arith_if_zero123:
-  %t1806 = icmp eq i32 %t1804, 0
-  br i1 %t1806, label %L9060, label %L39060
+  %t1812 = icmp eq i32 %t1810, 0
+  br i1 %t1812, label %L9060, label %L39060
 L9060:
   br label %bb598
 bb598:
   store float 7.630000305175781e1, ptr %t9
   store float 2.1e1, ptr %t10
   store float 3.0e1, ptr %t14
-  %t1807 = load float, ptr %t9
-  %t1808 = load float, ptr %t10
-  %t1809 = fcmp ogt float %t1807, %t1808
-  %t1810 = select i1 %t1809, float %t1807, float %t1808
-  %t1811 = load float, ptr %t14
-  %t1812 = fcmp ogt float %t1810, %t1811
-  %t1813 = select i1 %t1812, float %t1810, float %t1811
-  %t1814 = load float, ptr %t9
-  %t1815 = load float, ptr %t10
-  %t1816 = fcmp olt float %t1814, %t1815
-  %t1817 = select i1 %t1816, float %t1814, float %t1815
-  %t1818 = load float, ptr %t14
-  %t1819 = fcmp olt float %t1817, %t1818
-  %t1820 = select i1 %t1819, float %t1817, float %t1818
-  %t1821 = fsub float %t1813, %t1820
-  store float %t1821, ptr %t7
+  %t1813 = load float, ptr %t9
+  %t1814 = load float, ptr %t10
+  %t1815 = fcmp ogt float %t1813, %t1814
+  %t1816 = select i1 %t1815, float %t1813, float %t1814
+  %t1817 = load float, ptr %t14
+  %t1818 = fcmp ogt float %t1816, %t1817
+  %t1819 = select i1 %t1818, float %t1816, float %t1817
+  %t1820 = load float, ptr %t9
+  %t1821 = load float, ptr %t10
+  %t1822 = fcmp olt float %t1820, %t1821
+  %t1823 = select i1 %t1822, float %t1820, float %t1821
+  %t1824 = load float, ptr %t14
+  %t1825 = fcmp olt float %t1823, %t1824
+  %t1826 = select i1 %t1825, float %t1823, float %t1824
+  %t1827 = fsub float %t1819, %t1826
+  store float %t1827, ptr %t7
   br label %L49060
 L39060:
-  %t1822 = load i32, ptr %t4
-  %t1823 = add i32 %t1822, 1
-  store i32 %t1823, ptr %t4
+  %t1828 = load i32, ptr %t4
+  %t1829 = add i32 %t1828, 1
+  store i32 %t1829, ptr %t4
   br label %bb604
 bb604:
-  %t1824 = load i32, ptr %t1
-  %t1825 = load i32, ptr %t6
-  %t1826 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
-  %t1827 = alloca i32, i32 1
-  %t1828 = getelementptr i32, ptr %t1827, i32 0
-  store i32 %t1825, ptr %t1828
-  %t1829 = alloca ptr, i32 1
-  %t1830 = getelementptr ptr, ptr %t1829, i32 0
-  store ptr %t1828, ptr %t1830
-  %t1831 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1824, ptr %t1826, ptr %t1829, ptr %t1831, i32 1, i32 0)
+  %t1830 = load i32, ptr %t1
+  %t1831 = load i32, ptr %t6
+  %t1832 = getelementptr [24 x i8], ptr @str8, i32 0, i32 0
+  %t1833 = alloca i32, i32 1
+  %t1834 = getelementptr i32, ptr %t1833, i32 0
+  store i32 %t1831, ptr %t1834
+  %t1835 = alloca ptr, i32 1
+  %t1836 = getelementptr ptr, ptr %t1835, i32 0
+  store ptr %t1834, ptr %t1836
+  %t1837 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1830, ptr %t1832, ptr %t1835, ptr %t1837, i32 1, i32 0)
   br label %bb605
 bb605:
-  %t1832 = load i32, ptr %t5
-  %t1833 = icmp slt i32 %t1832, 0
-  br i1 %t1833, label %L49060, label %arith_if_zero124
+  %t1838 = load i32, ptr %t5
+  %t1839 = icmp slt i32 %t1838, 0
+  br i1 %t1839, label %L49060, label %arith_if_zero124
 arith_if_zero124:
-  %t1834 = icmp eq i32 %t1832, 0
-  br i1 %t1834, label %L9071, label %L49060
+  %t1840 = icmp eq i32 %t1838, 0
+  br i1 %t1840, label %L9071, label %L49060
 L49060:
-  %t1835 = load float, ptr %t7
-  %t1836 = fsub float %t1835, 5.529499816894531e1
-  %t1837 = fcmp olt float %t1836, 0.0
-  br i1 %t1837, label %L29060, label %arith_if_zero125
+  %t1841 = load float, ptr %t7
+  %t1842 = fsub float %t1841, 5.529499816894531e1
+  %t1843 = fcmp olt float %t1842, 0.0
+  br i1 %t1843, label %L29060, label %arith_if_zero125
 arith_if_zero125:
-  %t1838 = fcmp oeq float %t1836, 0.0
-  br i1 %t1838, label %L19060, label %L49061
+  %t1844 = fcmp oeq float %t1842, 0.0
+  br i1 %t1844, label %L19060, label %L49061
 L49061:
-  %t1839 = load float, ptr %t7
-  %t1840 = fsub float %t1839, 5.530500030517578e1
-  %t1841 = fcmp olt float %t1840, 0.0
-  br i1 %t1841, label %L19060, label %arith_if_zero126
+  %t1845 = load float, ptr %t7
+  %t1846 = fsub float %t1845, 5.530500030517578e1
+  %t1847 = fcmp olt float %t1846, 0.0
+  br i1 %t1847, label %L19060, label %arith_if_zero126
 arith_if_zero126:
-  %t1842 = fcmp oeq float %t1840, 0.0
-  br i1 %t1842, label %L19060, label %L29060
+  %t1848 = fcmp oeq float %t1846, 0.0
+  br i1 %t1848, label %L19060, label %L29060
 L19060:
-  %t1843 = load i32, ptr %t2
-  %t1844 = add i32 %t1843, 1
-  store i32 %t1844, ptr %t2
+  %t1849 = load i32, ptr %t2
+  %t1850 = add i32 %t1849, 1
+  store i32 %t1850, ptr %t2
   br label %bb609
 bb609:
-  %t1845 = load i32, ptr %t1
-  %t1846 = load i32, ptr %t6
-  %t1847 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
-  %t1848 = alloca i32, i32 1
-  %t1849 = getelementptr i32, ptr %t1848, i32 0
-  store i32 %t1846, ptr %t1849
-  %t1850 = alloca ptr, i32 1
-  %t1851 = getelementptr ptr, ptr %t1850, i32 0
-  store ptr %t1849, ptr %t1851
-  %t1852 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1845, ptr %t1847, ptr %t1850, ptr %t1852, i32 1, i32 0)
+  %t1851 = load i32, ptr %t1
+  %t1852 = load i32, ptr %t6
+  %t1853 = getelementptr [21 x i8], ptr @str10, i32 0, i32 0
+  %t1854 = alloca i32, i32 1
+  %t1855 = getelementptr i32, ptr %t1854, i32 0
+  store i32 %t1852, ptr %t1855
+  %t1856 = alloca ptr, i32 1
+  %t1857 = getelementptr ptr, ptr %t1856, i32 0
+  store ptr %t1855, ptr %t1857
+  %t1858 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1851, ptr %t1853, ptr %t1856, ptr %t1858, i32 1, i32 0)
   br label %bb610
 bb610:
   br label %L9071
 L29060:
-  %t1853 = load i32, ptr %t3
-  %t1854 = add i32 %t1853, 1
-  store i32 %t1854, ptr %t3
+  %t1859 = load i32, ptr %t3
+  %t1860 = add i32 %t1859, 1
+  store i32 %t1860, ptr %t3
   br label %bb612
 bb612:
   store float 5.529999923706055e1, ptr %t8
-  %t1855 = load i32, ptr %t1
-  %t1856 = load i32, ptr %t6
-  %t1857 = load float, ptr %t7
-  %t1858 = load float, ptr %t8
-  %t1859 = fpext float %t1857 to double
-  %t1860 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1859)
-  %t1861 = fpext float %t1858 to double
-  %t1862 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1861)
-  %t1863 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
-  %t1864 = alloca i32, i32 1
-  %t1865 = getelementptr i32, ptr %t1864, i32 0
-  store i32 %t1856, ptr %t1865
-  %t1866 = alloca ptr, i32 3
-  %t1867 = getelementptr ptr, ptr %t1866, i32 0
-  store ptr %t1865, ptr %t1867
-  %t1868 = getelementptr ptr, ptr %t1866, i32 1
-  store ptr %t1860, ptr %t1868
-  %t1869 = getelementptr ptr, ptr %t1866, i32 2
-  store ptr %t1862, ptr %t1869
-  %t1870 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1855, ptr %t1863, ptr %t1866, ptr %t1870, i32 3, i32 0)
+  %t1861 = load i32, ptr %t1
+  %t1862 = load i32, ptr %t6
+  %t1863 = load float, ptr %t7
+  %t1864 = load float, ptr %t8
+  %t1865 = fpext float %t1863 to double
+  %t1866 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1865)
+  %t1867 = fpext float %t1864 to double
+  %t1868 = call ptr @col6forge_fmt_e(i32 12, i32 5, i32 0, i32 0, i32 0, double %t1867)
+  %t1869 = getelementptr [32 x i8], ptr @str11, i32 0, i32 0
+  %t1870 = alloca i32, i32 1
+  %t1871 = getelementptr i32, ptr %t1870, i32 0
+  store i32 %t1862, ptr %t1871
+  %t1872 = alloca ptr, i32 3
+  %t1873 = getelementptr ptr, ptr %t1872, i32 0
+  store ptr %t1871, ptr %t1873
+  %t1874 = getelementptr ptr, ptr %t1872, i32 1
+  store ptr %t1866, ptr %t1874
+  %t1875 = getelementptr ptr, ptr %t1872, i32 2
+  store ptr %t1868, ptr %t1875
+  %t1876 = getelementptr [4 x i8], ptr @str12, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1861, ptr %t1869, ptr %t1872, ptr %t1876, i32 3, i32 0)
   br label %L9071
 L9071:
   br label %L99999
 L99999:
   br label %bb616
 bb616:
-  %t1871 = load i32, ptr %t1
-  %t1872 = getelementptr [3 x i8], ptr @str2, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1871, ptr %t1872, ptr null, ptr null, i32 0, i32 0)
-  br label %bb617
-bb617:
-  %t1873 = load i32, ptr %t1
-  %t1874 = getelementptr [54 x i8], ptr @str7, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1873, ptr %t1874, ptr null, ptr null, i32 0, i32 0)
-  br label %bb618
-bb618:
-  %t1875 = load i32, ptr %t1
-  %t1876 = getelementptr [3 x i8], ptr @str2, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1875, ptr %t1876, ptr null, ptr null, i32 0, i32 0)
-  br label %bb619
-bb619:
   %t1877 = load i32, ptr %t1
   %t1878 = getelementptr [3 x i8], ptr @str2, i32 0, i32 0
   call i32 @col6forge_write_v(i32 %t1877, ptr %t1878, ptr null, ptr null, i32 0, i32 0)
-  br label %bb620
-bb620:
+  br label %bb617
+bb617:
   %t1879 = load i32, ptr %t1
-  %t1880 = getelementptr [43 x i8], ptr @str13, i32 0, i32 0
+  %t1880 = getelementptr [54 x i8], ptr @str7, i32 0, i32 0
   call i32 @col6forge_write_v(i32 %t1879, ptr %t1880, ptr null, ptr null, i32 0, i32 0)
-  br label %bb621
-bb621:
+  br label %bb618
+bb618:
   %t1881 = load i32, ptr %t1
   %t1882 = getelementptr [3 x i8], ptr @str2, i32 0, i32 0
   call i32 @col6forge_write_v(i32 %t1881, ptr %t1882, ptr null, ptr null, i32 0, i32 0)
+  br label %bb619
+bb619:
+  %t1883 = load i32, ptr %t1
+  %t1884 = getelementptr [3 x i8], ptr @str2, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1883, ptr %t1884, ptr null, ptr null, i32 0, i32 0)
+  br label %bb620
+bb620:
+  %t1885 = load i32, ptr %t1
+  %t1886 = getelementptr [43 x i8], ptr @str13, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1885, ptr %t1886, ptr null, ptr null, i32 0, i32 0)
+  br label %bb621
+bb621:
+  %t1887 = load i32, ptr %t1
+  %t1888 = getelementptr [3 x i8], ptr @str2, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1887, ptr %t1888, ptr null, ptr null, i32 0, i32 0)
   br label %bb622
 bb622:
-  %t1883 = load i32, ptr %t1
-  %t1884 = load i32, ptr %t3
-  %t1885 = getelementptr [40 x i8], ptr @str14, i32 0, i32 0
-  %t1886 = alloca i32, i32 1
-  %t1887 = getelementptr i32, ptr %t1886, i32 0
-  store i32 %t1884, ptr %t1887
-  %t1888 = alloca ptr, i32 1
-  %t1889 = getelementptr ptr, ptr %t1888, i32 0
-  store ptr %t1887, ptr %t1889
-  %t1890 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1883, ptr %t1885, ptr %t1888, ptr %t1890, i32 1, i32 0)
+  %t1889 = load i32, ptr %t1
+  %t1890 = load i32, ptr %t3
+  %t1891 = getelementptr [40 x i8], ptr @str14, i32 0, i32 0
+  %t1892 = alloca i32, i32 1
+  %t1893 = getelementptr i32, ptr %t1892, i32 0
+  store i32 %t1890, ptr %t1893
+  %t1894 = alloca ptr, i32 1
+  %t1895 = getelementptr ptr, ptr %t1894, i32 0
+  store ptr %t1893, ptr %t1895
+  %t1896 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1889, ptr %t1891, ptr %t1894, ptr %t1896, i32 1, i32 0)
   br label %bb623
 bb623:
-  %t1891 = load i32, ptr %t1
-  %t1892 = load i32, ptr %t2
-  %t1893 = getelementptr [34 x i8], ptr @str15, i32 0, i32 0
-  %t1894 = alloca i32, i32 1
-  %t1895 = getelementptr i32, ptr %t1894, i32 0
-  store i32 %t1892, ptr %t1895
-  %t1896 = alloca ptr, i32 1
-  %t1897 = getelementptr ptr, ptr %t1896, i32 0
-  store ptr %t1895, ptr %t1897
-  %t1898 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1891, ptr %t1893, ptr %t1896, ptr %t1898, i32 1, i32 0)
+  %t1897 = load i32, ptr %t1
+  %t1898 = load i32, ptr %t2
+  %t1899 = getelementptr [34 x i8], ptr @str15, i32 0, i32 0
+  %t1900 = alloca i32, i32 1
+  %t1901 = getelementptr i32, ptr %t1900, i32 0
+  store i32 %t1898, ptr %t1901
+  %t1902 = alloca ptr, i32 1
+  %t1903 = getelementptr ptr, ptr %t1902, i32 0
+  store ptr %t1901, ptr %t1903
+  %t1904 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1897, ptr %t1899, ptr %t1902, ptr %t1904, i32 1, i32 0)
   br label %bb624
 bb624:
-  %t1899 = load i32, ptr %t1
-  %t1900 = load i32, ptr %t4
-  %t1901 = getelementptr [35 x i8], ptr @str16, i32 0, i32 0
-  %t1902 = alloca i32, i32 1
-  %t1903 = getelementptr i32, ptr %t1902, i32 0
-  store i32 %t1900, ptr %t1903
-  %t1904 = alloca ptr, i32 1
-  %t1905 = getelementptr ptr, ptr %t1904, i32 0
-  store ptr %t1903, ptr %t1905
-  %t1906 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
-  call i32 @col6forge_write_v(i32 %t1899, ptr %t1901, ptr %t1904, ptr %t1906, i32 1, i32 0)
+  %t1905 = load i32, ptr %t1
+  %t1906 = load i32, ptr %t4
+  %t1907 = getelementptr [35 x i8], ptr @str16, i32 0, i32 0
+  %t1908 = alloca i32, i32 1
+  %t1909 = getelementptr i32, ptr %t1908, i32 0
+  store i32 %t1906, ptr %t1909
+  %t1910 = alloca ptr, i32 1
+  %t1911 = getelementptr ptr, ptr %t1910, i32 0
+  store ptr %t1909, ptr %t1911
+  %t1912 = getelementptr [2 x i8], ptr @str9, i32 0, i32 0
+  call i32 @col6forge_write_v(i32 %t1905, ptr %t1907, ptr %t1910, ptr %t1912, i32 1, i32 0)
   br label %bb625
 bb625:
   call void @col6forge_stop_report(i32 0, i32 -2147483648, ptr null, i32 0)

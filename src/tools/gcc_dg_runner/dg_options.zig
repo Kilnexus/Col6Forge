@@ -8,6 +8,7 @@ const trimCr = directive_text.trimCr;
 
 pub const SupportedDgOptions = struct {
     bounds_check: bool = false,
+    sign_zero: bool = true,
     range_check: bool = false,
     fbackslash: bool = false,
     implicit_none: bool = false,
@@ -79,6 +80,8 @@ pub fn parseSupportedDgOptions(text: []const u8) SupportedDgOptions {
             result.bounds_check = true;
         }
         if (containsNoCase(line, "-fcheck=none")) result.bounds_check = false;
+        if (containsNoCase(line, "-fno-sign-zero")) result.sign_zero = false;
+        if (containsNoCase(line, "-fsign-zero")) result.sign_zero = true;
         if (containsNoCase(line, "-fno-range-check")) result.range_check = false;
         if (containsNoCase(line, "-frange-check")) result.range_check = true;
         if (containsNoCase(line, "-fno-backslash")) result.fbackslash = false;

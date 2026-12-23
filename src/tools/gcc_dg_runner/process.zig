@@ -117,6 +117,7 @@ fn emitPipelineToFile(
     emit: Col6Forge.EmitKind,
     output_path: []const u8,
     bounds_check: bool,
+    sign_zero: bool,
     range_check: bool,
     fbackslash: bool,
     implicit_none: bool,
@@ -139,6 +140,7 @@ fn emitPipelineToFile(
             .coarse_source_map = false,
             .capture_profile = false,
             .bounds_check = bounds_check,
+            .sign_zero = sign_zero,
             .range_check = range_check,
             .fbackslash = fbackslash,
             .implicit_none = implicit_none,
@@ -447,7 +449,7 @@ pub fn processCase(
         outcome.stage = .not_supported;
         return false;
     }
-    emitPipelineToFile(allocator, abs_input_path, options.emit, ll_path, case.bounds_check, case.range_check, case.fbackslash, case.implicit_none, case.default_module_private, case.allow_argument_mismatch, case.allow_invalid_boz, case.pedantic, case.unsigned_enabled, case.cray_pointer, case.realloc_lhs, case.max_array_constructor_elements, case.fixed_form, &pipeline_diag_bag) catch |err| {
+    emitPipelineToFile(allocator, abs_input_path, options.emit, ll_path, case.bounds_check, case.sign_zero, case.range_check, case.fbackslash, case.implicit_none, case.default_module_private, case.allow_argument_mismatch, case.allow_invalid_boz, case.pedantic, case.unsigned_enabled, case.cray_pointer, case.realloc_lhs, case.max_array_constructor_elements, case.fixed_form, &pipeline_diag_bag) catch |err| {
         compile_failed = true;
         outcome.stage = .pipeline;
         report.captureFirstDiagnostic(&outcome, allocator, &pipeline_diag_bag);
@@ -806,6 +808,7 @@ test "processCase accepts repository c_ptr_tests_16 case" {
         .rel_path = rel_path,
         .work_name = work_name,
         .bounds_check = expectations.bounds_check,
+        .sign_zero = expectations.sign_zero,
         .range_check = expectations.range_check,
         .fbackslash = expectations.fbackslash,
         .implicit_none = expectations.implicit_none,

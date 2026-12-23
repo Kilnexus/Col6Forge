@@ -99,6 +99,7 @@ pub const TestCase = struct {
     rel_path: []const u8,
     work_name: []const u8,
     bounds_check: bool,
+    sign_zero: bool = true,
     range_check: bool,
     fbackslash: bool,
     implicit_none: bool,
@@ -176,6 +177,7 @@ fn freePatterns(allocator: std.mem.Allocator, patterns: anytype) void {
 
 pub const CaseExpectations = struct {
     bounds_check: bool,
+    sign_zero: bool = true,
     range_check: bool,
     fbackslash: bool,
     implicit_none: bool,
@@ -319,6 +321,7 @@ pub fn collectRunnableCases(
             .rel_path = rel_path,
             .work_name = work_name,
             .bounds_check = expectations.bounds_check,
+            .sign_zero = expectations.sign_zero,
             .range_check = expectations.range_check,
             .fbackslash = expectations.fbackslash,
             .implicit_none = expectations.implicit_none,
@@ -395,6 +398,7 @@ pub fn classifyCase(
     const supported_options = parseSupportedDgOptions(bytes);
     return .{
         .bounds_check = supported_options.bounds_check,
+        .sign_zero = supported_options.sign_zero,
         .range_check = supported_options.range_check,
         .fbackslash = supported_options.fbackslash,
         .implicit_none = supported_options.implicit_none,

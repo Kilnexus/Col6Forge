@@ -801,6 +801,14 @@ pub fn emitIntrinsicSign(ctx: *Context, builder: anytype, args: []*Expr) EmitErr
     if (!isIntegerType(common_ty) and !isRealType(common_ty)) return error.UnsupportedIntrinsicType;
     mag = try casting.coerce(ctx, builder, mag, common_ty);
     sign = try casting.coerce(ctx, builder, sign, common_ty);
+    var sign_bits_source = sign;
+    var invert_sign_condition = false;
+    if (isRealType(common_ty) and ctx.options.sign_zero and args[1].* == .unary and args[1].unary.op == .minus) {
+        var inner_sign = try dispatch.emitExpr(ctx, builder, args[1].unary.expr);
+        if (inner_sign.ty != common_ty) inner_sign = try casting.coerce(ctx, builder, inner_sign, common_ty);
+        sign_bits_source = inner_sign;
+        invert_sign_condition = true;
+    }
 
     const abs_val = if (isIntegerType(common_ty))
         try emitIntegerAbsValue(ctx, builder, mag)
@@ -811,6 +819,14 @@ pub fn emitIntrinsicSign(ctx: *Context, builder: anytype, args: []*Expr) EmitErr
     const cond_name = try ctx.nextTemp();
     if (isIntegerType(common_ty)) {
         try builder.compare(cond_name, "icmp", "slt", common_ty, sign, zero);
+    } else if (ctx.options.sign_zero) {
+        const sign_int_ty: IRType = if (common_ty == .f32) .i32 else .i64;
+        const sign_bits_name = try ctx.nextTemp();
+        try builder.cast(sign_bits_name, "bitcast", common_ty, sign_bits_source, sign_int_ty);
+        const sign_mask_value: i64 = if (sign_int_ty == .i32) std.math.minInt(i32) else std.math.minInt(i64);
+        const sign_bit_name = try ctx.nextTemp();
+        try builder.binary(sign_bit_name, "and", sign_int_ty, .{ .name = sign_bits_name, .ty = sign_int_ty, .is_ptr = false }, .{ .name = try ctx.intLiteral(sign_mask_value), .ty = sign_int_ty, .is_ptr = false });
+        try builder.compare(cond_name, "icmp", if (invert_sign_condition) "eq" else "ne", sign_int_ty, .{ .name = sign_bit_name, .ty = sign_int_ty, .is_ptr = false }, utils.zeroValue(sign_int_ty));
     } else {
         try builder.compare(cond_name, "fcmp", "olt", common_ty, sign, zero);
     }

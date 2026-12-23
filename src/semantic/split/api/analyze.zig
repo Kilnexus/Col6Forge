@@ -202,6 +202,7 @@ fn analyzeProgramInternal(
         unit_analyzer.ctx.allow_invalid_boz = options.allow_invalid_boz;
         unit_analyzer.ctx.pedantic = options.pedantic;
         unit_analyzer.ctx.unsigned_enabled = options.unsigned_enabled;
+        unit_analyzer.ctx.f2003_std = options.f2003_std;
         unit_analyzer.ctx.realloc_lhs = options.realloc_lhs;
         unit_analyzer.ctx.max_array_constructor_elements = options.max_array_constructor_elements;
         unit_analyzer.ctx.dialect = options.dialect;
@@ -322,6 +323,7 @@ fn validateProgramBindCInterfaces(
         unit_analyzer.ctx.allow_invalid_boz = options.allow_invalid_boz;
         unit_analyzer.ctx.pedantic = options.pedantic;
         unit_analyzer.ctx.unsigned_enabled = options.unsigned_enabled;
+        unit_analyzer.ctx.f2003_std = options.f2003_std;
         unit_analyzer.ctx.realloc_lhs = options.realloc_lhs;
         unit_analyzer.ctx.max_array_constructor_elements = options.max_array_constructor_elements;
         unit_analyzer.ctx.dialect = options.dialect;

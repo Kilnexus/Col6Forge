@@ -26,6 +26,9 @@ const DimReductionOp = enum {
     all,
     norm2,
     parity,
+    iall,
+    iany,
+    iparity,
 };
 
 pub fn analyzeIntrinsicMergeActual(
@@ -235,6 +238,9 @@ fn classifyDimReduction(name: []const u8) ?DimReductionOp {
     if (std.ascii.eqlIgnoreCase(name, "all")) return .all;
     if (std.ascii.eqlIgnoreCase(name, "norm2")) return .norm2;
     if (std.ascii.eqlIgnoreCase(name, "parity")) return .parity;
+    if (std.ascii.eqlIgnoreCase(name, "iall")) return .iall;
+    if (std.ascii.eqlIgnoreCase(name, "iany")) return .iany;
+    if (std.ascii.eqlIgnoreCase(name, "iparity")) return .iparity;
     return null;
 }
 
@@ -264,6 +270,8 @@ fn reductionIdentity(ctx: *Context, op: DimReductionOp, ty: IRType) ?ValueRef {
         .any => support.i1Const(false),
         .all => support.i1Const(true),
         .parity => support.i1Const(false),
+        .iall => .{ .name = ctx.intLiteral(-1) catch return null, .ty = ty, .is_ptr = false },
+        .iany, .iparity => utils.zeroValue(ty),
     };
 }
 
@@ -643,6 +651,16 @@ fn emitDimReductionUpdate(
             const name = try ctx.nextTemp();
             try builder.binary(name, "xor", .i1, current, source);
             break :blk .{ .name = name, .ty = .i1, .is_ptr = false };
+        },
+        .iall, .iany, .iparity => blk: {
+            const name = try ctx.nextTemp();
+            try builder.binary(name, switch (op) {
+                .iall => "and",
+                .iany => "or",
+                .iparity => "xor",
+                else => unreachable,
+            }, ty, current, source);
+            break :blk .{ .name = name, .ty = ty, .is_ptr = false };
         },
     };
 }

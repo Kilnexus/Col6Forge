@@ -73,6 +73,9 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "FRACTION", .real },
     .{ "SCALE", .real },
     .{ "EXPONENT", .integer },
+    .{ "IALL", .integer },
+    .{ "IANY", .integer },
+    .{ "IPARITY", .integer },
     .{ "UMASKL", .integer },
     .{ "UMASKR", .integer },
     .{ "UINT", .integer },
@@ -239,6 +242,9 @@ pub fn resultDependsOnArgs(name: []const u8) bool {
         std.mem.eql(u8, upper, "RSHIFT") or
         std.mem.eql(u8, upper, "FRACTION") or
         std.mem.eql(u8, upper, "SCALE") or
+        std.mem.eql(u8, upper, "IALL") or
+        std.mem.eql(u8, upper, "IANY") or
+        std.mem.eql(u8, upper, "IPARITY") or
         std.mem.eql(u8, upper, "UMASKL") or
         std.mem.eql(u8, upper, "UMASKR"))
     {

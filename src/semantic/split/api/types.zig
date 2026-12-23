@@ -52,6 +52,7 @@ pub const AnalyzeOptions = struct {
     allow_invalid_boz: bool = false,
     pedantic: bool = false,
     unsigned_enabled: bool = false,
+    f2003_std: bool = false,
     realloc_lhs: bool = true,
     max_array_constructor_elements: usize = 65535,
     dialect: Dialect = .default,

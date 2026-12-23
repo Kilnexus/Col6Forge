@@ -118,6 +118,15 @@ pub fn checkIntrinsicCallConstraintsForExprArgs(
     name: []const u8,
     args: []*ast.Expr,
 ) CheckError!void {
+    if (self.f2003_std and (std.ascii.eqlIgnoreCase(name, "parity") or
+        std.ascii.eqlIgnoreCase(name, "norm2") or
+        std.ascii.eqlIgnoreCase(name, "iall") or
+        std.ascii.eqlIgnoreCase(name, "iany") or
+        std.ascii.eqlIgnoreCase(name, "iparity")))
+    {
+        const message = std.fmt.allocPrint(self.arena, "Symbol '.{s}. at (1) has no IMPLICIT type", .{name}) catch "has no IMPLICIT type";
+        return emitIntrinsicArgDiagnostic(self, args[0], message);
+    }
     if (std.ascii.eqlIgnoreCase(name, "unpack")) {
         try checkUnpackExprArgs(self, args);
         return;

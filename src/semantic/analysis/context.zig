@@ -265,6 +265,7 @@ pub const Context = struct {
     allow_invalid_boz: bool,
     pedantic: bool = false,
     unsigned_enabled: bool = false,
+    f2003_std: bool = false,
     realloc_lhs: bool = true,
     max_array_constructor_elements: usize,
     dialect: Dialect,

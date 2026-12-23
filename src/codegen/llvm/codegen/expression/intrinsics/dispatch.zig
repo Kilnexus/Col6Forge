@@ -16,6 +16,7 @@ const arrays = @import("arrays.zig");
 const norm2_codegen = @import("arrays/norm2.zig");
 const parity_codegen = @import("arrays/parity.zig");
 const math_parts = @import("math_parts.zig");
+const bit_reductions = @import("arrays/bit_reductions.zig");
 const transfer_dispatch = @import("transfer_dispatch.zig");
 const measures = @import("measures.zig");
 const extras = @import("extras.zig");
@@ -162,6 +163,9 @@ const IntrinsicTag = enum {
     fraction_part,
     exponent_part,
     scale_part,
+    iall,
+    iany,
+    iparity,
     conjg,
     dconjg,
     cmplx,
@@ -352,6 +356,9 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "fraction", .fraction_part },
     .{ "exponent", .exponent_part },
     .{ "scale", .scale_part },
+    .{ "iall", .iall },
+    .{ "iany", .iany },
+    .{ "iparity", .iparity },
     .{ "conjg", .conjg },
     .{ "dconjg", .dconjg },
     .{ "cmplx", .cmplx },
@@ -592,6 +599,9 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         .fraction_part => return math_parts.emitIntrinsicFraction(ctx, builder, args),
         .exponent_part => return math_parts.emitIntrinsicExponent(ctx, builder, args),
         .scale_part => return math_parts.emitIntrinsicScale(ctx, builder, args),
+        .iall => return bit_reductions.emitIntrinsicBitReduction(ctx, builder, args, .iall),
+        .iany => return bit_reductions.emitIntrinsicBitReduction(ctx, builder, args, .iany),
+        .iparity => return bit_reductions.emitIntrinsicBitReduction(ctx, builder, args, .iparity),
         .conjg => return emitIntrinsicConjg(ctx, builder, args),
         .dconjg => return emitIntrinsicDconjg(ctx, builder, args),
         .cmplx => return emitIntrinsicCmplx(ctx, builder, args),

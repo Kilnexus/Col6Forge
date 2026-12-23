@@ -14,6 +14,7 @@ pub const PipelineOptions = struct {
     bounds_check: bool = false,
     sign_zero: bool = true,
     f2003_std: bool = false,
+    f2008_std: bool = false,
     range_check: bool = false,
     fbackslash: bool = false,
     implicit_none: bool = false,

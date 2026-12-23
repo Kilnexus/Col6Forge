@@ -21,6 +21,7 @@ const c_pointer_intrinsics = @import("c_pointer_intrinsics.zig");
 const command_intrinsics = @import("command_intrinsics.zig");
 const intrinsics_call_constraints = @import("intrinsics_call_constraints.zig");
 const intrinsics_expr_constraints = @import("intrinsics_expr_constraints.zig");
+const actual_keywords = @import("../../actual_keywords.zig");
 
 pub const CheckError = anyerror;
 
@@ -126,6 +127,19 @@ pub fn checkIntrinsicCallConstraintsForExprArgs(
     {
         const message = std.fmt.allocPrint(self.arena, "Symbol '.{s}. at (1) has no IMPLICIT type", .{name}) catch "has no IMPLICIT type";
         return emitIntrinsicArgDiagnostic(self, args[0], message);
+    }
+    if (self.f2003_std and
+        (std.ascii.eqlIgnoreCase(name, "asinh") or std.ascii.eqlIgnoreCase(name, "acosh") or std.ascii.eqlIgnoreCase(name, "atanh")))
+    {
+        const message = std.fmt.allocPrint(self.arena, "Symbol '.{s}. at (1) has no IMPLICIT type", .{name}) catch "has no IMPLICIT type";
+        return emitIntrinsicArgDiagnostic(self, args[0], message);
+    }
+    if (std.ascii.eqlIgnoreCase(name, "selected_real_kind")) {
+        for (args) |arg| {
+            if (self.f2003_std and actual_keywords.exprHasOwnKeyword(self, arg, "radix")) {
+                return emitIntrinsicArgDiagnostic(self, arg, "Fortran 2008: SELECTED_REAL_KIND with RADIX argument");
+            }
+        }
     }
     if (std.ascii.eqlIgnoreCase(name, "unpack")) {
         try checkUnpackExprArgs(self, args);

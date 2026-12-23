@@ -10,6 +10,7 @@ pub const SupportedDgOptions = struct {
     bounds_check: bool = false,
     sign_zero: bool = true,
     f2003_std: bool = false,
+    f2008_std: bool = false,
     range_check: bool = false,
     fbackslash: bool = false,
     implicit_none: bool = false,
@@ -84,6 +85,7 @@ pub fn parseSupportedDgOptions(text: []const u8) SupportedDgOptions {
         if (containsNoCase(line, "-fno-sign-zero")) result.sign_zero = false;
         if (containsNoCase(line, "-fsign-zero")) result.sign_zero = true;
         if (containsNoCase(line, "-std=f2003")) result.f2003_std = true;
+        if (containsNoCase(line, "-std=f2008")) result.f2008_std = true;
         if (containsNoCase(line, "-fno-range-check")) result.range_check = false;
         if (containsNoCase(line, "-frange-check")) result.range_check = true;
         if (containsNoCase(line, "-fno-backslash")) result.fbackslash = false;

@@ -656,6 +656,11 @@ fn validateIntrinsicDeclarations(ctx: *context.Context) !void {
         switch (decl) {
             .intrinsic => |intr| {
                 for (intr.names) |name| {
+                    if (ctx.f2008_std and std.ascii.eqlIgnoreCase(name, "rank")) {
+                        emitIntrinsicDeclarationDiagnostic(ctx, source, name, "is new in Fortran 2018");
+                        emitted = true;
+                        continue;
+                    }
                     if (symbols_mod.isIntrinsicName(name) or isIntrinsicSubroutineName(name)) continue;
                     emitIntrinsicDeclarationDiagnostic(ctx, source, name, "does not exist");
                     emitted = true;

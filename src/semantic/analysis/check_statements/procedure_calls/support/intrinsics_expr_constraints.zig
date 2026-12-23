@@ -354,6 +354,17 @@ pub fn checkSelectedCharKindExprArgs(self: *context.Context, args: []*ast.Expr) 
 }
 
 pub fn checkSelectedRealKindExprArgs(self: *context.Context, args: []*ast.Expr) CheckError!void {
+    if (args.len == 0) {
+        const source = self.current_source orelse ast.SourceRef{};
+        self.setDiagnostic(
+            if (source.line == 0) 1 else source.line,
+            if (source.column == 0) 1 else source.column,
+            catalog.semantic.invalid_argument_count.code,
+            "SELECTED_REAL_KIND has neither 'P' nor 'R' argument",
+            source.text,
+        );
+        return error.InvalidArgumentCount;
+    }
     for (args) |arg| {
         if (resolve_expr.exprRank(self, arg) != 0) {
             return emitIntrinsicArgDiagnostic(self, arg, "must be a scalar");

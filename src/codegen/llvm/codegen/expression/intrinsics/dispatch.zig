@@ -13,6 +13,7 @@ const numeric = @import("numeric.zig");
 const bits = @import("bits.zig");
 const libm = @import("libm.zig");
 const arrays = @import("arrays.zig");
+const norm2_codegen = @import("arrays/norm2.zig");
 const transfer_dispatch = @import("transfer_dispatch.zig");
 const measures = @import("measures.zig");
 const extras = @import("extras.zig");
@@ -154,6 +155,7 @@ const IntrinsicTag = enum {
     idim,
     dprod,
     dot_product,
+    norm2,
     conjg,
     dconjg,
     cmplx,
@@ -339,6 +341,7 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "idim", .idim },
     .{ "dprod", .dprod },
     .{ "dot_product", .dot_product },
+    .{ "norm2", .norm2 },
     .{ "conjg", .conjg },
     .{ "dconjg", .dconjg },
     .{ "cmplx", .cmplx },
@@ -348,6 +351,7 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "real", .float_ },
     .{ "logical", .logical_ },
     .{ "dble", .dble },
+    .{ "dfloat", .dble },
     .{ "sngl", .sngl },
     .{ "aimag", .aimag },
     .{ "dimag", .dimag },
@@ -571,6 +575,7 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
         },
         .dprod => return emitIntrinsicDprod(ctx, builder, args),
         .dot_product => return emitIntrinsicDotProduct(ctx, builder, args),
+        .norm2 => return norm2_codegen.emitIntrinsicNorm2(ctx, builder, args),
         .conjg => return emitIntrinsicConjg(ctx, builder, args),
         .dconjg => return emitIntrinsicDconjg(ctx, builder, args),
         .cmplx => return emitIntrinsicCmplx(ctx, builder, args),

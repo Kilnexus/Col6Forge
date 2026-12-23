@@ -235,6 +235,17 @@ fn checkIntrinsicSpecialActualRestriction(
     expr_node: *ast.Expr,
     actual_idx: usize,
 ) CheckError!void {
+    if (actual_idx == 0 and std.ascii.eqlIgnoreCase(name, "norm2")) {
+        const norm_spec = resolve_expr.exprTypeSpec(self, expr_node) catch null;
+        if (norm_spec) |spec| {
+            if (spec.lowered_kind != .real and spec.lowered_kind != .double_precision) {
+                return emitIntrinsicArgDiagnostic(self, expr_node, "Argument of 'norm2' at (1) must be REAL");
+            }
+        }
+        if (resolve_expr.exprRank(self, expr_node) == 0) {
+            return emitIntrinsicArgDiagnostic(self, expr_node, "must be an array");
+        }
+    }
     if (actual_idx == 0 and isGammaFamilyName(name)) {
         const gamma_spec = resolve_expr.exprTypeSpec(self, expr_node) catch null;
         if (gamma_spec) |spec| {

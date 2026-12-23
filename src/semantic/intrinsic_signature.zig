@@ -121,6 +121,7 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "REPEAT", .character },
     .{ "TRIM", .character },
     .{ "DBLE", .double_precision },
+    .{ "DFLOAT", .double_precision },
     .{ "DINT", .double_precision },
     .{ "DNINT", .double_precision },
     .{ "DMOD", .double_precision },
@@ -286,6 +287,11 @@ pub fn inferResultType(
         if (args.len != 0 and args[0].lowered_kind == .logical) {
             return symbols.TypeSpec.fromResolvedKind(.logical, .logical, args[0].kind_value);
         }
+    }
+
+    if (std.mem.eql(u8, upper, "NORM2")) {
+        if (args.len == 0) return current;
+        return args[0];
     }
 
     if (std.mem.eql(u8, upper, "HUGE")) {

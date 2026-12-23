@@ -8,6 +8,7 @@ const character_buffers = @import("../../../../shared/character_buffers.zig");
 const shared = @import("../shared.zig");
 const support = @import("../array_actuals_support.zig");
 const pure_helpers = @import("../../../../codegen/context/support/pure_helpers.zig");
+const analysis_dispatch = @import("analysis_dispatch.zig");
 
 const Context = shared.Context;
 const Expr = shared.Expr;
@@ -357,6 +358,38 @@ const ArrayConstructorElementInfo = struct {
 };
 
 fn arrayConstructorElementInfo(ctx: *Context, ctor: ast.ArrayConstructor) ?ArrayConstructorElementInfo {
+    if (ctor.type_spec) |type_spec| {
+        var declared_ty: ?IRType = switch (type_spec.type_kind) {
+            .real, .complex, .integer => ctx.typeFromKind(type_spec.type_kind),
+            else => null,
+        };
+        if (declared_ty != null and type_spec.kind_selector != null) {
+            if (analysis_dispatch.evalConstIntArg(ctx, type_spec.kind_selector.?)) |kind_value| {
+                declared_ty = switch (type_spec.type_kind) {
+                    .real => switch (kind_value) {
+                        8 => .f64,
+                        4 => .f32,
+                        else => declared_ty,
+                    },
+                    .complex => switch (kind_value) {
+                        8 => .complex_f64,
+                        4 => .complex_f32,
+                        else => declared_ty,
+                    },
+                    .integer => switch (kind_value) {
+                        1 => .i8,
+                        4 => .i32,
+                        8 => .i64,
+                        else => declared_ty,
+                    },
+                    else => declared_ty,
+                };
+            }
+        }
+        if (declared_ty) |elem_ty| {
+            return .{ .elem_ty = elem_ty, .address_scale = support.i64Const(ctx, 1) };
+        }
+    }
     const representative = arrayConstructorRepresentativeExpr(ctor) orelse {
         const type_spec = ctor.type_spec orelse return null;
         return switch (type_spec.type_kind) {

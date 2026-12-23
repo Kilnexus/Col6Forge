@@ -24,6 +24,7 @@ const DimReductionOp = enum {
     minval,
     any,
     all,
+    norm2,
 };
 
 pub fn analyzeIntrinsicMergeActual(
@@ -230,12 +231,14 @@ fn classifyDimReduction(name: []const u8) ?DimReductionOp {
     if (std.ascii.eqlIgnoreCase(name, "minval")) return .minval;
     if (std.ascii.eqlIgnoreCase(name, "any")) return .any;
     if (std.ascii.eqlIgnoreCase(name, "all")) return .all;
+    if (std.ascii.eqlIgnoreCase(name, "norm2")) return .norm2;
     return null;
 }
 
 fn reductionIdentity(ctx: *Context, op: DimReductionOp, ty: IRType) ?ValueRef {
     return switch (op) {
         .sum => utils.zeroValue(ty),
+        .norm2 => utils.zeroValue(ty),
         .product => switch (ty) {
             .i32, .i64 => .{ .name = ctx.intLiteral(1) catch return null, .ty = ty, .is_ptr = false },
             .f32, .f64 => intrinsic_shared.constFloat(ctx, ty, 1.0),
@@ -625,6 +628,12 @@ fn emitDimReductionUpdate(
                 current,
             );
             break :blk emitMaskedSelectValue(ctx, builder, ty, condition, source, current);
+        },
+        .norm2 => blk: {
+            const current_square = try binary.emitMul(ctx, builder, current, current);
+            const source_square = try binary.emitMul(ctx, builder, source, source);
+            const accumulated = try binary.emitAdd(ctx, builder, current_square, source_square);
+            break :blk try intrinsic_shared.emitIntrinsicUnaryFloatValue(ctx, builder, "sqrt", accumulated);
         },
     };
 }

@@ -25,6 +25,7 @@ const DimReductionOp = enum {
     any,
     all,
     norm2,
+    parity,
 };
 
 pub fn analyzeIntrinsicMergeActual(
@@ -136,6 +137,7 @@ pub fn analyzeIntrinsicDimReductionActual(
 
     const result_ty: IRType = switch (op) {
         .any, .all => .i1,
+        .parity => .i1,
         else => source_actual.elem_ty,
     };
     const identity = reductionIdentity(ctx, op, result_ty) orelse return null;
@@ -232,6 +234,7 @@ fn classifyDimReduction(name: []const u8) ?DimReductionOp {
     if (std.ascii.eqlIgnoreCase(name, "any")) return .any;
     if (std.ascii.eqlIgnoreCase(name, "all")) return .all;
     if (std.ascii.eqlIgnoreCase(name, "norm2")) return .norm2;
+    if (std.ascii.eqlIgnoreCase(name, "parity")) return .parity;
     return null;
 }
 
@@ -260,6 +263,7 @@ fn reductionIdentity(ctx: *Context, op: DimReductionOp, ty: IRType) ?ValueRef {
         },
         .any => support.i1Const(false),
         .all => support.i1Const(true),
+        .parity => support.i1Const(false),
     };
 }
 
@@ -634,6 +638,11 @@ fn emitDimReductionUpdate(
             const source_square = try binary.emitMul(ctx, builder, source, source);
             const accumulated = try binary.emitAdd(ctx, builder, current_square, source_square);
             break :blk try intrinsic_shared.emitIntrinsicUnaryFloatValue(ctx, builder, "sqrt", accumulated);
+        },
+        .parity => blk: {
+            const name = try ctx.nextTemp();
+            try builder.binary(name, "xor", .i1, current, source);
+            break :blk .{ .name = name, .ty = .i1, .is_ptr = false };
         },
     };
 }

@@ -138,6 +138,7 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "DREAL", Arity{ .min = 1, .max = 1 } },
     .{ "DOT_PRODUCT", Arity{ .min = 2, .max = 2 } },
     .{ "NORM2", Arity{ .min = 1, .max = 2 } },
+    .{ "PARITY", Arity{ .min = 1, .max = 2 } },
     .{ "DSIGN", Arity{ .min = 2, .max = 2 } },
     .{ "DSHIFTL", Arity{ .min = 3, .max = 3 } },
     .{ "DSHIFTR", Arity{ .min = 3, .max = 3 } },

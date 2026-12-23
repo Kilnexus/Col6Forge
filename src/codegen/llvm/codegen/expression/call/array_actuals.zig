@@ -538,7 +538,8 @@ pub fn resolveArrayActual(ctx: *Context, builder: anytype, expr: *Expr) anyerror
             std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "minval") or
             std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "any") or
             std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "all") or
-            std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "norm2")))
+            std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "norm2") or
+            std.ascii.eqlIgnoreCase(expr.call_or_subscript.name, "parity")))
     {
         if (try reductions_intrinsics.analyzeIntrinsicDimReductionActual(ctx, builder, expr.call_or_subscript, .{
             .resolveArrayActual = resolveArrayActual,

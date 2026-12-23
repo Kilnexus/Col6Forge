@@ -246,6 +246,17 @@ fn checkIntrinsicSpecialActualRestriction(
             return emitIntrinsicArgDiagnostic(self, expr_node, "must be an array");
         }
     }
+    if (actual_idx == 0 and std.ascii.eqlIgnoreCase(name, "parity")) {
+        const parity_spec = resolve_expr.exprTypeSpec(self, expr_node) catch null;
+        if (parity_spec) |spec| {
+            if (spec.lowered_kind != .logical) {
+                return emitIntrinsicArgDiagnostic(self, expr_node, "Argument of 'parity' at (1) must be LOGICAL");
+            }
+        }
+        if (resolve_expr.exprRank(self, expr_node) == 0) {
+            return emitIntrinsicArgDiagnostic(self, expr_node, "must be an array");
+        }
+    }
     if (actual_idx == 0 and isGammaFamilyName(name)) {
         const gamma_spec = resolve_expr.exprTypeSpec(self, expr_node) catch null;
         if (gamma_spec) |spec| {

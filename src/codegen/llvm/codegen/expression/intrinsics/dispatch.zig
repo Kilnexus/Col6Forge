@@ -570,7 +570,7 @@ pub fn emitIntrinsicCall(ctx: *Context, builder: anytype, name: []const u8, args
             return casting.coerce(ctx, builder, value, ctx.defaultIntegerIRType());
         },
         .dprod => return emitIntrinsicDprod(ctx, builder, args),
-        .dot_product => return emitIntrinsicDotProduct(ctx, args),
+        .dot_product => return emitIntrinsicDotProduct(ctx, builder, args),
         .conjg => return emitIntrinsicConjg(ctx, builder, args),
         .dconjg => return emitIntrinsicDconjg(ctx, builder, args),
         .cmplx => return emitIntrinsicCmplx(ctx, builder, args),
@@ -779,9 +779,56 @@ fn emitModelInquiry(ctx: *Context, args: []*Expr, inquiry: ModelInquiry) EmitErr
 /// and returning a partial value turns those comparisons into failures. They stay
 /// zero until the run-time part lands, so that the cases comparing two zeros are
 /// not quietly "fixed" into failures.
-fn emitIntrinsicDotProduct(ctx: *Context, args: []*Expr) EmitError!ValueRef {
-    _ = ctx;
+fn emitIntrinsicDotProduct(ctx: *Context, builder: anytype, args: []*Expr) EmitError!ValueRef {
     if (args.len != 2) return error.InvalidIntrinsicCall;
+    if ((try casting.exprType(ctx, args[0])) == .i1) {
+        const lhs = (try array_actuals.resolveArrayActual(ctx, builder, args[0])) orelse return error.UnsupportedIntrinsicType;
+        const rhs = (try array_actuals.resolveArrayActual(ctx, builder, args[1])) orelse return error.UnsupportedIntrinsicType;
+        try lhs.validate();
+        try rhs.validate();
+        if (lhs.extents.len != 1 or rhs.extents.len != 1) return error.UnsupportedIntrinsicType;
+        const acc_ptr_name = try ctx.nextTemp();
+        try builder.alloca(acc_ptr_name, .i1);
+        const acc_ptr = ValueRef{ .name = acc_ptr_name, .ty = .ptr, .is_ptr = true };
+        try builder.store(.{ .name = "false", .ty = .i1, .is_ptr = false }, acc_ptr);
+        const idx_ptr_name = try ctx.nextTemp();
+        try builder.alloca(idx_ptr_name, .i64);
+        const idx_ptr = ValueRef{ .name = idx_ptr_name, .ty = .ptr, .is_ptr = true };
+        try builder.store(.{ .name = "0", .ty = .i64, .is_ptr = false }, idx_ptr);
+        const head = try ctx.nextLabel("logical_dot_head");
+        const body = try ctx.nextLabel("logical_dot_body");
+        const exit = try ctx.nextLabel("logical_dot_exit");
+        try builder.br(head);
+        try builder.label(head);
+        const idx_tmp = try ctx.nextTemp();
+        try builder.load(idx_tmp, .i64, idx_ptr);
+        const idx = ValueRef{ .name = idx_tmp, .ty = .i64, .is_ptr = false };
+        const cond = try ctx.nextTemp();
+        try builder.compare(cond, "icmp", "slt", .i64, idx, lhs.extents[0]);
+        try builder.brCond(.{ .name = cond, .ty = .i1, .is_ptr = false }, body, exit);
+        try builder.label(body);
+        const left_raw = try array_actuals.emitArrayActualElement(ctx, builder, idx, lhs);
+        const right_raw = try array_actuals.emitArrayActualElement(ctx, builder, idx, rhs);
+        const left = try shared.emitLogicalLikeI1(ctx, builder, left_raw);
+        const right = try shared.emitLogicalLikeI1(ctx, builder, right_raw);
+        const pair_name = try ctx.nextTemp();
+        try builder.binary(pair_name, "and", .i1, left, right);
+        const current_tmp = try ctx.nextTemp();
+        try builder.load(current_tmp, .i1, acc_ptr);
+        const next_name = try ctx.nextTemp();
+        try builder.binary(next_name, "or", .i1, .{ .name = current_tmp, .ty = .i1, .is_ptr = false }, .{ .name = pair_name, .ty = .i1, .is_ptr = false });
+        try builder.store(.{ .name = next_name, .ty = .i1, .is_ptr = false }, acc_ptr);
+        const next_idx = try ctx.nextTemp();
+        try builder.binary(next_idx, "add", .i64, idx, .{ .name = "1", .ty = .i64, .is_ptr = false });
+        try builder.store(.{ .name = next_idx, .ty = .i64, .is_ptr = false }, idx_ptr);
+        try builder.br(head);
+        try builder.label(exit);
+        const result_tmp = try ctx.nextTemp();
+        try builder.load(result_tmp, .i1, acc_ptr);
+        try array_actuals.emitOwnedHeapActualFree(ctx, builder, lhs.owned_heap_ptr);
+        try array_actuals.emitOwnedHeapActualFree(ctx, builder, rhs.owned_heap_ptr);
+        return .{ .name = result_tmp, .ty = .i1, .is_ptr = false };
+    }
     return .{ .name = "0.000000e+00", .ty = .f32, .is_ptr = false };
 }
 

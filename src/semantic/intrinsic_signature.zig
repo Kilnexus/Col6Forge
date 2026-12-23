@@ -282,6 +282,12 @@ pub fn inferResultType(
         return args[0];
     }
 
+    if (std.mem.eql(u8, upper, "DOT_PRODUCT")) {
+        if (args.len != 0 and args[0].lowered_kind == .logical) {
+            return symbols.TypeSpec.fromResolvedKind(.logical, .logical, args[0].kind_value);
+        }
+    }
+
     if (std.mem.eql(u8, upper, "HUGE")) {
         if (args.len == 0) return current;
         return hugeReturnType(args[0], current);

@@ -60,6 +60,9 @@ pub fn emitIntrinsicIshft(ctx: *Context, builder: anytype, args: []*Expr) EmitEr
     const amount_name = try ctx.nextTemp();
     try builder.select(amount_name, value.ty, is_right, neg_shift, shift);
     const amount = ValueRef{ .name = amount_name, .ty = value.ty, .is_ptr = false };
+    const width_value = ValueRef{ .name = try ctx.intLiteral(width_bits), .ty = value.ty, .is_ptr = false };
+    const too_far_name = try ctx.nextTemp();
+    try builder.compare(too_far_name, "icmp", "sge", value.ty, amount, width_value);
 
     const left_name = try ctx.nextTemp();
     try builder.binary(left_name, "shl", value.ty, bit_value, amount);
@@ -71,7 +74,9 @@ pub fn emitIntrinsicIshft(ctx: *Context, builder: anytype, args: []*Expr) EmitEr
 
     const tmp = try ctx.nextTemp();
     try builder.select(tmp, value.ty, is_right, right, left);
-    return signExtendFromBits(ctx, builder, .{ .name = tmp, .ty = value.ty, .is_ptr = false }, width_bits);
+    const far_name = try ctx.nextTemp();
+    try builder.select(far_name, value.ty, .{ .name = too_far_name, .ty = .i1, .is_ptr = false }, zero, .{ .name = tmp, .ty = value.ty, .is_ptr = false });
+    return signExtendFromBits(ctx, builder, .{ .name = far_name, .ty = value.ty, .is_ptr = false }, width_bits);
 }
 
 pub fn emitIntrinsicMask(ctx: *Context, builder: anytype, args: []*Expr, left_aligned: bool) EmitError!ValueRef {
@@ -177,16 +182,22 @@ pub fn emitIntrinsicIbits(ctx: *Context, builder: anytype, args: []*Expr) EmitEr
     if (!isIntegerType(value.ty)) return error.UnsupportedIntrinsicType;
     const pos = try casting.coerce(ctx, builder, try dispatch.emitExpr(ctx, builder, args[1]), value.ty);
     const len = try casting.coerce(ctx, builder, try dispatch.emitExpr(ctx, builder, args[2]), value.ty);
+    const width = integerWidthForExpr(ctx, args[0]) orelse irBitWidth(value.ty);
     const one = ValueRef{ .name = "1", .ty = value.ty, .is_ptr = false };
     const shifted_len = try ctx.nextTemp();
     try builder.binary(shifted_len, "shl", value.ty, one, len);
+    const mask_partial = try ctx.nextTemp();
+    try builder.binary(mask_partial, "sub", value.ty, .{ .name = shifted_len, .ty = value.ty, .is_ptr = false }, one);
+    const width_value = ValueRef{ .name = try ctx.intLiteral(width), .ty = value.ty, .is_ptr = false };
+    const len_full_name = try ctx.nextTemp();
+    try builder.compare(len_full_name, "icmp", "sge", value.ty, len, width_value);
+    const full_mask_value: i64 = if (width >= irBitWidth(value.ty)) -1 else (@as(i64, 1) << @as(u6, @intCast(width))) - 1;
     const mask_full = try ctx.nextTemp();
-    try builder.binary(mask_full, "sub", value.ty, .{ .name = shifted_len, .ty = value.ty, .is_ptr = false }, one);
+    try builder.select(mask_full, value.ty, .{ .name = len_full_name, .ty = .i1, .is_ptr = false }, .{ .name = try ctx.intLiteral(full_mask_value), .ty = value.ty, .is_ptr = false }, .{ .name = mask_partial, .ty = value.ty, .is_ptr = false });
     const source = try ctx.nextTemp();
     try builder.binary(source, "lshr", value.ty, value, pos);
     const result = try ctx.nextTemp();
     try builder.binary(result, "and", value.ty, .{ .name = source, .ty = value.ty, .is_ptr = false }, .{ .name = mask_full, .ty = value.ty, .is_ptr = false });
-    const width = integerWidthForExpr(ctx, args[0]) orelse irBitWidth(value.ty);
     const raw_result = ValueRef{ .name = result, .ty = value.ty, .is_ptr = false };
     if (casting.isUnsignedExpr(ctx, args[0])) return maskToBits(ctx, builder, raw_result, width);
     return signExtendFromBits(ctx, builder, raw_result, width);
@@ -441,18 +452,20 @@ pub fn emitIntrinsicShifta(ctx: *Context, builder: anytype, args: []*Expr) EmitE
     const width_value = ValueRef{ .name = try ctx.intLiteral(width), .ty = value.ty, .is_ptr = false };
     const too_far_name = try ctx.nextTemp();
     try builder.compare(too_far_name, "icmp", "sge", value.ty, amount, width_value);
-    const amount_safe_name = try ctx.nextTemp();
-    try builder.select(amount_safe_name, value.ty, .{ .name = too_far_name, .ty = .i1, .is_ptr = false }, zero, amount);
-    const amount_safe = ValueRef{ .name = amount_safe_name, .ty = value.ty, .is_ptr = false };
+    const left_amount_name = try ctx.nextTemp();
+    try builder.select(left_amount_name, value.ty, .{ .name = too_far_name, .ty = .i1, .is_ptr = false }, zero, amount);
+    const left_amount = ValueRef{ .name = left_amount_name, .ty = value.ty, .is_ptr = false };
+    const width_minus_one = ValueRef{ .name = try ctx.intLiteral(width - 1), .ty = value.ty, .is_ptr = false };
+    const right_amount_name = try ctx.nextTemp();
+    try builder.select(right_amount_name, value.ty, .{ .name = too_far_name, .ty = .i1, .is_ptr = false }, width_minus_one, amount);
+    const right_amount = ValueRef{ .name = right_amount_name, .ty = value.ty, .is_ptr = false };
     const right_name = try ctx.nextTemp();
-    try builder.binary(right_name, "ashr", value.ty, signed_value, amount_safe);
+    try builder.binary(right_name, "ashr", value.ty, signed_value, right_amount);
     const left_name = try ctx.nextTemp();
-    try builder.binary(left_name, "shl", value.ty, value, amount_safe);
+    try builder.binary(left_name, "shl", value.ty, value, left_amount);
     const chosen_name = try ctx.nextTemp();
     try builder.select(chosen_name, value.ty, .{ .name = is_negative_name, .ty = .i1, .is_ptr = false }, .{ .name = left_name, .ty = value.ty, .is_ptr = false }, .{ .name = right_name, .ty = value.ty, .is_ptr = false });
-    const far_name = try ctx.nextTemp();
-    try builder.select(far_name, value.ty, .{ .name = too_far_name, .ty = .i1, .is_ptr = false }, zero, .{ .name = chosen_name, .ty = value.ty, .is_ptr = false });
-    const chosen = ValueRef{ .name = far_name, .ty = value.ty, .is_ptr = false };
+    const chosen = ValueRef{ .name = chosen_name, .ty = value.ty, .is_ptr = false };
     if (casting.isUnsignedExpr(ctx, args[0])) return maskToBits(ctx, builder, chosen, width);
     return signExtendFromBits(ctx, builder, chosen, width);
 }

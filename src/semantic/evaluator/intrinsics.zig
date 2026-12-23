@@ -714,8 +714,12 @@ fn evalConstBitSize(expr: *const ast.Expr, resolver: anytype, eval_const_fn: any
             else => null,
         },
         .identifier, .unary, .binary, .call_or_subscript => blk: {
-            _ = (try eval_const_fn(expr, resolver)) orelse return null;
-            break :blk 32;
+            if (try eval_const_fn(expr, resolver)) |_| break :blk 32;
+            if (resolver == null) return null;
+            const maybe_spec = resolver.?.exprTypeSpec(expr);
+            if (maybe_spec == null) return null;
+            if (maybe_spec.?.kind_value == null) return null;
+            break :blk kindValueToBitSize(maybe_spec.?.kind_value.?);
         },
         else => null,
     };

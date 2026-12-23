@@ -386,6 +386,8 @@ const intrinsic_tag_map = std.StaticStringMap(IntrinsicTag).initComptime(.{
     .{ "shifta", .shifta },
     .{ "shiftl", .shiftl },
     .{ "shiftr", .shiftr },
+    .{ "lshift", .shiftl },
+    .{ "rshift", .shifta },
     .{ "umaskr", .maskr },
     .{ "umaskl", .maskl },
     .{ "maskl", .maskl },

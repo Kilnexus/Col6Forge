@@ -75,6 +75,8 @@ const IntrinsicArityMap = std.StaticStringMap(Arity).initComptime(.{
     .{ "SHIFTA", Arity{ .min = 2, .max = 2 } },
     .{ "SHIFTL", Arity{ .min = 2, .max = 2 } },
     .{ "SHIFTR", Arity{ .min = 2, .max = 2 } },
+    .{ "LSHIFT", Arity{ .min = 2, .max = 2 } },
+    .{ "RSHIFT", Arity{ .min = 2, .max = 2 } },
     .{ "UMASKL", Arity{ .min = 1, .max = 2 } },
     .{ "UMASKR", Arity{ .min = 1, .max = 2 } },
     .{ "UINT", Arity{ .min = 1, .max = 2 } },

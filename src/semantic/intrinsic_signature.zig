@@ -68,6 +68,8 @@ const IntrinsicReturnTypeMap = std.StaticStringMap(ast.TypeKind).initComptime(.{
     .{ "SHIFTA", .integer },
     .{ "SHIFTL", .integer },
     .{ "SHIFTR", .integer },
+    .{ "LSHIFT", .integer },
+    .{ "RSHIFT", .integer },
     .{ "UMASKL", .integer },
     .{ "UMASKR", .integer },
     .{ "UINT", .integer },
@@ -230,6 +232,8 @@ pub fn resultDependsOnArgs(name: []const u8) bool {
         std.mem.eql(u8, upper, "SHIFTA") or
         std.mem.eql(u8, upper, "SHIFTL") or
         std.mem.eql(u8, upper, "SHIFTR") or
+        std.mem.eql(u8, upper, "LSHIFT") or
+        std.mem.eql(u8, upper, "RSHIFT") or
         std.mem.eql(u8, upper, "UMASKL") or
         std.mem.eql(u8, upper, "UMASKR"))
     {
